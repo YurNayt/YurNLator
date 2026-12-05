@@ -13,7 +13,7 @@ object ShortcutSettingsComposeDialog {
     fun show(
         fragment: Fragment,
         shortcut: Shortcut,
-        onRenamed: (Shortcut) -> Unit,
+        onShortcutChanged: (Shortcut) -> Unit,
         onEditorClosed: () -> Unit = {}
     ) {
         val context = fragment.requireContext()
@@ -30,7 +30,7 @@ object ShortcutSettingsComposeDialog {
         // Resolve by persistent identity so a stale caller path cannot reopen an obsolete shortcut.
         val dialog = ComponentDialog(context)
         dialog.showEdgeToEdge {
-            ShortcutEditorV2(fragment, fresh, onRenamed, onEditorClosed, dialog::dismiss)
+            ShortcutEditorV2(fragment, fresh, onShortcutChanged, onEditorClosed, dialog::dismiss)
         }
     }
 }

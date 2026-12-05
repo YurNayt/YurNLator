@@ -74,6 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -174,8 +175,10 @@ private val execArgumentPresetsV2 = listOf(
 )
 
 
-private class ShortcutEditorStateV2(val shortcut: Shortcut, val initialTitle: String, runtimeArm64: Boolean) {
+private class ShortcutEditorStateV2(shortcut: Shortcut, initialTitle: String, runtimeArm64: Boolean) {
+    var shortcut by mutableStateOf(shortcut)
     val container: Container = shortcut.container
+    var initialTitle by mutableStateOf(initialTitle)
     var wineVersion by mutableStateOf(shortcut.wineVersion)
     var arm64 by mutableStateOf(runtimeArm64)
 
@@ -480,7 +483,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut, val initialTitle: St
 internal fun ShortcutEditorV2(
     fragment: Fragment,
     shortcut: Shortcut,
-    onRenamed: (Shortcut) -> Unit,
+    onShortcutChanged: (Shortcut) -> Unit,
     onEditorClosed: () -> Unit,
     close: () -> Unit
 ) {
@@ -515,8 +518,8 @@ internal fun ShortcutEditorV2(
         if (wine.isArm64EC != state.arm64) {
             state.emulator = if (wine.isArm64EC) "FEXCore" else "Box64"
             state.boxVersion = if (wine.isArm64EC) DefaultVersion.WOWBOX64 else DefaultVersion.BOX64
-            shortcut.putExtra("emulator", state.emulator)
-            shortcut.putExtra("box64Version", state.boxVersion)
+            state.shortcut.putExtra("emulator", state.emulator)
+            state.shortcut.putExtra("box64Version", state.boxVersion)
         }
         state.arm64 = wine.isArm64EC
         state.wineVersion = id
@@ -608,9 +611,19 @@ internal fun ShortcutEditorV2(
         }
     }
 
-    fun closeEditor() {
+    var finishing by remember { mutableStateOf(false) }
+    fun closeEditor(beforeClose: (() -> Boolean)? = null): Boolean {
+        if (finishing) return false
+        finishing = true
+        var renamed = false
         if (state.name != state.initialTitle) {
-            val result = ShortcutRenamer.rename(shortcut, state.name)
+            val result = try {
+                ShortcutRenamer.rename(state.shortcut, state.name)
+            } catch (_: Exception) {
+                Toast.makeText(context, context.getString(R.string.shortcut_rename_failed), Toast.LENGTH_LONG).show()
+                finishing = false
+                return false
+            }
             if (!result.succeeded()) {
                 val message = when (result.status) {
                     ShortcutRenamer.Status.NAME_TAKEN -> R.string.shortcut_name_already_exists
@@ -618,16 +631,23 @@ internal fun ShortcutEditorV2(
                     else -> R.string.shortcut_rename_failed
                 }
                 Toast.makeText(context, context.getString(message), Toast.LENGTH_LONG).show()
-                close()
-                return
+                finishing = false
+                return false
             }
             if (result.status == ShortcutRenamer.Status.RENAMED) {
-                onRenamed(result.shortcut)
-            } else onEditorClosed()
-        } else {
-            onEditorClosed()
+                state.shortcut = result.shortcut
+                renamed = true
+                onShortcutChanged(result.shortcut)
+            }
+            state.initialTitle = state.name
         }
+        if (beforeClose != null && !beforeClose()) {
+            finishing = false
+            return false
+        }
+        if (!renamed && beforeClose == null) onEditorClosed()
         close()
+        return true
     }
 
     fun enterContainer() {
@@ -646,10 +666,11 @@ internal fun ShortcutEditorV2(
     fun changeContainer(targetId: Int) {
         val target = containers.firstOrNull { it.id == targetId } ?: return
         if (target.id == state.container.id) return
-        if (shortcut.cloneToContainer(target)) {
+        closeEditor {
+            if (!state.shortcut.cloneToContainer(target)) return@closeEditor false
             Toast.makeText(context, uiStr(R.string.l_ed_shortcut_copied_to_1_s, target.name), Toast.LENGTH_SHORT).show()
             if (fragment is ShortcutsFragment) fragment.loadShortcutsList()
-            close()
+            true
         }
     }
 
@@ -663,7 +684,7 @@ internal fun ShortcutEditorV2(
         topBar = {
             TopAppBar(
                 title = { Text(state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = ::closeEditor) { Icon(Icons.Outlined.ArrowBack, null) } },
+                navigationIcon = { IconButton(onClick = { closeEditor() }) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
                     CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {
                         GlossaryButton()
@@ -672,6 +693,7 @@ internal fun ShortcutEditorV2(
             )
         }
     ) { padding ->
+        BackHandler(enabled = true) { closeEditor() }
         if (landscape) {
             Row(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
@@ -713,7 +735,8 @@ internal fun ShortcutEditorV2(
                                 category, state, catalog, screenEntries, graphicsEntries, audioEntries,
                                 wrapperEntries, localeEntries, soundFonts, gpuNames, fexPresets, boxPresets,
                                 profiles, containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
-                                runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver, context
+                                runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver,
+                                onShortcutChanged, context
                             )
                         }
                     }
@@ -740,7 +763,8 @@ internal fun ShortcutEditorV2(
                             category, state, catalog, screenEntries, graphicsEntries, audioEntries,
                             wrapperEntries, localeEntries, soundFonts, gpuNames, fexPresets, boxPresets,
                             profiles, containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
-                            runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver, context
+                            runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver,
+                            onShortcutChanged, context
                         )
                     }
                 }
@@ -774,12 +798,13 @@ private fun ShortcutCategoryV2(
     selectWine: (String) -> Unit,
     installRuntime: (String, String, (String) -> Unit) -> Unit,
     installDriver: (DriverOption) -> Unit,
+    onShortcutChanged: (Shortcut) -> Unit,
     context: Context
 ) {
     when (category) {
         "General" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard { SettingText("Name", s.name) { s.name = it } }
-            ExecutableCard(s)
+            ExecutableCard(s, onShortcutChanged)
             SettingsCard {
                 SettingWineRuntimeChoice("Wine / Proton", s.wineVersion, wineRuntimes, s.installing, installWine, selectWine)
             }
@@ -1207,7 +1232,7 @@ private fun SharpnessSliderV2(label: String, value: String, onChanged: (String) 
 
 /** Which program the entry starts, and a way to pick another (a launcher instead of the game…). */
 @Composable
-private fun ExecutableCard(s: ShortcutEditorStateV2) {
+private fun ExecutableCard(s: ShortcutEditorStateV2, onShortcutChanged: (Shortcut) -> Unit) {
     val context = LocalContext.current
     var picking by remember { mutableStateOf(false) }
     var exe by remember { mutableStateOf(ShortcutExe.current(s.shortcut)) }
@@ -1227,11 +1252,14 @@ private fun ExecutableCard(s: ShortcutEditorStateV2) {
     }
     if (picking) ExePickerDialog(s.container, exe, onPick = { f ->
         picking = false
-        if (ShortcutExe.change(s.shortcut, f)) {
+        val updated = ShortcutExe.change(s.shortcut, f)
+        if (updated != null) {
+            s.shortcut = updated
             exe = f
             shown = ShortcutExe.windowsPath(s.container, f)
+            onShortcutChanged(updated)
             android.widget.Toast.makeText(context, uiStr(R.string.l_sc_exe_changed, f.name), android.widget.Toast.LENGTH_SHORT).show()
-        }
+        } else android.widget.Toast.makeText(context, uiStr(R.string.shortcut_executable_save_failed), android.widget.Toast.LENGTH_LONG).show()
     }) { picking = false }
 }
 

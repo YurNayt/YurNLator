@@ -48,6 +48,35 @@ public final class LaunchEnv {
         return "wine explorer /desktop=shell," + screenInfo + " " + startCommand;
     }
 
+    /** A normal shortcut must have a path with a directory; otherwise dirname() cannot build /dir. */
+    public static boolean hasValidExecutablePath(Shortcut shortcut) {
+        if (shortcut == null) return true;
+        String path = shortcut.path == null ? "" : shortcut.path.trim();
+        if (path.isEmpty()) return false;
+        String executable = path;
+        if (path.startsWith("\"")) {
+            int closingQuote = path.indexOf('"', 1);
+            if (closingQuote < 0) return false;
+            executable = path.substring(1, closingQuote);
+        } else {
+            String lower = path.toLowerCase(java.util.Locale.ROOT);
+            int end = -1;
+            for (String extension : new String[]{".exe", ".bat", ".cmd", ".msi", ".lnk"}) {
+                int at = lower.indexOf(extension);
+                if (at >= 0 && (end < 0 || at + extension.length() < end)) end = at + extension.length();
+            }
+            if (end >= 0) executable = path.substring(0, end);
+        }
+        if (executable.isEmpty()) return false;
+        // .lnk is passed directly to Wine and does not use dirname().
+        if (executable.toLowerCase(java.util.Locale.ROOT).endsWith(".lnk")) return true;
+        boolean absolute = executable.startsWith("/") || executable.startsWith("\\\\")
+                || executable.matches("^[A-Za-z]:[/\\\\].*");
+        if (!absolute) return false;
+        int separator = Math.max(executable.lastIndexOf('/'), executable.lastIndexOf('\\'));
+        return separator >= 0 && separator < executable.length() - 1;
+    }
+
     /**
      * The game through winhandler.exe (/dir = its folder, quoted name, launch arguments), or the
      * file manager when there is no game. [overrides] may carry EXTRA_EXEC_ARGS (taken out here).
@@ -55,6 +84,9 @@ public final class LaunchEnv {
     public static String startCommand(Shortcut shortcut, EnvVars overrides) {
         String args = "";
         if (shortcut != null) {
+            if (!hasValidExecutablePath(shortcut)) {
+                throw new IllegalArgumentException("Shortcut has no valid executable path: " + shortcut.file);
+            }
             String execArgs = shortcut.getExtra("execArgs");
             execArgs = !execArgs.isEmpty() ? " " + execArgs : "";
             if (shortcut.path.endsWith(".lnk")) {

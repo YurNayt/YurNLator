@@ -666,6 +666,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         FileUtils.clear(imageFs.getTmpDir());
 
         String componentCommand = ComponentExecInstaller.command(container, getIntent());
+        if (componentCommand == null && shortcut != null
+                && !com.winlator.cmod.session.LaunchEnv.hasValidExecutablePath(shortcut)) {
+            Toast.makeText(this, UiStrings.get(R.string.shortcut_executable_missing), Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
 
         // The game's process and what the launch adds to its environment: session/GuestLaunch.
         java.util.function.Consumer<String> log = line -> { if (debugDialog != null) debugDialog.call(line); };

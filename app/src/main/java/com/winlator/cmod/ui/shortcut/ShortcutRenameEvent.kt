@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.fragment.app.Fragment
 import com.winlator.cmod.container.Shortcut
 
-/** Delivers successful shortcut renames between sibling screens without coupling their classes. */
+/** Delivers successful shortcut updates between sibling screens without coupling their classes. */
 object ShortcutRenameEvent {
     const val REQUEST_KEY = "com.winlator.cmod.shortcut.RENAMED"
     const val RECORD_ID = "record_id"

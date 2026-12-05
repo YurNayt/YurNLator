@@ -114,7 +114,7 @@ public class GameDetailFragment extends Fragment {
                     public void onConfigure() {
                         ShortcutSettingsComposeDialog.show(GameDetailFragment.this, shortcut,
                                 renamed -> {
-                                    GameDetailFragment.this.onShortcutRenamed(renamed);
+                                    GameDetailFragment.this.onShortcutUpdated(renamed);
                                     return kotlin.Unit.INSTANCE;
                                 },
                                 () -> kotlin.Unit.INSTANCE);
@@ -161,7 +161,7 @@ public class GameDetailFragment extends Fragment {
         return content;
     }
 
-    private void onShortcutRenamed(Shortcut renamed) {
+    private void onShortcutUpdated(Shortcut renamed) {
         if (renamed == null || renamed.file == null || !renamed.file.isFile()) return;
         shortcut = renamed;
         shortcutPath = renamed.file.getPath();

@@ -4,6 +4,10 @@ import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.GameFiles
 import java.io.File
+import java.nio.charset.StandardCharsets
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Locale
 
 /** Which program a library entry starts, and changing it. */
@@ -34,30 +38,130 @@ object ShortcutExe {
         return abs
     }
 
-    /**
-     * Points the entry at [exe]: its Exec line starts [exe] (same Wine prefix), and a fixed
-     * working folder is dropped so the game starts in [exe]'s own folder. Its settings stay.
-     */
-    fun change(shortcut: Shortcut, exe: File): Boolean {
-        val lines = shortcut.file.readLines()
-        var changed = false
-        val out = ArrayList<String>(lines.size)
-        var section = ""
-        for (line in lines) {
-            val t = line.trim()
-            if (t.startsWith("[")) section = t
-            if (section == "[Desktop Entry]" && t.startsWith("Exec=")) {
-                val at = t.lastIndexOf("wine ")
-                val head = if (at >= 0) t.substring(0, at + 5) else "Exec=wine "
-                out += head + "\"" + exe.absolutePath + "\""
-                changed = true
-                continue
+    /** Updates only the Desktop Entry command, then returns a freshly parsed shortcut. */
+    fun change(shortcut: Shortcut, exe: File): Shortcut? {
+        val desktop = shortcut.file
+        if (!desktop.isFile || !exe.isFile) return null
+
+        return try {
+            val original = String(Files.readAllBytes(desktop.toPath()), StandardCharsets.UTF_8)
+            val updated = withExecutable(original, exe.absolutePath) ?: return null
+            val parent = desktop.parentFile ?: return null
+            val temporary = Files.createTempFile(parent.toPath(), "yurn-exe-", ".tmp")
+            try {
+                Files.write(temporary, updated.toByteArray(StandardCharsets.UTF_8))
+                temporary.toFile().setReadable(desktop.canRead(), false)
+                temporary.toFile().setWritable(desktop.canWrite(), false)
+                try {
+                    Files.move(temporary, desktop.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(temporary, desktop.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                Files.deleteIfExists(temporary)
             }
-            if (section == "[Desktop Entry]" && t.startsWith("Path=")) continue
-            out += line
+
+            if (String(Files.readAllBytes(desktop.toPath()), StandardCharsets.UTF_8) != updated) return null
+            Shortcut(shortcut.container, desktop).takeIf { fresh ->
+                fresh.recordId == shortcut.recordId && executablePart(fresh.path) == exe.absolutePath
+            }
+        } catch (_: Exception) {
+            null
         }
-        if (!changed) return false
-        shortcut.file.writeText(out.joinToString("\n", postfix = "\n"))
-        return true
+    }
+
+    /** Replaces only Exec in Desktop Entry, preserving every other line and its line ending. */
+    internal fun withExecutable(contents: String, executable: String): String? {
+        val lines = splitLines(contents)
+        val newline = lines.firstOrNull { it.ending.isNotEmpty() }?.ending ?: "\n"
+        var desktopHeader = -1
+        var desktopEnd = lines.size
+        for (index in lines.indices) {
+            val trimmed = lines[index].text.trim()
+            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                if (trimmed == "[Desktop Entry]") {
+                    desktopHeader = index
+                    desktopEnd = lines.size
+                    for (next in index + 1 until lines.size) {
+                        val nextText = lines[next].text.trim()
+                        if (nextText.startsWith("[") && nextText.endsWith("]")) {
+                            desktopEnd = next
+                            break
+                        }
+                    }
+                    break
+                }
+            }
+        }
+
+        if (desktopHeader < 0) {
+            val prefix = if (contents.isEmpty()) "" else if (lines.lastOrNull()?.ending.isNullOrEmpty()) newline else ""
+            return contents + prefix + "[Desktop Entry]" + newline + execValue(executable, null) + newline
+        }
+
+        var execIndex = -1
+        for (index in desktopHeader + 1 until desktopEnd) {
+            val line = lines[index].text
+            if (line.trimStart().startsWith("Exec=")) {
+                execIndex = index
+                break
+            }
+        }
+        if (execIndex >= 0) {
+            val originalLine = lines[execIndex].text
+            val leading = originalLine.takeWhile(Char::isWhitespace)
+            val oldValue = originalLine.trimStart().substringAfter("Exec=", "")
+            lines[execIndex] = DesktopLine(leading + execValue(executable, oldValue), lines[execIndex].ending)
+        } else {
+            val header = lines[desktopHeader]
+            if (header.ending.isEmpty()) lines[desktopHeader] = header.copy(ending = newline)
+            lines.add(desktopHeader + 1, DesktopLine(execValue(executable, null), newline))
+        }
+        return lines.joinToString("") { it.text + it.ending }
+    }
+
+    private fun execValue(executable: String, previous: String?): String {
+        if (previous == null) return "Exec=wine \"$executable\""
+        val wineAt = previous.lastIndexOf("wine ")
+        val prefix = if (wineAt >= 0) previous.substring(0, wineAt + 5) else "wine "
+        val command = if (wineAt >= 0) previous.substring(wineAt + 5) else ""
+        val argumentStart = if (command.trimStart().startsWith("\"")) {
+            command.indexOf('"', command.indexOf('"') + 1).takeIf { it >= 0 }?.plus(1)
+        } else {
+            command.indexOfFirst(Char::isWhitespace).takeIf { it >= 0 }
+        }
+        val arguments = argumentStart?.let { command.substring(it) }.orEmpty()
+        return "Exec=" + prefix + "\"$executable\"" + arguments
+    }
+
+    private fun executablePart(path: String): String {
+        val trimmed = path.trim()
+        if (trimmed.startsWith('"')) {
+            val close = trimmed.indexOf('"', 1)
+            if (close > 0) return trimmed.substring(1, close)
+        }
+        val lower = trimmed.lowercase(Locale.ROOT)
+        val end = listOf(".exe", ".bat", ".cmd", ".msi", ".lnk")
+            .mapNotNull { ext -> lower.indexOf(ext).takeIf { it >= 0 }?.plus(ext.length) }
+            .minOrNull()
+        return if (end == null) trimmed else trimmed.substring(0, end).trim()
+    }
+
+    private data class DesktopLine(val text: String, val ending: String)
+
+    private fun splitLines(contents: String): MutableList<DesktopLine> {
+        val result = ArrayList<DesktopLine>()
+        var start = 0
+        var index = 0
+        while (index < contents.length) {
+            if (contents[index] == '\n' || contents[index] == '\r') {
+                val ending = if (contents[index] == '\r' && index + 1 < contents.length && contents[index + 1] == '\n') "\r\n" else contents[index].toString()
+                result += DesktopLine(contents.substring(start, index), ending)
+                index += ending.length
+                start = index
+            } else index++
+        }
+        if (start < contents.length) result += DesktopLine(contents.substring(start), "")
+        return result
     }
 }
