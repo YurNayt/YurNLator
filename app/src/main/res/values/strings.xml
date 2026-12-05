@@ -341,6 +341,7 @@
     <string name="add_to_home_screen">Add to Home Screen</string>
     <string name="shortcut_not_available">This shortcut is no longer available. Please delete or recreate it.</string>
     <string name="shortcut_executable_missing">This shortcut has no valid executable path. Open its settings and select an EXE.</string>
+    <string name="shortcut_executable_save_failed">Could not save the selected executable. Check that the shortcut file is writable and try again.</string>
     <string name="enable_file_provider">Enable File Provider</string>
     <string name="take_effect_next_startup">This option will take effect at the next startup.</string>
     <string name="imagefs">Imagefs</string>

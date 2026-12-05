@@ -273,6 +273,7 @@
     <string name="add_to_home_screen">Добавить на главный экран</string>
     <string name="shortcut_not_available">Этот ярлык больше недоступен. Удалите или создайте его заново.</string>
     <string name="shortcut_executable_missing">У ярлыка не указан корректный исполняемый файл. Откройте его настройки и выберите EXE.</string>
+    <string name="shortcut_executable_save_failed">Не удалось сохранить исполняемый файл. Проверьте доступ к файлу ярлыка и повторите попытку.</string>
     <string name="enable_file_provider">Включить File Provider</string>
     <string name="take_effect_next_startup">Настройка вступит в силу при следующем запуске.</string>
     <string name="imagefs">Imagefs</string>
