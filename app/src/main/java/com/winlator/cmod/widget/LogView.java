@@ -236,7 +236,10 @@ public class LogView extends View {
     }
 
     public static void setFilename(String file) {
-        fileName = file.substring(0, file.lastIndexOf("."));
+        String clean = file == null ? "" : file.trim();
+        int extension = clean.lastIndexOf(".");
+        fileName = extension > 0 ? clean.substring(0, extension) : clean;
+        if (fileName.isEmpty()) fileName = "wfm";
     }
 
     public static File getLogFile(Context context) {

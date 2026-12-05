@@ -55,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -104,19 +105,44 @@ interface GameDetailCallbacks {
  */
 object GameDetailComposeHost {
     @JvmStatic
-    fun create(context: Context, title: String, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean,
-               shortcut: Shortcut?, callbacks: GameDetailCallbacks): ComposeView {
+    fun create(context: Context, state: GameDetailUiState, callbacks: GameDetailCallbacks): ComposeView {
         applyAppFullscreen(context as? MainActivity)
         return ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { WinZTheme { GameDetailScreen(title, subtitle, artworkPath, fallback, favorite, shortcut, callbacks) } }
+            setContent { WinZTheme { GameDetailScreen(state, callbacks) } }
         }
     }
 }
 
+class GameDetailUiState(
+    title: String,
+    subtitle: String,
+    artworkPath: String?,
+    fallback: Bitmap?,
+    favorite: Boolean,
+    shortcut: Shortcut?
+) {
+    val title: MutableState<String> = mutableStateOf(title)
+    val subtitle: MutableState<String> = mutableStateOf(subtitle)
+    val artworkPath: MutableState<String?> = mutableStateOf(artworkPath)
+    val fallback: MutableState<Bitmap?> = mutableStateOf(fallback)
+    val favorite: MutableState<Boolean> = mutableStateOf(favorite)
+
+    // Keep the displayed stats source stable during rename; stats migration is a separate task.
+    val statsShortcut: Shortcut? = shortcut
+
+    fun updateTitle(title: String) {
+        this.title.value = title
+    }
+}
+
 @Composable
-private fun GameDetailScreen(title: String, subtitle: String, artworkPath: String?, fallback: Bitmap?, initialFavorite: Boolean,
-                             shortcut: Shortcut?, callbacks: GameDetailCallbacks) {
+private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCallbacks) {
+    val title = state.title.value
+    val subtitle = state.subtitle.value
+    val artworkPath = state.artworkPath.value
+    val fallback = state.fallback.value
+    val shortcut = state.statsShortcut
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val activity = LocalContext.current as? MainActivity
     val context = LocalContext.current.applicationContext
@@ -146,8 +172,8 @@ private fun GameDetailScreen(title: String, subtitle: String, artworkPath: Strin
         value = basic
         value = basic.copy(sizeText = withContext(Dispatchers.IO) { GameStatsLoader.size(context, shortcut) })
     }
-    var favorite by remember(initialFavorite) { mutableStateOf(initialFavorite) }
-    val toggle = { favorite = !favorite; callbacks.onFavorite(favorite) }
+    val favorite = state.favorite.value
+    val toggle = { state.favorite.value = !state.favorite.value; callbacks.onFavorite(state.favorite.value) }
     if (landscape) LandscapeDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
     else PortraitDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
 }

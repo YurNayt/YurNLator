@@ -477,7 +477,13 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut, val initialTitle: St
 }
 
 @Composable
-internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () -> Unit) {
+internal fun ShortcutEditorV2(
+    fragment: Fragment,
+    shortcut: Shortcut,
+    onRenamed: (Shortcut) -> Unit,
+    onEditorClosed: () -> Unit,
+    close: () -> Unit
+) {
     val context = fragment.requireContext()
     val wineContents = remember(context) { com.winlator.cmod.contents.ContentsManager(context).apply { syncContents() } }
     val state = remember(shortcut.file.path) {
@@ -603,7 +609,6 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     }
 
     fun closeEditor() {
-        var didRename = false
         if (state.name != state.initialTitle) {
             val result = ShortcutRenamer.rename(shortcut, state.name)
             if (!result.succeeded()) {
@@ -616,12 +621,12 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
                 close()
                 return
             }
-            if (result.status == ShortcutRenamer.Status.RENAMED && fragment is ShortcutsFragment) {
-                fragment.onShortcutRenamed(result.shortcut)
-                didRename = true
-            }
+            if (result.status == ShortcutRenamer.Status.RENAMED) {
+                onRenamed(result.shortcut)
+            } else onEditorClosed()
+        } else {
+            onEditorClosed()
         }
-        if (!didRename && fragment is ShortcutsFragment) fragment.loadShortcutsList()
         close()
     }
 

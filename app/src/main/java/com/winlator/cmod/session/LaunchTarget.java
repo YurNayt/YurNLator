@@ -28,10 +28,14 @@ public final class LaunchTarget {
         this.shortcutName = shortcutName;
     }
 
-    /** Null when no such container exists (the screen then closes). */
+    /** Null when the requested container or shortcut is unavailable (the screen then closes). */
     public static LaunchTarget resolve(Intent intent, ContainerManager containerManager) {
         String shortcutPath = intent.getStringExtra("shortcut_path");
-        boolean hasShortcut = shortcutPath != null && !shortcutPath.isEmpty();
+        boolean hasShortcut = intent.hasExtra("shortcut_path");
+        if (hasShortcut && !isValidShortcutPath(shortcutPath)) {
+            Log.w(TAG, "Refusing to launch missing or invalid shortcut: " + shortcutPath);
+            return null;
+        }
 
         int containerId = intent.getIntExtra("container_id", 0);
         if (containerId == 0 && hasShortcut) containerId = DesktopFile.containerId(new File(shortcutPath));
@@ -44,5 +48,12 @@ public final class LaunchTarget {
         if (container == null) return null;
         Shortcut shortcut = hasShortcut ? new Shortcut(container, new File(shortcutPath)) : null;
         return new LaunchTarget(container, shortcut, name);
+    }
+
+    /** A present shortcut extra must resolve to a real desktop file; absence still means container launch. */
+    public static boolean isValidShortcutPath(String shortcutPath) {
+        if (shortcutPath == null || shortcutPath.trim().isEmpty()) return false;
+        File file = new File(shortcutPath);
+        return file.isFile() && file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".desktop");
     }
 }

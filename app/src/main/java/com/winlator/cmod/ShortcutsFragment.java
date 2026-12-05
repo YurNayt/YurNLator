@@ -47,6 +47,7 @@ import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contentdialog.ContentDialog;
 import com.winlator.cmod.ui.shortcut.ShortcutSettingsComposeDialog;
+import com.winlator.cmod.ui.shortcut.ShortcutRenameEvent;
 import com.winlator.cmod.core.ExeIconExtractor;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.GameTitleGuess;
@@ -115,6 +116,16 @@ public class ShortcutsFragment extends Fragment {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setHasOptionsMenu(true);
+
+        // FragmentResult is held by this shared manager until this fragment reaches STARTED.
+        // Use the Fragment lifecycle (not the view lifecycle), since landscape navigation may
+        // temporarily remove the library view while GameDetailFragment is on the back stack.
+        getParentFragmentManager().setFragmentResultListener(
+                ShortcutRenameEvent.REQUEST_KEY, this, (requestKey, result) -> {
+                    String recordId = result.getString(ShortcutRenameEvent.RECORD_ID);
+                    String newPath = result.getString(ShortcutRenameEvent.SHORTCUT_PATH);
+                    if (recordId != null && !recordId.isEmpty()) onShortcutRenameResult(recordId, newPath);
+                });
 
         iconPickerLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
             if (uri != null && shortcutForIconUpdate != null) {
@@ -462,15 +473,27 @@ public class ShortcutsFragment extends Fragment {
         publishLibraryItems();
     }
 
-    /** Refreshes the library and the existing Android pin after a successful shortcut rename. */
-    public void onShortcutRenamed(Shortcut shortcut) {
+    /** Resolves the renamed record again, then refreshes the library and its existing Android pin. */
+    private void onShortcutRenameResult(String recordId, String expectedPath) {
+        if (libraryController != null) libraryController.setSelectedRecordId(recordId);
         loadShortcutsList();
-        if (shortcut == null) return;
+        Shortcut shortcut = null;
+        for (Shortcut candidate : allShortcuts) {
+            if (recordId.equals(candidate.getRecordId())) {
+                shortcut = candidate;
+                break;
+            }
+        }
+        if (shortcut == null || shortcut.file == null || !shortcut.file.isFile()) return;
+        // The recordId is authoritative; a different current path is valid if a later rename
+        // completed before this queued event was delivered.
+        if (expectedPath != null && !expectedPath.equals(shortcut.file.getPath())) {
+            android.util.Log.d(TAG, "Rename event path is stale; using current record path " + shortcut.file.getPath());
+        }
         Bitmap bitmap = shortcut.icon;
         if (bitmap == null) bitmap = BitmapFactory.decodeResource(getResources(), R.drawable.icon_wine);
         String title = com.winlator.cmod.store.GameMetadata.displayName(requireContext(), shortcut);
-        updateShortcutOnScreen(title, title, shortcut.container.id, shortcut.file.getPath(),
-                Icon.createWithBitmap(bitmap), shortcut.getExtra("uuid"));
+        updatePinnedShortcut(shortcut, title, Icon.createWithBitmap(bitmap));
     }
 
     private Shortcut findShortcut(String shortcutPath) {
@@ -557,7 +580,7 @@ public class ShortcutsFragment extends Fragment {
             getParentFragmentManager().beginTransaction()
                     .setCustomAnimations(R.anim.nav_enter, R.anim.nav_exit, R.anim.nav_enter, R.anim.nav_exit)
                     .addToBackStack(null)
-                    .replace(R.id.FLFragmentContainer, new GameDetailFragment(shortcut.file.getPath()))
+                    .replace(R.id.FLFragmentContainer, new GameDetailFragment(shortcut.file.getPath(), shortcut.getRecordId()))
                     .commit();
             return;
         }
@@ -568,7 +591,7 @@ public class ShortcutsFragment extends Fragment {
                 .setReorderingAllowed(true)
                 .setCustomAnimations(R.anim.push_enter, 0, 0, R.anim.pop_exit)
                 .addToBackStack(null)
-                .add(R.id.FLOverlayContainer, new GameDetailFragment(shortcut.file.getPath()))
+                .add(R.id.FLOverlayContainer, new GameDetailFragment(shortcut.file.getPath(), shortcut.getRecordId()))
                 .commit();
     }
 
@@ -633,7 +656,15 @@ public class ShortcutsFragment extends Fragment {
             loadShortcutsList();
         }
         else if (LibraryComposeHost.ACTION_SETTINGS.equals(action)) {
-            ShortcutSettingsComposeDialog.show(this, shortcut);
+            ShortcutSettingsComposeDialog.show(this, shortcut,
+                    renamed -> {
+                        ShortcutRenameEvent.publish(this, renamed);
+                        return kotlin.Unit.INSTANCE;
+                    },
+                    () -> {
+                        loadShortcutsList();
+                        return kotlin.Unit.INSTANCE;
+                    });
         }
         else if (LibraryComposeHost.ACTION_ICON.equals(action)) {
             shortcutForIconUpdate = shortcut;
@@ -763,5 +794,38 @@ public class ShortcutsFragment extends Fragment {
                 }
             }
         } catch (Exception e) {}
+    }
+
+    private void updatePinnedShortcut(Shortcut shortcut, String title, Icon icon) {
+        String uuid = shortcut.getExtra("uuid");
+        if (uuid == null || uuid.isEmpty()) return;
+        ShortcutManager shortcutManager = getSystemService(requireContext(), ShortcutManager.class);
+        if (shortcutManager == null) return;
+        try {
+            for (ShortcutInfo pinned : shortcutManager.getPinnedShortcuts()) {
+                if (!uuid.equals(pinned.getId())) continue;
+                Intent[] intents = pinned.getIntents();
+                if (intents == null || intents.length == 0) {
+                    intents = new Intent[] { pinned.getIntent() };
+                } else {
+                    intents = intents.clone();
+                }
+                for (Intent intent : intents) if (intent == null) return;
+                int last = intents.length - 1;
+                intents[last] = new Intent(intents[last])
+                        .putExtra("container_id", shortcut.container.id)
+                        .putExtra("shortcut_path", shortcut.file.getPath());
+                ShortcutInfo updated = new ShortcutInfo.Builder(requireContext(), pinned.getId())
+                        .setShortLabel(title)
+                        .setLongLabel(title)
+                        .setIcon(icon)
+                        .setIntents(intents)
+                        .build();
+                shortcutManager.updateShortcuts(Collections.singletonList(updated));
+                return;
+            }
+        } catch (Exception e) {
+            android.util.Log.e(TAG, "Could not update pinned shortcut after rename", e);
+        }
     }
 }

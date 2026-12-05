@@ -404,6 +404,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.session.LaunchTarget target =
                 com.winlator.cmod.session.LaunchTarget.resolve(getIntent(), containerManager);
         if (target == null) {
+            if (getIntent().hasExtra("shortcut_path")
+                    && !com.winlator.cmod.session.LaunchTarget.isValidShortcutPath(
+                            getIntent().getStringExtra("shortcut_path"))) {
+                Toast.makeText(this, UiStrings.get(R.string.shortcut_not_available), Toast.LENGTH_LONG).show();
+            }
             finish();
             return false;
         }

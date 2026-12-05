@@ -94,6 +94,21 @@ class LibraryComposeController internal constructor(
             }
         }.apply()
     }
+
+    fun setSelectedRecordId(value: String?) {
+        selectedRecordId.value = value
+        val selected = value?.let { id -> items.value.firstOrNull { it.id == id } }
+        selectedShortcutPath.value = selected?.shortcutPath
+        statePreferences.edit().apply {
+            if (value.isNullOrEmpty()) {
+                remove("selected_shortcut_record_id")
+                remove("selected_shortcut_path")
+            } else {
+                putString("selected_shortcut_record_id", value)
+                if (selected != null) putString("selected_shortcut_path", selected.shortcutPath)
+            }
+        }.apply()
+    }
 }
 
 class LibraryComposeBinding internal constructor(

@@ -86,8 +86,10 @@ public final class SessionLog {
     /** The game's .exe name for the log file ("wfm.exe" for the desktop / file manager). */
     static String executableName(Shortcut shortcut) {
         if (shortcut == null || shortcut.path == null) return "wfm.exe";
-        String clean = shortcut.path.replace("\"", "");
+        String clean = shortcut.path.replace("\"", "").trim();
+        if (clean.isEmpty()) return "wfm.exe";
         int sep = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'));
-        return sep != -1 ? clean.substring(sep + 1) : clean;
+        String basename = sep != -1 ? clean.substring(sep + 1).trim() : clean;
+        return basename.isEmpty() ? "wfm.exe" : basename;
     }
 }

@@ -38,6 +38,7 @@ import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.container.ShortcutRenamer;
+import com.winlator.cmod.ui.shortcut.ShortcutRenameEvent;
 import com.winlator.cmod.contents.ContentProfile;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.contents.Downloader;
@@ -534,7 +535,7 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
                                 ? (syncCpuTopologyChecked ? "1" : "0") : null);
 
                 shortcut.saveData();
-                if (renamed) fragment.onShortcutRenamed(shortcut);
+                if (renamed) ShortcutRenameEvent.publish(fragment, shortcut);
             }
         });
     }
