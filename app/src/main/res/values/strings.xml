@@ -705,4 +705,7 @@ E.g. <b>META</b> for <i>META key</i>, \n
     <string name="chord_add">+ Button chord</string>
     <string name="chord_press_first">Press the button to hold</string>
     <string name="chord_press_second">Now press the button that works together with %1$s</string>
+    <string name="shortcut_name_already_exists">A shortcut with this name already exists.</string>
+    <string name="shortcut_name_invalid">Enter a valid shortcut name.</string>
+    <string name="shortcut_rename_failed">Could not rename the shortcut. The original shortcut was kept.</string>
 </resources>

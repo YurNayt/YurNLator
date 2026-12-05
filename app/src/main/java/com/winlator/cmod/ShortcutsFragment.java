@@ -462,6 +462,17 @@ public class ShortcutsFragment extends Fragment {
         publishLibraryItems();
     }
 
+    /** Refreshes the library and the existing Android pin after a successful shortcut rename. */
+    public void onShortcutRenamed(Shortcut shortcut) {
+        loadShortcutsList();
+        if (shortcut == null) return;
+        Bitmap bitmap = shortcut.icon;
+        if (bitmap == null) bitmap = BitmapFactory.decodeResource(getResources(), R.drawable.icon_wine);
+        String title = com.winlator.cmod.store.GameMetadata.displayName(requireContext(), shortcut);
+        updateShortcutOnScreen(title, title, shortcut.container.id, shortcut.file.getPath(),
+                Icon.createWithBitmap(bitmap), shortcut.getExtra("uuid"));
+    }
+
     private Shortcut findShortcut(String shortcutPath) {
         for (Shortcut shortcut : allShortcuts) {
             if (shortcut.file != null && shortcut.file.getPath().equals(shortcutPath)) return shortcut;

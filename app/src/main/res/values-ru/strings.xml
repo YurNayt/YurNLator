@@ -424,4 +424,7 @@
     <string name="chord_add">+ Сочетание кнопок</string>
     <string name="chord_press_first">Нажмите кнопку, которую нужно держать</string>
     <string name="chord_press_second">Теперь нажмите кнопку, которая сработает вместе с %1$s</string>
+    <string name="shortcut_name_already_exists">Ярлык с таким именем уже существует.</string>
+    <string name="shortcut_name_invalid">Введите допустимое имя ярлыка.</string>
+    <string name="shortcut_rename_failed">Не удалось переименовать ярлык. Исходный ярлык сохранён.</string>
 </resources>

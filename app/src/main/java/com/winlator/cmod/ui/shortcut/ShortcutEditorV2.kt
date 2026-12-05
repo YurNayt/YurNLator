@@ -102,6 +102,7 @@ import com.winlator.cmod.box64.Box64PresetManager
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.container.ShortcutRenamer
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GPUInformation
@@ -602,8 +603,25 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     }
 
     fun closeEditor() {
-        if (state.name != state.initialTitle) renameShortcutV2(shortcut, state.name)
-        if (fragment is ShortcutsFragment) fragment.loadShortcutsList()
+        var didRename = false
+        if (state.name != state.initialTitle) {
+            val result = ShortcutRenamer.rename(shortcut, state.name)
+            if (!result.succeeded()) {
+                val message = when (result.status) {
+                    ShortcutRenamer.Status.NAME_TAKEN -> R.string.shortcut_name_already_exists
+                    ShortcutRenamer.Status.INVALID_NAME -> R.string.shortcut_name_invalid
+                    else -> R.string.shortcut_rename_failed
+                }
+                Toast.makeText(context, context.getString(message), Toast.LENGTH_LONG).show()
+                close()
+                return
+            }
+            if (result.status == ShortcutRenamer.Status.RENAMED && fragment is ShortcutsFragment) {
+                fragment.onShortcutRenamed(result.shortcut)
+                didRename = true
+            }
+        }
+        if (!didRename && fragment is ShortcutsFragment) fragment.loadShortcutsList()
         close()
     }
 
@@ -1316,12 +1334,4 @@ private fun parseShortcutComponentsV2(raw: String): Map<String, Int> {
     }
     shortcutComponentRowsV2.forEach { (key, _) -> result.putIfAbsent(key, 0) }
     return result
-}
-
-private fun renameShortcutV2(shortcut: Shortcut, requested: String) {
-    val clean = requested.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
-    if (clean.isBlank() || clean == shortcut.name) return
-    val ext = shortcut.file.extension.takeIf { it.isNotBlank() } ?: "desktop"
-    val target = File(shortcut.file.parentFile, "$clean.$ext")
-    if (!target.exists()) shortcut.file.renameTo(target)
 }

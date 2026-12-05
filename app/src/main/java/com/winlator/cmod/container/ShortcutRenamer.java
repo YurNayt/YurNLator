@@ -1,0 +1,200 @@
+package com.winlator.cmod.container;
+
+import android.util.Log;
+
+import java.io.File;
+import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.UUID;
+
+/** Shared, rollback-safe rename operation for shortcut editors. */
+public final class ShortcutRenamer {
+    private static final String TAG = "ShortcutRenamer";
+
+    public enum Status { RENAMED, UNCHANGED, NAME_TAKEN, INVALID_NAME, FAILED }
+
+    public static final class Result {
+        public final Status status;
+        public final Shortcut shortcut;
+
+        private Result(Status status, Shortcut shortcut) {
+            this.status = status;
+            this.shortcut = shortcut;
+        }
+
+        public boolean succeeded() { return status == Status.RENAMED || status == Status.UNCHANGED; }
+    }
+
+    private ShortcutRenamer() {}
+
+    public static Result rename(Shortcut shortcut, String requestedName) {
+        if (shortcut == null || shortcut.file == null || requestedName == null)
+            return new Result(Status.INVALID_NAME, shortcut);
+
+        String name = requestedName.trim().replaceAll("[\\\\/:*?\"<>|]", "_")
+                .replaceAll("[\\p{Cntrl}]", " ").trim();
+        if (name.isEmpty() || name.equals(".") || name.equals(".."))
+            return new Result(Status.INVALID_NAME, shortcut);
+        if (name.equals(shortcut.name) || name.equals(shortcut.desktopName))
+            return new Result(Status.UNCHANGED, shortcut);
+
+        File source = shortcut.file;
+        File parent = source.getParentFile();
+        if (parent == null || !source.isFile() || !source.getName().endsWith(".desktop"))
+            return new Result(Status.FAILED, shortcut);
+        File target = new File(parent, name + ".desktop");
+        if (target.equals(source)) return new Result(Status.UNCHANGED, shortcut);
+        if (target.exists()) return new Result(Status.NAME_TAKEN, shortcut);
+
+        String oldBase = source.getName().substring(0, source.getName().length() - ".desktop".length());
+        File oldLink = new File(parent, oldBase + ".lnk");
+        File targetLink = new File(parent, name + ".lnk");
+        boolean hasLink = oldLink.isFile();
+        if (hasLink && targetLink.exists()) return new Result(Status.NAME_TAKEN, shortcut);
+
+        File staged = new File(parent, ".shortcut-rename-" + UUID.randomUUID() + ".tmp");
+        File backup = new File(parent, ".shortcut-rename-" + UUID.randomUUID() + ".bak");
+        File backupLink = new File(parent, ".shortcut-link-rename-" + UUID.randomUUID() + ".bak");
+        boolean sourceBackedUp = false;
+        boolean targetCreated = false;
+        boolean linkBackedUp = false;
+        boolean targetLinkCreated = false;
+        try {
+            byte[] original = Files.readAllBytes(source.toPath());
+            byte[] updated = updateDesktopName(original, name);
+            if (updated == null) return new Result(Status.FAILED, shortcut);
+
+            try (FileOutputStream output = new FileOutputStream(staged)) {
+                output.write(updated);
+                output.getFD().sync();
+            }
+
+            // All moves stay in the same directory/filesystem. Files.move without REPLACE_EXISTING
+            // also protects against a target created after the initial collision check.
+            Files.move(source.toPath(), backup.toPath());
+            sourceBackedUp = true;
+            Files.move(staged.toPath(), target.toPath());
+            targetCreated = true;
+            if (hasLink) {
+                Files.move(oldLink.toPath(), backupLink.toPath());
+                linkBackedUp = true;
+                Files.move(backupLink.toPath(), targetLink.toPath());
+                linkBackedUp = false;
+                targetLinkCreated = true;
+            }
+
+            Shortcut renamed = new Shortcut(shortcut.container, target);
+            if (!shortcut.getRecordId().equals(renamed.getRecordId())) {
+                if (targetLinkCreated) {
+                    Files.move(targetLink.toPath(), oldLink.toPath());
+                    targetLinkCreated = false;
+                }
+                Files.move(target.toPath(), staged.toPath());
+                targetCreated = false;
+                Files.move(backup.toPath(), source.toPath());
+                sourceBackedUp = false;
+                return new Result(Status.FAILED, shortcut);
+            }
+
+            if (!backup.delete()) Log.w(TAG, "Could not remove rename backup: " + backup);
+            return new Result(Status.RENAMED, renamed);
+        } catch (Exception e) {
+            Log.e(TAG, "Shortcut rename failed", e);
+            if (sourceBackedUp) {
+                try {
+                    if (targetLinkCreated && targetLink.exists()) Files.move(targetLink.toPath(), oldLink.toPath());
+                    else if (linkBackedUp && backupLink.exists() && !oldLink.exists()) Files.move(backupLink.toPath(), oldLink.toPath());
+                    if (targetCreated && target.exists() && !staged.exists()) Files.move(target.toPath(), staged.toPath());
+                    if (!source.exists()) Files.move(backup.toPath(), source.toPath());
+                } catch (Exception rollbackError) {
+                    Log.e(TAG, "Could not fully roll back shortcut rename; original remains in backup files", rollbackError);
+                }
+            }
+            return new Result(Status.FAILED, shortcut);
+        } finally {
+            if (staged.exists() && !staged.delete()) Log.w(TAG, "Could not remove rename temp: " + staged);
+            if (!sourceBackedUp && backup.exists() && !backup.delete()) Log.w(TAG, "Could not remove rename backup: " + backup);
+            if (!linkBackedUp && backupLink.exists() && !backupLink.delete()) Log.w(TAG, "Could not remove link rename backup: " + backupLink);
+        }
+    }
+
+    /** Replaces only Name entries in [Desktop Entry], preserving all other bytes and line endings. */
+    private static byte[] updateDesktopName(byte[] bytes, String name) {
+        byte[] replacement = name.getBytes(StandardCharsets.UTF_8);
+        byte[] lf = new byte[] {'\n'};
+        byte[] crlf = new byte[] {'\r', '\n'};
+        byte[] lineEnding = indexOf(bytes, crlf) >= 0 ? crlf : lf;
+        String section = "";
+        boolean desktopSectionFound = false;
+        boolean nameFound = false;
+        ByteArrayOutputStream output = new ByteArrayOutputStream(bytes.length + replacement.length + lineEnding.length);
+        int start = 0;
+        while (start < bytes.length) {
+            int lineEnd = start;
+            while (lineEnd < bytes.length && bytes[lineEnd] != '\n' && bytes[lineEnd] != '\r') lineEnd++;
+            int end = lineEnd;
+            if (end < bytes.length && bytes[end] == '\r') end++;
+            if (end < bytes.length && bytes[end] == '\n') end++;
+
+            String line = new String(bytes, start, lineEnd - start, StandardCharsets.UTF_8);
+            String trimmed = line.trim();
+            String header = trimmed.replace("\uFEFF", "");
+            if (header.startsWith("[") && header.endsWith("]")) {
+                if (section.equals("Desktop Entry") && !nameFound) {
+                    appendName(output, replacement, lineEnding);
+                    nameFound = true;
+                }
+                section = header.substring(1, header.length() - 1);
+                if (section.equals("Desktop Entry")) desktopSectionFound = true;
+            } else if (section.equals("Desktop Entry")) {
+                int first = start;
+                while (first < lineEnd && (bytes[first] == ' ' || bytes[first] == '\t')) first++;
+                if (startsWith(bytes, first, lineEnd, "Name=")) {
+                    output.write(bytes, start, first - start);
+                    writeAscii(output, "Name=");
+                    output.write(replacement, 0, replacement.length);
+                    nameFound = true;
+                    output.write(bytes, lineEnd, end - lineEnd);
+                } else output.write(bytes, start, end - start);
+                start = end;
+                continue;
+            }
+            output.write(bytes, start, end - start);
+            start = end;
+        }
+        if (!desktopSectionFound) return null;
+        if (!nameFound) {
+            byte[] written = output.toByteArray();
+            if (written.length > 0 && written[written.length - 1] != '\n' && written[written.length - 1] != '\r') output.write(lineEnding, 0, lineEnding.length);
+            appendName(output, replacement, lineEnding);
+        }
+        return output.toByteArray();
+    }
+
+    private static void appendName(ByteArrayOutputStream output, byte[] name, byte[] lineEnding) {
+        writeAscii(output, "Name=");
+        output.write(name, 0, name.length);
+        output.write(lineEnding, 0, lineEnding.length);
+    }
+
+    private static void writeAscii(ByteArrayOutputStream output, String value) {
+        byte[] bytes = value.getBytes(StandardCharsets.US_ASCII);
+        output.write(bytes, 0, bytes.length);
+    }
+
+    private static boolean startsWith(byte[] bytes, int start, int end, String value) {
+        if (end - start < value.length()) return false;
+        for (int i = 0; i < value.length(); i++) if (bytes[start + i] != (byte) value.charAt(i)) return false;
+        return true;
+    }
+
+    private static int indexOf(byte[] bytes, byte[] value) {
+        outer: for (int i = 0; i <= bytes.length - value.length; i++) {
+            for (int j = 0; j < value.length; j++) if (bytes[i + j] != value[j]) continue outer;
+            return i;
+        }
+        return -1;
+    }
+}

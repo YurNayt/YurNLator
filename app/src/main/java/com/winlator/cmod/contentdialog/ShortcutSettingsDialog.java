@@ -37,6 +37,7 @@ import com.winlator.cmod.box64.Box64PresetManager;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
+import com.winlator.cmod.container.ShortcutRenamer;
 import com.winlator.cmod.contents.ContentProfile;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.contents.Downloader;
@@ -57,7 +58,6 @@ import com.winlator.cmod.widget.EnvVarsView;
 import com.winlator.cmod.winhandler.WinHandler;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -69,7 +69,7 @@ import java.util.function.Supplier;
 
 public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigDialog.ContentInstallHost {
     private final ShortcutsFragment fragment;
-    private final Shortcut shortcut;
+    private Shortcut shortcut;
     private InputControlsManager inputControlsManager;
     private TextView tvGraphicsDriverVersion;
     private String box64Version;
@@ -429,12 +429,24 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
 
         setOnConfirmCallback(() -> {
             String name = etName.getText().toString().trim();
-            boolean nameChanged = !shortcut.name.equals(name) && !name.isEmpty();
+            boolean nameChanged = !shortcut.name.equals(name);
+            boolean renamed = false;
+            boolean renamingSuccess = true;
             if (nameChanged) {
-                renameShortcut(name);
+                ShortcutRenamer.Result result = ShortcutRenamer.rename(shortcut, name);
+                if (!result.succeeded()) {
+                    int message = result.status == ShortcutRenamer.Status.NAME_TAKEN
+                            ? R.string.shortcut_name_already_exists
+                            : result.status == ShortcutRenamer.Status.INVALID_NAME
+                            ? R.string.shortcut_name_invalid
+                            : R.string.shortcut_rename_failed;
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+                    renamingSuccess = false;
+                } else {
+                    renamed = result.status == ShortcutRenamer.Status.RENAMED;
+                    shortcut = result.shortcut;
+                }
             }
-            boolean renamingSuccess = !nameChanged || new File(shortcut.file.getParent(), name + ".desktop").exists();
-
             if (renamingSuccess) {
                 String graphicsDriver = StringUtils.parseIdentifier(sGraphicsDriver.getSelectedItem());
                 String graphicsDriverConfig = vGraphicsDriverConfig.getTag().toString();
@@ -521,6 +533,7 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
                                 ? (syncCpuTopologyChecked ? "1" : "0") : null);
 
                 shortcut.saveData();
+                if (renamed) fragment.onShortcutRenamed(shortcut);
             }
         });
     }
@@ -657,41 +670,6 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
         if (extraValue.isEmpty() && containerValue.equals(newValue))
             return;
         shortcut.putExtra(extraName, newValue);
-    }
-
-    private void renameShortcut(String newName) {
-        File parent = shortcut.file.getParentFile();
-        File oldDesktopFile = shortcut.file;
-        File newDesktopFile = new File(parent, newName + ".desktop");
-        if (!newDesktopFile.isFile() && oldDesktopFile.renameTo(newDesktopFile)) {
-            updateShortcutFileReference(newDesktopFile);
-            deleteOldFileIfExists(oldDesktopFile);
-        }
-        File linkFile = new File(parent, shortcut.name + ".lnk");
-        if (linkFile.isFile()) {
-            File newLinkFile = new File(parent, newName + ".lnk");
-            if (!newLinkFile.isFile()) linkFile.renameTo(newLinkFile);
-        }
-
-        fragment.loadShortcutsList();
-        fragment.updateShortcutOnScreen(newName, newName, shortcut.container.id, newDesktopFile.getAbsolutePath(),
-                Icon.createWithBitmap(shortcut.icon), shortcut.getExtra("uuid"));
-    }
-    private void deleteOldFileIfExists(File oldFile) {
-        if (oldFile.exists()) {
-            if (!oldFile.delete()) {
-                Log.e("ShortcutSettingsDialog", "Failed to delete old file: " + oldFile.getPath());
-            }
-        }
-    }
-    private void updateShortcutFileReference(File newFile) {
-        try {
-            Field fileField = Shortcut.class.getDeclaredField("file");
-            fileField.setAccessible(true);
-            fileField.set(shortcut, newFile);
-        } catch (NoSuchFieldException | IllegalAccessException e) {
-            Log.e("ShortcutSettingsDialog", "Error updating shortcut file reference", e);
-        }
     }
 
     private EnvVarsView createEnvVarsTab() {

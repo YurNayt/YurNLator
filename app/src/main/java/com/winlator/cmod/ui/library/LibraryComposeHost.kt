@@ -48,12 +48,26 @@ class LibraryComposeController internal constructor(
     private val selectedShortcutPath: MutableState<String?>
 ) {
     private val statePreferences = context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
+    private val selectedRecordId = mutableStateOf(statePreferences.getString("selected_shortcut_record_id", null))
     private val metadataGeneration = AtomicInteger(0)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun setItems(value: List<LibraryItem>) {
         val snapshot = value.toList()
+        val currentPath = selectedShortcutPath.value
+        val stableId = items.value.firstOrNull { it.shortcutPath == currentPath }?.id
+            ?: selectedRecordId.value
+        if (stableId != null) selectedRecordId.value = stableId
         items.value = snapshot
+        val selected = stableId?.let { id -> snapshot.firstOrNull { it.id == id } }
+            ?: snapshot.firstOrNull { it.shortcutPath == currentPath }
+        if (selected != null) {
+            selectedShortcutPath.value = selected.shortcutPath
+            statePreferences.edit()
+                .putString("selected_shortcut_record_id", selected.id)
+                .putString("selected_shortcut_path", selected.shortcutPath)
+                .apply()
+        }
         val generation = metadataGeneration.incrementAndGet()
         Thread {
             val resolved = resolveLibraryEnvironmentLabels(context, snapshot)
@@ -68,9 +82,16 @@ class LibraryComposeController internal constructor(
 
     fun setSelectedShortcutPath(value: String?) {
         selectedShortcutPath.value = value
+        val selected = value?.let { path -> items.value.firstOrNull { it.shortcutPath == path } }
+        if (selected != null) selectedRecordId.value = selected.id
         statePreferences.edit().apply {
-            if (value.isNullOrEmpty()) remove("selected_shortcut_path")
-            else putString("selected_shortcut_path", value)
+            if (value.isNullOrEmpty()) {
+                remove("selected_shortcut_path")
+                remove("selected_shortcut_record_id")
+            } else {
+                putString("selected_shortcut_path", value)
+                selected?.let { putString("selected_shortcut_record_id", it.id) }
+            }
         }.apply()
     }
 }
