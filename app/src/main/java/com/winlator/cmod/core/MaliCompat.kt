@@ -48,6 +48,7 @@ object MaliCompat {
             // Turnip / Qualcomm drivers load only on Adreno; PanVK (Mesa for Mali) is the exception.
             "adrenotools" -> n == "system" || Regex("panvk|panfrost|kbase|fourfect").containsMatchIn(n)
             "dxvk" -> {
+                if (Regex("\\ba6xx\\b").containsMatchIn(n)) return false
                 if ("d8vk" in n || "sarek" in n) return true
                 if (adrenoOnly.containsMatchIn(n)) return false
                 true

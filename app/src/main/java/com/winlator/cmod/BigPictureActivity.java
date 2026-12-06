@@ -65,7 +65,9 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Executors;
 
 import okhttp3.OkHttpClient;
@@ -88,6 +90,7 @@ public class BigPictureActivity extends AppCompatActivity {
     private RecyclerView recyclerView;
     private ContainerManager manager;
     private BigPictureAdapter adapter;
+    private Map<String, String> displayNames = Collections.emptyMap();
     private ImageButton playButton;
 
     private Shortcut currentShortcut;
@@ -824,6 +827,12 @@ public class BigPictureActivity extends AppCompatActivity {
 
     private void loadShortcutsList() {
         List<Shortcut> shortcuts = manager.loadShortcuts();
+        try {
+            displayNames = com.winlator.cmod.store.GameMetadata.displayNames(this, shortcuts);
+        } catch (RuntimeException e) {
+            Log.w("BigPictureActivity", "Could not resolve shortcut display names", e);
+            displayNames = Collections.emptyMap();
+        }
         emptyStateTextView = findViewById(R.id.TVEmptyState);
 
         if (shortcuts.isEmpty()) {
@@ -848,7 +857,8 @@ public class BigPictureActivity extends AppCompatActivity {
 
         Log.d("BigPictureActivity", "Loaded cover art path: " + shortcut.getCustomCoverArtPath());
 
-        gameTitleView.setText(shortcut.name);
+        String displayName = displayNames.get(shortcut.getRecordId());
+        gameTitleView.setText(displayName == null || displayName.isEmpty() ? shortcut.name : displayName);
 
         SharedPreferences playtimePrefs = getSharedPreferences("playtime_stats", Context.MODE_PRIVATE);
         long totalPlaytime = playtimePrefs.getLong(shortcut.name + "_playtime", 0);

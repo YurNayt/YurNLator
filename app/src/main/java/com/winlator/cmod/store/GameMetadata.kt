@@ -20,20 +20,98 @@ object GameMetadata {
     private val exeTitles = ConcurrentHashMap<File, Title>()
 
     @JvmStatic
-    fun displayName(context: Context, shortcut: Shortcut): String {
+    fun displayName(context: Context, shortcut: Shortcut): String = resolveDisplayName(context, shortcut, false).first
+
+    private fun resolveDisplayName(context: Context, shortcut: Shortcut, includeExecutable: Boolean): Pair<String, File?> {
         val name = shortcut.name
         val written = shortcut.desktopName
-        if (written.isNotBlank() && !StoreShortcuts.hasGeneratedName(name, written)) return name
+        val exe = if (includeExecutable) GameFiles.executable(shortcut) else null
+        // An explicit rename is authoritative. Store and executable metadata must not
+        // replace a title the user deliberately chose.
+        if (shortcut.getExtra("userRenamed") == "true") return (written.ifBlank { name }) to exe
+        if (written.isNotBlank() && !StoreShortcuts.hasGeneratedName(name, written)) return name to exe
 
-        val exe = GameFiles.executable(shortcut)
-        val install = findInstall(context, shortcut, exe)
-        install?.title?.let { return it }
+        val resolvedExe = if (includeExecutable) exe else GameFiles.executable(shortcut)
+        val install = findInstall(context, shortcut, resolvedExe)
+        install?.title?.let { return it to resolvedExe }
         val fallback = written.ifBlank { name }
         val label = fallback.replace(Regex("""\.(exe|bat|cmd)$""", RegexOption.IGNORE_CASE), "")
-        if (exe != null && (identity(label) == identity(exe.nameWithoutExtension) || fallback == install?.id)) {
-            return localTitle(shortcut.container, exe)
+        if (resolvedExe != null && (identity(label) == identity(resolvedExe.nameWithoutExtension) || fallback == install?.id)) {
+            return localTitle(shortcut.container, resolvedExe) to resolvedExe
         }
-        return fallback
+        return fallback to resolvedExe
+    }
+
+    /**
+     * Resolves presentation-only titles for a complete shortcut collection. The returned
+     * values are keyed by recordId; no disambiguated title is written back to a shortcut.
+     */
+    @JvmStatic
+    fun displayNames(context: Context, shortcuts: List<Shortcut>): Map<String, String> {
+        if (shortcuts.isEmpty()) return emptyMap()
+        val recordIds = shortcuts.map(Shortcut::getRecordId)
+        require(recordIds.all(String::isNotBlank)) {
+            "Cannot resolve shortcut display names without migrated recordId values"
+        }
+        require(recordIds.size == recordIds.toSet().size) {
+            "Cannot resolve shortcut display names when recordId values are duplicated"
+        }
+
+        data class Candidate(
+            val shortcut: Shortcut,
+            val base: String,
+            val exe: File?,
+            var qualifierLevel: Int = 0,
+            var display: String = base
+        )
+
+        val candidates = shortcuts.map { shortcut ->
+            val (resolvedName, exe) = resolveDisplayName(context, shortcut, true)
+            val base = resolvedName.ifBlank { shortcut.name }
+            Candidate(shortcut, base, exe)
+        }
+
+        // Advance only records that currently collide. This leaves every unique base title
+        // untouched and makes the result independent of list order.
+        repeat(candidates.size + 1) {
+            val collisions = candidates.groupBy { displayIdentity(it.display) }
+                .filterKeys { it.isNotEmpty() }
+                .values.filter { it.size > 1 }
+            if (collisions.isEmpty()) return candidates.associate { it.shortcut.getRecordId() to it.display }
+
+            for (group in collisions) {
+                for (candidate in group) {
+                    candidate.qualifierLevel++
+                    val qualifier = when (candidate.qualifierLevel) {
+                        1 -> candidate.exe?.name?.takeIf(String::isNotBlank) ?: "EXE"
+                        2 -> candidate.exe?.parentFile?.name?.takeIf(String::isNotBlank)
+                            ?: candidate.shortcut.container?.name?.takeIf(String::isNotBlank) ?: "папка"
+                        3 -> pathQualifier(candidate.exe)
+                            ?: candidate.shortcut.container?.name?.takeIf(String::isNotBlank) ?: "путь"
+                        4 -> candidate.shortcut.container?.name?.takeIf(String::isNotBlank) ?: "контейнер"
+                        else -> {
+                            val recordId = candidate.shortcut.getRecordId()
+                            val otherIds = group.asSequence()
+                                .filter { it !== candidate }
+                                .map { it.shortcut.getRecordId() }
+                                .toList()
+                            val prefixLength = (6..recordId.length).firstOrNull { length ->
+                                otherIds.none { it.startsWith(recordId.take(length), ignoreCase = true) }
+                            } ?: recordId.length
+                            "ID-${recordId.take(prefixLength).ifBlank { "unknown" }}"
+                        }
+                    }
+                    candidate.display = "${candidate.base} ($qualifier)"
+                }
+            }
+        }
+
+        // recordId is expected to be unique after migration; retain it in the final label
+        // even in the unlikely event that pathological input still collided above.
+        return candidates.associate { candidate ->
+            candidate.shortcut.getRecordId() to
+                if (candidate.qualifierLevel > 4) candidate.display else "${candidate.display} (${candidate.shortcut.getRecordId()})"
+        }
     }
 
     @JvmStatic
@@ -98,4 +176,15 @@ object GameMetadata {
     }
 
     private fun identity(value: String) = value.filter(Char::isLetterOrDigit).lowercase(Locale.ROOT)
+
+    private fun displayIdentity(value: String) = value.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
+
+    private fun pathQualifier(exe: File?): String? {
+        exe ?: return null
+        val path = runCatching { exe.canonicalPath }.getOrDefault(exe.absolutePath)
+            .replace('\\', '/')
+            .trim('/')
+        val parts = path.split('/').filter(String::isNotBlank)
+        return parts.takeLast(3).joinToString("/").takeIf(String::isNotBlank)
+    }
 }

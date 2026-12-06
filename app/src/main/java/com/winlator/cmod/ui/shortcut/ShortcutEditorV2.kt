@@ -175,14 +175,14 @@ private val execArgumentPresetsV2 = listOf(
 )
 
 
-private class ShortcutEditorStateV2(shortcut: Shortcut, initialTitle: String, runtimeArm64: Boolean) {
+private class ShortcutEditorStateV2(shortcut: Shortcut, initialName: String, runtimeArm64: Boolean) {
     var shortcut by mutableStateOf(shortcut)
     val container: Container = shortcut.container
-    var initialTitle by mutableStateOf(initialTitle)
+    var initialName by mutableStateOf(initialName)
     var wineVersion by mutableStateOf(shortcut.wineVersion)
     var arm64 by mutableStateOf(runtimeArm64)
 
-    var name by mutableStateOf(initialTitle)
+    var name by mutableStateOf(initialName)
     var screen by mutableStateOf(normalizeResolution(shortcut.getExtra("screenSize", container.getScreenSize())))
     var renderer by mutableStateOf(if (shortcut.getUseDisplayX()) "DisplayX" else if (shortcut.getRendererNative()) "EGL" else "Vulkan")
     var presentMode by mutableStateOf(shortcut.getRendererPresentMode())
@@ -494,7 +494,7 @@ internal fun ShortcutEditorV2(
         shortcut.pinWineVersion()
         val arm64 = com.winlator.cmod.core.WineInfo.installedRuntime(context, wineContents, shortcut.wineVersion)?.isArm64EC
             ?: shortcut.wineVersion.contains("arm64ec", true)
-        ShortcutEditorStateV2(shortcut, com.winlator.cmod.store.GameMetadata.displayName(context, shortcut), arm64)
+        ShortcutEditorStateV2(shortcut, shortcut.desktopName.ifBlank { shortcut.name }, arm64)
     }
     val scope = rememberCoroutineScope()
     LaunchedEffect(shortcut.file.path) {
@@ -616,7 +616,7 @@ internal fun ShortcutEditorV2(
         if (finishing) return false
         finishing = true
         var renamed = false
-        if (state.name != state.initialTitle) {
+        if (state.name != state.initialName) {
             val result = try {
                 ShortcutRenamer.rename(state.shortcut, state.name)
             } catch (_: Exception) {
@@ -639,7 +639,7 @@ internal fun ShortcutEditorV2(
                 renamed = true
                 onShortcutChanged(result.shortcut)
             }
-            state.initialTitle = state.name
+            state.initialName = state.name
         }
         if (beforeClose != null && !beforeClose()) {
             finishing = false

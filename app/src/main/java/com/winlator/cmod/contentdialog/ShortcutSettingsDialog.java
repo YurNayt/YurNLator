@@ -105,8 +105,10 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
         applyDynamicStyles(findViewById(R.id.LLContent), isDarkMode);
         tvGraphicsDriverVersion = findViewById(R.id.TVGraphicsDriverVersion);
 
+        final String initialName = shortcut.desktopName == null || shortcut.desktopName.isEmpty()
+                ? shortcut.name : shortcut.desktopName;
         final EditText etName = findViewById(R.id.ETName);
-        etName.setText(shortcut.name);
+        etName.setText(initialName);
 
         final EditText etExecArgs = findViewById(R.id.ETExecArgs);
         etExecArgs.setText(shortcut.getExtra("execArgs"));
@@ -431,7 +433,7 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
 
         setOnConfirmCallback(() -> {
             String name = etName.getText().toString().trim();
-            boolean nameChanged = !shortcut.name.equals(name);
+            boolean nameChanged = !initialName.equals(name);
             boolean renamed = false;
             boolean renamingSuccess = true;
             if (nameChanged) {

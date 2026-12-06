@@ -32,6 +32,8 @@ import com.winlator.cmod.ui.shortcut.ShortcutSettingsComposeDialog;
 import com.winlator.cmod.ui.presets.CommunityPresetsDialog;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 public class GameDetailFragment extends Fragment {
     private static final String ARG_SHORTCUT_PATH = "shortcut_path";
@@ -66,7 +68,8 @@ public class GameDetailFragment extends Fragment {
             recordId = args.getString(ARG_RECORD_ID, recordId);
         }
         ContainerManager manager = new ContainerManager(requireContext());
-        for (Shortcut candidate : manager.loadShortcuts()) {
+        ArrayList<Shortcut> shortcuts = manager.loadShortcuts();
+        for (Shortcut candidate : shortcuts) {
             if (candidate != null && candidate.file != null &&
                     ((!recordId.isEmpty() && recordId.equals(candidate.getRecordId()))
                             || (recordId.isEmpty() && candidate.file.getPath().equals(shortcutPath)))) {
@@ -82,12 +85,12 @@ public class GameDetailFragment extends Fragment {
 
         shortcutPath = shortcut.file.getPath();
         recordId = shortcut.getRecordId();
-        return createDetailContent();
+        return createDetailContent(shortcuts);
     }
 
-    private View createDetailContent() {
+    private View createDetailContent(List<Shortcut> shortcuts) {
         // Portrait: the page covers the top bar, which keeps the library's title for the way back.
-        String title = com.winlator.cmod.store.GameMetadata.displayName(requireContext(), shortcut);
+        String title = resolveDisplayName(shortcut, shortcuts);
         if (isLandscape()) ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(title);
         String baseName = FileUtils.getBasename(shortcut.file.getPath());
         File banner = new File(Environment.getExternalStorageDirectory(),
@@ -161,6 +164,26 @@ public class GameDetailFragment extends Fragment {
         return content;
     }
 
+    private List<Shortcut> loadShortcuts() {
+        try {
+            return new ContainerManager(requireContext()).loadShortcuts();
+        } catch (RuntimeException e) {
+            return java.util.Collections.emptyList();
+        }
+    }
+
+    private String resolveDisplayName(Shortcut target, List<Shortcut> shortcuts) {
+        String fallback = com.winlator.cmod.store.GameMetadata.displayName(requireContext(), target);
+        try {
+            String displayName = com.winlator.cmod.store.GameMetadata
+                    .displayNames(requireContext(), shortcuts)
+                    .get(target.getRecordId());
+            return displayName == null || displayName.isEmpty() ? fallback : displayName;
+        } catch (RuntimeException e) {
+            return fallback;
+        }
+    }
+
     private void onShortcutUpdated(Shortcut renamed) {
         if (renamed == null || renamed.file == null || !renamed.file.isFile()) return;
         shortcut = renamed;
@@ -172,7 +195,7 @@ public class GameDetailFragment extends Fragment {
             args.putString(ARG_RECORD_ID, recordId);
         }
         com.winlator.cmod.ui.shortcut.ShortcutRenameEvent.publish(this, renamed);
-        String title = com.winlator.cmod.store.GameMetadata.displayName(requireContext(), renamed);
+        String title = resolveDisplayName(renamed, loadShortcuts());
         if (detailState != null) detailState.updateTitle(title);
         if (isLandscape() && getActivity() instanceof AppCompatActivity) {
             ((AppCompatActivity) getActivity()).getSupportActionBar().setTitle(
