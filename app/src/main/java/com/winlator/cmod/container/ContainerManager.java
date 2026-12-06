@@ -1,6 +1,9 @@
 package com.winlator.cmod.container;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -21,14 +24,27 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 
 public class ContainerManager {
+    private static final Object SHORTCUT_LOAD_LOCK = new Object();
     private final ArrayList<Container> containers = new ArrayList<>();
     private int maxContainerId = 0;
     private final File homeDir;
@@ -235,19 +251,22 @@ public class ContainerManager {
     }
 
     public ArrayList<Shortcut> loadShortcuts() {
-        ArrayList<Shortcut> shortcuts = new ArrayList<>();
-        ArrayList<Container> orderedContainers = new ArrayList<>(containers);
-        orderedContainers.sort(Comparator.comparingInt(container -> container.id));
-        for (Container container : orderedContainers) {
-            loadContainerShortcuts(container, shortcuts);
-        }
+        synchronized (SHORTCUT_LOAD_LOCK) {
+            ArrayList<Shortcut> shortcuts = new ArrayList<>();
+            ArrayList<Container> orderedContainers = new ArrayList<>(containers);
+            orderedContainers.sort(Comparator.comparingInt(container -> container.id));
+            for (Container container : orderedContainers) {
+                loadContainerShortcuts(container, shortcuts);
+            }
 
-        shortcuts.sort(Comparator.comparing((Shortcut shortcut) -> shortcut.file.getAbsolutePath()));
-        migrateShortcutRecordIds(shortcuts);
-        for (Shortcut shortcut : shortcuts) shortcut.pinWineVersion();
-        shortcuts.sort(Comparator.comparing((Shortcut shortcut) -> shortcut.name)
-                .thenComparing(shortcut -> shortcut.file.getAbsolutePath()));
-        return shortcuts;
+            shortcuts.sort(Comparator.comparing((Shortcut shortcut) -> shortcut.file.getAbsolutePath()));
+            migrateShortcutRecordIds(shortcuts);
+            migrateDuplicateShortcutUuids(shortcuts);
+            for (Shortcut shortcut : shortcuts) shortcut.pinWineVersion();
+            shortcuts.sort(Comparator.comparing((Shortcut shortcut) -> shortcut.name)
+                    .thenComparing(shortcut -> shortcut.file.getAbsolutePath()));
+            return shortcuts;
+        }
     }
 
     private void loadContainerShortcuts(Container container, ArrayList<Shortcut> shortcuts) {
@@ -288,6 +307,221 @@ public class ContainerManager {
             return UUID.fromString(value).toString().equalsIgnoreCase(value);
         } catch (IllegalArgumentException e) {
             return false;
+        }
+    }
+
+    private void migrateDuplicateShortcutUuids(ArrayList<Shortcut> shortcuts) {
+        ShortcutManager shortcutManager = context.getSystemService(ShortcutManager.class);
+        if (shortcutManager == null) {
+            Log.e("ContainerManager", "Cannot migrate duplicate shortcut UUIDs: ShortcutManager unavailable");
+            return;
+        }
+
+        List<ShortcutInfo> pinnedShortcuts;
+        try {
+            pinnedShortcuts = shortcutManager.getPinnedShortcuts();
+        } catch (Exception e) {
+            Log.e("ContainerManager", "Cannot inspect pinned shortcuts; UUID migration skipped", e);
+            return;
+        }
+
+        Map<String, List<Shortcut>> groups = new TreeMap<>();
+        Set<String> usedUuids = new HashSet<>();
+        for (Shortcut shortcut : shortcuts) {
+            String uuid = shortcut.getExtra("uuid");
+            if (uuid == null || uuid.trim().isEmpty()) continue;
+            String normalizedUuid = uuid.toLowerCase(java.util.Locale.ROOT);
+            usedUuids.add(normalizedUuid);
+            groups.computeIfAbsent(normalizedUuid, ignored -> new ArrayList<>()).add(shortcut);
+        }
+
+        Comparator<Shortcut> stableOrder = Comparator
+                .comparingInt((Shortcut shortcut) -> shortcut.container.id)
+                .thenComparing(shortcut -> shortcut.file.getAbsolutePath());
+        for (Map.Entry<String, List<Shortcut>> entry : groups.entrySet()) {
+            List<Shortcut> group = entry.getValue();
+            if (group.size() < 2) continue;
+            group.sort(stableOrder);
+            String duplicatedUuid = group.get(0).getExtra("uuid");
+            Set<String> uuidRepresentations = new HashSet<>();
+            for (Shortcut candidate : group) uuidRepresentations.add(candidate.getExtra("uuid"));
+            if (uuidRepresentations.size() != 1) {
+                Log.w("ContainerManager", "Leaving duplicate shortcut UUID group unchanged because its UUID strings differ: "
+                        + entry.getKey());
+                continue;
+            }
+            List<ShortcutInfo> matchingPins = new ArrayList<>();
+            for (ShortcutInfo pinned : pinnedShortcuts) {
+                if (duplicatedUuid.equals(pinned.getId())) matchingPins.add(pinned);
+            }
+
+            Shortcut owner = matchingPins.isEmpty()
+                    ? group.get(0)
+                    : resolvePinnedUuidOwner(group, matchingPins);
+            if (owner == null) {
+                Log.w("ContainerManager", "Leaving ambiguous duplicate shortcut UUID " + duplicatedUuid
+                        + " unchanged; no pinned Intent uniquely identifies its owner");
+                continue;
+            }
+
+            LinkedHashMap<Shortcut, byte[]> originalFiles = new LinkedHashMap<>();
+            Map<Shortcut, String> originalUuids = new HashMap<>();
+            boolean groupFailed = false;
+            for (Shortcut shortcut : group) {
+                if (shortcut == owner) continue;
+                String newUuid;
+                do {
+                    newUuid = UUID.randomUUID().toString();
+                } while (!usedUuids.add(newUuid.toLowerCase(java.util.Locale.ROOT)));
+
+                try {
+                    byte[] original = Files.readAllBytes(shortcut.file.toPath());
+                    byte[] updated = replaceExtraUuid(original, newUuid);
+                    if (updated == null) throw new IOException("UUID key not found in [Extra Data]");
+                    originalFiles.put(shortcut, original);
+                    originalUuids.put(shortcut, shortcut.getExtra("uuid"));
+                    if (!writeFileAtomically(shortcut.file, updated)) {
+                        throw new IOException("Could not atomically replace shortcut file");
+                    }
+                    shortcut.putExtra("uuid", newUuid);
+                } catch (Exception e) {
+                    Log.e("ContainerManager", "UUID migration failed for " + shortcut.file.getAbsolutePath(), e);
+                    groupFailed = true;
+                    break;
+                }
+            }
+
+            if (groupFailed) {
+                for (Map.Entry<Shortcut, byte[]> changed : originalFiles.entrySet()) {
+                    Shortcut shortcut = changed.getKey();
+                    if (writeFileAtomically(shortcut.file, changed.getValue())) {
+                        shortcut.putExtra("uuid", originalUuids.get(shortcut));
+                    } else {
+                        Log.e("ContainerManager", "Could not roll back UUID migration for "
+                                + shortcut.file.getAbsolutePath());
+                    }
+                }
+            }
+        }
+    }
+
+    private Shortcut resolvePinnedUuidOwner(List<Shortcut> candidates, List<ShortcutInfo> matchingPins) {
+        Shortcut resolvedOwner = null;
+        for (ShortcutInfo pinned : matchingPins) {
+            try {
+                Intent[] intents = pinned.getIntents();
+                Intent intent;
+                if (intents != null && intents.length > 0) {
+                    intent = intents[intents.length - 1];
+                } else {
+                    intent = pinned.getIntent();
+                }
+                if (intent == null) return null;
+
+                boolean hasPath = intent.hasExtra("shortcut_path");
+                boolean hasContainerId = intent.hasExtra("container_id");
+                if (!hasPath && !hasContainerId) return null;
+
+                Shortcut pathMatch = null;
+                if (hasPath) {
+                    String path = intent.getStringExtra("shortcut_path");
+                    if (path == null || path.isEmpty()) return null;
+                    for (Shortcut candidate : candidates) {
+                        if (candidate.file.getAbsolutePath().equals(new File(path).getAbsolutePath())) {
+                            if (pathMatch != null) return null;
+                            pathMatch = candidate;
+                        }
+                    }
+                    if (pathMatch == null) return null;
+                }
+
+                Shortcut containerMatch = null;
+                if (hasContainerId) {
+                    int containerId = intent.getIntExtra("container_id", Integer.MIN_VALUE);
+                    for (Shortcut candidate : candidates) {
+                        if (candidate.container.id == containerId) {
+                            if (containerMatch != null) return null;
+                            containerMatch = candidate;
+                        }
+                    }
+                    if (containerMatch == null) return null;
+                }
+
+                Shortcut owner = hasPath && hasContainerId
+                        ? (pathMatch == containerMatch ? pathMatch : null)
+                        : (hasPath ? pathMatch : containerMatch);
+                if (owner == null || (resolvedOwner != null && resolvedOwner != owner)) return null;
+                resolvedOwner = owner;
+            } catch (Exception e) {
+                Log.w("ContainerManager", "Malformed pinned shortcut Intent for UUID " + pinned.getId(), e);
+                return null;
+            }
+        }
+        return resolvedOwner;
+    }
+
+    /** Replaces every uuid key inside Extra Data while preserving every other byte. */
+    private byte[] replaceExtraUuid(byte[] original, String newUuid) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream(original.length + 36);
+        String section = "";
+        boolean uuidFound = false;
+        int start = 0;
+        while (start < original.length) {
+            int lineEnd = start;
+            while (lineEnd < original.length && original[lineEnd] != '\n' && original[lineEnd] != '\r') lineEnd++;
+            int end = lineEnd;
+            if (end < original.length && original[end] == '\r') end++;
+            if (end < original.length && original[end] == '\n') end++;
+
+            String rawLine = new String(original, start, lineEnd - start, StandardCharsets.UTF_8);
+            String trimmed = rawLine.trim();
+            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                section = trimmed.substring(1, trimmed.length() - 1);
+                output.write(original, start, end - start);
+            } else if (section.equals("Extra Data")) {
+                int separator = trimmed.indexOf('=');
+                if (separator > 0 && trimmed.substring(0, separator).equals("uuid")) {
+                    int prefixLength = 0;
+                    while (prefixLength < rawLine.length() && rawLine.charAt(prefixLength) <= ' ') prefixLength++;
+                    int valueEnd = rawLine.length();
+                    while (valueEnd > prefixLength && rawLine.charAt(valueEnd - 1) <= ' ') valueEnd--;
+                    String updatedLine = rawLine.substring(0, prefixLength) + "uuid=" + newUuid
+                            + rawLine.substring(valueEnd);
+                    output.write(updatedLine.getBytes(StandardCharsets.UTF_8));
+                    output.write(original, lineEnd, end - lineEnd);
+                    uuidFound = true;
+                } else {
+                    output.write(original, start, end - start);
+                }
+            } else {
+                output.write(original, start, end - start);
+            }
+            start = end;
+        }
+        return uuidFound ? output.toByteArray() : null;
+    }
+
+    private boolean writeFileAtomically(File target, byte[] data) {
+        File temporary = new File(target.getParentFile(), ".uuid-migration-" + UUID.randomUUID() + ".tmp");
+        try {
+            try (FileOutputStream output = new FileOutputStream(temporary)) {
+                output.write(data);
+                output.getFD().sync();
+            }
+            try {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (Exception e) {
+            Log.e("ContainerManager", "Could not safely write " + target.getAbsolutePath(), e);
+            return false;
+        } finally {
+            if (temporary.exists() && !temporary.delete()) {
+                Log.w("ContainerManager", "Could not remove UUID migration temp " + temporary.getAbsolutePath());
+            }
         }
     }
 

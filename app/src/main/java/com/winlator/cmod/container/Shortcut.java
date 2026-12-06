@@ -355,26 +355,122 @@ public class Shortcut {
 
     public boolean cloneToContainer(Container newContainer) {
         try {
-            pinWineVersion();
             File newShortcutFile = new File(newContainer.getDesktopDir(), this.file.getName());
             ArrayList<String> lines = FileUtils.readLines(this.file);
             StringBuilder updatedContent = new StringBuilder();
             boolean containerIdFound = false;
+            boolean extraDataFound = false;
+            boolean extraDataFinalized = false;
+            boolean recordIdWritten = false;
+            boolean uuidWritten = false;
+            boolean wineVersionWritten = false;
+            String newRecordId;
+            do {
+                newRecordId = UUID.randomUUID().toString();
+            } while (newRecordId.equalsIgnoreCase(getRecordId())
+                    || newRecordId.equalsIgnoreCase(getExtra("uuid")));
+            String newUuid;
+            do {
+                newUuid = UUID.randomUUID().toString();
+            } while (newUuid.equalsIgnoreCase(newRecordId)
+                    || newUuid.equalsIgnoreCase(getRecordId())
+                    || newUuid.equalsIgnoreCase(getExtra("uuid")));
 
-            for (String line : lines) {
+            String section = "";
+            int lastExtraDataSectionIndex = -1;
+            for (int i = 0; i < lines.size(); i++) {
+                if (lines.get(i).trim().equals("[Extra Data]")) lastExtraDataSectionIndex = i;
+            }
+            int currentExtraDataSectionIndex = -1;
+
+            for (int lineIndex = 0; lineIndex < lines.size(); lineIndex++) {
+                String line = lines.get(lineIndex);
+                String trimmed = line.trim();
+                if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+                    if (section.equals("Extra Data") && !extraDataFinalized) {
+                        if (!recordIdWritten) {
+                            updatedContent.append(RECORD_ID).append('=').append(newRecordId).append('\n');
+                            recordIdWritten = true;
+                        }
+                        if (!uuidWritten) {
+                            updatedContent.append("uuid=").append(newUuid).append('\n');
+                            uuidWritten = true;
+                        }
+                        if (currentExtraDataSectionIndex == lastExtraDataSectionIndex && !wineVersionWritten) {
+                            updatedContent.append(WINE_VERSION).append('=').append(container.getWineVersion()).append('\n');
+                            wineVersionWritten = true;
+                        }
+                        extraDataFinalized = true;
+                    }
+                    section = trimmed.substring(1, trimmed.length() - 1);
+                    if (section.equals("Extra Data")) {
+                        extraDataFound = true;
+                        extraDataFinalized = false;
+                        currentExtraDataSectionIndex = lineIndex;
+                    }
+                    updatedContent.append(line).append('\n');
+                    continue;
+                }
+
                 if (line.startsWith("container_id:")) {
                     updatedContent.append("container_id:").append(newContainer.id).append("\n");
                     containerIdFound = true;
+                } else if (section.equals("Extra Data")) {
+                    int separator = line.indexOf('=');
+                    String key = separator > 0 ? line.substring(0, separator).trim() : "";
+                    if (key.equals(RECORD_ID)) {
+                        if (!recordIdWritten) {
+                            updatedContent.append(RECORD_ID).append('=').append(newRecordId).append('\n');
+                            recordIdWritten = true;
+                        }
+                    } else if (key.equals("uuid")) {
+                        if (!uuidWritten) {
+                            updatedContent.append("uuid=").append(newUuid).append('\n');
+                            uuidWritten = true;
+                        }
+                    } else if (key.equals(WINE_VERSION)) {
+                        String value = line.substring(separator + 1);
+                        if (!wineVersionWritten && !value.trim().isEmpty()) {
+                            updatedContent.append(line).append('\n');
+                            wineVersionWritten = true;
+                        }
+                    } else {
+                        updatedContent.append(line).append('\n');
+                    }
                 } else {
                     updatedContent.append(line).append("\n");
                 }
             }
 
+            if (section.equals("Extra Data") && !extraDataFinalized) {
+                if (!recordIdWritten) {
+                    updatedContent.append(RECORD_ID).append('=').append(newRecordId).append('\n');
+                    recordIdWritten = true;
+                }
+                if (!uuidWritten) {
+                    updatedContent.append("uuid=").append(newUuid).append('\n');
+                    uuidWritten = true;
+                }
+                if (currentExtraDataSectionIndex == lastExtraDataSectionIndex && !wineVersionWritten) {
+                    updatedContent.append(WINE_VERSION).append('=').append(container.getWineVersion()).append('\n');
+                    wineVersionWritten = true;
+                }
+                extraDataFinalized = true;
+            }
             if (!containerIdFound) {
                 updatedContent.append("container_id:").append(newContainer.id).append("\n");
             }
+            if (!extraDataFound) {
+                updatedContent.append("[Extra Data]\n")
+                        .append(RECORD_ID).append('=').append(newRecordId).append('\n')
+                        .append("uuid=").append(newUuid).append('\n')
+                        .append(WINE_VERSION).append('=').append(container.getWineVersion()).append('\n');
+                recordIdWritten = true;
+                uuidWritten = true;
+                wineVersionWritten = true;
+            }
 
-            FileUtils.writeString(newShortcutFile, updatedContent.toString());
+            if (!FileUtils.writeString(newShortcutFile, updatedContent.toString())) return false;
 
             if (this.iconFile != null && this.iconFile.isFile()) {
                 File newIconFile = new File(newContainer.getIconsDir(64), this.iconFile.getName());
