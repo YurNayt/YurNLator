@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1796558956,
+ "updated": 1796560948,
  "presets": [
+  {
+   "id": "b3aef24f4fd3",
+   "game": "OpenIV",
+   "game_key": "openiv",
+   "exe": "openiv.exe",
+   "title": "OPENIV",
+   "author": "No.1 เรื่องเหี้ย",
+   "device": "vivo I2401",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1796560939,
+   "app_version": "1.1.4-dev.488",
+   "issue": 15,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1796560948
+  },
   {
    "id": "3f0124b53aad",
    "game": "Red Dead Redemption 2",
