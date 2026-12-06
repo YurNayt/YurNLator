@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1795822807,
+ "updated": 1796558956,
  "presets": [
+  {
+   "id": "3f0124b53aad",
+   "game": "Red Dead Redemption 2",
+   "game_key": "reddeadredemption2",
+   "exe": "launcher.exe",
+   "title": "iuu",
+   "author": "jj",
+   "device": "vivo I2401",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1796558947,
+   "app_version": "1.1.4-dev.488",
+   "issue": 14,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1796558956
+  },
   {
    "id": "9554273a78df",
    "game": "alanwake",
