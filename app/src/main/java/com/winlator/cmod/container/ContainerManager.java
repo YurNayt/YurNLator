@@ -256,7 +256,7 @@ public class ContainerManager {
                 return null;
             }
 
-            if (!container.saveData() || !ContainerFileOps.hasIdentity(container.getConfigFile(), id, container.name, false)) {
+            if (!container.saveData() || !ContainerFileOps.hasIdentity(container.getConfigFile(), id, container.getName(), false)) {
                 Log.e("ContainerManager", "Unable to verify saved container " + id);
                 return null;
             }
