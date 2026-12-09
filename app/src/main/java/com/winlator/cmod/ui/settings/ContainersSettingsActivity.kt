@@ -288,7 +288,7 @@ private fun SettingsContainerCard(
                     Text(container.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${container.wineVersion} • ${container.screenSize}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (container.configurationValid) Surface(
+                if (container.isConfigurationValid()) Surface(
                     onClick = { onRun(container.id) },
                     modifier = Modifier.size(46.dp),
                     shape = RoundedCornerShape(13.dp),
@@ -298,7 +298,7 @@ private fun SettingsContainerCard(
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayArrow, null) }
                 }
             }
-            if (!container.configurationValid) {
+            if (!container.isConfigurationValid()) {
                 Text(
                     uiStr(R.string.l_cs_container_config_unavailable),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
@@ -310,7 +310,7 @@ private fun SettingsContainerCard(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (container.configurationValid) {
+                if (container.isConfigurationValid()) {
                     ActionButton(Icons.Outlined.Edit, uiStr(R.string.l_set_edit), Modifier.weight(1f)) { onEdit(container.id) }
                     ActionButton(Icons.Outlined.Info, uiStr(R.string.l_cs_properties), Modifier.weight(1f)) { onProperties(container.id) }
                     ContainerMoreButton(
