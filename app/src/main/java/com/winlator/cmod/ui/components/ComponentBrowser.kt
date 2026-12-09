@@ -170,16 +170,28 @@ fun ComponentBrowser(
     val sourcesRevision = DriverSources.revision.intValue
     val visible = remember(items, profile, sourcesRevision) {
         // Each driver author is for one GPU family: Turnip / Qualcomm for Adreno, PanVK for Mali.
-        val sourceGpu = DriverSources.all(context).associate { it.id to it.gpu }
+        val sources = DriverSources.all(context).associateBy { it.id }
+        // A saved edit is reflected while the catalog refreshes. Installed files outlive their source.
+        val currentItems = items.mapNotNull { item ->
+            val sourceId = item.driverSourceId ?: return@mapNotNull item
+            val source = sources[sourceId]
+            when {
+                source != null -> if (source.name == item.author) item else item.copy(author = source.name)
+                item.installed -> item.copy(author = null, driverSourceId = null)
+                else -> null
+            }
+        }
         when (profile) {
-            GpuProfile.ADRENO ->
-                items.filter { it.installed || it.type != GPU_DRIVER || (sourceGpu[it.driverSourceId] != "mali" && sourceGpu[it.driverSourceId] != "xclipse") }
-            GpuProfile.MALI -> items.filter {
+            GpuProfile.ADRENO -> currentItems.filter {
+                val gpu = sources[it.driverSourceId]?.gpu
+                it.installed || it.type != GPU_DRIVER || (gpu != "mali" && gpu != "xclipse")
+            }
+            GpuProfile.MALI -> currentItems.filter {
                 it.inUse || it.type == WRAPPER ||
-                    (it.type == GPU_DRIVER && sourceGpu[it.driverSourceId] == "mali") ||
+                    (it.type == GPU_DRIVER && sources[it.driverSourceId]?.gpu == "mali") ||
                     MaliCompat.fits(context, it.type, it.name)
             }
-            GpuProfile.UNIVERSAL -> items
+            GpuProfile.UNIVERSAL -> currentItems
         }
     }
     var currentKey by rememberSaveable { mutableStateOf(initialType) }

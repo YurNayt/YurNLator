@@ -87,8 +87,9 @@ internal fun DriverSourceActionsDialog(
         dismissButton = { TextButton(onClick = onRemove) { Text(uiStr(R.string.l_ctr_remove)) } }
     )
 }
+
 @Composable
-fun RemoveDriverSourceDialog(source: DriverSource, onDismiss: () -> Unit) {
+internal fun RemoveDriverSourceDialog(source: DriverSource, onDismiss: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,

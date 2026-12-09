@@ -12,6 +12,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.winlator.cmod.contents.DriverSources
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.winlator.cmod.box64.Box64Preset
@@ -51,6 +52,7 @@ interface OnboardingCallbacks {
     fun onRemoveBundledRuntime()
     fun onBrowseLocal()
     fun onBrowseDriver()
+    fun onDriverSourcesChanged()
     fun onRuntimeSelected(runtimeIdentifier: String)
     fun onRequestPermissions()
     fun onRetryCore()
@@ -250,6 +252,10 @@ private fun OnboardingFlow(
 ) {
     var page by rememberSaveable(managerMode) {
         mutableStateOf(if (managerMode) OnboardingPage.Components else OnboardingPage.Theme)
+    }
+
+    if (managerMode) {
+        LaunchedEffect(DriverSources.revision.intValue) { cb.onDriverSourcesChanged() }
     }
 
     val hasInstalledRuntime = if (managerMode) {

@@ -174,6 +174,11 @@ public class OnboardingActivity extends AppCompatActivity {
                     }
 
                     @Override
+                    public void onDriverSourcesChanged() {
+                        loadRemoteDrivers();
+                    }
+
+                    @Override
                     public void onRuntimeSelected(@NonNull String runtimeIdentifier) {
                         selectedInitialWine = runtimeIdentifier;
                         preferences.edit().putString(PREF_INITIAL_WINE, runtimeIdentifier).apply();
@@ -198,8 +203,6 @@ public class OnboardingActivity extends AppCompatActivity {
 
         syncComposeCatalog();
         loadCatalog();
-        // Driver downloads are offered in Components / the container editor, not on first launch.
-        if (componentManagerMode) loadRemoteDrivers();
         if (!coreReady) startCoreInstallation();
         else if (!componentManagerMode && !isDefaultInitialRuntimeInstalled()) installBundledRuntime();
     }
