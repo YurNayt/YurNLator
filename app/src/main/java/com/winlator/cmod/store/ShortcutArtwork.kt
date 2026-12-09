@@ -27,6 +27,7 @@ object ShortcutArtwork {
         COVER("600x900"),
         BANNER("460x215"),
         DETAIL_BANNER("920x430"),
+        DETAIL_CAPSULE("920x430"),
     }
 
     private const val DEFAULT_KEY = "0324c52513634547a7b32d6d323635d0"
@@ -114,6 +115,7 @@ object ShortcutArtwork {
             Kind.COVER -> SteamCatalog.portrait(steamId)
             Kind.BANNER -> SteamCatalog.header(steamId)
             Kind.DETAIL_BANNER -> "https://cdn.akamai.steamstatic.com/steam/apps/$steamId/library_hero.jpg"
+            Kind.DETAIL_CAPSULE -> "https://cdn.akamai.steamstatic.com/steam/apps/$steamId/capsule_616x353.jpg"
         }
     }
 
@@ -144,6 +146,7 @@ object ShortcutArtwork {
                 Kind.COVER -> width < height
                 Kind.BANNER -> width.toLong() > height * 3L / 2
                 Kind.DETAIL_BANNER -> width >= 920 && height >= 430 && width.toLong() > height * 3L / 2
+                Kind.DETAIL_CAPSULE -> width >= 616 && height >= 300 && width.toLong() > height * 3L / 2
             }
             return acceptable && pending.renameTo(file)
         } finally {

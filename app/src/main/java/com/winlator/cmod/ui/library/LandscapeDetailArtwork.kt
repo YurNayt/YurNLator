@@ -1,0 +1,84 @@
+package com.winlator.cmod.ui.library
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.store.ShortcutArtwork
+import java.io.File
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+
+internal data class LandscapeArtworkImage(val path: String, val width: Int, val height: Int) {
+    private val landscape get() = width > height
+
+    companion object {
+        fun best(images: List<LandscapeArtworkImage>, viewportWidth: Int, viewportHeight: Int): LandscapeArtworkImage? {
+            if (viewportWidth <= 0 || viewportHeight <= 0) return null
+            val usable = images.filter { it.width > 0 && it.height > 0 }
+            val candidates = usable.filter { it.landscape }.ifEmpty { usable }
+            val viewportRatio = viewportWidth.toDouble() / viewportHeight
+            return candidates.minByOrNull { image ->
+                val ratio = image.width.toDouble() / image.height
+                val croppedFraction = 1.0 - minOf(ratio / viewportRatio, viewportRatio / ratio)
+                val resolution = minOf(1.0, image.width.toDouble() / viewportWidth, image.height.toDouble() / viewportHeight)
+                // Nearby aspect ratios can trade a little extra cropping for a sharper image.
+                croppedFraction + .15 * (1.0 - resolution)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun landscapeDetailArtwork(shortcut: Shortcut?, viewportWidth: Int, viewportHeight: Int): String? {
+    val context = LocalContext.current.applicationContext
+    val candidates by key(context, shortcut) {
+        produceState(emptyList<LandscapeArtworkImage>()) {
+            val current = shortcut ?: return@produceState
+            val wide = listOf(
+                ShortcutArtwork.Kind.DETAIL_BANNER,
+                ShortcutArtwork.Kind.DETAIL_CAPSULE,
+                ShortcutArtwork.Kind.BANNER
+            )
+            val cover = ShortcutArtwork.Kind.COVER
+
+            val cached = (wide + cover).associateWith { kind ->
+                ShortcutArtwork.cached(context, current, kind)?.readArtworkBounds()
+            }
+            value = cached.values.filterNotNull()
+            coroutineScope {
+                wide.filter { cached[it] == null }.forEach { kind ->
+                    launch {
+                        requestArtwork(context, current, kind)?.readArtworkBounds()?.let { value = value + it }
+                    }
+                }
+            }
+            if (value.isEmpty()) {
+                requestArtwork(context, current, cover)?.readArtworkBounds()?.let { value = listOf(it) }
+            }
+        }
+    }
+    return LandscapeArtworkImage.best(candidates, viewportWidth, viewportHeight)?.path
+}
+
+private suspend fun requestArtwork(context: Context, shortcut: Shortcut, kind: ShortcutArtwork.Kind): File? =
+    suspendCancellableCoroutine { continuation ->
+        ShortcutArtwork.request(context, shortcut, kind) { file ->
+            if (continuation.isActive) continuation.resume(file)
+        }
+    }
+
+private suspend fun File.readArtworkBounds(): LandscapeArtworkImage? = withContext(Dispatchers.IO) {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth > 0 && bounds.outHeight > 0) LandscapeArtworkImage(path, bounds.outWidth, bounds.outHeight)
+    else null
+}

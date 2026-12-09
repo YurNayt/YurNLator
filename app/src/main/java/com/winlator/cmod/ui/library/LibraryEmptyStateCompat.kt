@@ -36,13 +36,12 @@ import com.winlator.cmod.ui.components.selectionTileBorder
 internal fun LibraryRootWithoutEmptyDescription(
     items: List<LibraryItem>,
     grid: Boolean,
-    query: String,
-    landscapeSearch: LibrarySearchState,
+    search: LibrarySearchState,
     selectedShortcutPath: MutableState<String?>,
     callbacks: LibraryCallbacks
 ) {
-    if (items.isNotEmpty() || query.isNotBlank() || landscapeSearch.active) {
-        LibraryRoot(items, grid, query, landscapeSearch, selectedShortcutPath, callbacks)
+    if (items.isNotEmpty() || search.active) {
+        LibraryRoot(items, grid, search, selectedShortcutPath, callbacks)
         return
     }
 

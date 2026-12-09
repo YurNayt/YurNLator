@@ -28,13 +28,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
 
-import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.SearchView;
 import androidx.documentfile.provider.DocumentFile;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -141,15 +139,8 @@ public class ShortcutsFragment extends Fragment {
     }
 
     @Override
-    public void onConfigurationChanged(@NonNull Configuration newConfig) {
-        super.onConfigurationChanged(newConfig);
-        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) closeToolbarSearch();
-    }
-
-    @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), toolbarSearchBack);
         manager = new ContainerManager(getContext());
         skipNextResumeRefresh = true;
         loadShortcutsList();
@@ -231,42 +222,7 @@ public class ShortcutsFragment extends Fragment {
 
         MenuItem searchItem = menu.add(0, MENU_SEARCH, 1, UiStrings.get(R.string.l_sc_search));
         searchItem.setIcon(R.drawable.ui_ic_search);
-        searchItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS |
-                MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW);
-        SearchView searchView = new SearchView(requireContext());
-        searchView.setQueryHint(UiStrings.get(R.string.l_sc_search_games));
-        searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
-            @Override
-            public boolean onQueryTextSubmit(String query) {
-                if (libraryController != null) libraryController.setSearchQuery(query);
-                return true;
-            }
-
-            @Override
-            public boolean onQueryTextChange(String query) {
-                if (libraryController != null) libraryController.setSearchQuery(query);
-                return true;
-            }
-        });
-        searchItem.setActionView(searchView);
-        toolbarSearchItem = searchItem;
-        toolbarSearchBack.setEnabled(searchItem.isActionViewExpanded());
-        searchItem.setOnActionExpandListener(new MenuItem.OnActionExpandListener() {
-            @Override
-            public boolean onMenuItemActionExpand(@NonNull MenuItem item) {
-                toolbarSearchBack.setEnabled(true);
-                return true;
-            }
-
-            @Override
-            public boolean onMenuItemActionCollapse(@NonNull MenuItem item) {
-                toolbarSearchBack.setEnabled(false);
-                searchView.setQuery("", false);
-                searchView.clearFocus();
-                if (libraryController != null) libraryController.setSearchQuery("");
-                return true;
-            }
-        });
+        searchItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
 
         // Adding games is the floating + button at the bottom of the library (as on the containers tab).
 
@@ -275,6 +231,10 @@ public class ShortcutsFragment extends Fragment {
 
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == MENU_SEARCH && libraryController != null) {
+            libraryController.openSearch();
+            return true;
+        }
         if (item.getItemId() == MENU_VIEW_MODE) {
             setGridView(!isGridView);
             return true;
@@ -303,30 +263,22 @@ public class ShortcutsFragment extends Fragment {
         return super.onOptionsItemSelected(item);
     }
 
-    private MenuItem toolbarSearchItem;
     private MenuItem viewMenuItem;
-    private final OnBackPressedCallback toolbarSearchBack = new OnBackPressedCallback(false) {
-        @Override
-        public void handleOnBackPressed() {
-            closeToolbarSearch();
-        }
-    };
-
-    private boolean closeToolbarSearch() {
-        return toolbarSearchItem != null && toolbarSearchItem.isActionViewExpanded()
-                && toolbarSearchItem.collapseActionView();
-    }
 
     boolean closeActiveSearch() {
-        return closeToolbarSearch() || (libraryController != null && libraryController.closeLandscapeSearch());
+        return libraryController != null && libraryController.closeSearch();
+    }
+
+    @Override
+    public void onPause() {
+        closeActiveSearch();
+        super.onPause();
     }
 
     @Override
     public void onDestroyView() {
-        closeToolbarSearch();
-        toolbarSearchBack.setEnabled(false);
-        toolbarSearchItem = null;
         viewMenuItem = null;
+        libraryController = null;
         super.onDestroyView();
     }
 
@@ -479,6 +431,7 @@ public class ShortcutsFragment extends Fragment {
     }
 
     private void openGameDetails(Shortcut shortcut) {
+        closeActiveSearch();
         boolean landscape = getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         if (landscape) {

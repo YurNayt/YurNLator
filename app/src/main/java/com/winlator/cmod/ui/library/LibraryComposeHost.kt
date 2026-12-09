@@ -1,14 +1,17 @@
 package com.winlator.cmod.ui.library
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.store.GameMetadata.DisplayName
@@ -49,8 +52,7 @@ class LibraryComposeController internal constructor(
     private val context: Context,
     private val items: MutableState<List<LibraryItem>>,
     private val grid: MutableState<Boolean>,
-    private val query: MutableState<String>,
-    private val landscapeSearch: LibrarySearchState,
+    private val search: LibrarySearchState,
     private val selectedShortcutPath: MutableState<String?>
 ) {
     private val statePreferences = context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
@@ -84,8 +86,8 @@ class LibraryComposeController internal constructor(
     }
 
     fun setGridView(value: Boolean) { grid.value = value }
-    fun setSearchQuery(value: String?) { query.value = value?.trim().orEmpty() }
-    fun closeLandscapeSearch(): Boolean = landscapeSearch.close()
+    fun openSearch() = search.open()
+    fun closeSearch(): Boolean = search.close()
 
     fun setSelectedShortcutPath(value: String?) {
         selectedShortcutPath.value = value
@@ -146,8 +148,7 @@ object LibraryComposeHost {
 
         val items = mutableStateOf<List<LibraryItem>>(emptyList())
         val grid = mutableStateOf(initialGridView)
-        val query = mutableStateOf("")
-        val landscapeSearch = LibrarySearchState()
+        val search = LibrarySearchState()
         val selectedShortcutPath = mutableStateOf(
             context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
                 .getString("selected_shortcut_path", null)
@@ -156,19 +157,23 @@ object LibraryComposeHost {
             context.applicationContext,
             items,
             grid,
-            query,
-            landscapeSearch,
+            search,
             selectedShortcutPath
         )
         val view = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 WinZTheme {
+                    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                    BackHandler(enabled = search.active) { search.close() }
+                    if (activity != null && search.active) {
+                        LibrarySearchWindow(activity, search)
+                        if (!landscape) PortraitSearchToolbar(activity, search)
+                    }
                     LibraryRootWithoutEmptyDescription(
                         items.value,
                         grid.value,
-                        query.value,
-                        landscapeSearch,
+                        search,
                         selectedShortcutPath,
                         callbacks
                     )

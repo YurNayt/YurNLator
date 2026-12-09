@@ -6,7 +6,6 @@ import com.winlator.cmod.ui.components.MotionSheet
 import com.winlator.cmod.ui.uiStr
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -109,8 +108,7 @@ internal fun Bitmap.asImageBitmap(): ImageBitmap = this.composeAsImageBitmap()
 internal fun LibraryRoot(
     items: List<LibraryItem>,
     grid: Boolean,
-    toolbarQuery: String,
-    landscapeSearch: LibrarySearchState,
+    search: LibrarySearchState,
     selectedShortcutPath: MutableState<String?>,
     cb: LibraryCallbacks
 ) {
@@ -125,21 +123,13 @@ internal fun LibraryRoot(
         }
     }
     val configuration = LocalConfiguration.current
-    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val activity = LocalContext.current as? MainActivity
-    val query = when {
-        !landscape -> toolbarQuery
-        landscapeSearch.active -> landscapeSearch.text.trim()
-        else -> ""
-    }
-    LaunchedEffect(landscape) {
-        if (!landscape) landscapeSearch.close()
-    }
-    BackHandler(enabled = landscape && landscapeSearch.active) { landscapeSearch.close() }
+    val query = search.text.trim()
     // Keep the text field and its focus when the query switches between results and the empty state.
-    val landscapeHeader = remember(landscapeSearch, cb) {
+    val landscapeHeader = remember(search, cb) {
         movableContentOf { isGrid: Boolean, onArtwork: Boolean ->
-            LibraryLandscapeHeader(isGrid, onArtwork, landscapeSearch, cb::onGridViewChanged)
+            LibraryLandscapeHeader(isGrid, onArtwork, search, cb::onGridViewChanged)
         }
     }
     val visible = remember(items, filter, query) {
@@ -290,7 +280,7 @@ private fun LibraryLandscapeHeader(
     val foreground = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (search.active) {
-            LibraryLandscapeSearchField(search, Modifier.weight(1f))
+            LibrarySearchField(search, Modifier.weight(1f))
         } else {
             Text(uiStr(R.string.l_lib_library), Modifier.weight(1f), color = foreground,
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)

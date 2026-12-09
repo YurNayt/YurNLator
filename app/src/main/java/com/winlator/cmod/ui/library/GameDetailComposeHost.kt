@@ -152,7 +152,7 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
         onDispose { }
     }
     val artworkShortcut = state.artworkShortcut.value
-    val artworkPath = key(artworkShortcut) {
+    val artworkPath = if (!landscape) key(artworkShortcut) {
         val current = artworkShortcut
         val kinds = listOf(ShortcutArtwork.Kind.DETAIL_BANNER, ShortcutArtwork.Kind.BANNER, ShortcutArtwork.Kind.COVER)
         val cached = kinds.map { kind -> current?.let { ShortcutArtwork.cached(context, it, kind) } }
@@ -168,7 +168,7 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
             request(0)
         }
         path
-    }
+    } else null
     val fallback = artworkShortcut?.icon
     // Counted again when the page comes back from a game.
     var resumed by remember { mutableIntStateOf(0) }
@@ -186,7 +186,7 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
     }
     val favorite = state.favorite.value
     val toggle = { state.favorite.value = !state.favorite.value; callbacks.onFavorite(state.favorite.value) }
-    if (landscape) LandscapeDetail(title, subtitle, artworkPath, fallback, favorite, stats, callbacks, toggle)
+    if (landscape) LandscapeDetail(title, subtitle, artworkShortcut, favorite, stats, callbacks, toggle)
     else PortraitDetail(title, subtitle, artworkPath, fallback, favorite, stats, callbacks, toggle)
 }
 
@@ -216,11 +216,12 @@ private fun ArtButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean, stats: GameStats,
+private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcut: Shortcut?, favorite: Boolean, stats: GameStats,
                             callbacks: GameDetailCallbacks, toggle: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxWidth, constraints.maxHeight)
         ArtworkCompat(
-            artworkPath, fallback, Modifier.matchParentSize(),
+            artworkPath, artworkShortcut?.icon, Modifier.matchParentSize(),
             contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop,
             alignment = Alignment.TopCenter
         )
