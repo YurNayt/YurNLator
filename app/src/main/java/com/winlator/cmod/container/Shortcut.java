@@ -354,8 +354,16 @@ public class Shortcut {
     }
 
     public boolean cloneToContainer(Container newContainer) {
+        File temporaryFile = null;
         try {
+            if (newContainer == null || this.container == null || this.file == null
+                    || newContainer.id == this.container.id) return false;
             File newShortcutFile = new File(newContainer.getDesktopDir(), this.file.getName());
+            if (this.file.getCanonicalFile().equals(newShortcutFile.getCanonicalFile())
+                    || newShortcutFile.exists()) return false;
+            File targetDirectory = newShortcutFile.getParentFile();
+            if (targetDirectory == null || !targetDirectory.isDirectory()) return false;
+
             ArrayList<String> lines = FileUtils.readLines(this.file);
             StringBuilder updatedContent = new StringBuilder();
             boolean containerIdFound = false;
@@ -470,17 +478,30 @@ public class Shortcut {
                 wineVersionWritten = true;
             }
 
-            if (!FileUtils.writeString(newShortcutFile, updatedContent.toString())) return false;
+            temporaryFile = Files.createTempFile(targetDirectory.toPath(), ".yurnlator-clone-", ".tmp").toFile();
+            if (!FileUtils.writeString(temporaryFile, updatedContent.toString())) return false;
+            // Move without REPLACE_EXISTING: a file created at the destination after the
+            // initial check must never be overwritten by this clone.
+            Files.move(temporaryFile.toPath(), newShortcutFile.toPath());
+            temporaryFile = null;
 
             if (this.iconFile != null && this.iconFile.isFile()) {
                 File newIconFile = new File(newContainer.getIconsDir(64), this.iconFile.getName());
-                FileUtils.copy(this.iconFile, newIconFile);
+                try {
+                    FileUtils.copy(this.iconFile, newIconFile);
+                } catch (Exception e) {
+                    Log.w("Shortcut", "Could not copy shortcut icon while cloning", e);
+                }
             }
 
             return true;
         } catch (Exception e) {
             Log.e("Shortcut", "Failed to clone shortcut to new container", e);
             return false;
+        } finally {
+            if (temporaryFile != null && temporaryFile.exists() && !temporaryFile.delete()) {
+                Log.w("Shortcut", "Could not remove incomplete shortcut clone " + temporaryFile.getAbsolutePath());
+            }
         }
     }
 

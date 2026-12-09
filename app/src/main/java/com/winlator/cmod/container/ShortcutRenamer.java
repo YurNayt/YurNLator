@@ -37,7 +37,9 @@ public final class ShortcutRenamer {
                 .replaceAll("[\\p{Cntrl}]", " ").trim();
         if (name.isEmpty() || name.equals(".") || name.equals(".."))
             return new Result(Status.INVALID_NAME, shortcut);
-        if (name.equals(shortcut.name) || name.equals(shortcut.desktopName))
+        // The desktop file name and its actual Name= value are independent. Only the
+        // latter determines whether the requested display name is already saved.
+        if (name.equals(shortcut.desktopName))
             return new Result(Status.UNCHANGED, shortcut);
 
         File source = shortcut.file;
@@ -45,14 +47,14 @@ public final class ShortcutRenamer {
         if (parent == null || !source.isFile() || !source.getName().endsWith(".desktop"))
             return new Result(Status.FAILED, shortcut);
         File target = new File(parent, name + ".desktop");
-        if (target.equals(source)) return new Result(Status.UNCHANGED, shortcut);
-        if (target.exists()) return new Result(Status.NAME_TAKEN, shortcut);
+        boolean sameTarget = target.equals(source);
+        if (!sameTarget && target.exists()) return new Result(Status.NAME_TAKEN, shortcut);
 
         String oldBase = source.getName().substring(0, source.getName().length() - ".desktop".length());
         File oldLink = new File(parent, oldBase + ".lnk");
         File targetLink = new File(parent, name + ".lnk");
         boolean hasLink = oldLink.isFile();
-        if (hasLink && targetLink.exists()) return new Result(Status.NAME_TAKEN, shortcut);
+        if (!sameTarget && hasLink && targetLink.exists()) return new Result(Status.NAME_TAKEN, shortcut);
 
         File staged = new File(parent, ".shortcut-rename-" + UUID.randomUUID() + ".tmp");
         File backup = new File(parent, ".shortcut-rename-" + UUID.randomUUID() + ".bak");
@@ -65,6 +67,7 @@ public final class ShortcutRenamer {
             byte[] original = Files.readAllBytes(source.toPath());
             byte[] updated = updateDesktopName(original, name);
             if (updated == null) return new Result(Status.FAILED, shortcut);
+            updated = setUserRenamedFlag(updated);
 
             try (FileOutputStream output = new FileOutputStream(staged)) {
                 output.write(updated);
@@ -77,7 +80,7 @@ public final class ShortcutRenamer {
             sourceBackedUp = true;
             Files.move(staged.toPath(), target.toPath());
             targetCreated = true;
-            if (hasLink) {
+            if (hasLink && !sameTarget) {
                 Files.move(oldLink.toPath(), backupLink.toPath());
                 linkBackedUp = true;
                 Files.move(backupLink.toPath(), targetLink.toPath());
@@ -86,7 +89,9 @@ public final class ShortcutRenamer {
             }
 
             Shortcut renamed = new Shortcut(shortcut.container, target);
-            if (!shortcut.getRecordId().equals(renamed.getRecordId())) {
+            if (!shortcut.getRecordId().equals(renamed.getRecordId())
+                    || !name.equals(renamed.desktopName)
+                    || !"true".equals(renamed.getExtra("userRenamed"))) {
                 if (targetLinkCreated) {
                     Files.move(targetLink.toPath(), oldLink.toPath());
                     targetLinkCreated = false;
@@ -171,6 +176,73 @@ public final class ShortcutRenamer {
             appendName(output, replacement, lineEnding);
         }
         return output.toByteArray();
+    }
+
+    /** Adds or updates userRenamed only in [Extra Data], preserving every other line. */
+    private static byte[] setUserRenamedFlag(byte[] bytes) {
+        byte[] lf = new byte[] {'\n'};
+        byte[] crlf = new byte[] {'\r', '\n'};
+        byte[] lineEnding = indexOf(bytes, crlf) >= 0 ? crlf : lf;
+        String section = "";
+        boolean extraDataFound = false;
+        boolean flagWritten = false;
+        ByteArrayOutputStream output = new ByteArrayOutputStream(bytes.length + 32);
+        int start = 0;
+        while (start < bytes.length) {
+            int lineEnd = start;
+            while (lineEnd < bytes.length && bytes[lineEnd] != '\n' && bytes[lineEnd] != '\r') lineEnd++;
+            int end = lineEnd;
+            if (end < bytes.length && bytes[end] == '\r') end++;
+            if (end < bytes.length && bytes[end] == '\n') end++;
+
+            String line = new String(bytes, start, lineEnd - start, StandardCharsets.UTF_8);
+            String header = line.trim().replace("\uFEFF", "");
+            if (header.startsWith("[") && header.endsWith("]")) {
+                if (section.equals("Extra Data") && !flagWritten) {
+                    appendExtraFlag(output, lineEnding);
+                    flagWritten = true;
+                }
+                section = header.substring(1, header.length() - 1);
+                if (section.equals("Extra Data")) extraDataFound = true;
+                output.write(bytes, start, end - start);
+            } else if (section.equals("Extra Data")) {
+                int first = start;
+                while (first < lineEnd && (bytes[first] == ' ' || bytes[first] == '\t')) first++;
+                if (startsWith(bytes, first, lineEnd, "userRenamed=")) {
+                    output.write(bytes, start, first - start);
+                    writeAscii(output, "userRenamed=true");
+                    output.write(bytes, lineEnd, end - lineEnd);
+                    flagWritten = true;
+                } else output.write(bytes, start, end - start);
+            } else output.write(bytes, start, end - start);
+            start = end;
+        }
+
+        if (extraDataFound && !flagWritten) {
+            if (output.size() > 0) {
+                byte[] written = output.toByteArray();
+                if (written[written.length - 1] != '\n' && written[written.length - 1] != '\r') {
+                    output.write(lineEnding, 0, lineEnding.length);
+                }
+            }
+            appendExtraFlag(output, lineEnding);
+        } else if (!extraDataFound) {
+            if (output.size() > 0) {
+                byte[] written = output.toByteArray();
+                if (written[written.length - 1] != '\n' && written[written.length - 1] != '\r') {
+                    output.write(lineEnding, 0, lineEnding.length);
+                }
+            }
+            writeAscii(output, "[Extra Data]");
+            output.write(lineEnding, 0, lineEnding.length);
+            appendExtraFlag(output, lineEnding);
+        }
+        return output.toByteArray();
+    }
+
+    private static void appendExtraFlag(ByteArrayOutputStream output, byte[] lineEnding) {
+        writeAscii(output, "userRenamed=true");
+        output.write(lineEnding, 0, lineEnding.length);
     }
 
     private static void appendName(ByteArrayOutputStream output, byte[] name, byte[] lineEnding) {

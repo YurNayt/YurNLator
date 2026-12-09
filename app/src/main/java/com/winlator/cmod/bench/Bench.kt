@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.Build
 import android.util.Log
 import com.winlator.cmod.XServerDisplayActivity
 import com.winlator.cmod.container.Container
@@ -15,6 +16,13 @@ import com.winlator.cmod.ui.uiStr
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+
+private fun benchmarkDeviceLabel(): String {
+    val parts = linkedSetOf(Build.MANUFACTURER, Build.MODEL)
+    val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.orEmpty() else Build.HARDWARE.orEmpty()
+    if (soc.isNotBlank()) parts += soc
+    return parts.filter { it.isNotBlank() }.joinToString(" · ")
+}
 
 /**
  * Bundle finder, stage 1 (hidden developer option): runs YurnBench in one container with every
@@ -103,6 +111,10 @@ data class RunResult(
     val telemetry: JSONObject = JSONObject(),
     /** The YurnBench phase the run ended in (for a crash: where it happened). */
     val phase: String = "",
+    /** Device identity is stored with the result so scores remain interpretable when compared later. */
+    val device: String = benchmarkDeviceLabel(),
+    /** Guest resolution used for this run; empty on older saved results. */
+    val resolution: String = "1920x1080",
 ) {
     val ok: Boolean get() = status == "ok"
 
@@ -181,6 +193,7 @@ data class RunResult(
         .put("adapter", adapter).put("cpuSt", cpuSt).put("cpuMt", cpuMt)
         .put("gpu", gpu.toJson()).put("mix", mix.toJson())
         .put("seconds", seconds).put("tempBefore", tempBefore.toDouble()).put("tempAfter", tempAfter.toDouble())
+        .put("device", device).put("resolution", resolution)
         .put("telemetry", telemetry).put("phase", phase)
 
     companion object {
@@ -192,7 +205,7 @@ data class RunResult(
             o.optString("adapter"), o.optDouble("cpuSt", 0.0), o.optDouble("cpuMt", 0.0),
             Phase.from(o.optJSONObject("gpu")), Phase.from(o.optJSONObject("mix")), o.optDouble("seconds", 0.0),
             o.optDouble("tempBefore", 0.0).toFloat(), o.optDouble("tempAfter", 0.0).toFloat(),
-            o.optJSONObject("telemetry") ?: JSONObject(), o.optString("phase"),
+            o.optJSONObject("telemetry") ?: JSONObject(), o.optString("phase"), o.optString("device"), o.optString("resolution"),
         )
     }
 }
@@ -423,7 +436,7 @@ object Bench {
                 if (heat > 0) "--heat $heat" else null).joinToString(" "),
             // The same 16:9 screen on every device (tablets, 20:9 phones, a container set to another
             // size): the picture fills the display as a game would, and scores stay comparable.
-            "screenSize" to "1280x720",
+            "screenSize" to "1920x1080",
             "emulator" to combo.emulator,
             if (combo.emulator == "FEXCore") "fexcoreVersion" to combo.emulatorVersion else "box64Version" to combo.emulatorVersion,
         )
@@ -470,6 +483,7 @@ object Bench {
         }
         extras["emulator"] = combo.emulator
         if (combo.emulator == "FEXCore") extras["fexcoreVersion"] = combo.emulatorVersion else extras["box64Version"] = combo.emulatorVersion
+        extras["screenSize"] = "1920x1080"
         extras["execArgs"] = listOf(extras["execArgs"].orEmpty(), game.args).filter { it.isNotBlank() }.joinToString(" ")
         extras["hudMode"] = "2"
         putFreq(extras, combo)
@@ -735,20 +749,26 @@ object Bench {
     data class HistoryEntry(
         val date: Long, val api: String, val label: String, val score: Int, val spread: Int, val runs: Int,
         val long: Boolean, val proton: String, val container: String, val gpuFps: Double, val mixFps: Double, val bundles: Int,
+        val device: String = "",
+        val resolution: String = "",
     ) {
+        val comparisonKey: String get() = listOf(date, api, label, score, device, resolution).joinToString("|")
+
         fun toJson(): JSONObject = JSONObject().put("date", date).put("api", api).put("label", label).put("score", score)
             .put("spread", spread).put("runs", runs).put("long", long).put("proton", proton).put("container", container)
-            .put("gpuFps", gpuFps).put("mixFps", mixFps).put("bundles", bundles)
+            .put("gpuFps", gpuFps).put("mixFps", mixFps).put("bundles", bundles).put("device", device)
+            .put("resolution", resolution)
 
         companion object {
             fun from(o: JSONObject) = HistoryEntry(o.optLong("date"), o.optString("api"), o.optString("label"), o.optInt("score"),
                 o.optInt("spread"), o.optInt("runs"), o.optBoolean("long"), o.optString("proton"), o.optString("container"),
-                o.optDouble("gpuFps"), o.optDouble("mixFps"), o.optInt("bundles"))
+                o.optDouble("gpuFps"), o.optDouble("mixFps"), o.optInt("bundles"), o.optString("device"), o.optString("resolution"))
         }
     }
 
     /** One run of any series, for the test history (files/bench/runs.jsonl, newest last). */
-    class LoggedRun(val date: Long, val proton: String, val container: String, val long: Boolean, val run: RunResult)
+    class LoggedRun(val date: Long, val proton: String, val container: String, val long: Boolean,
+                    val device: String, val run: RunResult)
 
     private fun runsFile(context: Context) = File(dir(context), "runs.jsonl")
     private const val RUNS_MAX = 1500
@@ -756,7 +776,7 @@ object Bench {
     private fun logRun(context: Context, run: RunResult, proton: String, container: String, long: Boolean) = runCatching {
         val f = runsFile(context)
         val line = JSONObject().put("date", System.currentTimeMillis() / 1000).put("proton", proton)
-            .put("container", container).put("long", long).put("run", run.toJson()).toString()
+            .put("container", container).put("long", long).put("device", run.device).put("run", run.toJson()).toString()
         f.appendText(line + "\n")
         val lines = f.readLines()
         if (lines.size > RUNS_MAX) f.writeText(lines.takeLast(RUNS_MAX).joinToString("\n", postfix = "\n"))
@@ -766,7 +786,7 @@ object Bench {
         runsFile(context).readLines().mapNotNull { l ->
             runCatching {
                 val o = JSONObject(l)
-                LoggedRun(o.optLong("date"), o.optString("proton"), o.optString("container"), o.optBoolean("long"),
+                LoggedRun(o.optLong("date"), o.optString("proton"), o.optString("container"), o.optBoolean("long"), o.optString("device"),
                     RunResult.from(o.getJSONObject("run")))
             }.getOrNull()
         }
@@ -775,6 +795,29 @@ object Bench {
     fun clearRunLog(context: Context) { runsFile(context).delete() }
 
     private fun historyFile(context: Context) = File(dir(context), "history.json")
+
+    fun exportHistory(context: Context): String = JSONObject()
+        .put("format", "yurnlator-bench-history")
+        .put("version", 1)
+        .put("entries", JSONArray().apply { history(context).forEach { put(it.toJson()) } })
+        .toString(2)
+
+    /** Imports only benchmark summaries; the receiving device's existing history is retained. */
+    fun importHistory(context: Context, json: String): Int = runCatching {
+        val root = JSONObject(json)
+        if (root.optString("format") != "yurnlator-bench-history" || root.optInt("version") != 1) return 0
+        val array = root.optJSONArray("entries") ?: return 0
+        val imported = (0 until array.length()).mapNotNull { index ->
+            runCatching { HistoryEntry.from(array.getJSONObject(index)) }.getOrNull()
+        }
+        if (imported.isEmpty()) return 0
+        val existing = history(context)
+        val existingKeys = existing.mapTo(HashSet<String>()) { it.comparisonKey }
+        val added = imported.distinctBy { it.comparisonKey }.filter { existingKeys.add(it.comparisonKey) }
+        val merged = (added + existing).distinctBy { it.comparisonKey }.sortedByDescending { it.date }.take(100)
+        historyFile(context).writeText(JSONArray().apply { merged.forEach { put(it.toJson()) } }.toString())
+        added.size
+    }.getOrDefault(0)
 
     fun history(context: Context): List<HistoryEntry> = runCatching {
         val a = JSONArray(historyFile(context).readText())
@@ -792,7 +835,7 @@ object Bench {
             val run = best.ok.maxByOrNull { it.score } ?: return@mapNotNull null
             HistoryEntry(now, best.combo.api, best.combo.label, best.score, best.spreadPercent, best.ok.size, s.long,
                 container?.getWineVersion().orEmpty(), container?.name.orEmpty(), run.gpuPower, run.mix.avg,
-                list.size)
+                list.size, run.device, run.resolution)
         }
         if (entries.isEmpty()) return
         val all = (entries + history(context)).take(100)

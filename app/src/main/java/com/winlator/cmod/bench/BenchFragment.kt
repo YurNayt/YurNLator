@@ -1,10 +1,13 @@
 package com.winlator.cmod.bench
 
+import android.content.Intent
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Switch
 import android.os.Bundle
 import android.os.Handler
@@ -248,6 +251,8 @@ private fun BenchScreen(
         item {
             if (!landscape) Text(uiStr(R.string.l_nav_benchmark), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(uiStr(R.string.l_bench_runs_yurnbench_cpu_gpu_and_cpu),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(uiStr(R.string.l_bench_scores_compare_devices),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
@@ -558,6 +563,8 @@ private fun ResultCard(r: RunResult, best: Boolean, agg: Bench.Aggregate?, tie: 
                         else -> MaterialTheme.colorScheme.error })
             }
             if (tie) Text(uiStr(R.string.l_bench_as_good_as_the_best_within), style = MaterialTheme.typography.bodySmall, color = Color(0xFF3FB950))
+            if (r.device.isNotBlank()) Text(listOf(r.device, r.resolution.replace('x', '×')).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (agg != null) Text(uiStr(R.string.l_bench_average_of_1_s_of_2, agg.ok.size, agg.runs.size, agg.min, agg.max, agg.spreadPercent) +
                 (if (agg.ok.size < agg.runs.size) uiStr(R.string.l_bench_failed_n, agg.runs.size - agg.ok.size) else "") + uiStr(R.string.l_bench_details_best),
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFF58A6FF))
@@ -638,10 +645,31 @@ private fun HistorySection() {
     val context = LocalContext.current
     var history by remember { mutableStateOf(Bench.history(context)) }
     var open by remember { mutableStateOf(false) }
-    if (history.isEmpty()) return
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val added = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { Bench.importHistory(context, it.readText()) } ?: 0
+            }.getOrDefault(0)
+            history = Bench.history(context)
+            if (added > 0) open = true
+            Toast.makeText(context, uiStr(R.string.l_bench_imported_results_1_s, added), Toast.LENGTH_SHORT).show()
+        }
+    }
     Section(uiStr(R.string.l_bench_history_of_best_bundles_1_s, history.size)) {
-        TextButton(onClick = { open = !open }) { Text(if (open) uiStr(R.string.l_bench_hide) else uiStr(R.string.l_bench_show)) }
-        if (open) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }) {
+                Text(uiStr(R.string.l_bench_import_comparison))
+            }
+            TextButton(enabled = history.isNotEmpty(), onClick = {
+                val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, Bench.exportHistory(context))
+                context.startActivity(Intent.createChooser(share, uiStr(R.string.l_bench_share_comparison)))
+            }) { Text(uiStr(R.string.l_bench_share_comparison)) }
+            if (history.isNotEmpty()) TextButton(onClick = { open = !open }) {
+                Text(if (open) uiStr(R.string.l_bench_hide) else uiStr(R.string.l_bench_show))
+            }
+        }
+        if (open && history.isNotEmpty()) {
             val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
             history.forEach { h ->
                 Column(Modifier.padding(vertical = 4.dp)) {
@@ -653,7 +681,9 @@ private fun HistorySection() {
                     }
                     Text(listOf(fmt.format(java.util.Date(h.date * 1000)),
                         if (h.long) uiStr(R.string.l_bench_confirmed_1_s_runs_2_s, h.runs, h.spread) else uiStr(R.string.l_bench_best_of_1_s, h.bundles),
-                        "GPU ${h.gpuFps.toInt()} · CPU+GPU ${f(h.mixFps)} FPS", h.container + " · " + h.proton)
+                        "GPU ${h.gpuFps.toInt()} · CPU+GPU ${f(h.mixFps)} FPS",
+                        listOf(h.device, h.resolution.replace('x', '×')).filter { it.isNotBlank() }.joinToString(" · "),
+                        h.container + " · " + h.proton)
                         .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -680,6 +710,8 @@ private fun TestLogSection() {
         "FEX / Box64" to { e -> (if (e.run.combo.emulator == "FEXCore") "FEX " else "Box64 ") + e.run.combo.emulatorVersion },
         "Proton" to { e -> e.proton.ifEmpty { "?" } },
         uiStr(R.string.l_bench_container) to { e -> e.container.ifEmpty { "?" } },
+        uiStr(R.string.l_bench_device) to { e -> e.device.ifEmpty { "?" } },
+        uiStr(R.string.l_bench_resolution) to { e -> e.run.resolution.ifEmpty { "?" } },
     )
     Section(uiStr(R.string.l_bench_test_history_1_s_runs, log.size)) {
         TextButton(onClick = { open = !open }) { Text(if (open) uiStr(R.string.l_bench_hide) else uiStr(R.string.l_bench_show)) }
@@ -705,7 +737,7 @@ private fun TestLogSection() {
                 (failed || e.run.ok) && dims.all { (name, key) -> filters[name].orEmpty().let { it.isEmpty() || key(e) in it } }
             }
             // Bundles averaged over their runs, best first; each line shows how many runs and the spread.
-            val groups = shown.groupBy { it.run.combo.key + "|" + it.proton }.values.map { runs ->
+            val groups = shown.groupBy { it.run.combo.key + "|" + it.proton + "|" + it.device + "|" + it.run.resolution }.values.map { runs ->
                 val ok = runs.filter { it.run.ok }.map { it.run.score }
                 Triple(runs, if (ok.isEmpty()) -1 else ok.average().toInt(), ok)
             }.sortedByDescending { it.second }
@@ -723,7 +755,9 @@ private fun TestLogSection() {
                     }
                     val spread = if (ok.size > 1) " (${ok.min()}–${ok.max()})" else ""
                     Text(listOf(uiStr(R.string.l_bench_runs_1_s, runs.size) + spread,
-                        uiStr(R.string.l_bench_last) + fmt.format(java.util.Date(last.date * 1000)), last.container + " · " + last.proton)
+                        uiStr(R.string.l_bench_last) + fmt.format(java.util.Date(last.date * 1000)),
+                        listOf(last.device, last.run.resolution.replace('x', '×'), last.container, last.proton)
+                            .filter { it.isNotBlank() }.joinToString(" · "))
                         .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

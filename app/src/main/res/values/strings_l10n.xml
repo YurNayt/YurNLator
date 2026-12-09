@@ -508,6 +508,12 @@
     <string name="l_bench_details_best">. Details: the best run.</string>
     <string name="l_bench_wrapper">Wrapper</string>
     <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">Runs YurnBench (CPU, GPU and CPU+GPU, about a minute each, after a warm-up load) with every chosen GPU driver, Vulkan wrapper, DXVK and FEX / Box64. Proton stays the container\'s. Keep the phone on the charger, screen on.</string>
+    <string name="l_bench_scores_compare_devices">Every run uses 1920×1080 and records the device and SoC. The score is comparable; clock, temperature and hardware-counter readings describe that device only.</string>
+    <string name="l_bench_device">Device / SoC</string>
+    <string name="l_bench_resolution">Resolution</string>
+    <string name="l_bench_import_comparison">Import comparison</string>
+    <string name="l_bench_share_comparison">Share comparison</string>
+    <string name="l_bench_imported_results_1_s">Imported %1$d results</string>
     <string name="l_bench_cooling_down_1_s">Cooling down: %1$s</string>
     <string name="l_bench_runs_every_working_bundle_3_times">Runs every working bundle 3 times more, measured the same way, cooling down in between, and shows the average and the spread. Takes about %1$s min.</string>
     <string name="l_bench_confirmation_1_s_runs_each"> · confirmation, %1$s runs each</string>

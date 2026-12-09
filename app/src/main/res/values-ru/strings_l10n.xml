@@ -508,6 +508,12 @@
     <string name="l_bench_details_best">. Подробности — по лучшему прогону.</string>
     <string name="l_bench_wrapper">Обёртка</string>
     <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">Запускает YurnBench (CPU, GPU и CPU+GPU, примерно по минуте после прогрева) с каждым выбранным драйвером GPU, Vulkan-обёрткой, DXVK и FEX / Box64. Proton остаётся контейнерный. Держите телефон на зарядке с включённым экраном.</string>
+    <string name="l_bench_scores_compare_devices">Каждый прогон использует 1920×1080 и сохраняет модель устройства и SoC. Балл можно сравнивать между устройствами; частоты, температура и аппаратные счётчики относятся только к этому устройству.</string>
+    <string name="l_bench_device">Устройство / SoC</string>
+    <string name="l_bench_resolution">Разрешение</string>
+    <string name="l_bench_import_comparison">Импортировать сравнение</string>
+    <string name="l_bench_share_comparison">Поделиться результатами</string>
+    <string name="l_bench_imported_results_1_s">Импортировано результатов: %1$d</string>
     <string name="l_bench_cooling_down_1_s">Остывание: %1$s</string>
     <string name="l_bench_runs_every_working_bundle_3_times">Прогоняет каждую рабочую связку ещё 3 раза тем же способом с остыванием между прогонами и показывает среднее и разброс. Займёт около %1$s мин.</string>
     <string name="l_bench_confirmation_1_s_runs_each"> · подтверждение, по %1$s прогона</string>
