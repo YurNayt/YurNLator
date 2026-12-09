@@ -82,6 +82,10 @@ public final class LaunchEnv {
      * file manager when there is no game. [overrides] may carry EXTRA_EXEC_ARGS (taken out here).
      */
     public static String startCommand(Shortcut shortcut, EnvVars overrides) {
+        return startCommand(shortcut, overrides, null);
+    }
+
+    static String startCommand(Shortcut shortcut, EnvVars overrides, String replacementExe) {
         String args = "";
         if (shortcut != null) {
             if (!hasValidExecutablePath(shortcut)) {
@@ -113,7 +117,8 @@ public final class LaunchEnv {
                     execArgs = filename.substring(spaceIndex + 1) + execArgs;
                     filename = filename.substring(0, spaceIndex);
                 }
-                args += "/dir " + StringUtils.escapeDOSPath(exeDir) + " \"" + filename + "\"" + execArgs;
+                args += "/dir " + StringUtils.escapeDOSPath(exeDir) + " \""
+                        + (replacementExe == null ? filename : replacementExe) + "\"" + execArgs;
             }
         } else if (overrides.has("EXTRA_EXEC_ARGS")) {
             args += " " + overrides.get("EXTRA_EXEC_ARGS");

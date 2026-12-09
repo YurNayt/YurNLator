@@ -52,7 +52,11 @@ public final class GuestLaunch {
         launcher.setContainer(container);
         launcher.setWineInfo(wineInfo);
 
-        String startCommand = componentCommand != null ? componentCommand : LaunchEnv.startCommand(shortcut, overrides);
+        ArrayList<String> fixMessages = new ArrayList<>();
+        String replacementExe = Rdr2LaunchFix.prepare(context, container,
+                componentCommand == null ? shortcut : null, overrides, fixMessages::add);
+        String startCommand = componentCommand != null ? componentCommand
+                : LaunchEnv.startCommand(shortcut, overrides, replacementExe);
         String guestExecutable = LaunchEnv.guestExecutable(screen, startCommand);
         launcher.setGuestExecutable(guestExecutable);
         // First line of the log: what was launched (and the shortcut's path), so a game that never
@@ -61,6 +65,7 @@ public final class GuestLaunch {
         try { ver = " " + context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName; } catch (Exception ignored) {}
         log.accept("[YurNLator" + ver + "] launch: " + guestExecutable);
         if (shortcut != null) log.accept("[YurNLator] shortcut path: " + shortcut.path);
+        for (String message : fixMessages) log.accept("[YurNLator] " + message);
         log.accept("[YurNLator] Wine / Proton: " + runtime);
         log.accept("[YurNLator] gamepad: " + lc.getPadApi() + (lc.isUnityGame() ? ", Unity game" : "")
                 + (GamepadApi.PC.equals(lc.getPadApi()) ? " -> PC (keyboard + mouse)" : " -> XInput" + (GamepadApi.dinputShown(lc) ? " + DirectInput" : " only")));
