@@ -98,7 +98,7 @@ interface GameDetailCallbacks {
 }
 
 /**
- * Game details with artwork behind the entire page in both orientations.
+ * Game details with artwork in the portrait header and behind the landscape page.
  */
 object GameDetailComposeHost {
     @JvmStatic
@@ -252,24 +252,24 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcu
 @Composable
 private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut: Shortcut?, favorite: Boolean, stats: GameStats,
                            callbacks: GameDetailCallbacks, toggle: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF101218))) {
-        // Use the landscape proportions to pick the same wide art before cropping it for portrait.
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // Pick the landscape asset, then crop it only inside the portrait header.
         val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxHeight, constraints.maxWidth)
-        ArtworkCompat(artworkPath, artworkShortcut?.icon, Modifier.matchParentSize(),
-            contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop)
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            listOf(Color.Black.copy(.24f), Color.Black.copy(.36f), Color.Black.copy(.72f))
-        )))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1.28f)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1.28f).background(Color(0xFF101218))) {
+                ArtworkCompat(artworkPath, artworkShortcut?.icon, Modifier.matchParentSize(),
+                    contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    listOf(Color.Black.copy(.20f), Color.Transparent, Color.Black.copy(.88f))
+                )))
                 ArtControls(favorite, toggle)
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp)) {
                     DetailTitle(title, subtitle, MaterialTheme.typography.headlineMedium)
                 }
             }
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatsGrid(stats, Modifier.fillMaxWidth(), onArtwork = true)
-                PlayRow(callbacks, onArtwork = true)
+                StatsGrid(stats, Modifier.fillMaxWidth())
+                PlayRow(callbacks)
                 DetailAction(Icons.Outlined.Settings, uiStr(R.string.l_lib_configure), callbacks::onConfigure)
                 DetailAction(Icons.Outlined.Dns, uiStr(R.string.l_lib_enter_container), callbacks::onArguments)
                 DetailAction(Icons.Outlined.Public, uiStr(R.string.l_lib_community_presets), callbacks::onPresets)
@@ -314,9 +314,9 @@ private fun TileAction(icon: ImageVector, label: String, modifier: Modifier, cli
 
 @Composable
 private fun DetailAction(icon: ImageVector, label: String, click: () -> Unit, destructive: Boolean = false) {
-    Surface(click, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(12.dp), color = Color.Black.copy(.64f),
-        contentColor = if (destructive) MaterialTheme.colorScheme.errorContainer else Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(.18f))) {
+    Surface(click, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, fontWeight = FontWeight.SemiBold)
         }

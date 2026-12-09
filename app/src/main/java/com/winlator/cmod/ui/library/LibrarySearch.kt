@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.library
 
+import android.content.res.Configuration
+import android.os.Build
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.compose.foundation.text.KeyboardActions
@@ -24,10 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
@@ -62,22 +66,36 @@ internal class LibrarySearchState {
 
 @Composable
 internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchState) {
-    DisposableEffect(activity, search) {
+    val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    DisposableEffect(activity, search, portrait) {
         val window = activity.window
         val decor = window.decorView
         val previousMode = window.attributes.softInputMode
-        val resizeMode = (previousMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        if (previousMode != resizeMode) window.setSoftInputMode(resizeMode)
+        // The root already applies the IME's bottom inset. On modern Android keep the
+        // portrait window in place while the keyboard opens instead of resizing it as well.
+        val adjustment = if (portrait && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        val searchMode = (previousMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
+        if (previousMode != searchMode) window.setSoftInputMode(searchMode)
         activity.updateSystemBars()
 
         // MainWindowContent consumes the IME inset before Compose. Read it on the decor,
         // so Back intercepted by the keyboard still closes this same search session.
+        var statusBarIntruded = false
         val observer = ViewTreeObserver.OnPreDrawListener {
             if (decor.hasWindowFocus()) {
                 ViewCompat.getRootWindowInsets(decor)?.let { insets ->
                     val ime = WindowInsetsCompat.Type.ime()
-                    search.onKeyboardVisibilityChanged(insets.isVisible(ime) || insets.getInsets(ime).bottom > 0)
+                    val imeVisible = insets.isVisible(ime) || insets.getInsets(ime).bottom > 0
+                    val statusBars = WindowInsetsCompat.Type.statusBars()
+                    val topInsetAppeared = portrait && imeVisible && insets.isVisible(statusBars) &&
+                        insets.getInsets(statusBars).top > 0
+                    if (topInsetAppeared && !statusBarIntruded) {
+                        WindowCompat.setDecorFitsSystemWindows(window, false)
+                        WindowCompat.getInsetsController(window, decor).hide(statusBars)
+                    }
+                    statusBarIntruded = topInsetAppeared
+                    search.onKeyboardVisibilityChanged(imeVisible)
                 }
             }
             true
@@ -86,7 +104,7 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
         onDispose {
             if (decor.viewTreeObserver.isAlive) decor.viewTreeObserver.removeOnPreDrawListener(observer)
             ViewCompat.getWindowInsetsController(decor)?.hide(WindowInsetsCompat.Type.ime())
-            if (previousMode != resizeMode && window.attributes.softInputMode == resizeMode) {
+            if (previousMode != searchMode && window.attributes.softInputMode == searchMode) {
                 window.setSoftInputMode(previousMode)
             }
         }
