@@ -68,6 +68,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -409,8 +410,8 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
     ) {
         Box {
             ArtworkCompat(
-                item.bannerPath ?: item.coverPath ?: item.iconPath,
-                item.fallbackIcon,
+                item.bannerPath,
+                null,
                 Modifier.fillMaxSize().alpha(.52f)
             )
             Box(
@@ -427,7 +428,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
             Row(Modifier.fillMaxSize().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     ArtworkCompat(
-                        item.coverPath ?: item.bannerPath ?: item.iconPath,
+                        item.coverPath ?: item.iconPath,
                         item.fallbackIcon,
                         Modifier.size(68.dp).clip(RoundedCornerShape(11.dp))
                     )
@@ -435,7 +436,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                 }
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ShortcutTitle.annotated(item.displayName), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(item.containerName, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 PlayCompat(item, cb, false)
@@ -459,10 +460,10 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Box(Modifier.aspectRatio(.72f)) {
-            ArtworkCompat(item.coverPath ?: item.bannerPath ?: item.iconPath, item.fallbackIcon, Modifier.fillMaxSize())
+            ArtworkCompat(item.coverPath ?: item.iconPath, item.fallbackIcon, Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(.92f)))))
             Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 50.dp, bottom = 13.dp)) {
-                Text(item.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(ShortcutTitle.annotated(item.displayName), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(item.containerName, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodySmall)
             }
             com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.TopStart).padding(10.dp), 24.dp)
@@ -474,23 +475,26 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
 
 @Composable
 private fun RequestArtworkCompat(item: LibraryItem, cb: LibraryCallbacks) {
-    LaunchedEffect(item.id, item.coverPath, item.bannerPath) {
+    LaunchedEffect(item.id, item.shortcutPath, item.coverPath, item.bannerPath) {
         if (item.coverPath == null) cb.onArtworkNeeded(item.shortcutPath, "cover")
         if (item.bannerPath == null) cb.onArtworkNeeded(item.shortcutPath, "banner")
     }
 }
 
 @Composable
-private fun ArtworkCompat(path: String?, fallback: Bitmap?, modifier: Modifier) {
-    // Decoded artwork is kept in memory: switching sections or grid / list showed each card's
-    // small icon for a moment while its picture was read from storage again.
-    val cached = remember(path) { ArtworkCache.get(path) }
-    val bitmap by produceState(cached ?: fallback, path) {
-        if (cached != null) { value = cached; return@produceState }
-        value = withContext(Dispatchers.IO) { ArtworkCache.load(path) ?: fallback }
+internal fun ArtworkCompat(path: String?, fallback: Bitmap?, modifier: Modifier) {
+    val bitmap by key(path, fallback) {
+        val cached = remember(path) { ArtworkCache.get(path) }
+        produceState(cached ?: fallback) {
+            if (path != null && cached == null) {
+                value = withContext(Dispatchers.IO) { ArtworkCache.load(path) ?: fallback }
+            }
+        }
     }
-    if (bitmap != null) Image(bitmap!!.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop)
-    else Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
+    bitmap?.let {
+        Image(it.asImageBitmap(), null, modifier,
+            contentScale = if (path != null && it !== fallback) ContentScale.Fit else ContentScale.Inside)
+    }
 }
 
 @Composable
@@ -534,7 +538,7 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                 .align(Alignment.CenterHorizontally)
         ) {
             Text(
-                item.name,
+                ShortcutTitle.annotated(item.displayName),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,

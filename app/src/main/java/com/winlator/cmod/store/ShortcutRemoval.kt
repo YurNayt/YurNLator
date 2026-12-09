@@ -4,18 +4,14 @@ import android.content.Context
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import android.view.View
-import android.widget.CheckBox
-import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.core.content.ContextCompat
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Shortcut
-import com.winlator.cmod.contentdialog.ContentDialog
 import com.winlator.cmod.session.LaunchConfig
 import com.winlator.cmod.store.epic.EpicInstaller
 import com.winlator.cmod.store.steam.SteamInstaller
 import com.winlator.cmod.ui.uiStr
+import com.winlator.cmod.ui.library.ShortcutRemovalDialog
 import java.io.File
 import java.util.Locale
 
@@ -75,30 +71,20 @@ object ShortcutRemoval {
     @JvmStatic
     fun ask(context: Context, shortcut: Shortcut, onRemoved: Runnable) {
         val t = target(context, shortcut)
-        val dialog = ContentDialog(context)
-        dialog.setMessage(uiStr(R.string.l_rm_question, shortcut.name))
-        var box: CheckBox? = null
-        if (t != null) {
-            val frame = dialog.contentView.findViewById<FrameLayout>(R.id.FrameLayout)
-            frame.visibility = View.VISIBLE
-            box = CheckBox(context).apply {
-                text = if (t.label.isNotEmpty()) uiStr(R.string.l_rm_store_too, t.label, t.dir.path) else uiStr(R.string.l_rm_folder_too, t.dir.path)
-                setTextColor(ContextCompat.getColor(context, R.color.ui_text_primary))
-                textSize = 14f
-            }
-            frame.addView(box)
+        val removeFiles = t?.let {
+            if (it.label.isNotEmpty()) uiStr(R.string.l_rm_store_too, it.label, it.dir.path)
+            else uiStr(R.string.l_rm_folder_too, it.dir.path)
         }
-        dialog.setOnConfirmCallback {
-            val withFiles = box?.isChecked == true && t != null
+        ShortcutRemovalDialog.show(context, uiStr(R.string.l_rm_question, shortcut.name), removeFiles) { withFiles ->
             val app = context.applicationContext
-            if (!withFiles) {
+            if (!withFiles || t == null) {
                 if (shortcut.remove()) onRemoved.run()
                 else Toast.makeText(context, uiStr(R.string.l_sc_couldn_t_remove_the_shortcut_s), Toast.LENGTH_LONG).show()
-                return@setOnConfirmCallback
+                return@show
             }
             Toast.makeText(context, uiStr(R.string.l_rm_removing), Toast.LENGTH_SHORT).show()
             Thread({
-                runCatching { t!!.remove(app) }
+                runCatching { t.remove(app) }
                 runCatching { if (shortcut.file.exists()) shortcut.remove() }
                 Handler(Looper.getMainLooper()).post {
                     onRemoved.run()
@@ -106,6 +92,5 @@ object ShortcutRemoval {
                 }
             }, "RemoveGame").start()
         }
-        dialog.show()
     }
 }

@@ -1,0 +1,139 @@
+package com.winlator.cmod.store
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.os.Handler
+import android.os.Looper
+import androidx.preference.PreferenceManager
+import com.google.gson.GsonBuilder
+import com.winlator.cmod.bigpicture.steamgrid.SteamGridDBApi
+import com.winlator.cmod.bigpicture.steamgrid.SteamGridGridsResponse
+import com.winlator.cmod.bigpicture.steamgrid.SteamGridGridsResponseDeserializer
+import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.core.GameTitleGuess
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.function.Consumer
+
+/** Shared SteamGridDB artwork for library cards, game details and Big Picture. */
+object ShortcutArtwork {
+    enum class Kind(val dimensions: String) { COVER("600x900"), BANNER("460x215") }
+
+    private const val DEFAULT_KEY = "0324c52513634547a7b32d6d323635d0"
+    private val worker = Executors.newFixedThreadPool(3)
+    private val main = Handler(Looper.getMainLooper())
+    private val requests = mutableMapOf<File, MutableList<Consumer<File?>>>()
+    private val matches = ConcurrentHashMap<String, Int>()
+    private val http = OkHttpClient()
+    private val api = Retrofit.Builder()
+        .baseUrl("https://www.steamgriddb.com/api/v2/")
+        .client(http)
+        .addConverterFactory(GsonConverterFactory.create(GsonBuilder()
+            .registerTypeAdapter(SteamGridGridsResponse::class.java, SteamGridGridsResponseDeserializer())
+            .create()))
+        .build().create(SteamGridDBApi::class.java)
+
+    @JvmStatic
+    fun cached(context: Context, shortcut: Shortcut, kind: Kind): File? {
+        return customCover(shortcut, kind) ?: cacheFile(context, shortcut, kind).takeIf(File::isFile)
+    }
+
+    /** Delivers the file, or null, on the main thread. Concurrent views share downloads. */
+    @JvmStatic
+    fun request(context: Context, shortcut: Shortcut, kind: Kind, done: Consumer<File?>) {
+        val app = context.applicationContext
+        val file = cacheFile(app, shortcut, kind)
+        val ready = customCover(shortcut, kind) ?: file.takeIf(File::isFile)
+        if (ready != null) {
+            main.post { done.accept(ready) }
+            return
+        }
+        synchronized(requests) {
+            val existing = requests[file]
+            if (existing != null) {
+                existing.add(done)
+                return
+            }
+            requests[file] = mutableListOf(done)
+        }
+        worker.execute {
+            val result = runCatching {
+                if (file.isFile) file else fetch(app, shortcut, kind, file)
+            }.getOrNull()
+            val callbacks = synchronized(requests) { requests.remove(file).orEmpty() }
+            main.post { callbacks.forEach { it.accept(result) } }
+        }
+    }
+
+    private fun customCover(shortcut: Shortcut, kind: Kind) =
+        if (kind == Kind.COVER) shortcut.customCoverArtPath?.let(::File)?.takeIf(File::isFile) else null
+
+    private fun cacheFile(context: Context, shortcut: Shortcut, kind: Kind): File {
+        // Match the executable rather than the desktop filename. Renames of the same record
+        // retain its artwork; different containers and changes of executable get a new entry.
+        val key = listOf(shortcut.recordId, shortcut.container.id, shortcut.path,
+            shortcut.getExtra("steamAppId"), shortcut.getExtra("epicApp")).joinToString("\u0000")
+        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+        return File(context.cacheDir, "shortcut-artwork/${kind.name}-$digest.img")
+    }
+
+    private fun fetch(context: Context, shortcut: Shortcut, kind: Kind, file: File): File? {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val customKey = if (prefs.getBoolean("enable_custom_api_key", false)) prefs.getString("custom_api_key", null) else null
+        val auth = "Bearer " + (customKey?.takeIf(String::isNotBlank) ?: DEFAULT_KEY)
+        val lookup = GameMetadata.artworkLookup(context, shortcut)
+        val steamGrids = lookup.steamId?.let {
+            api.getGridsBySteamId(auth, it, "alternate", kind.dimensions, "static").execute().body()?.data
+        }
+        val grids = steamGrids?.takeIf { it.isNotEmpty() } ?: run {
+            val id = matchGame(auth, lookup) ?: return null
+            api.getGridsByGameId(auth, id, "alternate", kind.dimensions, "static").execute().body()?.data.orEmpty()
+        }
+        file.parentFile?.mkdirs()
+        for (grid in grids.take(4)) {
+            val url = grid.url ?: continue
+            val pending = File.createTempFile("download-", ".img", file.parentFile)
+            try {
+                http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    val body = response.body ?: return@use
+                    if (!response.isSuccessful) return@use
+                    body.byteStream().use { input -> pending.outputStream().use { input.copyTo(it) } }
+                }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(pending.path, bounds)
+                val width = bounds.outWidth
+                val height = bounds.outHeight
+                val correctShape = width > 0 && height > 0 &&
+                    if (kind == Kind.COVER) width < height else width.toLong() > height * 3L / 2
+                if (correctShape && pending.renameTo(file)) return file
+            } finally {
+                pending.delete()
+            }
+        }
+        return null
+    }
+
+    private fun matchGame(auth: String, lookup: GameMetadata.ArtworkLookup): Int? {
+        for (query in lookup.queries) {
+            val key = "${lookup.verifiedTitle != null}:$query"
+            matches[key]?.let { return it }
+            val results = api.searchGame(auth, query).execute().body()?.data.orEmpty()
+            val id = if (lookup.verifiedTitle != null) {
+                results.filter { GameTitleGuess.sameTitle(query, it.name.orEmpty()) }.map { it.id }.distinct().singleOrNull()
+            } else {
+                results.getOrNull(GameTitleGuess.best(query, results.map { it.name.orEmpty() }))?.id
+            }
+            if (id != null) {
+                matches[key] = id
+                return id
+            }
+        }
+        return null
+    }
+}

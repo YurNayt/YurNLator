@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.winlator.cmod.MainActivity
+import com.winlator.cmod.store.GameMetadata.DisplayName
 import com.winlator.cmod.ui.LibraryToolbarActions
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.theme.WinZTheme
@@ -20,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 data class LibraryItem(
     val id: String,
     val shortcutPath: String,
-    val name: String,
+    val displayName: DisplayName,
     val containerName: String,
     val coverPath: String?,
     val bannerPath: String?,
@@ -29,7 +30,9 @@ data class LibraryItem(
     val favorite: Boolean,
     /** "steam", "epic" or "" (StoreOrigin). */
     val store: String = ""
-)
+) {
+    val name: String get() = displayName.text
+}
 
 @Stable
 interface LibraryCallbacks {

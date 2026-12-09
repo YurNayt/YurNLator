@@ -5,6 +5,7 @@ import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.ExeVersionInfo
 import com.winlator.cmod.core.GameFiles
+import com.winlator.cmod.core.GameTitleGuess
 import com.winlator.cmod.store.epic.EpicInstaller
 import com.winlator.cmod.store.epic.EpicLibrary
 import com.winlator.cmod.store.steam.SteamInstaller
@@ -15,31 +16,109 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Uses the store's title and installation directory, including for older shortcuts. */
 object GameMetadata {
-    private data class Install(val id: String, val title: String?, val dir: String?)
+    private data class Install(val id: String, val title: String?, val dir: String?, val steam: Boolean = false)
     private data class Title(val modified: Long, val length: Long, val value: String?)
     private val exeTitles = ConcurrentHashMap<File, Title>()
 
-    @JvmStatic
-    fun displayName(context: Context, shortcut: Shortcut): String = resolveDisplayName(context, shortcut, false).first
+    data class DisplayName @JvmOverloads constructor(val title: String, val suffix: String = "") {
+        val text: String get() = title + suffix
+        fun qualified(qualifier: String) = copy(suffix = "$suffix ($qualifier)")
+    }
 
-    private fun resolveDisplayName(context: Context, shortcut: Shortcut, includeExecutable: Boolean): Pair<String, File?> {
+    @JvmStatic
+    fun displayName(context: Context, shortcut: Shortcut): DisplayName = resolveDisplayName(context, shortcut, false).first
+
+    private fun resolveDisplayName(context: Context, shortcut: Shortcut, includeExecutable: Boolean): Pair<DisplayName, File?> {
         val name = shortcut.name
         val written = shortcut.desktopName
-        val exe = if (includeExecutable) GameFiles.executable(shortcut) else null
-        // An explicit rename is authoritative. Store and executable metadata must not
-        // replace a title the user deliberately chose.
-        if (shortcut.getExtra("userRenamed") == "true") return (written.ifBlank { name }) to exe
-        if (written.isNotBlank() && !StoreShortcuts.hasGeneratedName(name, written)) return name to exe
+        val exe = if (includeExecutable || shortcut.getExtra("userRenamed") != "true") GameFiles.executable(shortcut) else null
+        // An explicit rename is authoritative for display. Artwork is resolved independently.
+        if (shortcut.getExtra("userRenamed") == "true") return DisplayName(written.ifBlank { name }) to exe
 
-        val resolvedExe = if (includeExecutable) exe else GameFiles.executable(shortcut)
-        val install = findInstall(context, shortcut, resolvedExe)
-        install?.title?.let { return it to resolvedExe }
         val fallback = written.ifBlank { name }
-        val label = fallback.replace(Regex("""\.(exe|bat|cmd)$""", RegexOption.IGNORE_CASE), "")
-        if (resolvedExe != null && (identity(label) == identity(resolvedExe.nameWithoutExtension) || fallback == install?.id)) {
-            return localTitle(shortcut.container, resolvedExe) to resolvedExe
+        val install = findInstall(context, shortcut, exe)
+        if (isLauncher(fallback, exe)) {
+            val game = install?.title ?: exe?.let { launcherGame(shortcut, it) }
+            if (game != null) {
+                val label = fallback.replace(executableExtension, "")
+                val title = DisplayName(game)
+                return (if (identity(label) == identity(game)) title else title.qualified(label)) to exe
+            }
         }
-        return fallback to resolvedExe
+
+        if (written.isNotBlank() && !StoreShortcuts.hasGeneratedName(name, written)) return DisplayName(name) to exe
+        install?.title?.let { return DisplayName(it) to exe }
+        val label = fallback.replace(executableExtension, "")
+        if (exe != null && (identity(label) == identity(exe.nameWithoutExtension) || fallback == install?.id)) {
+            return DisplayName(localTitle(shortcut.container, exe)) to exe
+        }
+        return DisplayName(fallback) to exe
+    }
+
+    internal data class ArtworkLookup(val steamId: Int?, val verifiedTitle: String?, val queries: List<String>)
+
+    internal fun artworkLookup(context: Context, shortcut: Shortcut): ArtworkLookup {
+        val exe = GameFiles.executable(shortcut)
+        val install = findInstall(context, shortcut, exe)
+        val steamId = install?.takeIf { it.steam }?.id?.toIntOrNull()
+        val label = shortcut.desktopName.ifBlank { shortcut.name }.takeUnless {
+            shortcut.getExtra("userRenamed") == "true" && exe != null
+        }.orEmpty()
+        val isLauncher = isLauncher(label, exe)
+        val title = install?.title ?: if (isLauncher) exe?.let { launcherGame(shortcut, it) } else null
+        val queries = when {
+            title != null -> listOf(title)
+            isLauncher -> emptyList()
+            else -> GameTitleGuess.candidates(shortcut.name, exe)
+        }
+        return ArtworkLookup(steamId, title, queries)
+    }
+
+    private val executableExtension = Regex("""\.(exe|bat|cmd)$""", RegexOption.IGNORE_CASE)
+    private val launcherWord = Regex("""\b(launcher|launch|bootstrapper|лаунчер)\b""", RegexOption.IGNORE_CASE)
+    private val camelCase = Regex("([a-z])([A-Z])")
+
+    private fun isLauncher(label: String, exe: File?) =
+        sequenceOf(label, exe?.nameWithoutExtension).filterNotNull().any {
+            launcherWord.containsMatchIn(it.replace('_', ' ').replace(camelCase, "$1 $2"))
+        }
+
+    /** Corroborate a sibling's PE title with the launcher, its arguments or the game directory. */
+    private fun launcherGame(shortcut: Shortcut, launcher: File): String? {
+        val folder = GameFiles.folder(shortcut.container, launcher) ?: return null
+        val siblings = launcher.parentFile?.listFiles { file ->
+            file.isFile && file.extension.equals("exe", true) && file != launcher && !isLauncher("", file)
+        } ?: return null
+        if (siblings.size > 64) return null
+        val launcherTitle = exeTitle(launcher)?.replace(launcherWord, "")?.let(::identity)
+        val folderTitle = identity(folder.name)
+        val directory = launcher.parentFile?.let(GameFiles::canonical) ?: return null
+        val candidates = siblings.mapNotNull { game ->
+            if (GameFiles.canonical(game).parentFile != directory) return@mapNotNull null
+            val title = exeTitle(game) ?: return@mapNotNull null
+            val key = identity(title)
+            if (key.isEmpty() || isLauncher(title, null)) return@mapNotNull null
+            game to title
+        }
+        fun referencedBy(text: CharSequence) = candidates.filter { (game, _) ->
+            Regex("""(?i)(?<![\p{L}\p{N}_.-])${Regex.escape(game.name)}(?![\p{L}\p{N}_.-])""")
+                .containsMatchIn(text)
+        }.map { it.second }.distinctBy(::identity)
+        val commandTargets = referencedBy(shortcut.path)
+        if (commandTargets.isNotEmpty()) return commandTargets.singleOrNull()
+
+        // Some small local launchers embed their sibling's executable name instead of
+        // passing it as an argument. Require an unambiguous sibling with its own PE title.
+        if (candidates.isNotEmpty() && launcher.length() in 1..4_194_304L) {
+            val program = runCatching { launcher.readBytes().toString(Charsets.ISO_8859_1) }.getOrNull()
+            if (program != null) {
+                val targets = referencedBy(program)
+                if (targets.isNotEmpty()) return targets.singleOrNull()
+            }
+        }
+        return candidates.map { it.second }.filter {
+            identity(it) == folderTitle || identity(it) == launcherTitle
+        }.distinctBy(::identity).singleOrNull()
     }
 
     /**
@@ -47,7 +126,7 @@ object GameMetadata {
      * values are keyed by recordId; no disambiguated title is written back to a shortcut.
      */
     @JvmStatic
-    fun displayNames(context: Context, shortcuts: List<Shortcut>): Map<String, String> {
+    fun displayNames(context: Context, shortcuts: List<Shortcut>): Map<String, DisplayName> {
         if (shortcuts.isEmpty()) return emptyMap()
         val recordIds = shortcuts.map(Shortcut::getRecordId)
         require(recordIds.all(String::isNotBlank)) {
@@ -59,22 +138,22 @@ object GameMetadata {
 
         data class Candidate(
             val shortcut: Shortcut,
-            val base: String,
+            val base: DisplayName,
             val exe: File?,
             var qualifierLevel: Int = 0,
-            var display: String = base
+            var display: DisplayName = base
         )
 
         val candidates = shortcuts.map { shortcut ->
             val (resolvedName, exe) = resolveDisplayName(context, shortcut, true)
-            val base = resolvedName.ifBlank { shortcut.name }
+            val base = resolvedName.takeIf { it.title.isNotBlank() } ?: DisplayName(shortcut.name)
             Candidate(shortcut, base, exe)
         }
 
         // Advance only records that currently collide. This leaves every unique base title
         // untouched and makes the result independent of list order.
         repeat(candidates.size + 1) {
-            val collisions = candidates.groupBy { displayIdentity(it.display) }
+            val collisions = candidates.groupBy { displayIdentity(it.display.text) }
                 .filterKeys { it.isNotEmpty() }
                 .values.filter { it.size > 1 }
             if (collisions.isEmpty()) return candidates.associate { it.shortcut.getRecordId() to it.display }
@@ -101,7 +180,7 @@ object GameMetadata {
                             "ID-${recordId.take(prefixLength).ifBlank { "unknown" }}"
                         }
                     }
-                    candidate.display = "${candidate.base} ($qualifier)"
+                    candidate.display = candidate.base.qualified(qualifier)
                 }
             }
         }
@@ -110,7 +189,7 @@ object GameMetadata {
         // even in the unlikely event that pathological input still collided above.
         return candidates.associate { candidate ->
             candidate.shortcut.getRecordId() to
-                if (candidate.qualifierLevel > 4) candidate.display else "${candidate.display} (${candidate.shortcut.getRecordId()})"
+                if (candidate.qualifierLevel > 4) candidate.display else candidate.display.qualified(candidate.shortcut.getRecordId())
         }
     }
 
@@ -126,15 +205,20 @@ object GameMetadata {
             ?.let(GameFiles::canonical) ?: exe?.let { GameFiles.folder(shortcut.container, it) }
     }
 
-    private fun localTitle(container: Container, exe: File): String {
+    private fun exeTitle(exe: File): String? {
         val modified = exe.lastModified()
         val length = exe.length()
         val info = exeTitles[exe]?.takeIf { it.modified == modified && it.length == length }
             ?: Title(modified, length, ExeVersionInfo.gameName(exe)).also { exeTitles[exe] = it }
+        return info.value
+    }
+
+    private fun localTitle(container: Container, exe: File): String {
+        val title = exeTitle(exe)
         val fallback = exe.nameWithoutExtension.replace('_', ' ').trim().ifBlank { exe.name }
-        return info.value?.takeUnless { it.equals(exe.nameWithoutExtension, true) }
+        return title?.takeUnless { it.equals(exe.nameWithoutExtension, true) }
             ?: GameFiles.folder(container, exe)?.name?.replace('_', ' ')?.trim()?.takeIf(String::isNotEmpty)
-            ?: info.value ?: fallback
+            ?: title ?: fallback
     }
 
     internal fun storeTitle(title: String?, id: String): String? =
@@ -144,25 +228,33 @@ object GameMetadata {
         val steamId = shortcut?.getExtra("steamAppId")?.toIntOrNull()
         val epicId = shortcut?.getExtra("epicApp")?.takeIf { it.isNotBlank() }
         val path = exe?.let(GameFiles::canonical)?.toPath()
-        fun contains(dir: String) = path != null && dir.isNotBlank() && path.startsWith(GameFiles.canonical(File(dir)).toPath())
+        fun <T> matchingInstall(installs: Collection<T>, dir: (T) -> String): T? {
+            if (path == null) return null
+            val containing = installs.mapNotNull { install ->
+                val location = dir(install).takeIf(String::isNotBlank)?.let { GameFiles.canonical(File(it)).toPath() }
+                location?.takeIf { path.startsWith(it) }?.let { it.nameCount to install }
+            }
+            val depth = containing.maxOfOrNull { it.first } ?: return null
+            return containing.singleOrNull { it.first == depth }?.second
+        }
 
         if (epicId == null && (steamId != null || path != null)) {
             SteamInstaller.load(context)
             val installed = if (steamId != null) SteamInstaller.installed.value[steamId]
-            else SteamInstaller.installed.value.values.firstOrNull { contains(it.dir) }
+            else matchingInstall(SteamInstaller.installed.value.values) { it.dir }
             val id = steamId ?: installed?.appId
             if (id != null) {
                 val title = storeTitle(installed?.name, id.toString()) ?: run {
                     SteamLibrary.loadCached(context)
                     storeTitle(SteamLibrary.get(id)?.name, id.toString())
                 }
-                return Install(id.toString(), title, installed?.dir)
+                return Install(id.toString(), title, installed?.dir, steam = true)
             }
         }
         if (epicId != null || path != null) {
             EpicInstaller.load(context)
             val installed = if (epicId != null) EpicInstaller.installed.value[epicId]
-            else EpicInstaller.installed.value.values.firstOrNull { contains(it.dir) }
+            else matchingInstall(EpicInstaller.installed.value.values) { it.dir }
             val id = epicId ?: installed?.appName
             if (id != null) {
                 val title = storeTitle(installed?.title, id) ?: run {

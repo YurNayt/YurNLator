@@ -1,11 +1,8 @@
 package com.winlator.cmod.ui.library
 
 import com.winlator.cmod.ui.uiStr
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.layout.Arrangement
@@ -39,14 +36,11 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,10 +51,7 @@ import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.components.selectionTileBorder
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.withContext
-import java.io.File
 import kotlin.math.absoluteValue
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -109,13 +100,13 @@ internal fun LandscapePagerCore(
             }
     }
 
-    LaunchedEffect(item.id) {
+    LaunchedEffect(item.id, item.shortcutPath) {
         if (item.coverPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "cover")
         if (item.bannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PagerImage(item.bannerPath ?: item.coverPath, item.fallbackIcon, Modifier.fillMaxSize())
+        ArtworkCompat(item.bannerPath, null, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(.84f), Color.Black.copy(.48f), Color.Black.copy(.20f)))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.18f), Color.Transparent, Color.Black.copy(.72f)))))
         Column(Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp + railInset, top = 12.dp, bottom = 12.dp)) {
@@ -163,7 +154,7 @@ internal fun LandscapePagerCore(
                                 border = MaterialTheme.colorScheme.selectionTileBorder(selected, onArtwork = true)
                             ) {
                                 Box {
-                                    PagerImage(candidate.coverPath ?: candidate.bannerPath ?: candidate.iconPath, candidate.fallbackIcon, Modifier.fillMaxSize())
+                                    ArtworkCompat(candidate.coverPath ?: candidate.iconPath, candidate.fallbackIcon, Modifier.fillMaxSize())
                                     com.winlator.cmod.store.StoreBadge(candidate.store, Modifier.align(Alignment.TopStart).padding(10.dp), 26.dp)
                                 }
                             }
@@ -172,7 +163,7 @@ internal fun LandscapePagerCore(
                 }
                 Spacer(Modifier.width(26.dp))
                 Column(Modifier.weight(.9f)) {
-                    Text(item.name, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(ShortcutTitle.annotated(item.displayName), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(environmentLabel, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.size(13.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -196,19 +187,4 @@ internal fun LandscapePagerCore(
             }
         }
     }
-}
-
-@Composable
-private fun PagerImage(path: String?, fallback: Bitmap?, modifier: Modifier) {
-    // From the shared cache when it was decoded before (the cards, an earlier visit): no frame
-    // of the fallback icon / empty box before the picture on every return to this view.
-    val cached = remember(path) { ArtworkCache.get(path) }
-    val image by produceState<Bitmap?>(cached ?: fallback, path) {
-        // The state outlives a change of path (another game selected): set it every time, or the
-        // background stayed the first game's.
-        if (cached != null) { value = cached; return@produceState }
-        value = withContext(Dispatchers.IO) { ArtworkCache.load(path) ?: fallback }
-    }
-    if (image != null) Image(image!!.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop)
-    else Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant))
 }

@@ -5,9 +5,7 @@ import com.winlator.cmod.R;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
 import android.os.Bundle;
-import android.os.Environment;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,15 +21,15 @@ import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contentdialog.ContentDialog;
 import com.winlator.cmod.contents.ContentsManager;
-import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.WineInfo;
+import com.winlator.cmod.store.GameMetadata;
 import com.winlator.cmod.ui.library.GameDetailCallbacks;
 import com.winlator.cmod.ui.library.GameDetailComposeHost;
 import com.winlator.cmod.ui.library.GameDetailUiState;
+import com.winlator.cmod.ui.library.ShortcutTitle;
 import com.winlator.cmod.ui.shortcut.ShortcutSettingsComposeDialog;
 import com.winlator.cmod.ui.presets.CommunityPresetsDialog;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -90,17 +88,9 @@ public class GameDetailFragment extends Fragment {
 
     private View createDetailContent(List<Shortcut> shortcuts) {
         // Portrait: the page covers the top bar, which keeps the library's title for the way back.
-        String title = resolveDisplayName(shortcut, shortcuts);
-        if (isLandscape()) ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(title);
-        String baseName = FileUtils.getBasename(shortcut.file.getPath());
-        File banner = new File(Environment.getExternalStorageDirectory(),
-                "YurNLator/banners/" + baseName + ".png");
-        File cover = new File(Environment.getExternalStorageDirectory(),
-                "YurNLator/covers/" + baseName + ".png");
-        String artworkPath = banner.exists() ? banner.getPath() : cover.exists() ? cover.getPath() : null;
-        Bitmap fallback = shortcut.icon;
-
-        detailState = new GameDetailUiState(title, buildEnvironmentSubtitle(), artworkPath, fallback,
+        GameMetadata.DisplayName title = resolveDisplayName(shortcut, shortcuts);
+        if (isLandscape()) ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(ShortcutTitle.forTextView(title));
+        detailState = new GameDetailUiState(title, buildEnvironmentSubtitle(),
                 "1".equals(shortcut.getExtra("favorite", "0")), shortcut);
         View content = GameDetailComposeHost.create(requireContext(), detailState, new GameDetailCallbacks() {
                     @Override
@@ -172,13 +162,13 @@ public class GameDetailFragment extends Fragment {
         }
     }
 
-    private String resolveDisplayName(Shortcut target, List<Shortcut> shortcuts) {
-        String fallback = com.winlator.cmod.store.GameMetadata.displayName(requireContext(), target);
+    private GameMetadata.DisplayName resolveDisplayName(Shortcut target, List<Shortcut> shortcuts) {
+        GameMetadata.DisplayName fallback = GameMetadata.displayName(requireContext(), target);
         try {
-            String displayName = com.winlator.cmod.store.GameMetadata
+            GameMetadata.DisplayName displayName = GameMetadata
                     .displayNames(requireContext(), shortcuts)
                     .get(target.getRecordId());
-            return displayName == null || displayName.isEmpty() ? fallback : displayName;
+            return displayName == null || displayName.getText().isEmpty() ? fallback : displayName;
         } catch (RuntimeException e) {
             return fallback;
         }
@@ -195,11 +185,11 @@ public class GameDetailFragment extends Fragment {
             args.putString(ARG_RECORD_ID, recordId);
         }
         com.winlator.cmod.ui.shortcut.ShortcutRenameEvent.publish(this, renamed);
-        String title = resolveDisplayName(renamed, loadShortcuts());
-        if (detailState != null) detailState.updateTitle(title);
+        GameMetadata.DisplayName title = resolveDisplayName(renamed, loadShortcuts());
+        if (detailState != null) detailState.updateShortcut(title, renamed);
         if (isLandscape() && getActivity() instanceof AppCompatActivity) {
             ((AppCompatActivity) getActivity()).getSupportActionBar().setTitle(
-                    title);
+                    ShortcutTitle.forTextView(title));
         }
     }
 

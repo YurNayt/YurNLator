@@ -23,7 +23,12 @@ public interface SteamGridDBApi {
             @Query("types") String types              // Example: "static"
     );
 
-
-
-
+    @GET("grids/steam/{appId}")
+    Call<SteamGridGridsResponse> getGridsBySteamId(
+            @Header("Authorization") String authToken,
+            @Path("appId") int appId,
+            @Query("styles") String styles,
+            @Query("dimensions") String dimensions,
+            @Query("types") String types
+    );
 }

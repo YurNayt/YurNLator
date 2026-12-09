@@ -41,19 +41,16 @@ import androidx.recyclerview.widget.LinearSnapHelper;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SnapHelper;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.winlator.cmod.R;
 import com.winlator.cmod.bigpicture.BigPictureAdapter;
 import com.winlator.cmod.bigpicture.CarouselItemDecoration;
 import com.winlator.cmod.bigpicture.TiledBackgroundView;
-import com.winlator.cmod.bigpicture.steamgrid.SteamGridDBApi;
-import com.winlator.cmod.bigpicture.steamgrid.SteamGridGridsResponse;
-import com.winlator.cmod.bigpicture.steamgrid.SteamGridGridsResponseDeserializer;
-import com.winlator.cmod.bigpicture.steamgrid.SteamGridSearchResponse;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
+import com.winlator.cmod.store.GameMetadata;
+import com.winlator.cmod.store.ShortcutArtwork;
+import com.winlator.cmod.ui.library.ShortcutTitle;
 import com.winlator.cmod.core.FileUtils;
 
 import java.io.File;
@@ -62,20 +59,12 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
 
-import okhttp3.OkHttpClient;
-import retrofit2.Call;
-import retrofit2.Callback;
-import retrofit2.Response;
-import retrofit2.Retrofit;
-import retrofit2.converter.gson.GsonConverterFactory;
 
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -90,14 +79,12 @@ public class BigPictureActivity extends AppCompatActivity {
     private RecyclerView recyclerView;
     private ContainerManager manager;
     private BigPictureAdapter adapter;
-    private Map<String, String> displayNames = Collections.emptyMap();
+    private Map<String, GameMetadata.DisplayName> displayNames = Collections.emptyMap();
     private ImageButton playButton;
 
     private Shortcut currentShortcut;
     private int lastFocusedItemIndex = RecyclerView.NO_POSITION;
 
-    private static String API_KEY = "0324c52513634547a7b32d6d323635d0";
-    private static final String BASE_URL = "https://www.steamgriddb.com/api/v2/";
 
     private static final int REQUEST_CODE_UPLOAD_CUSTOM_COVER = 1069;
     private TextView uploadText; // Class-level variable
@@ -345,14 +332,6 @@ public class BigPictureActivity extends AppCompatActivity {
 
         LinearLayout settingsLayout = findViewById(R.id.settingsLayout);
 
-
-        boolean isCustomApiKeyEnabled = preferences.getBoolean("enable_custom_api_key", false);
-        if (isCustomApiKeyEnabled) {
-            String customApiKey = preferences.getString("custom_api_key", "");
-            if (customApiKey != null && !customApiKey.isEmpty()) {
-                API_KEY = customApiKey;
-            }
-        }
 
         Button disableBgMusicButton = findViewById(R.id.disableBgMusicButton);
 
@@ -754,13 +733,6 @@ public class BigPictureActivity extends AppCompatActivity {
 
             currentShortcut.removeCustomCoverArt();
 
-            File cachedFile = new File(getCacheDir(), "coverArtCache/" + currentShortcut.name + ".png");
-            if (cachedFile.exists() && cachedFile.delete()) {
-                Log.d("BigPictureActivity", "Cached cover art deleted successfully.");
-            } else {
-                Log.e("BigPictureActivity", "Failed to delete cached cover art or it doesn't exist.");
-            }
-
             coverArtView.setImageResource(R.drawable.icon_action_bar_import); // Default placeholder image
             coverArtView.setBackgroundColor(Color.parseColor("#99000000")); // Semi-transparent background
 
@@ -828,7 +800,7 @@ public class BigPictureActivity extends AppCompatActivity {
     private void loadShortcutsList() {
         List<Shortcut> shortcuts = manager.loadShortcuts();
         try {
-            displayNames = com.winlator.cmod.store.GameMetadata.displayNames(this, shortcuts);
+            displayNames = GameMetadata.displayNames(this, shortcuts);
         } catch (RuntimeException e) {
             Log.w("BigPictureActivity", "Could not resolve shortcut display names", e);
             displayNames = Collections.emptyMap();
@@ -857,8 +829,8 @@ public class BigPictureActivity extends AppCompatActivity {
 
         Log.d("BigPictureActivity", "Loaded cover art path: " + shortcut.getCustomCoverArtPath());
 
-        String displayName = displayNames.get(shortcut.getRecordId());
-        gameTitleView.setText(displayName == null || displayName.isEmpty() ? shortcut.name : displayName);
+        GameMetadata.DisplayName displayName = displayNames.get(shortcut.getRecordId());
+        gameTitleView.setText(displayName == null ? shortcut.name : ShortcutTitle.forTextView(displayName));
 
         SharedPreferences playtimePrefs = getSharedPreferences("playtime_stats", Context.MODE_PRIVATE);
         long totalPlaytime = playtimePrefs.getLong(shortcut.name + "_playtime", 0);
@@ -876,20 +848,21 @@ public class BigPictureActivity extends AppCompatActivity {
         setTextOrPlaceholder(audioDriverView, shortcut.getExtra("audioDriver"), container.getAudioDriver());
         setTextOrPlaceholder(box64PresetView, shortcut.getExtra("box64Preset"), container.getBox64Preset());
 
-        Bitmap coverArt = null;
-        if (shortcut.getCustomCoverArtPath() != null && !shortcut.getCustomCoverArtPath().isEmpty()) {
-            coverArt = BitmapFactory.decodeFile(shortcut.getCustomCoverArtPath());
-        }
-
-        if (coverArt == null) {
-            coverArt = loadCachedCoverArt(shortcut.name);
-        }
-
+        if (uploadText != null) uploadText.setVisibility(View.GONE);
+        coverArtView.setBackgroundColor(Color.TRANSPARENT);
+        File artwork = ShortcutArtwork.cached(this, shortcut, ShortcutArtwork.Kind.COVER);
+        Bitmap coverArt = artwork == null ? null : BitmapFactory.decodeFile(artwork.getPath());
         if (coverArt != null) {
-            coverArtView.setImageBitmap(coverArt); // Set cover art from custom or cache
+            coverArtView.setImageBitmap(coverArt);
         } else {
-            coverArtView.setImageResource(R.drawable.cover_art_placeholder); // Default icon or placeholder
-            fetchCoverArt(shortcut); // Fetch from remote if not available locally
+            if (shortcut.icon != null) coverArtView.setImageBitmap(shortcut.icon);
+            else coverArtView.setImageResource(R.drawable.cover_art_placeholder);
+            ShortcutArtwork.request(this, shortcut, ShortcutArtwork.Kind.COVER, file -> {
+                if (isDestroyed() || currentShortcut != shortcut || shortcut.getCustomCoverArtPath() != null) return;
+                Bitmap loaded = file == null ? null : BitmapFactory.decodeFile(file.getPath());
+                if (loaded != null) coverArtView.setImageBitmap(loaded);
+                else showCustomCoverArtUploadOption(shortcut);
+            });
         }
 
         coverArtView.setOnClickListener(v -> {
@@ -935,45 +908,10 @@ public class BigPictureActivity extends AppCompatActivity {
     }
 
 
-    private void fetchCoverArt(Shortcut shortcut) {
-        Retrofit retrofit = new Retrofit.Builder()
-                .baseUrl(BASE_URL)
-                .client(new OkHttpClient())
-                .addConverterFactory(GsonConverterFactory.create())
-                .build();
-
-        SteamGridDBApi api = retrofit.create(SteamGridDBApi.class);
-        Call<SteamGridSearchResponse> call = api.searchGame("Bearer " + API_KEY, shortcut.name);
-
-        call.enqueue(new Callback<SteamGridSearchResponse>() {
-            @Override
-            public void onResponse(Call<SteamGridSearchResponse> call, Response<SteamGridSearchResponse> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    List<SteamGridSearchResponse.GameData> gameData = response.body().data;
-                    if (gameData != null && !gameData.isEmpty()) {
-                        fetchGridsForGame(gameData.get(0).id, shortcut);
-                    } else {
-                        showCustomCoverArtUploadOption(shortcut);
-                    }
-                } else {
-                    showCustomCoverArtUploadOption(shortcut);
-                }
-            }
-
-            @Override
-            public void onFailure(Call<SteamGridSearchResponse> call, Throwable t) {
-                Log.e("SteamGridDB", "Failed to fetch game ID", t);
-                showCustomCoverArtUploadOption(shortcut);
-            }
-        });
-    }
-
     private void showCustomCoverArtUploadOption(Shortcut shortcut) {
         runOnUiThread(() -> {
-            coverArtView.setImageResource(android.R.color.transparent); // Remove existing placeholder
             coverArtView.setBackgroundColor(Color.parseColor("#99000000")); // Semi-transparent gray background
 
-            coverArtView.setImageResource(R.drawable.cover_art_placeholder);
             coverArtView.setOnClickListener(v -> promptForCustomCoverArtUpload());
 
             if (uploadText != null) {
@@ -984,7 +922,7 @@ public class BigPictureActivity extends AppCompatActivity {
             }
 
             uploadText = new TextView(this); // Initialize the uploadText variable
-            uploadText.setText("No suitable cover art found for " + shortcut.name + ". Click the image to upload custom cover art or rename the Shortcut to something SteamGrid can recognize.");
+            uploadText.setText("No suitable cover art found for " + shortcut.name + ". Click the image to upload custom cover art.");
             uploadText.setTextColor(Color.WHITE);
             uploadText.setTextSize(18);
             uploadText.setPadding(20, 20, 20, 20);
@@ -998,84 +936,6 @@ public class BigPictureActivity extends AppCompatActivity {
 
 
 
-
-    private void fetchGridsForGame(int gameId, Shortcut shortcut) {
-        Gson gson = new GsonBuilder()
-                .registerTypeAdapter(SteamGridGridsResponse.class, new SteamGridGridsResponseDeserializer())
-                .setPrettyPrinting()
-                .create();
-
-        Retrofit retrofit = new Retrofit.Builder()
-                .baseUrl(BASE_URL)
-                .client(new OkHttpClient())
-                .addConverterFactory(GsonConverterFactory.create(gson))
-                .build();
-
-        SteamGridDBApi api = retrofit.create(SteamGridDBApi.class);
-
-        Call<SteamGridGridsResponse> gridsCall = api.getGridsByGameId("Bearer " + API_KEY, gameId, "alternate", "600x900", "static");
-
-        gridsCall.enqueue(new Callback<SteamGridGridsResponse>() {
-            @Override
-            public void onResponse(Call<SteamGridGridsResponse> call, Response<SteamGridGridsResponse> response) {
-                if (response.isSuccessful() && response.body() != null && !response.body().data.isEmpty()) {
-                    downloadCoverArt(response.body().data.get(0).url, shortcut);
-                }
-            }
-
-            @Override
-            public void onFailure(Call<SteamGridGridsResponse> call, Throwable t) {
-                Log.e("SteamGridDB", "Failed to fetch cover art", t);
-            }
-        });
-    }
-
-    private void downloadCoverArt(String url, Shortcut shortcut) {
-        Executors.newSingleThreadExecutor().execute(() -> {
-            try {
-                HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-                connection.connect();
-                InputStream input = connection.getInputStream();
-                Bitmap coverArt = BitmapFactory.decodeStream(input);
-
-                cacheCoverArt(coverArt, shortcut.name);
-
-                shortcut.setCoverArt(coverArt);
-                runOnUiThread(() -> coverArtView.setImageBitmap(coverArt));
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        });
-    }
-
-    private void cacheCoverArt(Bitmap coverArt, String shortcutName) {
-        try {
-            File cacheDir = new File(getCacheDir(), "coverArtCache");
-            if (!cacheDir.exists()) {
-                cacheDir.mkdirs();
-            }
-            File coverFile = new File(cacheDir, shortcutName + ".png");
-            FileOutputStream outputStream = new FileOutputStream(coverFile);
-            coverArt.compress(Bitmap.CompressFormat.PNG, 100, outputStream);
-            outputStream.flush();
-            outputStream.close();
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-
-    private Bitmap loadCachedCoverArt(String shortcutName) {
-        try {
-            File cacheDir = new File(getCacheDir(), "coverArtCache");
-            File coverFile = new File(cacheDir, shortcutName + ".png");
-            if (coverFile.exists()) {
-                return BitmapFactory.decodeFile(coverFile.getAbsolutePath());
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return null;
-    }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -1144,8 +1004,6 @@ public class BigPictureActivity extends AppCompatActivity {
 
                 if (currentShortcut != null) {
                     currentShortcut.saveCustomCoverArt(customCoverArt);  // Save custom cover art
-
-                    cacheCoverArt(customCoverArt, currentShortcut.name);
 
                     coverArtView.setImageBitmap(customCoverArt);
 

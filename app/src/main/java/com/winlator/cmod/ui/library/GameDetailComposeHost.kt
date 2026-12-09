@@ -6,9 +6,7 @@ import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -66,9 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -77,13 +74,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
+import com.winlator.cmod.store.GameMetadata.DisplayName
+import com.winlator.cmod.store.ShortcutArtwork
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.theme.WinZTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 interface GameDetailCallbacks {
     fun onPlay()
@@ -115,24 +113,23 @@ object GameDetailComposeHost {
 }
 
 class GameDetailUiState(
-    title: String,
+    title: DisplayName,
     subtitle: String,
-    artworkPath: String?,
-    fallback: Bitmap?,
     favorite: Boolean,
     shortcut: Shortcut?
 ) {
-    val title: MutableState<String> = mutableStateOf(title)
+    val title: MutableState<DisplayName> = mutableStateOf(title)
     val subtitle: MutableState<String> = mutableStateOf(subtitle)
-    val artworkPath: MutableState<String?> = mutableStateOf(artworkPath)
-    val fallback: MutableState<Bitmap?> = mutableStateOf(fallback)
     val favorite: MutableState<Boolean> = mutableStateOf(favorite)
 
     // Keep the displayed stats source stable during rename; stats migration is a separate task.
     val statsShortcut: Shortcut? = shortcut
 
-    fun updateTitle(title: String) {
+    val artworkShortcut = mutableStateOf(shortcut)
+
+    fun updateShortcut(title: DisplayName, shortcut: Shortcut) {
         this.title.value = title
+        artworkShortcut.value = shortcut
     }
 }
 
@@ -140,8 +137,6 @@ class GameDetailUiState(
 private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCallbacks) {
     val title = state.title.value
     val subtitle = state.subtitle.value
-    val artworkPath = state.artworkPath.value
-    val fallback = state.fallback.value
     val shortcut = state.statsShortcut
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val activity = LocalContext.current as? MainActivity
@@ -155,9 +150,19 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
         }
         onDispose { }
     }
-    val artwork by produceState<Bitmap?>(fallback, artworkPath, fallback) {
-        value = withContext(Dispatchers.IO) { artworkPath?.takeIf { File(it).isFile }?.let(BitmapFactory::decodeFile) ?: fallback }
+    val artworkShortcut = state.artworkShortcut.value
+    val kind = if (landscape) ShortcutArtwork.Kind.BANNER else ShortcutArtwork.Kind.COVER
+    val artworkPath = key(artworkShortcut, kind) {
+        val path by produceState(
+            artworkShortcut?.let { ShortcutArtwork.cached(context, it, kind)?.path }
+        ) {
+            if (artworkShortcut != null && value == null) {
+                ShortcutArtwork.request(context, artworkShortcut, kind) { value = it?.path }
+            }
+        }
+        path
     }
+    val fallback = artworkShortcut?.icon
     // Counted again when the page comes back from a game.
     var resumed by remember { mutableIntStateOf(0) }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -174,14 +179,14 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
     }
     val favorite = state.favorite.value
     val toggle = { state.favorite.value = !state.favorite.value; callbacks.onFavorite(state.favorite.value) }
-    if (landscape) LandscapeDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
-    else PortraitDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
+    if (landscape) LandscapeDetail(title, subtitle, artworkPath, fallback, favorite, stats, callbacks, toggle)
+    else PortraitDetail(title, subtitle, artworkPath, fallback, favorite, stats, callbacks, toggle)
 }
 
 @Composable
-private fun Artwork(artwork: Bitmap?, modifier: Modifier) {
+private fun Artwork(path: String?, fallback: Bitmap?, modifier: Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.background)) {
-        if (artwork != null) Image(artwork.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        ArtworkCompat(path, fallback, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.22f), Color.Transparent, Color.Black.copy(.88f)))))
     }
 }
@@ -202,15 +207,15 @@ private fun ArtButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, favorite: Boolean, stats: GameStats,
+private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean, stats: GameStats,
                             callbacks: GameDetailCallbacks, toggle: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        Artwork(artwork, Modifier.fillMaxSize())
+        Artwork(artworkPath, fallback, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(.55f), Color.Transparent, Color.Black.copy(.45f)))))
         BoxWithConstraints(Modifier.fillMaxSize()) {
             ArtControls(favorite, toggle)
             Column(Modifier.align(Alignment.TopStart).padding(start = 76.dp, end = 76.dp, top = 18.dp)) {
-                Text(title, color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(ShortcutTitle.annotated(title), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = Color.White.copy(.75f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
             }
             val compact = maxWidth < 700.dp || maxHeight < 360.dp
@@ -244,14 +249,14 @@ private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, f
 }
 
 @Composable
-private fun PortraitDetail(title: String, subtitle: String, artwork: Bitmap?, favorite: Boolean, stats: GameStats,
+private fun PortraitDetail(title: DisplayName, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean, stats: GameStats,
                            callbacks: GameDetailCallbacks, toggle: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.28f)) {
-            Artwork(artwork, Modifier.fillMaxSize())
+            Artwork(artworkPath, fallback, Modifier.fillMaxSize())
             ArtControls(favorite, toggle)
             Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-                Text(title, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(ShortcutTitle.annotated(title), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = Color.White.copy(.75f), style = MaterialTheme.typography.bodyMedium)
             }
         }

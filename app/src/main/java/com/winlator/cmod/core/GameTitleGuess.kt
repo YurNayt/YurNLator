@@ -74,6 +74,11 @@ object GameTitleGuess {
             .filter { it !in stop }
     }
 
+    internal fun sameTitle(query: String, result: String): Boolean {
+        val expected = words(query)
+        return expected.isNotEmpty() && expected == words(result)
+    }
+
     /** 0…1: how well a search result name matches the query (all query words found -> 1). */
     @JvmStatic
     fun score(query: String, result: String): Double {

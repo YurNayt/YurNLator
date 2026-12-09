@@ -81,6 +81,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -92,6 +94,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
@@ -175,14 +179,19 @@ private val execArgumentPresetsV2 = listOf(
 )
 
 
-private class ShortcutEditorStateV2(shortcut: Shortcut, initialName: String, runtimeArm64: Boolean) {
+private class ShortcutEditorStateV2(
+    shortcut: Shortcut,
+    initialName: String,
+    nameInput: MutableState<TextFieldValue>,
+    runtimeArm64: Boolean
+) {
     var shortcut by mutableStateOf(shortcut)
     val container: Container = shortcut.container
     var initialName by mutableStateOf(initialName)
     var wineVersion by mutableStateOf(shortcut.wineVersion)
     var arm64 by mutableStateOf(runtimeArm64)
 
-    var name by mutableStateOf(initialName)
+    var nameInput by nameInput
     var screen by mutableStateOf(normalizeResolution(shortcut.getExtra("screenSize", container.getScreenSize())))
     var renderer by mutableStateOf(if (shortcut.getUseDisplayX()) "DisplayX" else if (shortcut.getRendererNative()) "EGL" else "Vulkan")
     var presentMode by mutableStateOf(shortcut.getRendererPresentMode())
@@ -489,12 +498,16 @@ internal fun ShortcutEditorV2(
 ) {
     val context = fragment.requireContext()
     val wineContents = remember(context) { com.winlator.cmod.contents.ContentsManager(context).apply { syncContents() } }
-    val state = remember(shortcut.file.path) {
+    val initialName = shortcut.desktopName.ifBlank { shortcut.name }
+    val nameInput = rememberSaveable(shortcut.recordId, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initialName, TextRange(initialName.length)))
+    }
+    val state = remember(shortcut.recordId) {
         OpenGLDriverDefaults.initialize(context, shortcut.container)
         shortcut.pinWineVersion()
         val arm64 = com.winlator.cmod.core.WineInfo.installedRuntime(context, wineContents, shortcut.wineVersion)?.isArm64EC
             ?: shortcut.wineVersion.contains("arm64ec", true)
-        ShortcutEditorStateV2(shortcut, shortcut.desktopName.ifBlank { shortcut.name }, arm64)
+        ShortcutEditorStateV2(shortcut, initialName, nameInput, arm64)
     }
     val scope = rememberCoroutineScope()
     LaunchedEffect(shortcut.file.path) {
@@ -616,9 +629,10 @@ internal fun ShortcutEditorV2(
         if (finishing) return false
         finishing = true
         var renamed = false
-        if (state.name != state.initialName) {
+        val requestedName = state.nameInput.text
+        if (requestedName != state.initialName) {
             val result = try {
-                ShortcutRenamer.rename(context, state.shortcut, state.name)
+                ShortcutRenamer.rename(context, state.shortcut, requestedName)
             } catch (_: Exception) {
                 Toast.makeText(context, context.getString(R.string.shortcut_rename_failed), Toast.LENGTH_LONG).show()
                 finishing = false
@@ -639,7 +653,11 @@ internal fun ShortcutEditorV2(
                 renamed = true
                 onShortcutChanged(result.shortcut)
             }
-            state.initialName = state.name
+            val savedName = result.shortcut.desktopName.ifBlank { result.shortcut.name }
+            state.initialName = savedName
+            if (savedName != requestedName) {
+                state.nameInput = TextFieldValue(savedName, TextRange(savedName.length))
+            }
         }
         if (beforeClose != null && !beforeClose()) {
             finishing = false
@@ -683,7 +701,7 @@ internal fun ShortcutEditorV2(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(state.nameInput.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = { closeEditor() }) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
                     CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {
@@ -803,7 +821,16 @@ private fun ShortcutCategoryV2(
 ) {
     when (category) {
         "General" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingsCard { SettingText("Name", s.name) { s.name = it } }
+            SettingsCard {
+                OutlinedTextField(
+                    value = s.nameInput,
+                    onValueChange = { s.nameInput = it },
+                    label = { Text(uiStr(R.string.l_lbl_name)) },
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
             ExecutableCard(s, onShortcutChanged)
             SettingsCard {
                 SettingWineRuntimeChoice("Wine / Proton", s.wineVersion, wineRuntimes, s.installing, installWine, selectWine)
