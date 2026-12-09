@@ -879,46 +879,15 @@ public class ShortcutsFragment extends Fragment {
                 String title = displayNameFor(shortcut);
                 CharSequence oldShortLabel = pinned.getShortLabel();
                 CharSequence oldLongLabel = pinned.getLongLabel();
-                boolean labelChanged = oldShortLabel == null || !title.contentEquals(oldShortLabel)
-                        || oldLongLabel == null || !title.contentEquals(oldLongLabel);
-
-                Intent[] existingIntents = pinned.getIntents();
-                Intent[] intents = existingIntents;
-                if (intents == null || intents.length == 0) {
-                    Intent fallbackIntent = pinned.getIntent();
-                    if (fallbackIntent == null) continue;
-                    intents = new Intent[] { fallbackIntent };
-                } else intents = intents.clone();
-                boolean invalidIntent = false;
-                for (Intent intent : intents) {
-                    if (intent == null) {
-                        invalidIntent = true;
-                        break;
-                    }
-                }
-                if (invalidIntent) continue;
-
-                int last = intents.length - 1;
-                String pinnedPath = intents[last].getStringExtra("shortcut_path");
-                boolean pathChanged = !shortcut.file.getPath().equals(pinnedPath);
-                if (!labelChanged && !pathChanged) continue;
-
-                // Keep the existing intent and all of its extras. A path is changed only
-                // when a successful rename left the pinned shortcut pointing at an old file.
-                if (pathChanged) {
-                    intents[last] = new Intent(intents[last]).putExtra("shortcut_path", shortcut.file.getPath());
-                }
+                if (oldShortLabel != null && title.contentEquals(oldShortLabel)
+                        && oldLongLabel != null && title.contentEquals(oldLongLabel)) continue;
 
                 try {
-                    ShortcutInfo.Builder builder = new ShortcutInfo.Builder(context, pinned.getId())
-                            .setShortLabel(labelChanged ? title : oldShortLabel)
-                            .setLongLabel(labelChanged ? title : oldLongLabel)
-                            .setIntents(intents);
-                    Icon pinnedIcon = pinned.getIcon();
-                    if (pinnedIcon != null) builder.setIcon(pinnedIcon);
-                    if (pinned.getActivity() != null) builder.setActivity(pinned.getActivity());
-                    if (pinned.getCategories() != null) builder.setCategories(pinned.getCategories());
-                    updates.add(builder.build());
+                    // A partial update preserves the existing launch intent and icon.
+                    updates.add(new ShortcutInfo.Builder(context, pinned.getId())
+                            .setShortLabel(title)
+                            .setLongLabel(title)
+                            .build());
                 } catch (Exception e) {
                     // ShortcutManager can reject oversized labels, rate-limited updates, or
                     // launcher-specific state. One failed pin must not interrupt the library.
@@ -949,34 +918,17 @@ public class ShortcutsFragment extends Fragment {
         boolean hasContainerId = intent.hasExtra("container_id");
         if (!hasPath && !hasContainerId) return null;
 
-        Shortcut pathMatch = null;
-        if (hasPath) {
-            String pinnedPath = intent.getStringExtra("shortcut_path");
-            if (pinnedPath == null) return null;
-            for (Shortcut candidate : candidates) {
-                if (candidate.file != null && sameFilePath(pinnedPath, candidate.file)) {
-                    if (pathMatch != null) return null;
-                    pathMatch = candidate;
-                }
-            }
-            if (pathMatch == null) return null;
+        String pinnedPath = intent.getStringExtra("shortcut_path");
+        int containerId = intent.getIntExtra("container_id", Integer.MIN_VALUE);
+        if (hasContainerId && containerId == Integer.MIN_VALUE) return null;
+        Shortcut owner = null;
+        for (Shortcut candidate : candidates) {
+            if (hasPath && !sameFilePath(pinnedPath, candidate.file)) continue;
+            if (hasContainerId && (candidate.container == null || candidate.container.id != containerId)) continue;
+            if (owner != null) return null;
+            owner = candidate;
         }
-
-        Shortcut containerMatch = null;
-        if (hasContainerId) {
-            int containerId = intent.getIntExtra("container_id", Integer.MIN_VALUE);
-            if (containerId == Integer.MIN_VALUE) return null;
-            for (Shortcut candidate : candidates) {
-                if (candidate.container != null && candidate.container.id == containerId) {
-                    if (containerMatch != null) return null;
-                    containerMatch = candidate;
-                }
-            }
-            if (containerMatch == null) return null;
-        }
-
-        if (pathMatch != null && containerMatch != null && pathMatch != containerMatch) return null;
-        return pathMatch != null ? pathMatch : containerMatch;
+        return owner;
     }
 
     private static Intent getPinnedLaunchIntent(ShortcutInfo pinned) {

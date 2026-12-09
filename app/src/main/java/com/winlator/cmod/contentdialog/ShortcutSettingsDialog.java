@@ -437,7 +437,7 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
             boolean renamed = false;
             boolean renamingSuccess = true;
             if (nameChanged) {
-                ShortcutRenamer.Result result = ShortcutRenamer.rename(shortcut, name);
+                ShortcutRenamer.Result result = ShortcutRenamer.rename(context, shortcut, name);
                 if (!result.succeeded()) {
                     int message = result.status == ShortcutRenamer.Status.NAME_TAKEN
                             ? R.string.shortcut_name_already_exists

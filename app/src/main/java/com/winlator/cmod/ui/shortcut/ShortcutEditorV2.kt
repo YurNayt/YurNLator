@@ -618,7 +618,7 @@ internal fun ShortcutEditorV2(
         var renamed = false
         if (state.name != state.initialName) {
             val result = try {
-                ShortcutRenamer.rename(state.shortcut, state.name)
+                ShortcutRenamer.rename(context, state.shortcut, state.name)
             } catch (_: Exception) {
                 Toast.makeText(context, context.getString(R.string.shortcut_rename_failed), Toast.LENGTH_LONG).show()
                 finishing = false
