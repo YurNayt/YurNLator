@@ -139,7 +139,7 @@ public class OnboardingActivity extends AppCompatActivity {
                     public void onInstall(@NonNull String componentId) {
                         ComponentItem item = findComponent(componentId);
                         if (item != null) installComponent(item);
-                        else if (componentId.startsWith("remote-driver:")) installRemoteDriver(componentId);
+                        else if (componentId.startsWith(RemoteDriverCatalog.ENTRY_ID_PREFIX)) installRemoteDriver(componentId);
                     }
 
                     @Override
@@ -480,7 +480,6 @@ public class OnboardingActivity extends AppCompatActivity {
                 if (id != null) originIds.add(id.toLowerCase(Locale.ENGLISH));
             }
         }
-        Set<String> existingDrivers = new HashSet<>();
         for (String id : installedDrivers) {
             if (originIds.contains(id.toLowerCase(Locale.ENGLISH))) continue;
             String label = adrenotoolsManager.getDriverName(id) + " " + adrenotoolsManager.getDriverVersion(id);
@@ -488,7 +487,6 @@ public class OnboardingActivity extends AppCompatActivity {
                     "adrenotools:" + id, "AdrenoTools", label.trim(), true, false, true,
                     null, false, false
             ));
-            existingDrivers.add(label.trim().toLowerCase(Locale.ENGLISH));
         }
         Set<String> placed = new HashSet<>();
         synchronized (remoteDrivers) {
@@ -499,14 +497,13 @@ public class OnboardingActivity extends AppCompatActivity {
                     if (!placed.add(installedId.toLowerCase(Locale.ENGLISH))) continue;
                     ui.add(new OnboardingComponent(
                             "adrenotools:" + installedId, "AdrenoTools", driver.name, true, false, true,
-                            null, false, false, driver.repository
+                            null, false, false, driver.repository, driver.sourceId
                     ));
                     continue;
                 }
-                if (existingDrivers.contains(driver.name.toLowerCase(Locale.ENGLISH))) continue;
                 ui.add(new OnboardingComponent(
-                        remoteDriverId(driver), "AdrenoTools", driver.name,
-                        false, false, false, null, false, false, driver.repository
+                        driver.id, "AdrenoTools", driver.name,
+                        false, false, false, null, false, false, driver.repository, driver.sourceId
                 ));
             }
         }
@@ -806,15 +803,11 @@ public class OnboardingActivity extends AppCompatActivity {
         });
     }
 
-    private String remoteDriverId(RemoteDriverCatalog.Entry driver) {
-        return "remote-driver:" + driver.name + ":" + Integer.toHexString(driver.url.hashCode());
-    }
-
     private void installRemoteDriver(String componentId) {
         RemoteDriverCatalog.Entry found = null;
         synchronized (remoteDrivers) {
             for (RemoteDriverCatalog.Entry driver : remoteDrivers) {
-                if (remoteDriverId(driver).equals(componentId)) {
+                if (driver.id.equals(componentId)) {
                     found = driver;
                     break;
                 }
@@ -838,17 +831,31 @@ public class OnboardingActivity extends AppCompatActivity {
         });
     }
 
+    /** Exact URLs take priority over the legacy name-only auto-install request. */
+    private RemoteDriverCatalog.Entry findAutoInstallDriver() {
+        if (pendingInstallVersion == null) return remoteDrivers.isEmpty() ? null : remoteDrivers.get(0);
+        for (RemoteDriverCatalog.Entry driver : remoteDrivers) {
+            if (driver.id.equals(pendingInstallVersion) || driver.url.equals(pendingInstallVersion)) return driver;
+        }
+        RemoteDriverCatalog.Entry match = null;
+        for (RemoteDriverCatalog.Entry driver : remoteDrivers) {
+            if (!driver.name.equalsIgnoreCase(pendingInstallVersion)) continue;
+            if (match != null) return null;
+            match = driver;
+        }
+        return match;
+    }
+
     private void maybeAutoInstall() {
         if (autoInstallDispatched || installBusy || pendingInstallType == null || pendingInstallType.isEmpty()) return;
         if (pendingInstallType.equalsIgnoreCase("AdrenoTools")) {
+            RemoteDriverCatalog.Entry candidate;
             synchronized (remoteDrivers) {
-                for (RemoteDriverCatalog.Entry driver : remoteDrivers) {
-                    if (pendingInstallVersion == null || driver.name.equalsIgnoreCase(pendingInstallVersion)) {
-                        autoInstallDispatched = true;
-                        installRemoteDriver(remoteDriverId(driver));
-                        return;
-                    }
-                }
+                candidate = findAutoInstallDriver();
+            }
+            if (candidate != null) {
+                autoInstallDispatched = true;
+                installRemoteDriver(candidate.id);
             }
             return;
         }

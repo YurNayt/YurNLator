@@ -40,7 +40,8 @@ data class OnboardingComponent @JvmOverloads constructor(
     val inUse: Boolean = false,
     val bundled: Boolean = false,
     /** Publisher shown in the download screen's author selector (driver author / content source). */
-    val author: String? = null
+    val author: String? = null,
+    val driverSourceId: String? = null
 )
 
 interface OnboardingCallbacks {

@@ -21,17 +21,20 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.contents.DriverSource
 import com.winlator.cmod.contents.DriverSources
 
-/** "+ Add" in the author selector of the GPU driver downloads. */
 @Composable
-fun AddDriverSourceDialog(onDismiss: () -> Unit, onAdded: (String) -> Unit = {}) {
+internal fun EditDriverSourceDialog(
+    source: DriverSource? = null,
+    onDismiss: () -> Unit,
+    onSaved: (DriverSource) -> Unit
+) {
     val context = LocalContext.current
-    var name by remember { mutableStateOf("") }
-    var link by remember { mutableStateOf("") }
+    var name by remember(source?.id) { mutableStateOf(source?.name.orEmpty()) }
+    var link by remember(source?.id) { mutableStateOf(source?.feeds?.firstOrNull()?.describe().orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(uiStr(R.string.l_ds_add_driver_author)) },
+        title = { Text(uiStr(if (source == null) R.string.l_ds_add_driver_author else R.string.l_set_edit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -58,19 +61,32 @@ fun AddDriverSourceDialog(onDismiss: () -> Unit, onAdded: (String) -> Unit = {})
                 if (feed == null) {
                     error = uiStr(R.string.l_ds_use_owner_repo_a_github_com)
                 } else {
-                    val result = DriverSources.addCustom(context, name, feed)
-                    if (result == null) {
-                        onAdded(name.trim())
+                    DriverSources.saveCustom(context, source?.id, name, feed).onSuccess {
+                        onSaved(it)
                         onDismiss()
-                    } else error = result
+                    }.onFailure { error = it.message }
                 }
-            }) { Text(uiStr(R.string.l_lbl_add)) }
+            }) { Text(uiStr(if (source == null) R.string.l_lbl_add else R.string.l_set_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.l_qm_cancel)) } }
     )
 }
 
-/** Long press on a custom author in the selector. Built-in authors can't be removed. */
+/** Actions for the source selected with a long press. */
+@Composable
+internal fun DriverSourceActionsDialog(
+    source: DriverSource,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(source.name) },
+        confirmButton = { TextButton(onClick = onEdit) { Text(uiStr(R.string.l_set_edit)) } },
+        dismissButton = { TextButton(onClick = onRemove) { Text(uiStr(R.string.l_ctr_remove)) } }
+    )
+}
 @Composable
 fun RemoveDriverSourceDialog(source: DriverSource, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -79,7 +95,7 @@ fun RemoveDriverSourceDialog(source: DriverSource, onDismiss: () -> Unit) {
         title = { Text(uiStr(R.string.l_ds_remove_1_s, source.name)) },
         text = { Text(uiStr(R.string.l_ds_its_drivers_disappear_from_downloads_drivers)) },
         confirmButton = {
-            TextButton(onClick = { DriverSources.removeCustom(context, source); onDismiss() }) { Text(uiStr(R.string.l_ctr_remove)) }
+            TextButton(onClick = { DriverSources.removeCustom(context, source.id); onDismiss() }) { Text(uiStr(R.string.l_ctr_remove)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.l_qm_cancel)) } }
     )

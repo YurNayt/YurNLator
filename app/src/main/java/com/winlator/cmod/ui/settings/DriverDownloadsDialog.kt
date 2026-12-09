@@ -65,7 +65,8 @@ internal fun DriverDownloadsDialog(
                 author = o.author,
                 installed = o.installed,
                 removable = o.installed && o.id != "System",
-                localKey = if (o.installed) LocalInstalls.key(GPU_DRIVER, o.id) else null
+                localKey = if (o.installed) LocalInstalls.key(GPU_DRIVER, o.id) else null,
+                driverSourceId = o.sourceId
             )
         }
     }

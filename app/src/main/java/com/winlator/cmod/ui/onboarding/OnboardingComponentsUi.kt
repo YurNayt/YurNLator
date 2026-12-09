@@ -188,7 +188,8 @@ internal fun OnboardingComponentsScreen(
             all.map {
                 val localKey = if (it.type == "AdrenoTools") LocalInstalls.key(it.type, it.id.removePrefix("adrenotools:"))
                 else LocalInstalls.key(it.type, it.name)
-                BrowserItem(it.id, it.type, it.name, it.author, it.installed, it.removable, it.inUse, localKey)
+                BrowserItem(it.id, it.type, it.name, it.author, it.installed, it.removable, it.inUse, localKey,
+                    driverSourceId = it.driverSourceId)
             }
         }
         // Vulkan wrappers are handled here (WrapperManager), not by the activity.

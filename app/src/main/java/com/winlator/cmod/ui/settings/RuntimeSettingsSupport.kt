@@ -78,6 +78,7 @@ import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentProfile
 import com.winlator.cmod.core.RemoteFetch
 import com.winlator.cmod.contents.ContentsManager
+import com.winlator.cmod.contents.DriverSources
 import com.winlator.cmod.contents.RemoteDriverCatalog
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.GPUInformation
@@ -109,7 +110,8 @@ internal data class DriverOption(
     val installed: Boolean,
     val remoteUrl: String? = null,
     /** Driver author for downloads (see DriverSources); null for installed drivers. */
-    val author: String? = null
+    val author: String? = null,
+    val sourceId: String? = null
 )
 internal data class WineRuntimeOption(
     val id: String,
@@ -300,19 +302,14 @@ internal suspend fun loadSettingsCatalog(
         if (installedId != null) {
             if (installedId.lowercase() !in driverOptions) {
                 if (GPUInformation.isAdrenoGPU(context)) rendererDrivers[installedId] = remote.name
-                driverOptions[installedId.lowercase()] = DriverOption(installedId, remote.name, true, author = remote.repository)
+                driverOptions[installedId.lowercase()] = DriverOption(installedId, remote.name, true, author = remote.repository, sourceId = remote.sourceId)
             }
             return@forEach
         }
-        val alreadyInstalled = driverOptions.values.any {
-            it.id.equals(remote.name, ignoreCase = true) || it.label.equals(remote.name, ignoreCase = true)
-        }
-        if (!alreadyInstalled) {
-            driverOptions["remote:${remote.name}:${remote.url}"] =
-                DriverOption(remote.name, remote.name, false, remote.url, remote.repository)
-        }
+        driverOptions[remote.id] =
+            DriverOption(remote.name, remote.name, false, remote.url, remote.repository, remote.sourceId)
     }
-    if (selectedDriver.isNotBlank() && driverOptions.values.none { it.id.equals(selectedDriver, ignoreCase = true) }) {
+    if (selectedDriver.isNotBlank() && driverOptions.values.none { it.installed && it.id.equals(selectedDriver, ignoreCase = true) }) {
         driverOptions["selected:${selectedDriver.lowercase()}"] = DriverOption(selectedDriver, selectedDriver, true)
     }
 
@@ -908,7 +905,7 @@ internal fun SettingDriverChoice(
     }
     if (expanded) {
         val filterForMali = MaliCompat.active(context)
-        val maliAuthors = remember { com.winlator.cmod.contents.DriverSources.all(context).filter { it.gpu == "mali" }.map { it.name }.toSet() }
+        val maliAuthors = remember { DriverSources.BUILT_IN.filter { it.gpu == "mali" }.map { it.id }.toSet() }
         PickerSheet(
             title = uiStr(R.string.l_rt_gpu_driver),
             subtitle = uiStr(R.string.l_rt_installed_drivers_or_get_a_new),
@@ -925,7 +922,7 @@ internal fun SettingDriverChoice(
             ),
             options = options.filter { it.installed }
                 .filter {
-                    !filterForMali || it.id.equals(selected, ignoreCase = true) || it.author in maliAuthors ||
+                    !filterForMali || it.id.equals(selected, ignoreCase = true) || it.sourceId in maliAuthors ||
                         MaliCompat.fits(context, GPU_DRIVER, it.id) || MaliCompat.fits(context, GPU_DRIVER, it.label)
                 }
                 .map { o ->

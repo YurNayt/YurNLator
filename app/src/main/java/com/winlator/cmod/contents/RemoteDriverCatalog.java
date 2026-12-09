@@ -11,6 +11,8 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -24,13 +26,19 @@ import okhttp3.Response;
 public final class RemoteDriverCatalog {
     private RemoteDriverCatalog() {}
 
+    public static final String ENTRY_ID_PREFIX = "remote-driver:";
+
     public static final class Entry {
+        public final String id;
+        public final String sourceId;
         public final String repository;
         public final String name;
         public final String url;
 
-        Entry(String repository, String name, String url) {
-            this.repository = repository;
+        Entry(DriverSource source, String name, String url) {
+            this.id = ENTRY_ID_PREFIX + url;
+            this.sourceId = source.getId();
+            this.repository = source.getName();
             this.name = name;
             this.url = url;
         }
@@ -63,8 +71,8 @@ public final class RemoteDriverCatalog {
                         : ((DriverFeed.Json) feed).getUrl();
                 String body = allowNetwork ? RemoteFetch.get(context, url) : RemoteFetch.cached(context, url);
                 if (body == null) continue;
-                if (feed instanceof DriverFeed.Github) parseGithubReleases(source.getName(), body, fromSource);
-                else parseJsonFeed(source.getName(), body, fromSource);
+                if (feed instanceof DriverFeed.Github) parseGithubReleases(source, body, fromSource);
+                else parseJsonFeed(source, body, fromSource);
             }
             int taken = 0;
             for (Entry e : fromSource) {
@@ -77,25 +85,38 @@ public final class RemoteDriverCatalog {
         return result;
     }
 
+    private static boolean isHttpUrl(String url) {
+        if (url == null || url.trim().isEmpty()) return false;
+        try {
+            URI uri = new URI(url);
+            String scheme = uri.getScheme();
+            int port = uri.getPort();
+            return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    && uri.getHost() != null && (port == -1 || (port > 0 && port <= 65535));
+        } catch (URISyntaxException ignored) {
+            return false;
+        }
+    }
+
     /** Bannerlator / Winlator contents format: [{"verName": "...", "remoteUrl": "...zip"}]. */
-    private static void parseJsonFeed(String author, String body, List<Entry> result) {
+    private static void parseJsonFeed(DriverSource source, String body, List<Entry> result) {
         try {
             JSONArray array = new JSONArray(body);
             for (int i = 0; i < array.length(); i++) {
                 JSONObject o = array.optJSONObject(i);
                 if (o == null) continue;
-                String url = o.optString("remoteUrl", "");
-                if (url.isEmpty() || !url.toLowerCase(Locale.ENGLISH).endsWith(".zip")) continue;
+                String url = o.optString("remoteUrl", "").trim();
+                if (!isHttpUrl(url) || !url.toLowerCase(Locale.ENGLISH).endsWith(".zip")) continue;
                 String name = o.optString("verName", "").trim();
                 if (name.isEmpty()) name = url.substring(url.lastIndexOf('/') + 1).replaceFirst("(?i)\\.zip$", "");
-                result.add(new Entry(author, name, url));
+                result.add(new Entry(source, name, url));
             }
         } catch (Exception ignored) {
         }
     }
 
     /** GitHub releases API response: every .zip asset of a release is one driver. */
-    private static void parseGithubReleases(String author, String body, List<Entry> result) {
+    private static void parseGithubReleases(DriverSource source, String body, List<Entry> result) {
         try {
             JSONArray releases = new JSONArray(body);
             for (int i = 0; i < releases.length(); i++) {
@@ -109,24 +130,24 @@ public final class RemoteDriverCatalog {
                 for (int j = 0; j < assets.length(); j++) {
                     JSONObject asset = assets.optJSONObject(j);
                     if (asset == null) continue;
-                    String url = asset.optString("browser_download_url", "");
+                    String url = asset.optString("browser_download_url", "").trim();
                     String assetName = asset.optString("name", "");
                     // Linux (glibc) builds next to the Android ones can't load here.
-                    if (!url.isEmpty() && assetName.toLowerCase(Locale.ENGLISH).endsWith(".zip")
+                    if (isHttpUrl(url) && assetName.toLowerCase(Locale.ENGLISH).endsWith(".zip")
                             && !assetName.toLowerCase(Locale.ENGLISH).contains("glibc")) {
                         zipAssets.add(asset);
                     }
                 }
 
                 for (JSONObject asset : zipAssets) {
-                    String url = asset.optString("browser_download_url", "");
+                    String url = asset.optString("browser_download_url", "").trim();
                     String assetLabel = asset.optString("name", "").replaceFirst("(?i)\\.zip$", "").trim();
                     // One asset: the release title reads best. Several: each asset is its own driver.
                     String name = zipAssets.size() > 1
                             ? (assetLabel.isEmpty() ? releaseName : assetLabel)
                             : (releaseName.isEmpty() ? assetLabel : releaseName);
                     if (name.isEmpty()) continue;
-                    result.add(new Entry(author, name, url));
+                    result.add(new Entry(source, name, url));
                 }
             }
         } catch (Exception ignored) {
@@ -135,13 +156,15 @@ public final class RemoteDriverCatalog {
 
     /** Like {@link #install(Context, String)}, with progress / pause / cancel under [key] (DownloadTracker). */
     public static String install(Context context, String url, String key) {
-        return install(context, url, key, Uri.parse(url).getLastPathSegment());
+        return isHttpUrl(url) ? install(context, url, key, Uri.parse(url).getLastPathSegment()) : "";
     }
 
     public static String install(Context context, String url, String key, String title) {
-        File archive = new File(context.getCacheDir(), "winz-driver-" + Integer.toHexString(url.hashCode()) + ".zip");
+        if (!isHttpUrl(url)) return "";
+        File archive = null;
         com.winlator.cmod.core.DownloadTracker.beginComponent(context, key, title != null ? title : "Adreno");
         try {
+            archive = File.createTempFile("winz-driver-", ".zip", context.getCacheDir());
             if (!com.winlator.cmod.core.DownloadTracker.download(key, url, archive)) return "";
             com.winlator.cmod.core.DownloadTracker.installing(key);
             String id = new AdrenotoolsManager(context).installDriver(Uri.fromFile(archive));
@@ -150,12 +173,13 @@ public final class RemoteDriverCatalog {
         } catch (Exception ignored) {
             return "";
         } finally {
-            archive.delete();
+            if (archive != null) archive.delete();
             com.winlator.cmod.core.DownloadTracker.finish(key);
         }
     }
 
     public static String install(Context context, String url) {
+        if (!isHttpUrl(url)) return "";
         File archive = new File(context.getCacheDir(), "winz-driver-" + System.nanoTime() + ".zip");
         try (Response response = new OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).build().newCall(new Request.Builder().url(url).build()).execute()) {
             if (!response.isSuccessful() || response.body() == null) return "";

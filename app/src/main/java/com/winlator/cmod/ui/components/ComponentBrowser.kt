@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
@@ -77,7 +78,8 @@ import com.winlator.cmod.core.GpuProfileManager
 import com.winlator.cmod.core.LocalInstalls
 import com.winlator.cmod.core.MaliCompat
 import com.winlator.cmod.core.VersionGroups
-import com.winlator.cmod.ui.settings.AddDriverSourceDialog
+import com.winlator.cmod.ui.settings.EditDriverSourceDialog
+import com.winlator.cmod.ui.settings.DriverSourceActionsDialog
 import com.winlator.cmod.ui.settings.RemoveDriverSourceDialog
 
 /** One installable or installed component as the browser shows it. */
@@ -94,8 +96,12 @@ data class BrowserItem(
     /** LocalInstalls key ("type|name"): marks items the user installed from their own files. */
     val localKey: String? = null,
     /** Extra details line pieces, e.g. "Mali / Exynos only" for a wrapper. */
-    val details: List<String> = emptyList()
-)
+    val details: List<String> = emptyList(),
+    val driverSourceId: String? = null
+) {
+    internal val authorKey: String?
+        get() = driverSourceId ?: author?.let { "content:$it" }
+}
 
 /** A section of the browser: one or more internal types under a user-facing name. */
 data class ComponentType(val key: String, val title: String, val icon: ImageVector, val types: Set<String>) {
@@ -127,9 +133,10 @@ fun componentTypeTitle(type: String): String = L10nDict.t(
     ALL_COMPONENT_TYPES.firstOrNull { type in it.types && it.types.size == 1 }?.title
         ?: if (type == GPU_DRIVER) "GPU driver" else type)
 
-private const val AUTHOR_ALL = "All"
-private const val AUTHOR_INSTALLED = "Installed"
-private const val AUTHOR_MY_FILES = "My files"
+private const val AUTHOR_ALL = "filter:all"
+private const val AUTHOR_INSTALLED = "filter:installed"
+private const val AUTHOR_MY_FILES = "filter:my-files"
+private const val ADD_AUTHOR = "action:add-source"
 
 /**
  * Download / manage screen for components.
@@ -163,13 +170,13 @@ fun ComponentBrowser(
     val sourcesRevision = DriverSources.revision.intValue
     val visible = remember(items, profile, sourcesRevision) {
         // Each driver author is for one GPU family: Turnip / Qualcomm for Adreno, PanVK for Mali.
-        val sourceGpu = DriverSources.all(context).associate { it.name to it.gpu }
+        val sourceGpu = DriverSources.all(context).associate { it.id to it.gpu }
         when (profile) {
             GpuProfile.ADRENO ->
-                items.filter { it.installed || it.type != GPU_DRIVER || (sourceGpu[it.author] != "mali" && sourceGpu[it.author] != "xclipse") }
+                items.filter { it.installed || it.type != GPU_DRIVER || (sourceGpu[it.driverSourceId] != "mali" && sourceGpu[it.driverSourceId] != "xclipse") }
             GpuProfile.MALI -> items.filter {
                 it.inUse || it.type == WRAPPER ||
-                    (it.type == GPU_DRIVER && sourceGpu[it.author] == "mali") ||
+                    (it.type == GPU_DRIVER && sourceGpu[it.driverSourceId] == "mali") ||
                     MaliCompat.fits(context, it.type, it.name)
             }
             GpuProfile.UNIVERSAL -> items
@@ -327,7 +334,9 @@ private fun TypePage(
     val sourcesRev = DriverSources.revision.intValue
     var author by rememberSaveable(type.key) { mutableStateOf(AUTHOR_ALL) }
     var adding by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<DriverSource?>(null) }
+    var managing by remember(type.key) { mutableStateOf<DriverSource?>(null) }
+    var editing by remember(type.key) { mutableStateOf<DriverSource?>(null) }
+    var removing by remember(type.key) { mutableStateOf<DriverSource?>(null) }
 
     val localRev = LocalInstalls.revision.intValue
     val myFiles = remember(items, localRev) {
@@ -338,35 +347,35 @@ private fun TypePage(
     // Other types have one source -> no selector, unless there are own files: All, My files.
     val customSources = remember(sourcesRev) { DriverSources.custom(context) }
     val authors = remember(items, type.key, sourcesRev, myFiles) {
-        // Other types get the selector too as soon as their versions come from 2+ sources.
-        val sourceCount = items.filter { !it.installed }.mapNotNull { it.author }.distinct().size
-        if (type.hasAuthors || sourceCount > 1) {
-            val names = linkedSetOf<String>()
-            if (type.isGpuDriver) DriverSources.sortForGpu(context, DriverSources.forProfile(context)).forEach { names += it.name }
-            items.filter { !it.installed }.mapNotNullTo(names) { it.author }
-            buildList {
-                add(AUTHOR_ALL)
-                if (items.any { it.installed }) add(AUTHOR_INSTALLED)
-                addAll(names)
-                if (myFiles.isNotEmpty()) add(AUTHOR_MY_FILES)
+        val listed = linkedMapOf<String, String>()
+        if (type.isGpuDriver) {
+            DriverSources.sortForGpu(context, DriverSources.forProfile(context)).forEach { listed[it.id] = it.name }
+        }
+        val published = items.filter { !it.installed }.mapNotNull { item ->
+            item.authorKey?.let { id -> id to (item.author ?: id) }
+        }.distinctBy { it.first }
+        if (type.hasAuthors || published.size > 1) {
+            linkedMapOf(AUTHOR_ALL to "All").apply {
+                if (items.any { it.installed }) put(AUTHOR_INSTALLED, "Installed")
+                putAll(listed)
+                published.forEach { (id, label) -> putIfAbsent(id, label) }
+                if (myFiles.isNotEmpty()) put(AUTHOR_MY_FILES, "My files")
             }
         } else if (myFiles.isNotEmpty()) {
-            listOf(AUTHOR_ALL, AUTHOR_MY_FILES)
+            mapOf(AUTHOR_ALL to "All", AUTHOR_MY_FILES to "My files")
         } else {
-            emptyList()
+            emptyMap()
         }
     }
-    // A removed author or a list that changed falls back to "All" (no state write during composition).
     val selectedAuthor = if (author in authors) author else AUTHOR_ALL
-    // The list in its own order; installed entries stay in their place (with Delete).
+    val selectedAuthorLabel = authors[selectedAuthor].orEmpty()
     val shown = when (selectedAuthor) {
         AUTHOR_ALL -> items
         AUTHOR_INSTALLED -> items.filter { it.installed }
         AUTHOR_MY_FILES -> items.filter { it.id in myFiles }
-        else -> items.filter { it.author == selectedAuthor }
+        else -> items.filter { it.authorKey == selectedAuthor }
     }
-    // In All and in an author's tab, what's installed is also repeated in a group on top.
-    val installedTop = if (selectedAuthor == AUTHOR_ALL || selectedAuthor !in setOf(AUTHOR_INSTALLED, AUTHOR_MY_FILES))
+    val installedTop = if (selectedAuthor != AUTHOR_INSTALLED && selectedAuthor != AUTHOR_MY_FILES)
         shown.filter { it.installed } else emptyList()
     val splitList = installedTop.isNotEmpty() && shown.any { !it.installed }
     // Inside one author the author line would only repeat the selection.
@@ -381,7 +390,7 @@ private fun TypePage(
         when {
             type.isWrapper -> shown.map { it.id to listOf(it) }
             type.isGpuDriver -> shown
-                .groupBy { "${it.author.orEmpty()}|" + DriverNames.parse(it.name).title.lowercase() }
+                .groupBy { "${it.authorKey.orEmpty()}|" + DriverNames.parse(it.name).title.lowercase() }
                 .map { (key, members) -> key to members.sortedBy { DriverNames.parse(it.name).tags.size } }
             else -> VersionGroups.arrange(shown, { it.type }, { it.name }, { it.installed })
         }
@@ -430,17 +439,18 @@ private fun TypePage(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(authors, key = { it }) { name ->
-                val custom = customSources.firstOrNull { it.name == name }
+            items(authors.entries.toList(), key = { it.key }) { (id, name) ->
+                val custom = customSources.firstOrNull { it.id == id }
                 AuthorChip(
                     label = name,
-                    selected = name == selectedAuthor,
-                    onClick = { author = name },
-                    onLongClick = custom?.let { { removing = it } }
+                    icon = if (custom != null) Icons.Outlined.CloudDownload else null,
+                    selected = id == selectedAuthor,
+                    onClick = { author = id },
+                    onLongClick = custom?.let { { managing = it } }
                 )
             }
             if (type.isGpuDriver) {
-                item(key = "+add") {
+                item(key = ADD_AUTHOR) {
                     AuthorChip(label = "Add", icon = Icons.Outlined.Add, selected = false, onClick = { adding = true })
                 }
             }
@@ -470,7 +480,7 @@ private fun TypePage(
                     if (splitList) {
                         item(key = "h-installed") { SectionLabel("Installed") }
                         items(installedTop, key = { "top:" + it.id }) { item -> card(item, null) }
-                        item(key = "h-all") { SectionLabel(if (selectedAuthor == AUTHOR_ALL) "All" else selectedAuthor) }
+                        item(key = "h-all") { SectionLabel(if (selectedAuthor == AUTHOR_ALL) "All" else selectedAuthorLabel) }
                     }
                     blocks.forEach { (family, members) ->
                         val head = members.first()
@@ -497,13 +507,22 @@ private fun TypePage(
                 selectedAuthor == AUTHOR_ALL || selectedAuthor == AUTHOR_INSTALLED || selectedAuthor == AUTHOR_MY_FILES ->
                     item(key = "empty") { Hint(uiStr(R.string.l_cb_nothing_here_yet)) }
                 else -> item(key = "empty") {
-                    Hint(uiStr(R.string.l_cb_no_saved_list_from_1_s, selectedAuthor))
+                    Hint(uiStr(R.string.l_cb_no_saved_list_from_1_s, selectedAuthorLabel))
                 }
             }
         }
     }
 
-    if (adding) AddDriverSourceDialog(onDismiss = { adding = false }, onAdded = { author = it })
+    if (adding) EditDriverSourceDialog(onDismiss = { adding = false }, onSaved = { author = it.id })
+    managing?.let { source ->
+        DriverSourceActionsDialog(
+            source,
+            onDismiss = { managing = null },
+            onEdit = { managing = null; editing = source },
+            onRemove = { managing = null; removing = source }
+        )
+    }
+    editing?.let { source -> EditDriverSourceDialog(source, onDismiss = { editing = null }, onSaved = {}) }
     removing?.let { RemoveDriverSourceDialog(it, onDismiss = { removing = null }) }
 }
 

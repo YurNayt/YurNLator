@@ -183,14 +183,17 @@ internal fun DriverSaverDialog(onDismiss: () -> Unit) {
                     Text(uiStr(R.string.l_dev_couldn_t_load_the_driver_lists), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                     return@Column
                 }
-                val authors = remember(list) { list.map { it.repository }.distinct() }
+                val authors = remember(list) { list.distinctBy { it.sourceId } }
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { SelectionFilterChip(accentFill = false, selected = author == null, onClick = { author = null }, label = { Text(uiStr(R.string.l_dev_all_1_s, list.size)) }) }
-                    items(authors) { a -> SelectionFilterChip(accentFill = false, selected = author == a, onClick = { author = a }, label = { Text(a) }) }
+                    items(authors, key = { it.sourceId }) { a ->
+                        SelectionFilterChip(accentFill = false, selected = author == a.sourceId,
+                            onClick = { author = a.sourceId }, label = { Text(a.repository) })
+                    }
                 }
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("Turnip 26, v805, Mesa…") })
-                val shown = list.filter { (author == null || it.repository == author) && (query.isBlank() || it.name.contains(query, true)) }
+                val shown = list.filter { (author == null || it.sourceId == author) && (query.isBlank() || it.name.contains(query, true)) }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(shown, key = { it.url }) { e ->
                         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.preference.PreferenceManager
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /** Where a driver author's list comes from. */
 sealed class DriverFeed {
@@ -24,6 +25,7 @@ sealed class DriverFeed {
 
 /** A driver author: one or more feeds under one name, shown as one group. */
 data class DriverSource(
+    val id: String,
     val name: String,
     val feeds: List<DriverFeed>,
     val note: String = "",
@@ -45,35 +47,35 @@ object DriverSources {
 
     @JvmField
     val BUILT_IN: List<DriverSource> = listOf(
-        DriverSource("StevenMXZ", listOf(DriverFeed.Github("StevenMXZ", "freedreno_turnip-CI")),
+        DriverSource("builtin:stevenmxz", "StevenMXZ", listOf(DriverFeed.Github("StevenMXZ", "freedreno_turnip-CI")),
             "Turnip builds, Ludashi's default", true, "adreno"),
-        DriverSource("whitebelyash", listOf(DriverFeed.Github("whitebelyash", "AdrenoToolsDrivers")),
+        DriverSource("builtin:whitebelyash", "whitebelyash", listOf(DriverFeed.Github("whitebelyash", "AdrenoToolsDrivers")),
             "Mainline Turnip sync builds", true, "adreno"),
-        DriverSource("Weab-Chan", listOf(DriverFeed.Github("Weab-chan", "freedreno_turnip-CI")),
+        DriverSource("builtin:weab-chan", "Weab-Chan", listOf(DriverFeed.Github("Weab-chan", "freedreno_turnip-CI")),
             "Turnip CI builds", true, "adreno"),
-        DriverSource("K11MCH1 (Kimchi)", listOf(DriverFeed.Json("$NIGHTLIES/kimchi_drivers.json")),
+        DriverSource("builtin:kimchi", "K11MCH1 (Kimchi)", listOf(DriverFeed.Json("$NIGHTLIES/kimchi_drivers.json")),
             "Qualcomm proprietary and Turnip builds", true, "adreno"),
-        DriverSource("MTR / WinNative", listOf(
+        DriverSource("builtin:mtr", "MTR / WinNative", listOf(
             DriverFeed.Json("$NIGHTLIES/mtr_drivers.json"),
             DriverFeed.Github("WinNative-Emu", "Drivers")
         ), "Turnip MTR builds", true, "adreno"),
-        DriverSource("Banners-Turnip", listOf(DriverFeed.Json("$NIGHTLIES/banners-turnip_drivers.json")),
+        DriverSource("builtin:banners-turnip", "Banners-Turnip", listOf(DriverFeed.Json("$NIGHTLIES/banners-turnip_drivers.json")),
             "Bannerlator's Turnip builds", true, "adreno"),
-        DriverSource("Rutabaga", listOf(DriverFeed.Json("$NIGHTLIES/rutabaga_drivers.json")),
+        DriverSource("builtin:rutabaga", "Rutabaga", listOf(DriverFeed.Json("$NIGHTLIES/rutabaga_drivers.json")),
             "Rutabaga builds", true, "adreno"),
         // PanVK (open-source Mesa Vulkan for Mali, kbase backend), as listed by Winlator Mali+.
         // Experimental: the System driver stays the safe choice on Mali.
-        DriverSource("PanVK · zenithblue", listOf(DriverFeed.Github("zenithblue-oss", "panvk-kbase-android")),
+        DriverSource("builtin:panvk-zenithblue", "PanVK · zenithblue", listOf(DriverFeed.Github("zenithblue-oss", "panvk-kbase-android")),
             "Mali PanVK: G57, G615, G710, G715, G720", true, "mali", listOf("g57", "g615", "g710", "g715", "g720")),
-        DriverSource("PanVK · GunaCharanTeja", listOf(DriverFeed.Github("GunaCharanTeja", "panvk-kbase-android")),
+        DriverSource("builtin:panvk-gunacharanteja", "PanVK · GunaCharanTeja", listOf(DriverFeed.Github("GunaCharanTeja", "panvk-kbase-android")),
             "Mali PanVK: G615 MC2", true, "mali", listOf("g615")),
-        DriverSource("PanVK · FristOneRR", listOf(DriverFeed.Github("FristOneRR", "FristOneRR-Panvk-Driver")),
+        DriverSource("builtin:panvk-frist", "PanVK · FristOneRR", listOf(DriverFeed.Github("FristOneRR", "FristOneRR-Panvk-Driver")),
             "Mali PanVK: G57 MC2 (Helio G99, Galaxy A15)", true, "mali", listOf("g57")),
-        DriverSource("PanVK · Noysz", listOf(DriverFeed.Github("Noysz", "panvk-g99-jm")),
+        DriverSource("builtin:panvk-noysz", "PanVK · Noysz", listOf(DriverFeed.Github("Noysz", "panvk-g99-jm")),
             "Mali PanVK: G57 MC2 / Helio G99, experimental", true, "mali", listOf("g57")),
         // Mesa RADV ported to Samsung Xclipse (MIT, JimVulkan): the open AMD driver instead of
         // Samsung's own. The glibc (Linux) build in the same releases is skipped by the catalog.
-        DriverSource("RADV · JimVulkan", listOf(DriverFeed.Github("JimVulkan", "radv-xclipse")),
+        DriverSource("builtin:radv-jimvulkan", "RADV · JimVulkan", listOf(DriverFeed.Github("JimVulkan", "radv-xclipse")),
             "Samsung Xclipse 920, 530, 940, 540, 550, 950, 960 (Mesa RADV)", true, "xclipse"),
     )
 
@@ -83,12 +85,15 @@ object DriverSources {
     private fun prefs(context: Context) = PreferenceManager.getDefaultSharedPreferences(context)
 
     @JvmStatic
+    @Synchronized
     fun custom(context: Context): List<DriverSource> {
         val raw = prefs(context).getString(KEY_CUSTOM, "").orEmpty()
         if (raw.isBlank()) return emptyList()
         return runCatching {
             val array = JSONArray(raw)
-            (0 until array.length()).mapNotNull { i ->
+            val usedIds = hashSetOf<String>()
+            var migrated = false
+            val sources = (0 until array.length()).mapNotNull { i ->
                 val o = array.optJSONObject(i) ?: return@mapNotNull null
                 val name = o.optString("name").trim()
                 val feed = when (o.optString("type")) {
@@ -96,8 +101,17 @@ object DriverSources {
                     "json" -> DriverFeed.Json(o.optString("url").trim())
                     else -> null
                 }
-                if (name.isEmpty() || feed == null) null else DriverSource(name, listOf(feed))
+                if (name.isEmpty() || feed == null) return@mapNotNull null
+                var id = o.optString("id")
+                if (!id.startsWith("custom:") || id == "custom:" || !usedIds.add(id)) {
+                    do { id = newCustomId() } while (!usedIds.add(id))
+                    o.put("id", id)
+                    migrated = true
+                }
+                DriverSource(id, name, listOf(feed))
             }
+            if (migrated) prefs(context).edit().putString(KEY_CUSTOM, array.toString()).apply()
+            sources
         }.getOrDefault(emptyList())
     }
 
@@ -142,24 +156,37 @@ object DriverSources {
     fun isXclipse(context: Context): Boolean =
         com.winlator.cmod.core.GpuProfileManager.detect(context).renderer.contains("xclipse", ignoreCase = true)
 
-    /** Adds a custom author. Returns an error message, or null on success. */
-    fun addCustom(context: Context, name: String, feed: DriverFeed): String? {
+    private fun newCustomId() = "custom:${UUID.randomUUID()}"
+
+    /** Creates or edits a source and returns its stable ID and current label. */
+    @Synchronized
+    fun saveCustom(context: Context, id: String?, name: String, feed: DriverFeed): Result<DriverSource> {
         val clean = name.trim()
-        if (clean.isEmpty()) return "Enter a name"
-        if (all(context).any { it.name.equals(clean, ignoreCase = true) }) return "This name is already used"
-        val list = custom(context) + DriverSource(clean, listOf(feed))
-        save(context, list)
-        return null
+        if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Enter a name"))
+        val custom = custom(context)
+        val index = if (id == null) -1 else custom.indexOfFirst { it.id == id }
+        if (id != null && index < 0) return Result.failure(IllegalArgumentException("Source no longer exists"))
+        if ((BUILT_IN + custom).any { it.id != id && it.name.equals(clean, ignoreCase = true) }) {
+            return Result.failure(IllegalArgumentException("This name is already used"))
+        }
+        val source = DriverSource(id ?: newCustomId(), clean, listOf(feed))
+        val updated = custom.toMutableList()
+        if (index >= 0) updated[index] = source else updated.add(source)
+        save(context, updated)
+        return Result.success(source)
     }
 
-    fun removeCustom(context: Context, source: DriverSource) {
-        save(context, custom(context).filterNot { it.name == source.name })
+    @Synchronized
+    fun removeCustom(context: Context, id: String) {
+        val sources = custom(context)
+        val remaining = sources.filterNot { it.id == id }
+        if (remaining.size != sources.size) save(context, remaining)
     }
 
     private fun save(context: Context, list: List<DriverSource>) {
         val array = JSONArray()
         list.forEach { s ->
-            val o = JSONObject().put("name", s.name)
+            val o = JSONObject().put("id", s.id).put("name", s.name)
             when (val f = s.feeds.first()) {
                 is DriverFeed.Github -> o.put("type", "github").put("owner", f.owner).put("repo", f.repo)
                 is DriverFeed.Json -> o.put("type", "json").put("url", f.url)
