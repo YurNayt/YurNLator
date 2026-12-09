@@ -101,11 +101,16 @@ object UpdateNotice {
         if (done || checking || showing || AppUpdater.runningDownload() != null) return
         checking = true
         val app = activity.applicationContext
+        val dev = AppUpdater.devChannel(app)
+        val revision = AppUpdater.channelRevision
+        val isCurrent = { revision == AppUpdater.channelRevision && dev == AppUpdater.devChannel(app) }
         Thread({
             try {
-                val update = (AppUpdater.check(app) as? AppUpdater.Check.Available)?.update ?: return@Thread
+                val update = (AppUpdater.check(app, dev) as? AppUpdater.Check.Available)?.update ?: return@Thread
                 activity.runOnUiThread {
-                    if (!done && !showing && !activity.isFinishing && !activity.isDestroyed) show(activity, update)
+                    if (!done && !showing && !activity.isFinishing && !activity.isDestroyed && isCurrent()) {
+                        show(activity, update, isCurrent)
+                    }
                 }
             } finally {
                 checking = false
@@ -133,7 +138,7 @@ object UpdateNotice {
      * width it has on an upright phone (90 % of the short side; on a tablet at most 460 dp), never
      * stretched across a wide screen.
      */
-    private fun show(activity: Activity, update: AppUpdater.Update) {
+    private fun show(activity: Activity, update: AppUpdater.Update, isCurrent: () -> Boolean) {
         val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         val look = Look.FINAL
         val view = ComposeView(activity)
@@ -142,7 +147,7 @@ object UpdateNotice {
         handler.removeCallbacks(tick)
         view.setContent {
             com.winlator.cmod.ui.theme.WinZOverlayTheme {
-                Banner(update, look) {
+                Banner(update, look, isCurrent) {
                     root.post {
                         root.removeView(view)
                         showing = false
@@ -193,7 +198,7 @@ object UpdateNotice {
      * third of its size sends it off with a spring at the finger's speed, otherwise it springs back.
      */
     @Composable
-    private fun Banner(update: AppUpdater.Update, look: Look, onGone: () -> Unit) {
+    private fun Banner(update: AppUpdater.Update, look: Look, isCurrent: () -> Boolean, onGone: () -> Unit) {
         val context = androidx.compose.ui.platform.LocalContext.current
         val density = androidx.compose.ui.platform.LocalDensity.current
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -228,6 +233,10 @@ object UpdateNotice {
             }
         }
         fun finished(apk: java.io.File?) {
+            if (!isCurrent()) {
+                leave()
+                return
+            }
             step = if (apk != null) Step.Ready(apk) else Step.Failed
             if (apk != null && AppUpdater.canInstall(context)) AppUpdater.install(context, apk)
         }
@@ -315,6 +324,10 @@ object UpdateNotice {
                         Spacer(Modifier.width(6.dp))
                         when (st) {
                             Step.Offer, Step.Failed -> Button(onClick = {
+                                if (!isCurrent()) {
+                                    leave()
+                                    return@Button
+                                }
                                 step = Step.Downloading
                                 scope.launch { finished(AppUpdater.startDownload(context, update).await()) }
                             }) { Text(uiStr(R.string.l_upd_update), fontSize = (15 * t).sp) }
@@ -323,7 +336,9 @@ object UpdateNotice {
                                     OutlinedButton(onClick = { AppUpdater.openInstallPermission(context) }) { Text(uiStr(R.string.l_upd_allow)) }
                                     Spacer(Modifier.width(6.dp))
                                 }
-                                Button(onClick = { AppUpdater.install(context, st.apk) }) { Text(uiStr(R.string.l_upd_install), fontSize = (15 * t).sp) }
+                                Button(onClick = {
+                                    if (isCurrent()) AppUpdater.install(context, st.apk) else leave()
+                                }) { Text(uiStr(R.string.l_upd_install), fontSize = (15 * t).sp) }
                             }
                             else -> {}
                         }

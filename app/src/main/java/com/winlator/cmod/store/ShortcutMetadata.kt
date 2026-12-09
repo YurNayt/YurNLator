@@ -9,7 +9,8 @@ import org.json.JSONObject
 internal object ShortcutMetadata {
     // Shared with artwork filenames so each executable keeps its data across shortcut renames.
     fun key(shortcut: Shortcut): String {
-        val identity = listOf(shortcut.recordId, shortcut.container.id, shortcut.path,
+        val record = shortcut.recordId.ifBlank { "unidentified:${shortcut.file.absolutePath}" }
+        val identity = listOf(record, shortcut.container.id, shortcut.path,
             shortcut.getExtra("steamAppId"), shortcut.getExtra("epicApp")).joinToString("\u0000")
         return MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString("") { "%02x".format(it) }
     }

@@ -31,6 +31,8 @@ import com.winlator.cmod.ui.containers.ContainersComposeHost
  */
 class ContainersFragment : Fragment(), ContainersCallbacks {
     private var host: ContainersComposeHost? = null
+    private var latestContainers = emptyList<ContainerUiModel>()
+    private var refreshGeneration = 0L
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val h = ContainersComposeHost(requireContext(), this)
@@ -60,21 +62,26 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
     override fun onDestroyView() {
         parentFragmentManager.removeOnBackStackChangedListener(backStackListener)
         host = null
+        latestContainers = emptyList()
+        refreshGeneration++
         super.onDestroyView()
     }
 
     private fun refresh() {
         val ctx = context ?: return
+        val currentHost = host ?: return
+        val generation = ++refreshGeneration
         val containers = ContainerManager(ctx).containers.toList()
-        host?.submitList(containers.map { c ->
+        latestContainers = containers.map { c ->
             ContainerUiModel(c.id, c.name, c.wineVersion.orEmpty(), c.screenSize.orEmpty())
-        })
-        // Then look for newer Proton / Wine builds (saved catalogs only, no waiting on the network).
+        }
+        currentHost.submitList(latestContainers)
+        // Then look for newer Proton / Wine builds using the saved catalogs.
         viewLifecycleOwner.lifecycleScope.launch {
             val updates = withContext(Dispatchers.IO) { runCatching { protonUpdates(ctx, containers) }.getOrDefault(emptyMap()) }
-            if (updates.isEmpty()) return@launch
-            host?.submitList(containers.map { c ->
-                ContainerUiModel(c.id, c.name, c.wineVersion.orEmpty(), c.screenSize.orEmpty(), updates[c.id])
+            if (generation != refreshGeneration || updates.isEmpty()) return@launch
+            currentHost.submitList(latestContainers.map { c ->
+                ContainerUiModel(c.id, c.name, c.wineVersion, c.screenSize, updates[c.id])
             })
         }
     }

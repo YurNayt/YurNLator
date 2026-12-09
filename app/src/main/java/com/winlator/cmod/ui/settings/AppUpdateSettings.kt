@@ -106,16 +106,29 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
     var dev by remember { mutableStateOf(AppUpdater.devChannel(context)) }
     var state by remember { mutableStateOf<UiState>(UiState.Idle) }
 
-    fun check() {
+    var checkRevision by remember { mutableStateOf(0) }
+
+    fun checkAgain() {
         state = UiState.Checking
-        scope.launch { state = UiState.Result(withContext(Dispatchers.IO) { AppUpdater.check(context) }) }
+        checkRevision++
     }
+
+    fun selectChannel(next: Boolean) {
+        if (dev == next || state == UiState.Downloading || AppUpdater.runningDownload() != null) return
+        state = UiState.Checking
+        dev = next
+        checkRevision++
+        AppUpdater.setDevChannel(context, next)
+    }
+
     fun finished(apk: File?) {
         state = if (apk != null) UiState.Ready(apk) else UiState.DownloadFailed
         if (apk != null && AppUpdater.canInstall(context)) AppUpdater.install(context, apk)
     }
     var started by remember { mutableStateOf(false) }
-    LaunchedEffect(dev) {
+    LaunchedEffect(dev, checkRevision) {
+        val requestedDev = dev
+        val requestedRevision = checkRevision
         // Reopened while the update is downloading: show that download, don't start another.
         val running = AppUpdater.runningDownload()
         if (running != null) { state = UiState.Downloading; finished(running.await()) }
@@ -124,7 +137,11 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
             state = UiState.Downloading
             finished(AppUpdater.startDownload(context, start).await())
         }
-        else check()
+        else {
+            state = UiState.Checking
+            val result = withContext(Dispatchers.IO) { AppUpdater.check(context, requestedDev) }
+            if (requestedRevision == checkRevision && requestedDev == dev) state = UiState.Result(result)
+        }
     }
 
     MotionSheet(onDismissRequest = onDismiss) { _ ->
@@ -138,10 +155,11 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SelectionFilterChip(accentFill = false, selected = !dev, onClick = { if (dev) { dev = false; AppUpdater.setDevChannel(context, false) } },
-                    label = { Text(uiStr(R.string.l_upd_stable)) })
-                SelectionFilterChip(accentFill = false, selected = dev, onClick = { if (!dev) { dev = true; AppUpdater.setDevChannel(context, true) } },
-                    label = { Text(uiStr(R.string.l_upd_dev)) })
+                val canSwitchChannel = state != UiState.Downloading
+                SelectionFilterChip(accentFill = false, selected = !dev, enabled = canSwitchChannel,
+                    onClick = { selectChannel(false) }, label = { Text(uiStr(R.string.l_upd_stable)) })
+                SelectionFilterChip(accentFill = false, selected = dev, enabled = canSwitchChannel,
+                    onClick = { selectChannel(true) }, label = { Text(uiStr(R.string.l_upd_dev)) })
             }
             Text(uiStr(if (dev) R.string.l_upd_dev_hint else R.string.l_upd_stable_hint),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -157,15 +175,15 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
                 is UiState.Result -> when (val c = s.check) {
                     is AppUpdater.Check.UpToDate -> {
                         Text(uiStr(R.string.l_upd_up_to_date), fontWeight = FontWeight.SemiBold)
-                        OutlinedButton(onClick = { check() }) { Text(uiStr(R.string.l_upd_check_again)) }
+                        OutlinedButton(onClick = { checkAgain() }) { Text(uiStr(R.string.l_upd_check_again)) }
                     }
                     is AppUpdater.Check.NoRelease -> {
                         Text(uiStr(R.string.l_upd_no_release), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedButton(onClick = { check() }) { Text(uiStr(R.string.l_upd_check_again)) }
+                        OutlinedButton(onClick = { checkAgain() }) { Text(uiStr(R.string.l_upd_check_again)) }
                     }
                     is AppUpdater.Check.Failed -> {
                         Text(uiStr(R.string.l_upd_failed, c.reason), color = MaterialTheme.colorScheme.error)
-                        OutlinedButton(onClick = { check() }) { Text(uiStr(R.string.l_upd_check_again)) }
+                        OutlinedButton(onClick = { checkAgain() }) { Text(uiStr(R.string.l_upd_check_again)) }
                     }
                     is AppUpdater.Check.Available -> {
                         val u = c.update
@@ -181,6 +199,7 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         Button(onClick = {
+                            if ((state as? UiState.Result)?.check !== c) return@Button
                             state = UiState.Downloading
                             scope.launch { finished(AppUpdater.startDownload(context, u).await()) }
                         }, modifier = Modifier.fillMaxWidth()) { Text(uiStr(R.string.l_upd_download_install)) }
@@ -192,7 +211,7 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
                 }
                 UiState.DownloadFailed -> {
                     Text(uiStr(R.string.l_upd_download_failed), color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(onClick = { check() }) { Text(uiStr(R.string.l_upd_check_again)) }
+                    OutlinedButton(onClick = { checkAgain() }) { Text(uiStr(R.string.l_upd_check_again)) }
                 }
                 is UiState.Ready -> {
                     Text(uiStr(R.string.l_upd_ready), fontWeight = FontWeight.SemiBold)
@@ -201,7 +220,9 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedButton(onClick = { AppUpdater.openInstallPermission(context) }) { Text(uiStr(R.string.l_upd_allow)) }
                     }
-                    Button(onClick = { AppUpdater.install(context, s.apk) }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = {
+                        if (state === s) AppUpdater.install(context, s.apk)
+                    }, modifier = Modifier.fillMaxWidth()) {
                         Text(uiStr(R.string.l_upd_install))
                     }
                 }

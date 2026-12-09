@@ -262,7 +262,9 @@ public class ContainerManager {
             shortcuts.sort(Comparator.comparing((Shortcut shortcut) -> shortcut.file.getAbsolutePath()));
             migrateShortcutRecordIds(shortcuts);
             migrateDuplicateShortcutUuids(shortcuts);
-            for (Shortcut shortcut : shortcuts) shortcut.pinWineVersion();
+            for (Shortcut shortcut : shortcuts) {
+                if (!shortcut.getRecordId().isEmpty()) shortcut.pinWineVersion();
+            }
             shortcuts.sort(Comparator.comparing((Shortcut shortcut) -> shortcut.name)
                     .thenComparing(shortcut -> shortcut.file.getAbsolutePath()));
             return shortcuts;
@@ -286,6 +288,12 @@ public class ContainerManager {
     }
 
     private void migrateShortcutRecordIds(ArrayList<Shortcut> shortcuts) {
+        Set<String> reservedIds = new HashSet<>();
+        for (Shortcut shortcut : shortcuts) {
+            String id = shortcut.getRecordId();
+            if (isCanonicalUuid(id)) reservedIds.add(id.toLowerCase(java.util.Locale.ROOT));
+        }
+
         Set<String> usedIds = new HashSet<>();
         for (Shortcut shortcut : shortcuts) {
             String recordId = shortcut.getRecordId();
@@ -294,8 +302,9 @@ public class ContainerManager {
             String newId;
             do {
                 newId = UUID.randomUUID().toString();
-            } while (!usedIds.add(newId));
+            } while (!reservedIds.add(newId));
             if (!shortcut.setRecordId(newId)) {
+                shortcut.markRecordIdUnavailable();
                 Log.e("ContainerManager", "Unable to persist recordId for " + shortcut.file.getAbsolutePath());
             }
         }

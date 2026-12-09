@@ -54,8 +54,14 @@ object AppUpdater {
                else installedVersion(context).contains("dev", ignoreCase = true)
     }
 
-    fun setDevChannel(context: Context, on: Boolean) =
+    private val channelChanges = java.util.concurrent.atomic.AtomicLong()
+    internal val channelRevision: Long get() = channelChanges.get()
+
+    fun setDevChannel(context: Context, on: Boolean) {
+        val changed = devChannel(context) != on
         PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(PREF_DEV, on).apply()
+        if (changed) channelChanges.incrementAndGet()
+    }
 
     fun installedVersion(context: Context): String = runCatching {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -68,8 +74,8 @@ object AppUpdater {
     }.getOrDefault(0L)
 
     /** Blocking (network): call off the main thread. */
-    fun check(context: Context): Check = runCatching {
-        if (devChannel(context)) checkDev(context) else checkStable(context)
+    fun check(context: Context, dev: Boolean): Check = runCatching {
+        if (dev) checkDev(context) else checkStable(context)
     }.getOrElse { Check.Failed(it.message ?: it.javaClass.simpleName) }
 
     private fun get(url: String): Pair<Int, String> {

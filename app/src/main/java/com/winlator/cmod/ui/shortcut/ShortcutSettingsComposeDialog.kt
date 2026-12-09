@@ -18,6 +18,10 @@ object ShortcutSettingsComposeDialog {
     ) {
         val context = fragment.requireContext()
         val recordId = shortcut.recordId
+        if (recordId.isBlank()) {
+            Toast.makeText(context, R.string.shortcut_not_available, Toast.LENGTH_LONG).show()
+            return
+        }
         val fresh = runCatching {
             ContainerManager(context).loadShortcuts().firstOrNull { it.recordId == recordId }
         }.getOrNull()

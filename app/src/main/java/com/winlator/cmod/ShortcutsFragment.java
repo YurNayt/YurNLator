@@ -504,8 +504,10 @@ public class ShortcutsFragment extends Fragment {
             String iconPath = userIcon.exists() ? userIcon.getPath() :
                     (autoIcon.exists() ? autoIcon.getPath() : null);
 
+            String recordId = shortcut.getRecordId();
             items.add(new LibraryItem(
-                    shortcut.getRecordId(),
+                    shortcut.getLibraryUiId(),
+                    recordId.isEmpty() ? null : recordId,
                     shortcut.file.getPath(),
                     shortcut.path,
                     displayNameFor(shortcut),

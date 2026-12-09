@@ -170,11 +170,9 @@ object GameMetadata {
      */
     @JvmStatic
     fun displayNames(context: Context, shortcuts: List<Shortcut>): Map<String, DisplayName> {
-        if (shortcuts.isEmpty()) return emptyMap()
-        val recordIds = shortcuts.map(Shortcut::getRecordId)
-        require(recordIds.all(String::isNotBlank)) {
-            "Cannot resolve shortcut display names without migrated recordId values"
-        }
+        val records = shortcuts.filter { it.recordId.isNotBlank() }
+        if (records.isEmpty()) return emptyMap()
+        val recordIds = records.map(Shortcut::getRecordId)
         require(recordIds.size == recordIds.toSet().size) {
             "Cannot resolve shortcut display names when recordId values are duplicated"
         }
@@ -187,7 +185,7 @@ object GameMetadata {
             var display: DisplayName = base
         )
 
-        val candidates = shortcuts.map { shortcut ->
+        val candidates = records.map { shortcut ->
             val (resolvedName, exe) = resolveDisplayName(context, shortcut, true)
             val base = resolvedName.takeIf { it.title.isNotBlank() } ?: DisplayName(shortcut.name)
             Candidate(shortcut, base, exe)

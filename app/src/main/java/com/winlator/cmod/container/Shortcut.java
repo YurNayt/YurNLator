@@ -10,6 +10,7 @@ import com.winlator.cmod.core.StringUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -33,6 +34,7 @@ public class Shortcut {
     private final JSONObject extraData = new JSONObject();
     private Bitmap coverArt;
     private String customCoverArtPath;
+    private String temporaryLibraryId;
 
     private static final String COVER_ART_DIR = "app_data/cover_arts/";
 
@@ -148,7 +150,18 @@ public class Shortcut {
 
     public String getExtra(String name) { return getExtra(name, ""); }
 
-    public String getRecordId() { return getExtra(RECORD_ID); }
+    public String getRecordId() {
+        return temporaryLibraryId == null ? getExtra(RECORD_ID) : "";
+    }
+
+    /** Available to this library snapshot only. Never written to the desktop file. */
+    public String getLibraryUiId() {
+        return temporaryLibraryId != null ? temporaryLibraryId : getRecordId();
+    }
+
+    void markRecordIdUnavailable() {
+        if (temporaryLibraryId == null) temporaryLibraryId = "temporary-shortcut:" + UUID.randomUUID();
+    }
 
     /**
      * Persists the library record ID without rewriting or normalizing the rest of the desktop file.
@@ -156,7 +169,12 @@ public class Shortcut {
     public boolean setRecordId(String recordId) {
         if (recordId == null || recordId.isEmpty() || !file.getName().endsWith(".desktop")) return false;
 
-        ArrayList<String> lines = FileUtils.readLines(file);
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(file.toPath(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException | SecurityException e) {
+            return false;
+        }
         ArrayList<String> updated = new ArrayList<>(lines.size() + 2);
         String section = "";
         boolean recordWritten = false;
@@ -195,9 +213,19 @@ public class Shortcut {
             updated.add(RECORD_ID + "=" + recordId);
         }
 
-        if (!FileUtils.writeString(file, String.join("\n", updated) + "\n")) return false;
-        putExtra(RECORD_ID, recordId);
-        return true;
+        File staged = null;
+        try {
+            staged = File.createTempFile(".record-id-", ".tmp", file.getAbsoluteFile().getParentFile());
+            if (!FileUtils.writeString(staged, String.join("\n", updated) + "\n") || !file.isFile()) return false;
+            Files.move(staged.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            putExtra(RECORD_ID, recordId);
+            temporaryLibraryId = null;
+            return true;
+        } catch (IOException | SecurityException e) {
+            return false;
+        } finally {
+            if (staged != null && staged.exists()) staged.delete();
+        }
     }
 
     public String getWineVersion() {

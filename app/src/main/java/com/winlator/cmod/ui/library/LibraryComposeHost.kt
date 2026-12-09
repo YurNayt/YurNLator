@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @Immutable
 data class LibraryItem(
     val id: String,
+    val recordId: String?,
     val shortcutPath: String,
     val executablePath: String,
     val displayName: DisplayName,
@@ -52,7 +53,7 @@ class LibraryComposeController internal constructor(
     private val items: MutableState<List<LibraryItem>>,
     private val grid: MutableState<Boolean>,
     private val search: LibrarySearchState,
-    private val menuRecordId: MutableState<String?>,
+    private val menuItemId: MutableState<String?>,
     private val selectedShortcutPath: MutableState<String?>
 ) {
     private val statePreferences = context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
@@ -63,21 +64,19 @@ class LibraryComposeController internal constructor(
     fun setItems(value: List<LibraryItem>) {
         val snapshot = value.toList()
         val currentPath = selectedShortcutPath.value
-        val stableId = items.value.firstOrNull { it.shortcutPath == currentPath }?.id
-            ?: selectedRecordId.value
-        if (stableId != null) selectedRecordId.value = stableId
+        val previous = items.value.firstOrNull { it.shortcutPath == currentPath }
+        val stableId = previous?.recordId ?: selectedRecordId.value
         items.value = snapshot
-        menuRecordId.value?.let { recordId ->
-            if (snapshot.none { it.id == recordId }) closeMenu()
+        menuItemId.value?.let { itemId ->
+            if (snapshot.none { it.id == itemId }) closeMenu()
         }
-        val selected = stableId?.let { id -> snapshot.firstOrNull { it.id == id } }
-            ?: snapshot.firstOrNull { it.shortcutPath == currentPath }
-        if (selected != null) {
-            selectedShortcutPath.value = selected.shortcutPath
-            statePreferences.edit()
-                .putString("selected_shortcut_record_id", selected.id)
-                .putString("selected_shortcut_path", selected.shortcutPath)
-                .apply()
+        if (previous != null && previous.recordId == null) {
+            selectedShortcutPath.value = snapshot.firstOrNull { it.id == previous.id }?.shortcutPath
+        } else {
+            val selected = stableId?.let { id -> snapshot.firstOrNull { it.recordId == id } }
+                ?: snapshot.firstOrNull { it.recordId != null && it.shortcutPath == currentPath }
+            if (selected != null) setSelectedShortcutPath(selected.shortcutPath)
+            else if (snapshot.any { it.recordId == null && it.shortcutPath == currentPath }) selectedShortcutPath.value = null
         }
         val generation = metadataGeneration.incrementAndGet()
         Thread {
@@ -93,8 +92,8 @@ class LibraryComposeController internal constructor(
     fun closeSearch(): Boolean = search.close()
 
     fun closeMenu(): Boolean {
-        if (menuRecordId.value == null) return false
-        menuRecordId.value = null
+        if (menuItemId.value == null) return false
+        menuItemId.value = null
         return true
     }
 
@@ -107,21 +106,24 @@ class LibraryComposeController internal constructor(
     fun setSelectedShortcutPath(value: String?) {
         selectedShortcutPath.value = value
         val selected = value?.let { path -> items.value.firstOrNull { it.shortcutPath == path } }
-        if (selected != null) selectedRecordId.value = selected.id
+        if (selected != null && selected.recordId == null) return
+        if (selected != null) selectedRecordId.value = selected.recordId
+        if (value.isNullOrEmpty()) selectedRecordId.value = null
         statePreferences.edit().apply {
             if (value.isNullOrEmpty()) {
                 remove("selected_shortcut_path")
                 remove("selected_shortcut_record_id")
             } else {
                 putString("selected_shortcut_path", value)
-                selected?.let { putString("selected_shortcut_record_id", it.id) }
+                selected?.recordId?.let { putString("selected_shortcut_record_id", it) }
             }
         }.apply()
     }
 
     fun setSelectedRecordId(value: String?) {
+        if (value != null && value.isBlank()) return
         selectedRecordId.value = value
-        val selected = value?.let { id -> items.value.firstOrNull { it.id == id } }
+        val selected = value?.let { id -> items.value.firstOrNull { it.recordId == id } }
         selectedShortcutPath.value = selected?.shortcutPath
         statePreferences.edit().apply {
             if (value.isNullOrEmpty()) {
@@ -164,7 +166,7 @@ object LibraryComposeHost {
         val items = mutableStateOf<List<LibraryItem>>(emptyList())
         val grid = mutableStateOf(initialGridView)
         val search = LibrarySearchState()
-        val menuRecordId = mutableStateOf<String?>(null)
+        val menuItemId = mutableStateOf<String?>(null)
         val selectedShortcutPath = mutableStateOf(
             context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
                 .getString("selected_shortcut_path", null)
@@ -174,7 +176,7 @@ object LibraryComposeHost {
             items,
             grid,
             search,
-            menuRecordId,
+            menuItemId,
             selectedShortcutPath
         )
         val view = ComposeView(context).apply {
@@ -189,10 +191,10 @@ object LibraryComposeHost {
                         search,
                         selectedShortcutPath,
                         callbacks,
-                        onMenuOpen = { menuRecordId.value = it.id }
+                        onMenuOpen = { menuItemId.value = it.id }
                     )
-                    menuRecordId.value?.let { recordId ->
-                        items.value.firstOrNull { it.id == recordId }?.let { item ->
+                    menuItemId.value?.let { itemId ->
+                        items.value.firstOrNull { it.id == itemId }?.let { item ->
                             LibraryItemMenuCompat(item, callbacks) { controller.closeMenu() }
                         }
                     }
