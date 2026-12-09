@@ -78,6 +78,7 @@ public class Container {
     private String controllerMapping = new String(new char[XrControllerMapping.values().length]);
     private String box64Version;
     private String emulator;
+    private boolean configurationValid = true;
     private boolean exclusiveXInput = true;
     private ContainerManager containerManager;
 
@@ -348,6 +349,9 @@ public class Container {
         return this.emulator;
     }
 
+    public boolean isConfigurationValid() { return configurationValid; }
+    public void setConfigurationValid(boolean valid) { configurationValid = valid; }
+
     public File getRootDir() {
         return rootDir;
     }
@@ -466,7 +470,7 @@ public class Container {
         };
     }
 
-    public void saveData() {
+    public boolean saveData() {
         try {
             JSONObject data = new JSONObject();
             data.put("id", id);
@@ -505,9 +509,11 @@ public class Container {
             data.put("controllerMapping", controllerMapping);
             data.put("exclusiveXInput", exclusiveXInput);
             data.put("wineVersion", wineVersion);
-            FileUtils.writeString(getConfigFile(), data.toString());
+            return FileUtils.writeString(getConfigFile(), data.toString());
         }
-        catch (JSONException e) {}
+        catch (JSONException e) {
+            return false;
+        }
     }
 
 
@@ -628,6 +634,7 @@ public class Container {
                     break;
             }
         }
+        configurationValid = true;
     }
 
     public static void checkObsoleteOrMissingProperties(JSONObject data) {

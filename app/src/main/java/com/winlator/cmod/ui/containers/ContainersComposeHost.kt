@@ -55,13 +55,14 @@ import com.winlator.cmod.ui.LandscapeMainNavigation
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.theme.WinZTheme
 
-class ContainerUiModel(
+data class ContainerUiModel(
     val id: Int,
     val name: String,
     val wineVersion: String,
     val screenSize: String,
     /** A newer build of this container's Proton / Wine line, if one exists (Bannerlator-style). */
-    val updateLabel: String? = null
+    val updateLabel: String? = null,
+    val configurationValid: Boolean = true
 )
 
 interface ContainersCallbacks {
@@ -251,7 +252,16 @@ private fun ContainerCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    container.updateLabel?.let { newer ->
+                    if (!container.configurationValid) {
+                        Text(
+                            uiStr(R.string.l_cs_container_config_unavailable),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    container.updateLabel?.takeIf { container.configurationValid }?.let { newer ->
                         Text(
                             uiStr(R.string.l_ctr_update_available_1_s_edit_to, newer),
                             style = MaterialTheme.typography.labelMedium,
@@ -262,15 +272,17 @@ private fun ContainerCard(
                         )
                     }
                 }
-                Surface(
-                    onClick = { callbacks.onRun(container.id) },
-                    modifier = Modifier.size(if (compact) 44.dp else 48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run), modifier = Modifier.size(27.dp))
+                if (container.configurationValid) {
+                    Surface(
+                        onClick = { callbacks.onRun(container.id) },
+                        modifier = Modifier.size(if (compact) 44.dp else 48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run), modifier = Modifier.size(27.dp))
+                        }
                     }
                 }
             }
@@ -284,16 +296,21 @@ private fun ContainerCard(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (compact) {
-                    IconButton(onClick = { callbacks.onEdit(container.id) }) { Icon(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) }
-                    IconButton(onClick = { callbacks.onDuplicate(container.id) }) { Icon(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate)) }
-                    IconButton(onClick = { callbacks.onRemove(container.id) }) { Icon(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove)) }
-                } else {
-                    ContainerAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit), Modifier.weight(1f)) { callbacks.onEdit(container.id) }
-                    ContainerAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate), Modifier.weight(1f)) { callbacks.onDuplicate(container.id) }
-                    ContainerAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove), Modifier.weight(1f)) { callbacks.onRemove(container.id) }
+                if (container.configurationValid) {
+                    if (compact) {
+                        IconButton(onClick = { callbacks.onEdit(container.id) }) { Icon(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) }
+                        IconButton(onClick = { callbacks.onDuplicate(container.id) }) { Icon(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate)) }
+                    } else {
+                        ContainerAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit), Modifier.weight(1f)) { callbacks.onEdit(container.id) }
+                        ContainerAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate), Modifier.weight(1f)) { callbacks.onDuplicate(container.id) }
+                    }
                 }
-                IconButton(onClick = { callbacks.onInfo(container.id) }) {
+                if (compact) IconButton(onClick = { callbacks.onRemove(container.id) }) {
+                    Icon(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove))
+                } else ContainerAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove), Modifier.weight(1f)) {
+                    callbacks.onRemove(container.id)
+                }
+                if (container.configurationValid) IconButton(onClick = { callbacks.onInfo(container.id) }) {
                     Icon(Icons.Outlined.Info, uiStr(R.string.l_ctr_container_info))
                 }
             }

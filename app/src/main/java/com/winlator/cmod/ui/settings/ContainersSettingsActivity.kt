@@ -151,29 +151,38 @@ class ContainersSettingsActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
-        containersState.value = ContainerManager(this).containers.toList()
+        val manager = ContainerManager(this)
+        containersState.value = manager.containers.toList() + manager.invalidContainers
     }
 
     private fun duplicateContainer(id: Int) {
         val manager = ContainerManager(this)
         val container = manager.getContainerById(id) ?: return
-        manager.duplicateContainerAsync(container) {
+        manager.duplicateContainerAsync(container) { duplicate ->
             refresh()
-            Toast.makeText(this, uiStr(R.string.l_cs_container_duplicated), Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                if (duplicate != null) uiStr(R.string.l_cs_container_duplicated) else uiStr(R.string.l_cs_container_duplicate_failed),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
     private fun removeContainer(id: Int) {
         val manager = ContainerManager(this)
-        val container = manager.getContainerById(id) ?: return
+        val containerName = manager.getContainerById(id)?.name ?: "Container-$id"
         AppCompatAlertDialog.Builder(this)
             .setTitle(uiStr(R.string.l_cs_remove_container))
-            .setMessage(uiStr(R.string.l_cs_1_s_and_its_container_files, container.name))
+            .setMessage(uiStr(R.string.l_cs_1_s_and_its_container_files, containerName))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(uiStr(R.string.l_ctr_remove)) { _, _ ->
-                manager.removeContainerAsync(container) {
+                manager.removeContainerAsync(id) { removed ->
                     refresh()
-                    Toast.makeText(this, uiStr(R.string.l_cs_container_removed), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this,
+                        if (removed) uiStr(R.string.l_cs_container_removed) else uiStr(R.string.l_cs_container_remove_failed),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
             .show()
@@ -279,7 +288,7 @@ private fun SettingsContainerCard(
                     Text(container.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${container.wineVersion} • ${container.screenSize}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Surface(
+                if (container.configurationValid) Surface(
                     onClick = { onRun(container.id) },
                     modifier = Modifier.size(46.dp),
                     shape = RoundedCornerShape(13.dp),
@@ -289,17 +298,29 @@ private fun SettingsContainerCard(
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayArrow, null) }
                 }
             }
+            if (!container.configurationValid) {
+                Text(
+                    uiStr(R.string.l_cs_container_config_unavailable),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ActionButton(Icons.Outlined.Edit, uiStr(R.string.l_set_edit), Modifier.weight(1f)) { onEdit(container.id) }
-                ActionButton(Icons.Outlined.Info, uiStr(R.string.l_cs_properties), Modifier.weight(1f)) { onProperties(container.id) }
-                ContainerMoreButton(
-                    modifier = Modifier.weight(1f),
-                    onDuplicate = { onDuplicate(container.id) },
-                    onRemove = { onRemove(container.id) }
-                )
+                if (container.configurationValid) {
+                    ActionButton(Icons.Outlined.Edit, uiStr(R.string.l_set_edit), Modifier.weight(1f)) { onEdit(container.id) }
+                    ActionButton(Icons.Outlined.Info, uiStr(R.string.l_cs_properties), Modifier.weight(1f)) { onProperties(container.id) }
+                    ContainerMoreButton(
+                        modifier = Modifier.weight(1f),
+                        onDuplicate = { onDuplicate(container.id) },
+                        onRemove = { onRemove(container.id) }
+                    )
+                } else {
+                    ActionButton(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove), Modifier.weight(1f)) { onRemove(container.id) }
+                }
             }
         }
     }

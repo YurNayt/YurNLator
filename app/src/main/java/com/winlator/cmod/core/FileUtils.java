@@ -125,18 +125,16 @@ public abstract class FileUtils {
         if (targetFile.isDirectory()) {
             if (!isSymlink(targetFile)) if (!clear(targetFile)) return false;
         }
-        return targetFile.delete();
+        if (!targetFile.exists() && !isSymlink(targetFile)) return true;
+        return targetFile.delete() && !targetFile.exists() && !isSymlink(targetFile);
     }
 
     public static boolean clear(File targetFile) {
         if (targetFile == null) return false;
         if (targetFile.isDirectory()) {
             File[] files = targetFile.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    if (!delete(file)) return false;
-                }
-            }
+            if (files == null) return false;
+            for (File file : files) if (!delete(file)) return false;
         }
         return true;
     }
@@ -155,36 +153,55 @@ public abstract class FileUtils {
     }
 
     public static boolean copy(File srcFile, File dstFile, Callback<File> callback) {
-        if (isSymlink(srcFile)) return true;
+        if (srcFile == null || dstFile == null || (!srcFile.exists() && !isSymlink(srcFile))) return false;
+        if (isSymlink(srcFile)) {
+            try {
+                File parent = dstFile.getParentFile();
+                if (parent != null && !parent.exists() && !parent.mkdirs()) return false;
+                Files.createSymbolicLink(dstFile.toPath(), Files.readSymbolicLink(srcFile.toPath()));
+                return isSymlink(dstFile);
+            } catch (IOException | UnsupportedOperationException e) {
+                Log.e(TAG, "Failed to copy symbolic link: " + srcFile.getAbsolutePath() + " to " + dstFile.getAbsolutePath(), e);
+                return false;
+            }
+        }
         if (srcFile.isDirectory()) {
             if (!dstFile.exists() && !dstFile.mkdirs()) return false;
+            if (!dstFile.isDirectory()) return false;
             if (callback != null) callback.call(dstFile);
 
             String[] filenames = srcFile.list();
-            if (filenames != null) {
-                for (String filename : filenames) {
-                    if (!copy(new File(srcFile, filename), new File(dstFile, filename), callback)) {
-                        Log.e(TAG, "Failed to copy directory: " + srcFile.getAbsolutePath());
-                    }
+            if (filenames == null) return false;
+            for (String filename : filenames) {
+                File source = new File(srcFile, filename);
+                if (!copy(source, new File(dstFile, filename), callback)) {
+                    Log.e(TAG, "Failed to copy directory entry: " + source.getAbsolutePath());
+                    return false;
                 }
             }
+            return true;
         } else {
             File parent = dstFile.getParentFile();
-            if (!srcFile.exists() || (parent != null && !parent.exists() && !parent.mkdirs())) return false;
+            if (!srcFile.isFile() || (parent != null && !parent.exists() && !parent.mkdirs())) return false;
 
             try (FileChannel inChannel = (new FileInputStream(srcFile)).getChannel();
                  FileChannel outChannel = (new FileOutputStream(dstFile)).getChannel()) {
-                inChannel.transferTo(0, inChannel.size(), outChannel);
+                long size = inChannel.size();
+                long position = 0;
+                while (position < size) {
+                    long transferred = inChannel.transferTo(position, size - position, outChannel);
+                    if (transferred <= 0) return false;
+                    position += transferred;
+                }
+                if (outChannel.size() != size) return false;
 
                 if (callback != null) callback.call(dstFile);
-                return dstFile.exists();
+                return dstFile.isFile() && dstFile.length() == size;
             } catch (IOException e) {
-                e.printStackTrace();
                 Log.e(TAG, "Failed to copy file: " + srcFile.getAbsolutePath() + " to " + dstFile.getAbsolutePath(), e);
-                return true;
+                return false;
             }
         }
-        return true;
     }
 
     public static boolean copy(Context context, Object src, File dstFile, Callback<File> callback) {

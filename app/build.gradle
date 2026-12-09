@@ -194,6 +194,10 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+
     lint {
         checkReleaseBuilds false
         disable 'ExpiredTargetSdkVersion'
@@ -234,6 +238,8 @@ configurations.all {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
     implementation platform('androidx.compose:compose-bom:2025.08.00')
     // Steam store (sign-in, library, downloads): GameNative's JavaSteam fork, vendored under vendor/maven.
     implementation 'io.github.joshuatam:javasteam:1.8.0.1-26-20260801.180149-1'

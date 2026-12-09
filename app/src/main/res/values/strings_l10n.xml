@@ -918,6 +918,9 @@
     <string name="l_cs_1_s_and_its_container_files">%1$s and its container files will be deleted.</string>
     <string name="l_cs_container_duplicated">Container duplicated</string>
     <string name="l_cs_remove_container">Remove container?</string>
+    <string name="l_cs_container_duplicate_failed">Container could not be copied</string>
+    <string name="l_cs_container_remove_failed">Container could not be removed</string>
+    <string name="l_cs_container_config_unavailable">Configuration is damaged. Launching and editing are unavailable.</string>
     <string name="l_cs_container_removed">Container removed</string>
     <string name="l_cs_no_containers">No containers</string>
     <string name="l_cs_create_a_windows_environment_for_your">Create a Windows environment for your games.</string>

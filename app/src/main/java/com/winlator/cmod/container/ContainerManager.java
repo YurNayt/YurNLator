@@ -45,7 +45,11 @@ import java.util.concurrent.Executors;
 
 public class ContainerManager {
     private static final Object SHORTCUT_LOAD_LOCK = new Object();
+    private static final Object CONTAINER_MUTATION_LOCK = new Object();
+    private static final Set<Integer> RESERVED_CONTAINER_IDS = new HashSet<>();
+    private static final Set<String> RESERVED_CONTAINER_NAMES = new HashSet<>();
     private final ArrayList<Container> containers = new ArrayList<>();
+    private final ArrayList<Integer> invalidContainerIds = new ArrayList<>();
     private int maxContainerId = 0;
     private final File homeDir;
     private final Context context;
@@ -69,35 +73,70 @@ public class ContainerManager {
         return containers;
     }
 
-    // Load containers from the home directory
+    // Load valid containers independently so one damaged .container file cannot hide the rest.
     private void loadContainers() {
         containers.clear();
+        invalidContainerIds.clear();
         maxContainerId = 0;
 
-        try {
-            File[] files = homeDir.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    if (file.isDirectory()) {
-                        if (file.getName().startsWith(ImageFs.USER + "-")) {
-                            Container container = new Container(
-                                    Integer.parseInt(file.getName().replace(ImageFs.USER + "-", "")), this
-                            );
-
-                            container.setRootDir(new File(homeDir, ImageFs.USER + "-" + container.id));
-                            File configFile = container.getConfigFile();
-                            if (!configFile.isFile() || configFile.length() == 0) continue;
-                            JSONObject data = new JSONObject(FileUtils.readString(configFile));
-                            container.loadData(data);
-                            containers.add(container);
-                            maxContainerId = Math.max(maxContainerId, container.id);
-                        }
-                    }
-                }
-            }
-        } catch (JSONException | NullPointerException e) {
-            Log.e("ContainerManager", "Error loading containers", e);
+        File[] files = homeDir.listFiles();
+        if (files == null) {
+            Log.e("ContainerManager", "Unable to list container home directory: " + homeDir.getAbsolutePath());
+            return;
         }
+        for (File file : files) {
+            if (!file.isDirectory()) continue;
+            String prefix = ImageFs.USER + "-";
+            if (!file.getName().startsWith(prefix)) continue;
+            String suffix = file.getName().substring(prefix.length());
+            if (!suffix.matches("[0-9]+")) continue;
+
+            final int id;
+            try {
+                id = Integer.parseInt(suffix);
+            } catch (NumberFormatException e) {
+                Log.e("ContainerManager", "Invalid container directory id: " + file.getAbsolutePath(), e);
+                continue;
+            }
+            if (id <= 0 || !file.getName().equals(prefix + id)) continue;
+            maxContainerId = Math.max(maxContainerId, id);
+            synchronized (CONTAINER_MUTATION_LOCK) {
+                if (RESERVED_CONTAINER_IDS.contains(id)) continue;
+            }
+
+            Container container = new Container(id, this);
+            container.setRootDir(file);
+            File configFile = container.getConfigFile();
+            try {
+                if (!configFile.isFile() || configFile.length() == 0) {
+                    invalidContainerIds.add(id);
+                    continue;
+                }
+                String config = FileUtils.readString(configFile);
+                if (config == null || config.trim().isEmpty()) throw new JSONException("Empty container configuration");
+                JSONObject data = new JSONObject(config);
+                if (data.has("id") && data.getInt("id") != id) throw new JSONException("Container id does not match directory");
+                if (data.has("emulator") && (!(data.opt("emulator") instanceof String)
+                        || data.optString("emulator").trim().isEmpty())) throw new JSONException("Invalid emulator setting");
+                container.loadData(data);
+                containers.add(container);
+            } catch (Exception e) {
+                invalidContainerIds.add(id);
+                Log.e("ContainerManager", "Unable to load container " + id + " from " + configFile.getAbsolutePath(), e);
+            }
+        }
+    }
+
+    /** Containers whose numeric directory exists but whose configuration cannot be loaded. */
+    public ArrayList<Container> getInvalidContainers() {
+        ArrayList<Container> result = new ArrayList<>();
+        for (int id : invalidContainerIds) {
+            Container container = new Container(id, this);
+            container.setRootDir(new File(homeDir, ImageFs.USER + "-" + id));
+            container.setConfigurationValid(false);
+            result.add(container);
+        }
+        return result;
     }
 
 
@@ -136,38 +175,70 @@ public class ContainerManager {
         });
     }
 
-    public void duplicateContainerAsync(Container container, Runnable callback) {
-        final Handler handler = new Handler();
+    public void duplicateContainerAsync(Container container, Callback<Container> callback) {
+        final Handler handler = new Handler(Looper.getMainLooper());
         Executors.newSingleThreadExecutor().execute(() -> {
-            duplicateContainer(container);
-            handler.post(callback);
+            Container duplicate = null;
+            try {
+                duplicate = duplicateContainer(container);
+            } catch (Exception e) {
+                Log.e("ContainerManager", "Unable to duplicate container " + (container != null ? container.id : "null"), e);
+            }
+            Container result = duplicate;
+            handler.post(() -> callback.call(result));
         });
     }
 
-    public void removeContainerAsync(Container container, Runnable callback) {
-        final Handler handler = new Handler();
+    public void removeContainerAsync(int containerId, Callback<Boolean> callback) {
+        final Handler handler = new Handler(Looper.getMainLooper());
         Executors.newSingleThreadExecutor().execute(() -> {
-            removeContainer(container);
-            handler.post(callback);
+            boolean removed = false;
+            try {
+                removed = removeContainer(containerId);
+            } catch (Exception e) {
+                Log.e("ContainerManager", "Unable to remove container " + containerId, e);
+            }
+            boolean result = removed;
+            handler.post(() -> callback.call(result));
         });
+    }
+
+    private File getContainerDirectory(int id) {
+        return new File(homeDir, ImageFs.USER + "-" + id);
+    }
+
+    private int reserveNextContainerId() {
+        synchronized (CONTAINER_MUTATION_LOCK) {
+            int id = findNextContainerId();
+            RESERVED_CONTAINER_IDS.add(id);
+            return id;
+        }
+    }
+
+    private void releaseContainerId(int id) {
+        synchronized (CONTAINER_MUTATION_LOCK) {
+            RESERVED_CONTAINER_IDS.remove(id);
+        }
     }
 
     private int findNextContainerId() {
-        int id = Math.max(1, maxContainerId + 1);
-        while (new File(homeDir, ImageFs.USER + "-" + id).exists()) id++;
-        return id;
+        synchronized (CONTAINER_MUTATION_LOCK) {
+            int id = Math.max(1, maxContainerId + 1);
+            while (new File(homeDir, ImageFs.USER + "-" + id).exists() || RESERVED_CONTAINER_IDS.contains(id)) id++;
+            return id;
+        }
     }
 
-    private synchronized Container createContainer(JSONObject data, ContentsManager contentsManager) {
+    private Container createContainer(JSONObject data, ContentsManager contentsManager) {
         File containerDir = null;
         boolean saved = false;
+        int id = reserveNextContainerId();
         try {
-            int id = findNextContainerId();
             data.put("id", id);
             // Container ids are reused: the components record of an old container must not carry over.
             com.winlator.cmod.components.ComponentInstallRecords.reset(context, id);
 
-            File target = new File(homeDir, ImageFs.USER+"-"+id);
+            File target = getContainerDirectory(id);
             if (!target.mkdirs()) {
                 Log.e("ContainerManager", "Unable to create container directory: " + target);
                 return null;
@@ -185,9 +256,8 @@ public class ContainerManager {
                 return null;
             }
 
-            container.saveData();
-            if (new JSONObject(FileUtils.readString(container.getConfigFile())).getInt("id") != id) {
-                Log.e("ContainerManager", "Unable to save container " + id);
+            if (!container.saveData() || !ContainerFileOps.hasIdentity(container.getConfigFile(), id, container.name, false)) {
+                Log.e("ContainerManager", "Unable to verify saved container " + id);
                 return null;
             }
             maxContainerId = Math.max(maxContainerId, id);
@@ -198,57 +268,132 @@ public class ContainerManager {
             Log.e("ContainerManager", "Unable to create container for " + data.optString("wineVersion"), e);
         } finally {
             if (!saved && containerDir != null) FileUtils.delete(containerDir);
+            releaseContainerId(id);
         }
         return null;
     }
 
+    private Container duplicateContainer(Container srcContainer) {
+        if (srcContainer == null || !srcContainer.isConfigurationValid()) return null;
 
-    private void duplicateContainer(Container srcContainer) {
-        int id = findNextContainerId();
-
-        File dstDir = new File(homeDir, ImageFs.USER + "-" + id);
-        if (!dstDir.mkdirs()) return;
-
-        // Use the refactored copy method that doesn't require a Context for File operations
-        if (!FileUtils.copy(srcContainer.getRootDir(), dstDir, file -> FileUtils.chmod(file, 0771))) {
-            FileUtils.delete(dstDir);
-            return;
+        int id;
+        String copyName;
+        File temporaryDir;
+        synchronized (CONTAINER_MUTATION_LOCK) {
+            id = findNextContainerId();
+            RESERVED_CONTAINER_IDS.add(id);
+            try {
+                copyName = uniqueCopyName(srcContainer.getName());
+                RESERVED_CONTAINER_NAMES.add(copyName);
+                temporaryDir = new File(homeDir, ".container-copy-" + id + "-" + UUID.randomUUID());
+            } catch (RuntimeException e) {
+                RESERVED_CONTAINER_IDS.remove(id);
+                throw e;
+            }
         }
 
-        Container dstContainer = new Container(id, this);
-        dstContainer.setRootDir(dstDir);
-        dstContainer.setName(srcContainer.getName() + " (" + context.getString(R.string._copy) + ")");
-        dstContainer.setScreenSize(srcContainer.getScreenSize());
-        dstContainer.setEnvVars(srcContainer.getEnvVars());
-        dstContainer.setCPUList(srcContainer.getCPUList());
-        dstContainer.setCPUListWoW64(srcContainer.getCPUListWoW64());
-        dstContainer.setGraphicsDriver(srcContainer.getGraphicsDriver());
-        dstContainer.setDXWrapper(srcContainer.getDXWrapper());
-        dstContainer.setDXWrapperConfig(srcContainer.getDXWrapperConfig());
-        dstContainer.setAudioDriver(srcContainer.getAudioDriver());
-        dstContainer.setWinComponents(srcContainer.getWinComponents());
-        dstContainer.setDrives(srcContainer.getDrives());
-        dstContainer.setShowFPS(srcContainer.isShowFPS());
-        dstContainer.setStartupSelection(srcContainer.getStartupSelection());
-        dstContainer.setBox64Preset(srcContainer.getBox64Preset());
-        dstContainer.setDesktopTheme(srcContainer.getDesktopTheme());
-        dstContainer.setWineVersion(srcContainer.getWineVersion());
-        dstContainer.saveData();
-        com.winlator.cmod.components.ComponentInstallRecords.copy(context, srcContainer.id, id);
+        boolean published = false;
+        try {
+            File sourceDir = getContainerDirectory(srcContainer.id);
+            if (!sourceDir.getCanonicalFile().equals(srcContainer.getRootDir().getCanonicalFile())) return null;
+            if (!FileUtils.copy(sourceDir, temporaryDir, file -> FileUtils.chmod(file, 0771))) {
+                Log.e("ContainerManager", "Container copy did not complete: " + sourceDir.getAbsolutePath());
+                return null;
+            }
 
-        maxContainerId = Math.max(maxContainerId, id);
-        containers.add(dstContainer);
-    }
+            File configFile = new File(temporaryDir, ".container");
+            String sourceConfig = FileUtils.readString(configFile);
+            if (sourceConfig == null || sourceConfig.trim().isEmpty()) return null;
+            JSONObject sourceData = new JSONObject(sourceConfig);
+            if (sourceData.has("id") && sourceData.getInt("id") != srcContainer.id) return null;
+            JSONObject data = ContainerFileOps.prepareCopyConfig(sourceData, id, copyName);
+            if (!ContainerFileOps.writeJsonAtomically(configFile, data.toString())) return null;
+            if (!ContainerFileOps.hasIdentity(configFile, id, copyName, true)) return null;
+            JSONObject savedData = new JSONObject(FileUtils.readString(configFile));
+            if (!ContainerFileOps.preservesSettings(sourceData, savedData)) return null;
 
+            Container duplicate = new Container(id, this);
+            duplicate.setRootDir(getContainerDirectory(id));
+            duplicate.loadData(savedData);
+            if (duplicate.getEmulator() == null || duplicate.getEmulator().trim().isEmpty()) return null;
 
-    private void removeContainer(Container container) {
-        // Its saves stay in Download/YurNLator/Saves.
-        com.winlator.cmod.core.SaveBackup.backup(container, com.winlator.cmod.core.SaveBackup.Reason.REMOVE);
-        if (FileUtils.delete(container.getRootDir())) {
-            containers.remove(container);
-            com.winlator.cmod.components.ComponentInstallRecords.reset(context, container.id);
+            File finalDir = getContainerDirectory(id);
+            if (!ContainerFileOps.publishCopiedDirectory(temporaryDir, finalDir)) return null;
+            duplicate.setRootDir(finalDir);
+            published = true;
+            synchronized (CONTAINER_MUTATION_LOCK) {
+                maxContainerId = Math.max(maxContainerId, id);
+                containers.add(duplicate);
+            }
+            com.winlator.cmod.components.ComponentInstallRecords.copy(context, srcContainer.id, id);
+            return duplicate;
+        } catch (Exception e) {
+            Log.e("ContainerManager", "Unable to duplicate container " + srcContainer.id, e);
+            return null;
+        } finally {
+            if (!published) {
+                try {
+                    com.winlator.cmod.components.ComponentInstallRecords.reset(context, id);
+                } catch (Exception e) {
+                    Log.w("ContainerManager", "Unable to clear pending component records for " + id, e);
+                }
+                if ((temporaryDir.exists() || FileUtils.isSymlink(temporaryDir)) && !FileUtils.delete(temporaryDir)) {
+                    Log.e("ContainerManager", "Unable to clean incomplete copy " + temporaryDir.getAbsolutePath());
+                }
+            }
+            synchronized (CONTAINER_MUTATION_LOCK) {
+                RESERVED_CONTAINER_IDS.remove(id);
+                RESERVED_CONTAINER_NAMES.remove(copyName);
+            }
         }
     }
+
+    private String uniqueCopyName(String sourceName) {
+        Set<String> existing = new HashSet<>();
+        for (Container container : containers) existing.add(container.getName());
+        existing.addAll(RESERVED_CONTAINER_NAMES);
+        File[] directories = homeDir.listFiles();
+        if (directories != null) for (File dir : directories) {
+            File config = new File(dir, ".container");
+            if (!config.isFile()) continue;
+            try {
+                String name = new JSONObject(FileUtils.readString(config)).optString("name");
+                if (!name.isEmpty()) existing.add(name);
+            } catch (Exception ignored) {}
+        }
+        return ContainerFileOps.uniqueCopyName(sourceName, context.getString(R.string._copy), existing);
+    }
+
+    private boolean removeContainer(int containerId) {
+        if (containerId <= 0) return false;
+        File target = getContainerDirectory(containerId);
+        try {
+            File canonicalHome = homeDir.getCanonicalFile();
+            File canonicalTarget = target.getCanonicalFile();
+            if (!canonicalHome.equals(canonicalTarget.getParentFile())
+                    || !canonicalTarget.getName().equals(ImageFs.USER + "-" + containerId)) return false;
+            synchronized (CONTAINER_MUTATION_LOCK) {
+                if (!target.exists() && !FileUtils.isSymlink(target)) return false;
+                Container existing = getContainerById(containerId);
+                Container backupSource = existing != null ? existing : new Container(containerId, this);
+                backupSource.setRootDir(target);
+                com.winlator.cmod.core.SaveBackup.backup(backupSource, com.winlator.cmod.core.SaveBackup.Reason.REMOVE);
+                if (!ContainerFileOps.deleteAndVerify(target, FileUtils::delete)) return false;
+                containers.removeIf(container -> container.id == containerId);
+                invalidContainerIds.remove(Integer.valueOf(containerId));
+                try {
+                    com.winlator.cmod.components.ComponentInstallRecords.reset(context, containerId);
+                } catch (Exception e) {
+                    Log.w("ContainerManager", "Unable to clear component records for removed container " + containerId, e);
+                }
+                return true;
+            }
+        } catch (Exception e) {
+            Log.e("ContainerManager", "Unable to safely remove container " + containerId, e);
+            return false;
+        }
+    }
+
 
     public ArrayList<Shortcut> loadShortcuts() {
         synchronized (SHORTCUT_LOAD_LOCK) {

@@ -918,6 +918,9 @@
     <string name="l_cs_1_s_and_its_container_files">%1$s и файлы контейнера будут удалены.</string>
     <string name="l_cs_container_duplicated">Копия контейнера создана</string>
     <string name="l_cs_remove_container">Удалить контейнер?</string>
+    <string name="l_cs_container_duplicate_failed">Не удалось скопировать контейнер</string>
+    <string name="l_cs_container_remove_failed">Не удалось удалить контейнер</string>
+    <string name="l_cs_container_config_unavailable">Конфигурация повреждена. Запуск и редактирование недоступны.</string>
     <string name="l_cs_container_removed">Контейнер удалён</string>
     <string name="l_cs_no_containers">Нет контейнеров</string>
     <string name="l_cs_create_a_windows_environment_for_your">Создайте среду Windows для своих игр.</string>

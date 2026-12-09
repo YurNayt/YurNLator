@@ -32,7 +32,7 @@ import com.winlator.cmod.ui.containers.ContainersComposeHost
 class ContainersFragment : Fragment(), ContainersCallbacks {
     private var host: ContainersComposeHost? = null
     private var latestContainers = emptyList<ContainerUiModel>()
-    private var refreshGeneration = 0L
+    private val refreshState = ContainersRefreshState()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val h = ContainersComposeHost(requireContext(), this)
@@ -63,26 +63,27 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
         parentFragmentManager.removeOnBackStackChangedListener(backStackListener)
         host = null
         latestContainers = emptyList()
-        refreshGeneration++
+        refreshState.invalidate()
         super.onDestroyView()
     }
 
     private fun refresh() {
         val ctx = context ?: return
         val currentHost = host ?: return
-        val generation = ++refreshGeneration
-        val containers = ContainerManager(ctx).containers.toList()
+        val generation = refreshState.begin()
+        val manager = ContainerManager(ctx)
+        val containers = manager.containers.toList()
         latestContainers = containers.map { c ->
             ContainerUiModel(c.id, c.name, c.wineVersion.orEmpty(), c.screenSize.orEmpty())
+        } + manager.invalidContainers.map { c ->
+            ContainerUiModel(c.id, c.name, c.wineVersion.orEmpty(), c.screenSize.orEmpty(), configurationValid = false)
         }
         currentHost.submitList(latestContainers)
         // Then look for newer Proton / Wine builds using the saved catalogs.
         viewLifecycleOwner.lifecycleScope.launch {
             val updates = withContext(Dispatchers.IO) { runCatching { protonUpdates(ctx, containers) }.getOrDefault(emptyMap()) }
-            if (generation != refreshGeneration || updates.isEmpty()) return@launch
-            currentHost.submitList(latestContainers.map { c ->
-                ContainerUiModel(c.id, c.name, c.wineVersion, c.screenSize, updates[c.id])
-            })
+            if (!refreshState.isCurrent(generation) || updates.isEmpty()) return@launch
+            currentHost.submitList(refreshState.applyProtonUpdates(latestContainers, updates))
         }
     }
 
@@ -132,24 +133,32 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
         val ctx = requireContext()
         val manager = ContainerManager(ctx)
         val container = manager.getContainerById(containerId) ?: return
-        manager.duplicateContainerAsync(container) {
+        manager.duplicateContainerAsync(container) { duplicate ->
             refresh()
-            Toast.makeText(ctx, uiStr(R.string.l_cs_container_duplicated), Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                ctx,
+                if (duplicate != null) uiStr(R.string.l_cs_container_duplicated) else uiStr(R.string.l_cs_container_duplicate_failed),
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
     override fun onRemove(containerId: Int) {
         val ctx = requireContext()
         val manager = ContainerManager(ctx)
-        val container = manager.getContainerById(containerId) ?: return
+        val containerName = manager.getContainerById(containerId)?.name ?: "Container-$containerId"
         AlertDialog.Builder(ctx)
             .setTitle(uiStr(R.string.l_cs_remove_container))
-            .setMessage(uiStr(R.string.l_cs_1_s_and_its_container_files, container.name))
+            .setMessage(uiStr(R.string.l_cs_1_s_and_its_container_files, containerName))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(uiStr(R.string.l_ctr_remove)) { _, _ ->
-                manager.removeContainerAsync(container) {
+                manager.removeContainerAsync(containerId) { removed ->
                     refresh()
-                    Toast.makeText(ctx, uiStr(R.string.l_cs_container_removed), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        ctx,
+                        if (removed) uiStr(R.string.l_cs_container_removed) else uiStr(R.string.l_cs_container_remove_failed),
+                        Toast.LENGTH_LONG
+                    ).show()
                 }
             }
             .show()
