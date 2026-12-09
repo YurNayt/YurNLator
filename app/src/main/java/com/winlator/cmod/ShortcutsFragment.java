@@ -28,6 +28,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -54,6 +55,7 @@ import com.winlator.cmod.ui.library.LibraryComposeBinding;
 import com.winlator.cmod.ui.library.LibraryComposeController;
 import com.winlator.cmod.ui.library.LibraryComposeHost;
 import com.winlator.cmod.ui.library.LibraryItem;
+import com.winlator.cmod.ui.theme.ThemeColors;
 
 import retrofit2.Callback;
 
@@ -141,11 +143,13 @@ public class ShortcutsFragment extends Fragment {
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) closeToolbarSearch();
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), toolbarSearchBack);
         manager = new ContainerManager(getContext());
         skipNextResumeRefresh = true;
         loadShortcutsList();
@@ -222,7 +226,7 @@ public class ShortcutsFragment extends Fragment {
 
         MenuItem viewItem = menu.add(0, MENU_VIEW_MODE, 0, isGridView ? UiStrings.get(R.string.l_sc_list_view) : UiStrings.get(R.string.l_sc_grid_view));
         viewMenuItem = viewItem;
-        viewItem.setIcon(R.drawable.ui_ic_view);
+        updateViewModeItem();
         viewItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
 
         MenuItem searchItem = menu.add(0, MENU_SEARCH, 1, UiStrings.get(R.string.l_sc_search));
@@ -245,6 +249,24 @@ public class ShortcutsFragment extends Fragment {
             }
         });
         searchItem.setActionView(searchView);
+        toolbarSearchItem = searchItem;
+        toolbarSearchBack.setEnabled(searchItem.isActionViewExpanded());
+        searchItem.setOnActionExpandListener(new MenuItem.OnActionExpandListener() {
+            @Override
+            public boolean onMenuItemActionExpand(@NonNull MenuItem item) {
+                toolbarSearchBack.setEnabled(true);
+                return true;
+            }
+
+            @Override
+            public boolean onMenuItemActionCollapse(@NonNull MenuItem item) {
+                toolbarSearchBack.setEnabled(false);
+                searchView.setQuery("", false);
+                searchView.clearFocus();
+                if (libraryController != null) libraryController.setSearchQuery("");
+                return true;
+            }
+        });
 
         // Adding games is the floating + button at the bottom of the library (as on the containers tab).
 
@@ -281,17 +303,46 @@ public class ShortcutsFragment extends Fragment {
         return super.onOptionsItemSelected(item);
     }
 
-    /** The grid / list item of the top bar (its title says what a tap switches to). */
+    private MenuItem toolbarSearchItem;
     private MenuItem viewMenuItem;
+    private final OnBackPressedCallback toolbarSearchBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            closeToolbarSearch();
+        }
+    };
+
+    private boolean closeToolbarSearch() {
+        return toolbarSearchItem != null && toolbarSearchItem.isActionViewExpanded()
+                && toolbarSearchItem.collapseActionView();
+    }
+
+    boolean closeActiveSearch() {
+        return closeToolbarSearch() || (libraryController != null && libraryController.closeLandscapeSearch());
+    }
+
+    @Override
+    public void onDestroyView() {
+        closeToolbarSearch();
+        toolbarSearchBack.setEnabled(false);
+        toolbarSearchItem = null;
+        viewMenuItem = null;
+        super.onDestroyView();
+    }
+
+    private void updateViewModeItem() {
+        viewMenuItem.setTitle(UiStrings.get(isGridView ? R.string.l_sc_list_view : R.string.l_sc_grid_view));
+        viewMenuItem.setIcon(isGridView ? R.drawable.ui_ic_list : R.drawable.ui_ic_view);
+        if (viewMenuItem.getIcon() != null) viewMenuItem.getIcon().mutate().setTint(ThemeColors.onSurface(requireContext()));
+    }
 
     private void setGridView(boolean gridView) {
         isGridView = gridView;
         preferences.edit().putBoolean("shortcuts_grid_view", isGridView).apply();
         if (libraryController != null) libraryController.setGridView(isGridView);
-        // Only the item's title changes: rebuilding the whole menu (invalidateOptionsMenu) showed
-        // the top bar's buttons in another order for a moment.
+        // Update the existing action without rebuilding the toolbar.
         if (viewMenuItem != null) {
-            viewMenuItem.setTitle(isGridView ? UiStrings.get(R.string.l_sc_list_view) : UiStrings.get(R.string.l_sc_grid_view));
+            updateViewModeItem();
         } else {
             requireActivity().invalidateOptionsMenu();
         }
@@ -379,6 +430,7 @@ public class ShortcutsFragment extends Fragment {
             File autoIcon = new File(getIconsDir(), baseName + ".png");
             File cover = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.COVER);
             File banner = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.BANNER);
+            File detailBanner = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.DETAIL_BANNER);
             String iconPath = userIcon.exists() ? userIcon.getPath() :
                     (autoIcon.exists() ? autoIcon.getPath() : null);
 
@@ -390,6 +442,7 @@ public class ShortcutsFragment extends Fragment {
                     shortcut.container != null ? shortcut.container.getName() : "",
                     cover != null ? cover.getPath() : null,
                     banner != null ? banner.getPath() : null,
+                    detailBanner != null ? detailBanner.getPath() : null,
                     iconPath,
                     shortcut.icon,
                     "1".equals(shortcut.getExtra("favorite", "0")),
@@ -400,7 +453,12 @@ public class ShortcutsFragment extends Fragment {
     }
 
     private void requestArtwork(Shortcut shortcut, String kind) {
-        ShortcutArtwork.Kind type = "cover".equals(kind) ? ShortcutArtwork.Kind.COVER : ShortcutArtwork.Kind.BANNER;
+        ShortcutArtwork.Kind type;
+        switch (kind) {
+            case "cover": type = ShortcutArtwork.Kind.COVER; break;
+            case "detailBanner": type = ShortcutArtwork.Kind.DETAIL_BANNER; break;
+            default: type = ShortcutArtwork.Kind.BANNER; break;
+        }
         String requestKey = kind + ":" + shortcut.file.getPath() + ":" + shortcut.path;
         if (!artworkRequests.add(requestKey)) return;
         ShortcutArtwork.request(requireContext(), shortcut, type, file -> {

@@ -63,8 +63,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -98,7 +100,7 @@ interface GameDetailCallbacks {
 }
 
 /**
- * Game details with a dedicated artwork area, play statistics and game actions.
+ * Game details with an artwork header in portrait and a full background in landscape.
  */
 object GameDetailComposeHost {
     @JvmStatic
@@ -189,35 +191,21 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
 }
 
 @Composable
-private fun DetailHeader(title: DisplayName, subtitle: String, favorite: Boolean, titleStyle: TextStyle, toggle: () -> Unit) {
+private fun DetailTitle(title: DisplayName, subtitle: String, style: TextStyle) {
+    ShortcutTitle.Lines(title, color = Color.White, style = style, fontWeight = FontWeight.Bold)
+    Text(subtitle, color = Color.White.copy(.75f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+}
+
+@Composable
+private fun ArtControls(favorite: Boolean, toggle: () -> Unit) {
     val activity = LocalContext.current as? androidx.activity.ComponentActivity
-    Row(
-        Modifier.fillMaxWidth().padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         ArtButton({ activity?.onBackPressedDispatcher?.onBackPressed() }) {
             Icon(Icons.Outlined.ArrowBack, uiStr(R.string.l_lib_back))
-        }
-        Column(Modifier.weight(1f)) {
-            ShortcutTitle.Lines(
-                title,
-                style = titleStyle,
-                fontWeight = FontWeight.Bold
-            )
-            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium, maxLines = 2)
         }
         ArtButton(toggle) {
             Icon(if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, uiStr(R.string.l_lib_favorite))
         }
-    }
-}
-
-@Composable
-private fun DetailArtwork(path: String?, fallback: Bitmap?, modifier: Modifier) {
-    Box(modifier) {
-        ArtworkCompat(path, fallback, Modifier.matchParentSize())
     }
 }
 
@@ -230,24 +218,38 @@ private fun ArtButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean, stats: GameStats,
                             callbacks: GameDetailCallbacks, toggle: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val artworkHeight = (maxHeight * .56f).coerceAtLeast(150.dp)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            DetailHeader(title, subtitle, favorite, MaterialTheme.typography.headlineLarge, toggle)
-            DetailArtwork(artworkPath, fallback, Modifier.fillMaxWidth().height(artworkHeight))
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        ArtworkCompat(
+            artworkPath, fallback, Modifier.matchParentSize(),
+            contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop,
+            alignment = Alignment.TopCenter
+        )
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            listOf(Color.Black.copy(.58f), Color.Black.copy(.12f), Color.Black.copy(.74f))
+        )))
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 70.dp)) {
+                Column(Modifier.fillMaxWidth().padding(start = 76.dp, end = 76.dp, top = 14.dp, bottom = 8.dp)) {
+                    DetailTitle(title, subtitle, MaterialTheme.typography.headlineLarge)
+                }
+                ArtControls(favorite, toggle)
+            }
             Row(
-                Modifier.fillMaxWidth().padding(18.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp)
+                Modifier.fillMaxWidth().weight(1f).padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.Bottom
             ) {
-                StatsGrid(stats, Modifier.weight(.9f), twoColumnWidth = 200.dp)
+                Column(Modifier.weight(.9f).verticalScroll(rememberScrollState())) {
+                    StatsGrid(stats, twoColumnWidth = 200.dp, onArtwork = true)
+                }
                 Surface(
                     Modifier.weight(1.1f),
                     shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = Color.Black.copy(.68f),
+                    border = BorderStroke(1.dp, Color.White.copy(.18f))
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PlayRow(callbacks)
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PlayRow(callbacks, onArtwork = true)
                         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TileAction(Icons.Outlined.Settings, uiStr(R.string.l_lib_configure), Modifier.weight(1f), callbacks::onConfigure)
                             TileAction(Icons.Outlined.Dns, uiStr(R.string.l_gd_container), Modifier.weight(1f), callbacks::onArguments)
@@ -269,8 +271,16 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkPath: S
 private fun PortraitDetail(title: DisplayName, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean, stats: GameStats,
                            callbacks: GameDetailCallbacks, toggle: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())) {
-        DetailHeader(title, subtitle, favorite, MaterialTheme.typography.headlineMedium, toggle)
-        DetailArtwork(artworkPath, fallback, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+        Box(Modifier.fillMaxWidth().aspectRatio(1.28f)) {
+            ArtworkCompat(artworkPath, fallback, Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                listOf(Color.Black.copy(.12f), Color.Transparent, Color.Black.copy(.88f))
+            )))
+            ArtControls(favorite, toggle)
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp)) {
+                DetailTitle(title, subtitle, MaterialTheme.typography.headlineMedium)
+            }
+        }
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             StatsGrid(stats, Modifier.fillMaxWidth())
             PlayRow(callbacks)
@@ -287,7 +297,7 @@ private fun PortraitDetail(title: DisplayName, subtitle: String, artworkPath: St
 
 /** Play, and next to it the same launch as administrator. */
 @Composable
-private fun PlayRow(callbacks: GameDetailCallbacks) {
+private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean = false) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(callbacks::onPlay, Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) {
@@ -295,9 +305,9 @@ private fun PlayRow(callbacks: GameDetailCallbacks) {
             Text(uiStr(R.string.l_lib_play), fontWeight = FontWeight.Bold, maxLines = 1)
         }
         Surface(callbacks::onPlayAdmin, Modifier.size(52.dp), shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            color = if (onArtwork) Color.White.copy(.10f) else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant)) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AdminPanelSettings, uiStr(R.string.l_gd_run_admin)) }
         }
     }
@@ -305,9 +315,9 @@ private fun PlayRow(callbacks: GameDetailCallbacks) {
 
 @Composable
 private fun TileAction(icon: ImageVector, label: String, modifier: Modifier, click: () -> Unit, destructive: Boolean = false) {
-    Surface(click, modifier.fillMaxHeight(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Surface(click, modifier.fillMaxHeight(), shape = RoundedCornerShape(12.dp), color = Color.White.copy(.10f),
+        contentColor = if (destructive) MaterialTheme.colorScheme.errorContainer else Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(.16f))) {
         Column(Modifier.padding(horizontal = 3.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(icon, null, Modifier.size(23.dp))
             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -329,7 +339,7 @@ private fun DetailAction(icon: ImageVector, label: String, click: () -> Unit, de
 private data class Stat(val icon: ImageVector, val label: String, val value: String)
 
 @Composable
-private fun StatsGrid(stats: GameStats, modifier: Modifier = Modifier, twoColumnWidth: Dp = 280.dp) {
+private fun StatsGrid(stats: GameStats, modifier: Modifier = Modifier, twoColumnWidth: Dp = 280.dp, onArtwork: Boolean = false) {
     val entries = buildList {
         add(Stat(Icons.Outlined.Schedule, uiStr(R.string.l_gd_playtime), if (stats.playtimeMillis > 0) formatPlaytime(stats.playtimeMillis) else "—"))
         add(Stat(Icons.Outlined.SportsEsports, uiStr(R.string.l_gd_launches), stats.playCount.toString()))
@@ -348,9 +358,9 @@ private fun StatsGrid(stats: GameStats, modifier: Modifier = Modifier, twoColumn
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { e ->
                         Surface(Modifier.weight(1f), shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                            color = if (onArtwork) Color.Black.copy(.68f) else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant)) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (showIcons) { Icon(e.icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)) }
                                 Column(Modifier.weight(1f)) {

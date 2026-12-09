@@ -101,11 +101,12 @@ internal fun LandscapePagerCore(
     }
 
     LaunchedEffect(item.id, item.shortcutPath, item.executablePath) {
-        if (item.bannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
+        if (item.detailBannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "detailBanner")
+        if (item.bannerPath == null && item.detailBannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        ArtworkCompat(item.bannerPath, null, Modifier.fillMaxSize())
+        ArtworkCompat(item.detailBannerPath ?: item.bannerPath, null, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(.84f), Color.Black.copy(.48f), Color.Black.copy(.20f)))))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.18f), Color.Transparent, Color.Black.copy(.72f)))))
         Column(Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp + railInset, top = 12.dp, bottom = 12.dp)) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.ShoppingBag
@@ -70,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -105,7 +108,8 @@ internal fun Bitmap.asImageBitmap(): ImageBitmap = this.composeAsImageBitmap()
 internal fun LibraryRoot(
     items: List<LibraryItem>,
     grid: Boolean,
-    query: String,
+    toolbarQuery: String,
+    landscapeSearch: LibrarySearchState,
     selectedShortcutPath: MutableState<String?>,
     cb: LibraryCallbacks
 ) {
@@ -119,6 +123,24 @@ internal fun LibraryRoot(
             for (it in items) runCatching { ArtworkCache.load(it.coverPath); ArtworkCache.load(it.bannerPath) }
         }
     }
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val activity = LocalContext.current as? MainActivity
+    val query = when {
+        !landscape -> toolbarQuery
+        landscapeSearch.active -> landscapeSearch.text.trim()
+        else -> ""
+    }
+    LaunchedEffect(landscape) {
+        if (!landscape) landscapeSearch.close()
+    }
+    LibraryLandscapeSearchBack(activity, landscape && landscapeSearch.active, landscapeSearch)
+    // Keep the text field and its focus when the query switches between results and the empty state.
+    val landscapeHeader = remember(landscapeSearch, cb) {
+        movableContentOf { isGrid: Boolean, onArtwork: Boolean ->
+            LibraryLandscapeHeader(isGrid, onArtwork, landscapeSearch, cb::onGridViewChanged)
+        }
+    }
     val visible = remember(items, filter, query) {
         val source = when (filter) {
             LibraryFilter.All -> items
@@ -129,9 +151,6 @@ internal fun LibraryRoot(
         }
         if (query.isBlank()) source else source.filter { it.name.contains(query, true) }
     }
-    val configuration = LocalConfiguration.current
-    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
-    val activity = LocalContext.current as? MainActivity
     DisposableEffect(activity, landscape) {
         activity?.setBottomNavigationVisible(!landscape)
         activity?.setMainToolbarVisible(!landscape)
@@ -161,12 +180,7 @@ internal fun LibraryRoot(
                 callbacks = cb,
                 railInset = railInset,
                 header = {
-                    LibraryLandscapeHeader(
-                        activity = activity,
-                        grid = grid,
-                        onArtwork = true,
-                        onGridViewChanged = cb::onGridViewChanged
-                    )
+                    landscapeHeader(grid, true)
                     Spacer(Modifier.height(7.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         libraryFilters(items).forEach { option ->
@@ -189,12 +203,7 @@ internal fun LibraryRoot(
     // switching between the two views doesn't move them.
     Column(Modifier.fillMaxSize().then(if (landscape) Modifier.padding(start = 26.dp, end = 26.dp, top = 12.dp) else Modifier.padding(horizontal = 14.dp))) {
         if (landscape) {
-            LibraryLandscapeHeader(
-                activity = activity,
-                grid = grid,
-                onArtwork = false,
-                onGridViewChanged = cb::onGridViewChanged
-            )
+            landscapeHeader(grid, false)
             Spacer(Modifier.height(7.dp))
         }
         Row(Modifier.padding(if (landscape) PaddingValues(bottom = 9.dp) else PaddingValues(vertical = 12.dp)).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (landscape) 7.dp else 8.dp)) {
@@ -249,7 +258,7 @@ internal fun LibraryRoot(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(visible, key = { it.id }) { item ->
+                items(visible, key = { it.id }, contentType = { grid }) { item ->
                     if (grid) CoverArtworkCard(item, cb) else CompactArtworkCard(item, cb)
                 }
             }
@@ -272,23 +281,25 @@ private fun AddGamesFab(activity: MainActivity?, modifier: Modifier) {
 
 @Composable
 private fun LibraryLandscapeHeader(
-    activity: MainActivity?,
     grid: Boolean,
     onArtwork: Boolean,
+    search: LibrarySearchState,
     onGridViewChanged: (Boolean) -> Unit
 ) {
+    val foreground = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            uiStr(R.string.l_lib_library),
-            color = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(Modifier.weight(1f))
+        if (search.active) {
+            LibraryLandscapeSearchField(search, Modifier.weight(1f))
+        } else {
+            Text(uiStr(R.string.l_lib_library), Modifier.weight(1f), color = foreground,
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+            IconButton(onClick = search::open) {
+                Icon(Icons.Outlined.Search, uiStr(R.string.l_sc_search), tint = foreground)
+            }
+        }
         LibraryTopIcon(if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView, false) {
             onGridViewChanged(!grid)
         }
-        // The tabs are the bar on the right (LandscapeNavRail); adding games is the + button below.
     }
 }
 
@@ -490,6 +501,7 @@ internal fun ArtworkCompat(
     fallback: Bitmap?,
     modifier: Modifier,
     contentScale: ContentScale = ContentScale.Fit,
+    alignment: Alignment = Alignment.Center,
 ) {
     val bitmap by key(path, fallback) {
         val cached = remember(path) { ArtworkCache.get(path) }
@@ -500,7 +512,7 @@ internal fun ArtworkCompat(
         }
     }
     bitmap?.let {
-        Image(it.asImageBitmap(), null, modifier,
+        Image(it.asImageBitmap(), null, modifier, alignment = alignment,
             contentScale = if (it === fallback && contentScale == ContentScale.Fit) ContentScale.Inside else contentScale)
     }
 }
@@ -530,9 +542,11 @@ private fun MenuButtonCompat(item: LibraryItem, cb: LibraryCallbacks, light: Boo
 @Composable
 internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, close: () -> Unit) {
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    MotionSheet(onDismissRequest = close, containerColor = MaterialTheme.colorScheme.surface, dragHandle = {
+    val rowGap = if (landscape) 4.dp else 8.dp
+    val menuScroll = rememberScrollState()
+    MotionSheet(swipeDismissAtTop = if (landscape) ({ menuScroll.value == 0 }) else null, onDismissRequest = close, containerColor = MaterialTheme.colorScheme.surface, dragHandle = {
             Surface(
-                modifier = Modifier.padding(top = 10.dp, bottom = 8.dp).size(width = 36.dp, height = 4.dp),
+                modifier = Modifier.padding(top = if (landscape) 6.dp else 10.dp, bottom = if (landscape) 4.dp else 8.dp).size(width = 36.dp, height = 4.dp),
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .42f)
             ) {}
@@ -542,12 +556,13 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                 .fillMaxWidth()
                 .widthIn(max = if (landscape) 920.dp else 760.dp)
                 .padding(horizontal = if (landscape) 22.dp else 16.dp)
-                .padding(bottom = if (landscape) 10.dp else 24.dp)
+                .then(if (landscape) Modifier.verticalScroll(menuScroll) else Modifier)
+                .padding(bottom = if (landscape) 6.dp else 24.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
             ShortcutTitle.Lines(
                 item.displayName,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = if (landscape) 5.dp else 10.dp),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
@@ -556,8 +571,8 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
             )
             val favoriteLabel = if (item.favorite) uiStr(R.string.l_lib_unfavorite) else uiStr(R.string.l_lib_favorite)
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().padding(top = if (landscape) rowGap else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 LibraryActionTileCompat(
                     if (item.favorite) Icons.Outlined.Favorite else Icons.Outlined.FavoriteBorder,
@@ -578,8 +593,8 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().padding(top = rowGap),
+                horizontalArrangement = Arrangement.spacedBy(rowGap)
             ) {
                 LibraryActionTileCompat(Icons.Outlined.Home, uiStr(R.string.l_lib_home_screen), Modifier.weight(1f), horizontal = landscape) {
                     close()
@@ -597,7 +612,7 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
             LibraryActionTileCompat(
                 Icons.Outlined.AdminPanelSettings,
                 uiStr(R.string.l_gd_run_admin),
-                Modifier.fillMaxWidth().padding(top = 8.dp),
+                Modifier.fillMaxWidth().padding(top = rowGap),
                 horizontal = landscape
             ) {
                 close()
@@ -606,7 +621,7 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
             LibraryActionTileCompat(
                 Icons.Outlined.Public,
                 uiStr(R.string.l_lib_community_presets),
-                Modifier.fillMaxWidth().padding(top = 8.dp),
+                Modifier.fillMaxWidth().padding(top = rowGap),
                 horizontal = landscape
             ) {
                 close()
@@ -615,7 +630,7 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
             LibraryActionTileCompat(
                 Icons.Outlined.DeleteOutline,
                 uiStr(R.string.l_lib_remove_from_library),
-                Modifier.fillMaxWidth().padding(top = 8.dp),
+                Modifier.fillMaxWidth().padding(top = rowGap),
                 destructive = true,
                 horizontal = landscape
             ) {
@@ -652,7 +667,7 @@ private fun LibraryActionTileCompat(
         Row(
             modifier = Modifier.padding(
                 horizontal = if (horizontal) 13.dp else 12.dp,
-                vertical = if (horizontal) 9.dp else 10.dp
+                vertical = if (horizontal) 6.dp else 10.dp
             ),
             verticalAlignment = Alignment.CenterVertically
         ) {

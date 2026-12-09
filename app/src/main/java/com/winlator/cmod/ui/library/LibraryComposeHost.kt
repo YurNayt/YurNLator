@@ -26,6 +26,7 @@ data class LibraryItem(
     val containerName: String,
     val coverPath: String?,
     val bannerPath: String?,
+    val detailBannerPath: String?,
     val iconPath: String?,
     val fallbackIcon: Bitmap?,
     val favorite: Boolean,
@@ -49,6 +50,7 @@ class LibraryComposeController internal constructor(
     private val items: MutableState<List<LibraryItem>>,
     private val grid: MutableState<Boolean>,
     private val query: MutableState<String>,
+    private val landscapeSearch: LibrarySearchState,
     private val selectedShortcutPath: MutableState<String?>
 ) {
     private val statePreferences = context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
@@ -83,6 +85,7 @@ class LibraryComposeController internal constructor(
 
     fun setGridView(value: Boolean) { grid.value = value }
     fun setSearchQuery(value: String?) { query.value = value?.trim().orEmpty() }
+    fun closeLandscapeSearch(): Boolean = landscapeSearch.close()
 
     fun setSelectedShortcutPath(value: String?) {
         selectedShortcutPath.value = value
@@ -144,6 +147,7 @@ object LibraryComposeHost {
         val items = mutableStateOf<List<LibraryItem>>(emptyList())
         val grid = mutableStateOf(initialGridView)
         val query = mutableStateOf("")
+        val landscapeSearch = LibrarySearchState()
         val selectedShortcutPath = mutableStateOf(
             context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
                 .getString("selected_shortcut_path", null)
@@ -153,6 +157,7 @@ object LibraryComposeHost {
             items,
             grid,
             query,
+            landscapeSearch,
             selectedShortcutPath
         )
         val view = ComposeView(context).apply {
@@ -163,6 +168,7 @@ object LibraryComposeHost {
                         items.value,
                         grid.value,
                         query.value,
+                        landscapeSearch,
                         selectedShortcutPath,
                         callbacks
                     )

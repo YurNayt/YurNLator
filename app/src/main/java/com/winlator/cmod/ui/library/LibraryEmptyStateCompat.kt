@@ -37,11 +37,12 @@ internal fun LibraryRootWithoutEmptyDescription(
     items: List<LibraryItem>,
     grid: Boolean,
     query: String,
+    landscapeSearch: LibrarySearchState,
     selectedShortcutPath: MutableState<String?>,
     callbacks: LibraryCallbacks
 ) {
-    if (items.isNotEmpty() || query.isNotBlank()) {
-        LibraryRoot(items, grid, query, selectedShortcutPath, callbacks)
+    if (items.isNotEmpty() || query.isNotBlank() || landscapeSearch.active) {
+        LibraryRoot(items, grid, query, landscapeSearch, selectedShortcutPath, callbacks)
         return
     }
 
