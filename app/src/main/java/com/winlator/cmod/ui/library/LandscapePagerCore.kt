@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -102,13 +101,16 @@ internal fun LandscapePagerCore(
 
     LaunchedEffect(item.id, item.shortcutPath, item.executablePath) {
         if (item.detailBannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "detailBanner")
-        if (item.bannerPath == null && item.detailBannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
+        if (item.detailCapsulePath == null) callbacks.onArtworkNeeded(item.shortcutPath, "detailCapsule")
+        if (item.bannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        ArtworkCompat(item.detailBannerPath ?: item.bannerPath, null, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(.84f), Color.Black.copy(.48f), Color.Black.copy(.20f)))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.18f), Color.Transparent, Color.Black.copy(.72f)))))
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF101218))) {
+        val artworkPath = landscapeArtworkFromPaths(
+            listOfNotNull(item.detailBannerPath, item.detailCapsulePath, item.bannerPath, item.coverPath),
+            constraints.maxWidth, constraints.maxHeight
+        )
+        LandscapeArtworkBackdrop(artworkPath, item.fallbackIcon)
         Column(Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp + railInset, top = 12.dp, bottom = 12.dp)) {
             header()
             Spacer(Modifier.size(9.dp))

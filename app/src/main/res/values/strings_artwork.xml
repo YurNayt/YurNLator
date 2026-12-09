@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="l_artwork_choose_cover">Choose cover from file</string>
+    <string name="l_artwork_choose_icon">Choose icon from file</string>
+    <string name="l_artwork_save_error">Could not save the cover</string>
+</resources>

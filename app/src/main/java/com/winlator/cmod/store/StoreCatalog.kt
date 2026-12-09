@@ -110,8 +110,10 @@ object SteamCatalog {
 
     /** Public artwork lookup uses the English catalog independently of shopping preferences. */
     internal fun artworkAppId(title: String): String? = cached("artwork:$title", 5 * 60_000L) {
+        val key = GameTitleGuess.artworkTitleKey(title)
+        if (key.isEmpty()) return@cached null
         searchItems(title, "english", "US").asSequence()
-            .filter { GameTitleGuess.sameTitle(title, it.title) }
+            .filter { GameTitleGuess.artworkTitleKey(it.title) == key }
             .map { it.id }.distinct().toList().singleOrNull()
     }
 

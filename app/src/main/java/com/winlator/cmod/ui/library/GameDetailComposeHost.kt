@@ -201,14 +201,7 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcu
     val railInset = if (LocalContext.current is MainActivity) dimensionResource(R.dimen.landscape_navigation_width) else 0.dp
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF101218))) {
         val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxWidth, constraints.maxHeight)
-        ArtworkCompat(
-            artworkPath, artworkShortcut?.icon, Modifier.matchParentSize(),
-            contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop,
-            alignment = Alignment.TopCenter
-        )
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-            listOf(Color.Black.copy(.58f), Color.Black.copy(.12f), Color.Black.copy(.74f))
-        )))
+        LandscapeArtworkBackdrop(artworkPath, artworkShortcut?.icon)
         Column(Modifier.fillMaxSize().padding(end = railInset)) {
             Box(Modifier.fillMaxWidth().heightIn(min = 70.dp)) {
                 Column(Modifier.fillMaxWidth().padding(start = 76.dp, end = 76.dp, top = 14.dp, bottom = 8.dp)) {
@@ -252,13 +245,13 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcu
 @Composable
 private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut: Shortcut?, favorite: Boolean, stats: GameStats,
                            callbacks: GameDetailCallbacks, toggle: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // Pick the landscape asset, then crop it only inside the portrait header.
-        val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxHeight, constraints.maxWidth)
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1.28f).background(Color(0xFF101218))) {
+            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFF101218))) {
+                val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxWidth, constraints.maxHeight)
                 ArtworkCompat(artworkPath, artworkShortcut?.icon, Modifier.matchParentSize(),
-                    contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop)
+                    contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop,
+                    alignment = Alignment.TopCenter)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                     listOf(Color.Black.copy(.20f), Color.Transparent, Color.Black.copy(.88f))
                 )))

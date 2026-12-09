@@ -1,11 +1,20 @@
 package com.winlator.cmod.ui.library
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.store.ShortcutArtwork
@@ -67,6 +76,28 @@ internal fun landscapeDetailArtwork(shortcut: Shortcut?, viewportWidth: Int, vie
         }
     }
     return LandscapeArtworkImage.best(candidates, viewportWidth, viewportHeight)?.path
+}
+
+@Composable
+internal fun landscapeArtworkFromPaths(paths: List<String>, viewportWidth: Int, viewportHeight: Int): String? {
+    val candidates by key(paths) {
+        produceState(emptyList<LandscapeArtworkImage>()) {
+            value = paths.mapNotNull { File(it).readArtworkBounds() }
+        }
+    }
+    return LandscapeArtworkImage.best(candidates, viewportWidth, viewportHeight)?.path
+}
+
+@Composable
+internal fun BoxScope.LandscapeArtworkBackdrop(path: String?, fallback: Bitmap?) {
+    ArtworkCompat(
+        path, fallback, Modifier.matchParentSize(),
+        contentScale = if (path == null) ContentScale.Fit else ContentScale.Crop,
+        alignment = Alignment.TopCenter
+    )
+    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+        listOf(Color.Black.copy(.58f), Color.Black.copy(.12f), Color.Black.copy(.74f))
+    )))
 }
 
 private suspend fun requestArtwork(context: Context, shortcut: Shortcut, kind: ShortcutArtwork.Kind): File? =

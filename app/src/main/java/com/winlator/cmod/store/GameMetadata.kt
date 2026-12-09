@@ -55,7 +55,9 @@ object GameMetadata {
         return DisplayName(fallback) to exe
     }
 
-    internal data class ArtworkLookup(val steamId: Int?, val verifiedTitle: String?, val queries: List<String>)
+    internal data class ArtworkLookup(
+        val steamId: Int?, val verifiedTitle: String?, val queries: List<String>, val officialFallbackQueries: List<String>
+    )
 
     internal fun artworkLookup(context: Context, shortcut: Shortcut): ArtworkLookup {
         val exe = GameFiles.executable(shortcut)
@@ -77,7 +79,13 @@ object GameMetadata {
             isLauncher -> emptyList()
             else -> GameTitleGuess.candidates(shortcut.name, exe)
         }
-        return ArtworkLookup(steamId, title, queries)
+        val officialFallbackQueries = if (isLauncher || install != null) emptyList() else {
+            // A PE can report an internal project name or a shortened title. Look for an
+            // exact catalog match from the other local sources, excluding a manual rename.
+            val localLabel = label.takeUnless { shortcut.getExtra("userRenamed") == "true" }
+            GameTitleGuess.candidates(localLabel, exe).filterNot { it.equals(title, ignoreCase = true) }
+        }
+        return ArtworkLookup(steamId, title, queries, officialFallbackQueries)
     }
 
     private val executableExtension = Regex("""\.(exe|bat|cmd)$""", RegexOption.IGNORE_CASE)

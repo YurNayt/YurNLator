@@ -324,20 +324,26 @@ public class Shortcut {
         }
     }
 
-    public void saveCustomCoverArt(Bitmap coverArt) {
+    public boolean saveCustomCoverArt(Bitmap coverArt) {
+        File coverArtDir = new File(container.getRootDir(), COVER_ART_DIR);
+        if (!coverArtDir.isDirectory() && !coverArtDir.mkdirs()) return false;
+        String id = getRecordId().isEmpty() ? file.getPath() : getRecordId();
+        String key = UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        File coverFile = new File(coverArtDir, key + ".png");
+        File pending = null;
         try {
-            File coverArtDir = new File(container.getRootDir(), COVER_ART_DIR);
-            if (!coverArtDir.exists()) {
-                coverArtDir.mkdirs();
+            pending = File.createTempFile("cover-", ".png", coverArtDir);
+            if (!FileUtils.saveBitmapToFile(coverArt, pending) || pending.length() == 0 || !pending.renameTo(coverFile)) {
+                return false;
             }
-
-            File coverFile = new File(coverArtDir, this.name + ".png");
-            if (FileUtils.saveBitmapToFile(coverArt, coverFile)) {
-                this.coverArt = coverArt;
-                setCustomCoverArtPath(coverFile.getPath());
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
+            this.coverArt = coverArt;
+            setCustomCoverArtPath(coverFile.getPath());
+            return true;
+        } catch (IOException e) {
+            Log.e("Shortcut", "Could not save cover art", e);
+            return false;
+        } finally {
+            if (pending != null) pending.delete();
         }
     }
 

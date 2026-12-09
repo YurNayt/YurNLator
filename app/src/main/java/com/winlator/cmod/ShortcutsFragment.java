@@ -110,6 +110,8 @@ public class ShortcutsFragment extends Fragment {
 
     private Shortcut shortcutForIconUpdate;
     private ActivityResultLauncher<String> iconPickerLauncher;
+    private ActivityResultLauncher<String> coverPickerLauncher;
+    private String shortcutPathForCover;
     private ActivityResultLauncher<String> contentPickerLauncher;
     private com.winlator.cmod.core.Callback<Uri> pendingContentPickerCallback;
 
@@ -135,11 +137,23 @@ public class ShortcutsFragment extends Fragment {
                 updateShortcutIcon(uri, shortcutForIconUpdate);
             }
         });
+        shortcutPathForCover = savedInstanceState != null ? savedInstanceState.getString("shortcutPathForCover") : null;
+        coverPickerLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+            Shortcut shortcut = findShortcut(shortcutPathForCover);
+            shortcutPathForCover = null;
+            if (uri != null && shortcut != null) updateShortcutCover(uri, shortcut);
+        });
         contentPickerLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
             com.winlator.cmod.core.Callback<Uri> cb = pendingContentPickerCallback;
             pendingContentPickerCallback = null;
             if (cb != null) cb.call(uri);
         });
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("shortcutPathForCover", shortcutPathForCover);
     }
 
     public void pickContentArchive(com.winlator.cmod.core.Callback<Uri> callback) {
@@ -482,6 +496,7 @@ public class ShortcutsFragment extends Fragment {
             File cover = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.COVER);
             File banner = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.BANNER);
             File detailBanner = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.DETAIL_BANNER);
+            File detailCapsule = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.DETAIL_CAPSULE);
             String iconPath = userIcon.exists() ? userIcon.getPath() :
                     (autoIcon.exists() ? autoIcon.getPath() : null);
 
@@ -494,6 +509,7 @@ public class ShortcutsFragment extends Fragment {
                     cover != null ? cover.getPath() : null,
                     banner != null ? banner.getPath() : null,
                     detailBanner != null ? detailBanner.getPath() : null,
+                    detailCapsule != null ? detailCapsule.getPath() : null,
                     iconPath,
                     shortcut.icon,
                     "1".equals(shortcut.getExtra("favorite", "0")),
@@ -508,6 +524,7 @@ public class ShortcutsFragment extends Fragment {
         switch (kind) {
             case "cover": type = ShortcutArtwork.Kind.COVER; break;
             case "detailBanner": type = ShortcutArtwork.Kind.DETAIL_BANNER; break;
+            case "detailCapsule": type = ShortcutArtwork.Kind.DETAIL_CAPSULE; break;
             default: type = ShortcutArtwork.Kind.BANNER; break;
         }
         String requestKey = kind + ":" + shortcut.file.getPath() + ":" + shortcut.path;
@@ -551,6 +568,59 @@ public class ShortcutsFragment extends Fragment {
                 .addToBackStack(null)
                 .add(R.id.FLOverlayContainer, new GameDetailFragment(shortcut.file.getPath(), shortcut.getRecordId()))
                 .commit();
+    }
+
+    private void showArtworkOptions(Context context, Shortcut shortcut) {
+        ArrayList<CharSequence> choices = new ArrayList<>();
+        choices.add(UiStrings.get(R.string.l_artwork_choose_cover));
+        choices.add(UiStrings.get(R.string.l_artwork_choose_icon));
+        String customPath = shortcut.getCustomCoverArtPath();
+        if (customPath != null && !customPath.isEmpty()) {
+            choices.add(UiStrings.get(R.string.l_lbl_automatic));
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(context)
+                .setTitle(UiStrings.get(R.string.l_lib_artwork))
+                .setItems(choices.toArray(new CharSequence[0]), (dialog, selected) -> {
+                    if (selected == 0) {
+                        shortcutPathForCover = shortcut.file.getPath();
+                        coverPickerLauncher.launch("image/*");
+                    } else if (selected == 1) {
+                        shortcutForIconUpdate = shortcut;
+                        iconPickerLauncher.launch("image/*");
+                    } else {
+                        shortcut.removeCustomCoverArt();
+                        loadShortcutsList();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void updateShortcutCover(Uri uri, Shortcut shortcut) {
+        Context context = requireContext();
+        try {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+                BitmapFactory.decodeStream(input, null, options);
+            }
+            options.inSampleSize = 1;
+            while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 3072) {
+                options.inSampleSize *= 2;
+            }
+            options.inJustDecodeBounds = false;
+            Bitmap cover;
+            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+                cover = BitmapFactory.decodeStream(input, null, options);
+            }
+            if (cover != null && shortcut.saveCustomCoverArt(cover)) {
+                loadShortcutsList();
+                return;
+            }
+        } catch (IOException | SecurityException e) {
+            Log.w(TAG, "Could not open cover image", e);
+        }
+        Toast.makeText(context, UiStrings.get(R.string.l_artwork_save_error), Toast.LENGTH_SHORT).show();
     }
 
     private void updateShortcutIcon(Uri sourceUri, Shortcut shortcut) {
@@ -621,8 +691,7 @@ public class ShortcutsFragment extends Fragment {
                     });
         }
         else if (LibraryComposeHost.ACTION_ICON.equals(action)) {
-            shortcutForIconUpdate = shortcut;
-            iconPickerLauncher.launch("image/*");
+            showArtworkOptions(context, shortcut);
         }
         else if (LibraryComposeHost.ACTION_RUN_ADMIN.equals(action)) {
             runFromShortcut(shortcut, true);

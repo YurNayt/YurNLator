@@ -79,6 +79,10 @@ object GameTitleGuess {
         return expected.isNotEmpty() && expected == words(result)
     }
 
+    /** Artwork catalogs can place the subtitle first or omit punctuation within a word. */
+    internal fun artworkTitleKey(title: String): List<String> =
+        words(title.replace(Regex("['’]"), "")).sorted()
+
     /** 0…1: how well a search result name matches the query (all query words found -> 1). */
     @JvmStatic
     fun score(query: String, result: String): Double {

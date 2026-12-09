@@ -28,6 +28,7 @@ data class LibraryItem(
     val coverPath: String?,
     val bannerPath: String?,
     val detailBannerPath: String?,
+    val detailCapsulePath: String?,
     val iconPath: String?,
     val fallbackIcon: Bitmap?,
     val favorite: Boolean,

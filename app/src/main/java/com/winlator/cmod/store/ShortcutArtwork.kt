@@ -94,23 +94,27 @@ object ShortcutArtwork {
         val auth = "Bearer " + (customKey?.takeIf(String::isNotBlank) ?: DEFAULT_KEY)
         val lookup = GameMetadata.artworkLookup(context, shortcut)
         file.parentFile?.mkdirs()
-        if (kind == Kind.DETAIL_BANNER) {
-            val hero = steamArtwork(lookup, kind)
-            if (hero != null && runCatching { download(hero, kind, file) }.getOrDefault(false)) return file
-        }
+        val official = steamArtwork(lookup, kind)
+        if (official != null && (kind == Kind.COVER || kind == Kind.DETAIL_BANNER)
+            && runCatching { download(official, kind, file) }.getOrDefault(false)
+        ) return file
 
         val grids = runCatching { gridUrls(auth, lookup, kind) }.getOrDefault(emptyList())
         for (url in grids) {
             if (runCatching { download(url, kind, file) }.getOrDefault(false)) return file
         }
 
-        if (kind == Kind.DETAIL_BANNER) return null
-        val official = steamArtwork(lookup, kind) ?: return null
-        return file.takeIf { download(official, kind, it) }
+        return when (kind) {
+            Kind.COVER, Kind.DETAIL_BANNER -> null // Tried the official image first.
+            else -> official?.let { url -> file.takeIf { download(url, kind, it) } }
+        }
     }
 
     private fun steamArtwork(lookup: GameMetadata.ArtworkLookup, kind: Kind): String? {
-        val steamId = lookup.steamId?.toString() ?: lookup.verifiedTitle?.let(SteamCatalog::artworkAppId) ?: return null
+        val steamId = lookup.steamId?.toString()
+            ?: lookup.verifiedTitle?.let(SteamCatalog::artworkAppId)
+            ?: lookup.officialFallbackQueries.mapNotNull(SteamCatalog::artworkAppId).distinct().singleOrNull()
+            ?: return null
         return when (kind) {
             Kind.COVER -> SteamCatalog.portrait(steamId)
             Kind.BANNER -> SteamCatalog.header(steamId)
