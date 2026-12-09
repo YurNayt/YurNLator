@@ -1,10 +1,8 @@
 package com.winlator.cmod.ui.library
 
-import android.os.Build
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
-import androidx.activity.compose.BackHandler
-import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
@@ -25,8 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.uiStr
 
@@ -34,6 +32,7 @@ internal class LibrarySearchState {
     var active by mutableStateOf(false)
         private set
     var text by mutableStateOf("")
+    private var keyboardWasVisible = false
 
     fun open() { active = true }
 
@@ -41,33 +40,28 @@ internal class LibrarySearchState {
         if (!active) return false
         active = false
         text = ""
+        keyboardWasVisible = false
         return true
     }
-}
 
-@Composable
-internal fun LibraryLandscapeSearchBack(activity: MainActivity?, enabled: Boolean, search: LibrarySearchState) {
-    BackHandler(enabled) { search.close() }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && enabled && activity != null) {
-        DisposableEffect(activity, search) {
-            val unregister = registerSearchBack(activity, search)
-            onDispose { unregister() }
-        }
+    fun onKeyboardVisibilityChanged(visible: Boolean) {
+        if (!active) return
+        if (!visible && keyboardWasVisible) close()
+        else keyboardWasVisible = visible
     }
 }
 
-@RequiresApi(33)
-private fun registerSearchBack(activity: MainActivity, search: LibrarySearchState): () -> Unit {
-    val dispatcher = activity.onBackInvokedDispatcher
-    val callback = OnBackInvokedCallback { search.close() }
-    dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
-    return { dispatcher.unregisterOnBackInvokedCallback(callback) }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LibraryLandscapeSearchField(search: LibrarySearchState, modifier: Modifier) {
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val keyboardVisible = WindowInsets.isImeVisible
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(search, keyboardVisible, windowFocused) {
+        // In legacy back dispatch the IME can consume the gesture before the activity sees it.
+        if (windowFocused) search.onKeyboardVisibilityChanged(keyboardVisible)
+    }
     LaunchedEffect(focusRequester) {
         focusRequester.requestFocus()
         keyboard?.show()

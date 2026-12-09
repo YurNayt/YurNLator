@@ -6,6 +6,7 @@ import com.winlator.cmod.ui.components.MotionSheet
 import com.winlator.cmod.ui.uiStr
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -134,7 +135,7 @@ internal fun LibraryRoot(
     LaunchedEffect(landscape) {
         if (!landscape) landscapeSearch.close()
     }
-    LibraryLandscapeSearchBack(activity, landscape && landscapeSearch.active, landscapeSearch)
+    BackHandler(enabled = landscape && landscapeSearch.active) { landscapeSearch.close() }
     // Keep the text field and its focus when the query switches between results and the empty state.
     val landscapeHeader = remember(landscapeSearch, cb) {
         movableContentOf { isGrid: Boolean, onArtwork: Boolean ->
