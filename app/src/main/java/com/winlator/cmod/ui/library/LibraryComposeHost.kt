@@ -1,7 +1,6 @@
 package com.winlator.cmod.ui.library
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
@@ -11,7 +10,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.store.GameMetadata.DisplayName
@@ -88,6 +86,11 @@ class LibraryComposeController internal constructor(
     fun setGridView(value: Boolean) { grid.value = value }
     fun openSearch() = search.open()
     fun closeSearch(): Boolean = search.close()
+    fun isSearchActive(): Boolean = search.active
+    fun setSearchText(text: String) {
+        if (search.active) search.text = text
+    }
+    fun setOnSearchClosed(listener: Runnable?) { search.onClosed = listener }
 
     fun setSelectedShortcutPath(value: String?) {
         selectedShortcutPath.value = value
@@ -164,12 +167,8 @@ object LibraryComposeHost {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 WinZTheme {
-                    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
                     BackHandler(enabled = search.active) { search.close() }
-                    if (activity != null && search.active) {
-                        LibrarySearchWindow(activity, search)
-                        if (!landscape) PortraitSearchToolbar(activity, search)
-                    }
+                    if (activity != null && search.active) LibrarySearchWindow(activity, search)
                     LibraryRootWithoutEmptyDescription(
                         items.value,
                         grid.value,

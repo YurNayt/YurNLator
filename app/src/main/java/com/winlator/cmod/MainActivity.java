@@ -483,9 +483,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (rail == null) return;
         boolean landscape = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         FragmentManager fragments = getSupportFragmentManager();
-        boolean onArtwork = landscape && libraryArtworkBehindRail
-                && fragments.findFragmentById(R.id.FLFragmentContainer) instanceof ShortcutsFragment
-                && fragments.findFragmentById(R.id.FLOverlayContainer) == null;
+        Fragment current = fragments.findFragmentById(R.id.FLFragmentContainer);
+        Fragment overlay = fragments.findFragmentById(R.id.FLOverlayContainer);
+        boolean onArtwork = landscape && ((current instanceof GameDetailFragment && current.isAdded())
+                || (overlay instanceof GameDetailFragment && overlay.isAdded())
+                || (libraryArtworkBehindRail && current instanceof ShortcutsFragment && overlay == null));
         com.winlator.cmod.ui.LandscapeNavRail.setOnArtwork(onArtwork);
         if (landscape) setBottomNavigationVisible(false);
         // Composed the first time it's needed: nothing of it runs in portrait.

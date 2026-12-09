@@ -5,7 +5,6 @@ import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import android.content.Context
-import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +54,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -71,6 +69,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +77,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.store.GameMetadata.DisplayName
-import com.winlator.cmod.store.ShortcutArtwork
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.applyAppFullscreen
@@ -100,7 +98,7 @@ interface GameDetailCallbacks {
 }
 
 /**
- * Game details with an artwork header in portrait and a full background in landscape.
+ * Game details with artwork behind the entire page in both orientations.
  */
 object GameDetailComposeHost {
     @JvmStatic
@@ -152,24 +150,6 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
         onDispose { }
     }
     val artworkShortcut = state.artworkShortcut.value
-    val artworkPath = if (!landscape) key(artworkShortcut) {
-        val current = artworkShortcut
-        val kinds = listOf(ShortcutArtwork.Kind.DETAIL_BANNER, ShortcutArtwork.Kind.BANNER, ShortcutArtwork.Kind.COVER)
-        val cached = kinds.map { kind -> current?.let { ShortcutArtwork.cached(context, it, kind) } }
-        val firstReady = cached.indexOfFirst { it != null }.let { if (it < 0) kinds.size else it }
-        val path by produceState(cached.getOrNull(firstReady)?.path) {
-            val shortcutForArtwork = current ?: return@produceState
-            fun request(index: Int) {
-                if (index >= firstReady) return
-                ShortcutArtwork.request(context, shortcutForArtwork, kinds[index]) { file ->
-                    if (file != null) value = file.path else request(index + 1)
-                }
-            }
-            request(0)
-        }
-        path
-    } else null
-    val fallback = artworkShortcut?.icon
     // Counted again when the page comes back from a game.
     var resumed by remember { mutableIntStateOf(0) }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -187,7 +167,7 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
     val favorite = state.favorite.value
     val toggle = { state.favorite.value = !state.favorite.value; callbacks.onFavorite(state.favorite.value) }
     if (landscape) LandscapeDetail(title, subtitle, artworkShortcut, favorite, stats, callbacks, toggle)
-    else PortraitDetail(title, subtitle, artworkPath, fallback, favorite, stats, callbacks, toggle)
+    else PortraitDetail(title, subtitle, artworkShortcut, favorite, stats, callbacks, toggle)
 }
 
 @Composable
@@ -218,7 +198,8 @@ private fun ArtButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcut: Shortcut?, favorite: Boolean, stats: GameStats,
                             callbacks: GameDetailCallbacks, toggle: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val railInset = if (LocalContext.current is MainActivity) dimensionResource(R.dimen.landscape_navigation_width) else 0.dp
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF101218))) {
         val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxWidth, constraints.maxHeight)
         ArtworkCompat(
             artworkPath, artworkShortcut?.icon, Modifier.matchParentSize(),
@@ -228,7 +209,7 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcu
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
             listOf(Color.Black.copy(.58f), Color.Black.copy(.12f), Color.Black.copy(.74f))
         )))
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(end = railInset)) {
             Box(Modifier.fillMaxWidth().heightIn(min = 70.dp)) {
                 Column(Modifier.fillMaxWidth().padding(start = 76.dp, end = 76.dp, top = 14.dp, bottom = 8.dp)) {
                     DetailTitle(title, subtitle, MaterialTheme.typography.headlineLarge)
@@ -269,29 +250,34 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcu
 }
 
 @Composable
-private fun PortraitDetail(title: DisplayName, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean, stats: GameStats,
+private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut: Shortcut?, favorite: Boolean, stats: GameStats,
                            callbacks: GameDetailCallbacks, toggle: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.28f)) {
-            ArtworkCompat(artworkPath, fallback, Modifier.matchParentSize())
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                listOf(Color.Black.copy(.12f), Color.Transparent, Color.Black.copy(.88f))
-            )))
-            ArtControls(favorite, toggle)
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp)) {
-                DetailTitle(title, subtitle, MaterialTheme.typography.headlineMedium)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF101218))) {
+        // Use the landscape proportions to pick the same wide art before cropping it for portrait.
+        val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxHeight, constraints.maxWidth)
+        ArtworkCompat(artworkPath, artworkShortcut?.icon, Modifier.matchParentSize(),
+            contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            listOf(Color.Black.copy(.24f), Color.Black.copy(.36f), Color.Black.copy(.72f))
+        )))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1.28f)) {
+                ArtControls(favorite, toggle)
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp)) {
+                    DetailTitle(title, subtitle, MaterialTheme.typography.headlineMedium)
+                }
             }
-        }
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatsGrid(stats, Modifier.fillMaxWidth())
-            PlayRow(callbacks)
-            DetailAction(Icons.Outlined.Settings, uiStr(R.string.l_lib_configure), callbacks::onConfigure)
-            DetailAction(Icons.Outlined.Dns, uiStr(R.string.l_lib_enter_container), callbacks::onArguments)
-            DetailAction(Icons.Outlined.Public, uiStr(R.string.l_lib_community_presets), callbacks::onPresets)
-            DetailAction(Icons.Outlined.Extension, uiStr(R.string.l_lib_windows_components), callbacks::onComponents)
-            DetailAction(Icons.Outlined.Folder, uiStr(R.string.l_lib_game_folder), callbacks::onGameFolder)
-            DetailAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove), callbacks::onRemove, true)
-            Spacer(Modifier.height(bottomNavigationContentInset()))
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatsGrid(stats, Modifier.fillMaxWidth(), onArtwork = true)
+                PlayRow(callbacks, onArtwork = true)
+                DetailAction(Icons.Outlined.Settings, uiStr(R.string.l_lib_configure), callbacks::onConfigure)
+                DetailAction(Icons.Outlined.Dns, uiStr(R.string.l_lib_enter_container), callbacks::onArguments)
+                DetailAction(Icons.Outlined.Public, uiStr(R.string.l_lib_community_presets), callbacks::onPresets)
+                DetailAction(Icons.Outlined.Extension, uiStr(R.string.l_lib_windows_components), callbacks::onComponents)
+                DetailAction(Icons.Outlined.Folder, uiStr(R.string.l_lib_game_folder), callbacks::onGameFolder)
+                DetailAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove), callbacks::onRemove, true)
+                Spacer(Modifier.height(bottomNavigationContentInset()))
+            }
         }
     }
 }
@@ -328,9 +314,9 @@ private fun TileAction(icon: ImageVector, label: String, modifier: Modifier, cli
 
 @Composable
 private fun DetailAction(icon: ImageVector, label: String, click: () -> Unit, destructive: Boolean = false) {
-    Surface(click, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Surface(click, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(12.dp), color = Color.Black.copy(.64f),
+        contentColor = if (destructive) MaterialTheme.colorScheme.errorContainer else Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(.18f))) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, fontWeight = FontWeight.SemiBold)
         }
