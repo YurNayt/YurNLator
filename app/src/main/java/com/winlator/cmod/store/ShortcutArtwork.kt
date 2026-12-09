@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.function.Consumer
 
-/** Shared SteamGridDB artwork for library cards, game details and Big Picture. */
+/** Shared artwork for library cards, game details and Big Picture. */
 object ShortcutArtwork {
     enum class Kind(val dimensions: String) { COVER("600x900"), BANNER("460x215") }
 
@@ -88,35 +88,49 @@ object ShortcutArtwork {
         val customKey = if (prefs.getBoolean("enable_custom_api_key", false)) prefs.getString("custom_api_key", null) else null
         val auth = "Bearer " + (customKey?.takeIf(String::isNotBlank) ?: DEFAULT_KEY)
         val lookup = GameMetadata.artworkLookup(context, shortcut)
-        val steamGrids = lookup.steamId?.let {
+        file.parentFile?.mkdirs()
+        val grids = runCatching { gridUrls(auth, lookup, kind) }.getOrDefault(emptyList())
+        for (url in grids) {
+            if (runCatching { download(url, kind, file) }.getOrDefault(false)) return file
+        }
+
+        val steamId = lookup.steamId?.toString() ?: lookup.verifiedTitle?.let(SteamCatalog::artworkAppId) ?: return null
+        val official = when (kind) {
+            Kind.COVER -> SteamCatalog.portrait(steamId)
+            Kind.BANNER -> SteamCatalog.header(steamId)
+        }
+        return file.takeIf { download(official, kind, it) }
+    }
+
+    private fun gridUrls(auth: String, lookup: GameMetadata.ArtworkLookup, kind: Kind): List<String> {
+        val bySteamId = lookup.steamId?.let {
             api.getGridsBySteamId(auth, it, null, kind.dimensions, "static").execute().body()?.data
         }
-        val grids = steamGrids?.takeIf { it.isNotEmpty() } ?: run {
-            val id = matchGame(auth, lookup) ?: return null
+        val grids = bySteamId?.takeIf { it.isNotEmpty() } ?: run {
+            val id = matchGame(auth, lookup) ?: return emptyList()
             api.getGridsByGameId(auth, id, null, kind.dimensions, "static").execute().body()?.data.orEmpty()
         }
-        file.parentFile?.mkdirs()
-        for (grid in grids.take(4)) {
-            val url = grid.url ?: continue
-            val pending = File.createTempFile("download-", ".img", file.parentFile)
-            try {
-                http.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                    val body = response.body ?: return@use
-                    if (!response.isSuccessful) return@use
-                    body.byteStream().use { input -> pending.outputStream().use { input.copyTo(it) } }
-                }
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(pending.path, bounds)
-                val width = bounds.outWidth
-                val height = bounds.outHeight
-                val correctShape = width > 0 && height > 0 &&
-                    if (kind == Kind.COVER) width < height else width.toLong() > height * 3L / 2
-                if (correctShape && pending.renameTo(file)) return file
-            } finally {
-                pending.delete()
+        return grids.take(4).mapNotNull { it.url }
+    }
+
+    private fun download(url: String, kind: Kind, file: File): Boolean {
+        val pending = File.createTempFile("download-", ".img", file.parentFile)
+        try {
+            http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                val body = response.body ?: return false
+                if (!response.isSuccessful) return false
+                body.byteStream().use { input -> pending.outputStream().use { input.copyTo(it) } }
             }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(pending.path, bounds)
+            val width = bounds.outWidth
+            val height = bounds.outHeight
+            val correctShape = width > 0 && height > 0 &&
+                if (kind == Kind.COVER) width < height else width.toLong() > height * 3L / 2
+            return correctShape && pending.renameTo(file)
+        } finally {
+            pending.delete()
         }
-        return null
     }
 
     private fun matchGame(auth: String, lookup: GameMetadata.ArtworkLookup): Int? {

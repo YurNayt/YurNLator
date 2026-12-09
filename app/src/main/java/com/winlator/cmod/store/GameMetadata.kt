@@ -65,7 +65,13 @@ object GameMetadata {
             shortcut.getExtra("userRenamed") == "true" && exe != null
         }.orEmpty()
         val isLauncher = isLauncher(label, exe)
-        val title = install?.title ?: if (isLauncher) exe?.let { launcherGame(shortcut, it) } else null
+        val title = install?.title ?: when {
+            exe == null -> null
+            isLauncher -> launcherGame(shortcut, exe)
+            else -> exeTitle(exe)?.takeUnless {
+                identity(it) == identity(exe.nameWithoutExtension) || isLauncher(it, null)
+            }
+        }
         val queries = when {
             title != null -> listOf(title)
             isLauncher -> emptyList()

@@ -2,6 +2,7 @@ package com.winlator.cmod.store.steam
 
 import android.content.Context
 import android.util.Log
+import com.winlator.cmod.store.SteamCatalog
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.PICSRequest
 import `in`.dragonbra.javasteam.types.KeyValue
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +27,8 @@ data class SteamApp(
 ) {
     data class Launch(val exe: String, val args: String, val description: String)
 
-    val header get() = "https://cdn.akamai.steamstatic.com/steam/apps/$id/header.jpg"
-    val portrait get() = "https://cdn.akamai.steamstatic.com/steam/apps/$id/library_600x900.jpg"
+    val header get() = SteamCatalog.header(id.toString())
+    val portrait get() = SteamCatalog.portrait(id.toString())
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("type", type).put("dir", installDir)
         .put("size", sizeBytes).put("launch", JSONArray().apply {

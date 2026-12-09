@@ -1,6 +1,7 @@
 package com.winlator.cmod.store
 
 import android.util.Log
+import com.winlator.cmod.core.GameTitleGuess
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -100,17 +101,29 @@ object SteamCatalog {
 
     fun storeUrl(appId: String) = "https://store.steampowered.com/app/$appId/"
     fun header(appId: String) = "https://cdn.akamai.steamstatic.com/steam/apps/$appId/header.jpg"
+    fun portrait(appId: String) = "https://cdn.akamai.steamstatic.com/steam/apps/$appId/library_600x900.jpg"
 
     /** Search by name. */
     fun search(term: String): List<StoreItem> = cached("s:$term", 5 * 60_000L) {
-        val body = StoreNet.get("https://store.steampowered.com/api/storesearch/?term=${enc(term)}&l=${steamLang()}&cc=${country()}")
-            ?: return@cached emptyList()
-        runCatching {
+        searchItems(term, steamLang(), country())
+    }
+
+    /** Public artwork lookup uses the English catalog independently of shopping preferences. */
+    internal fun artworkAppId(title: String): String? = cached("artwork:$title", 5 * 60_000L) {
+        searchItems(title, "english", "US").asSequence()
+            .filter { GameTitleGuess.sameTitle(title, it.title) }
+            .map { it.id }.distinct().toList().singleOrNull()
+    }
+
+    private fun searchItems(term: String, language: String, region: String): List<StoreItem> {
+        val body = StoreNet.get("https://store.steampowered.com/api/storesearch/?term=${enc(term)}&l=$language&cc=$region")
+            ?: return emptyList()
+        return runCatching {
             val items = JSONObject(body).optJSONArray("items") ?: JSONArray()
             (0 until items.length()).mapNotNull { i ->
                 val o = items.optJSONObject(i) ?: return@mapNotNull null
                 if (o.optString("type") != "app") return@mapNotNull null
-                val id = o.optLong("id").toString()
+                val id = o.optLong("id").takeIf { it > 0 }?.toString() ?: return@mapNotNull null
                 StoreItem(Store.STEAM, id, o.optString("name"), header(id), price(o.optJSONObject("price")), storeUrl(id))
             }
         }.getOrDefault(emptyList())
