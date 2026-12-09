@@ -38,10 +38,11 @@ internal fun LibraryRootWithoutEmptyDescription(
     grid: Boolean,
     search: LibrarySearchState,
     selectedShortcutPath: MutableState<String?>,
-    callbacks: LibraryCallbacks
+    callbacks: LibraryCallbacks,
+    onMenuOpen: (LibraryItem) -> Unit
 ) {
     if (items.isNotEmpty() || search.active) {
-        LibraryRoot(items, grid, search, selectedShortcutPath, callbacks)
+        LibraryRoot(items, grid, search, selectedShortcutPath, callbacks, onMenuOpen)
         return
     }
 

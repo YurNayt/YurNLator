@@ -172,7 +172,7 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
 
 @Composable
 private fun DetailTitle(title: DisplayName, subtitle: String, style: TextStyle) {
-    ShortcutTitle.Lines(title, color = Color.White, style = style, fontWeight = FontWeight.Bold)
+    ShortcutTitle.Lines(title, color = Color.White, style = style, fontWeight = FontWeight.Bold, outlined = true)
     Text(subtitle, color = Color.White.copy(.75f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
 }
 
@@ -247,7 +247,7 @@ private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut
                            callbacks: GameDetailCallbacks, toggle: () -> Unit) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFF101218))) {
+            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 10f).background(Color(0xFF101218))) {
                 val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxWidth, constraints.maxHeight)
                 ArtworkCompat(artworkPath, artworkShortcut?.icon, Modifier.matchParentSize(),
                     contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop,

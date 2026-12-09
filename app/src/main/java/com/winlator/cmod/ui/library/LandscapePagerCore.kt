@@ -168,7 +168,7 @@ internal fun LandscapePagerCore(
                 }
                 Spacer(Modifier.width(26.dp))
                 Column(Modifier.weight(.9f)) {
-                    ShortcutTitle.Lines(item.displayName, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                    ShortcutTitle.Lines(item.displayName, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, outlined = true)
                     Text(environmentLabel, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.size(13.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

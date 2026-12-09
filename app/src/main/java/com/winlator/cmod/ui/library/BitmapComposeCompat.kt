@@ -110,7 +110,8 @@ internal fun LibraryRoot(
     grid: Boolean,
     search: LibrarySearchState,
     selectedShortcutPath: MutableState<String?>,
-    cb: LibraryCallbacks
+    cb: LibraryCallbacks,
+    onMenuOpen: (LibraryItem) -> Unit
 ) {
     var filterName by rememberSaveable { mutableStateOf(LibraryFilter.All.name) }
     val filter = LibraryFilter.valueOf(filterName)
@@ -163,7 +164,6 @@ internal fun LibraryRoot(
 
     if (showArtwork) {
         val railInset = if (activity != null) dimensionResource(R.dimen.landscape_navigation_width) else 0.dp
-        var menu by remember { mutableStateOf<LibraryItem?>(null) }
         Box(Modifier.fillMaxSize()) {
             LandscapePagerCore(
                 items = visible,
@@ -180,12 +180,11 @@ internal fun LibraryRoot(
                     }
                 },
                 footerActions = { item ->
-                    IconButton(onClick = { menu = item }) { Icon(Icons.Outlined.MoreVert, uiStr(R.string.l_lib_more_options), tint = Color.White) }
+                    IconButton(onClick = { onMenuOpen(item) }) { Icon(Icons.Outlined.MoreVert, uiStr(R.string.l_lib_more_options), tint = Color.White) }
                 }
             )
             AddGamesFab(activity, Modifier.align(Alignment.BottomEnd).padding(end = railInset))
         }
-        menu?.let { LibraryItemMenuCompat(it, cb) { menu = null } }
         return
     }
 
@@ -250,7 +249,7 @@ internal fun LibraryRoot(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(visible, key = { it.id }, contentType = { grid }) { item ->
-                    if (grid) CoverArtworkCard(item, cb) else CompactArtworkCard(item, cb)
+                    if (grid) CoverArtworkCard(item, cb, onMenuOpen) else CompactArtworkCard(item, cb, onMenuOpen)
                 }
             }
         }
@@ -400,7 +399,7 @@ private fun LibraryFilterChip(label: String, selected: Boolean, onArtwork: Boole
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
+internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuOpen: (LibraryItem) -> Unit) {
     RequestArtworkCompat(item, cb)
     Surface(
         modifier = Modifier.fillMaxWidth().combinedClickable(
@@ -445,7 +444,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                     Text(item.containerName, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 PlayCompat(item, cb, false)
-                MenuButtonCompat(item, cb, false)
+                MenuButtonCompat(light = false) { onMenuOpen(item) }
             }
         }
     }
@@ -453,7 +452,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
+internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuOpen: (LibraryItem) -> Unit) {
     RequestArtworkCompat(item, cb)
     Surface(
         modifier = Modifier.fillMaxWidth().combinedClickable(
@@ -468,11 +467,11 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
             ArtworkCompat(item.coverPath ?: item.iconPath, item.fallbackIcon, Modifier.fillMaxSize(), ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(.92f)))))
             Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 50.dp, bottom = 13.dp)) {
-                ShortcutTitle.Lines(item.displayName, color = Color.White, fontWeight = FontWeight.SemiBold)
+                ShortcutTitle.Lines(item.displayName, color = Color.White, fontWeight = FontWeight.SemiBold, outlined = true)
                 Text(item.containerName, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodySmall)
             }
             com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.TopStart).padding(10.dp), 24.dp)
-            Box(Modifier.align(Alignment.TopEnd)) { MenuButtonCompat(item, cb, true) }
+            Box(Modifier.align(Alignment.TopEnd)) { MenuButtonCompat(light = true) { onMenuOpen(item) } }
             Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlayCompat(item, cb, true) }
         }
     }
@@ -521,12 +520,10 @@ private fun PlayCompat(item: LibraryItem, cb: LibraryCallbacks, overlay: Boolean
 }
 
 @Composable
-private fun MenuButtonCompat(item: LibraryItem, cb: LibraryCallbacks, light: Boolean) {
-    var open by remember { mutableStateOf(false) }
-    IconButton(onClick = { open = true }) {
+private fun MenuButtonCompat(light: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
         Icon(Icons.Outlined.MoreVert, uiStr(R.string.l_lib_more_options), tint = if (light) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (open) LibraryItemMenuCompat(item, cb) { open = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -52,6 +52,7 @@ class LibraryComposeController internal constructor(
     private val items: MutableState<List<LibraryItem>>,
     private val grid: MutableState<Boolean>,
     private val search: LibrarySearchState,
+    private val menuRecordId: MutableState<String?>,
     private val selectedShortcutPath: MutableState<String?>
 ) {
     private val statePreferences = context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
@@ -66,6 +67,9 @@ class LibraryComposeController internal constructor(
             ?: selectedRecordId.value
         if (stableId != null) selectedRecordId.value = stableId
         items.value = snapshot
+        menuRecordId.value?.let { recordId ->
+            if (snapshot.none { it.id == recordId }) closeMenu()
+        }
         val selected = stableId?.let { id -> snapshot.firstOrNull { it.id == id } }
             ?: snapshot.firstOrNull { it.shortcutPath == currentPath }
         if (selected != null) {
@@ -87,6 +91,13 @@ class LibraryComposeController internal constructor(
     fun setGridView(value: Boolean) { grid.value = value }
     fun openSearch() = search.open()
     fun closeSearch(): Boolean = search.close()
+
+    fun closeMenu(): Boolean {
+        if (menuRecordId.value == null) return false
+        menuRecordId.value = null
+        return true
+    }
+
     fun isSearchActive(): Boolean = search.active
     fun setSearchText(text: String) {
         if (search.active) search.text = text
@@ -153,6 +164,7 @@ object LibraryComposeHost {
         val items = mutableStateOf<List<LibraryItem>>(emptyList())
         val grid = mutableStateOf(initialGridView)
         val search = LibrarySearchState()
+        val menuRecordId = mutableStateOf<String?>(null)
         val selectedShortcutPath = mutableStateOf(
             context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)
                 .getString("selected_shortcut_path", null)
@@ -162,6 +174,7 @@ object LibraryComposeHost {
             items,
             grid,
             search,
+            menuRecordId,
             selectedShortcutPath
         )
         val view = ComposeView(context).apply {
@@ -175,8 +188,14 @@ object LibraryComposeHost {
                         grid.value,
                         search,
                         selectedShortcutPath,
-                        callbacks
+                        callbacks,
+                        onMenuOpen = { menuRecordId.value = it.id }
                     )
+                    menuRecordId.value?.let { recordId ->
+                        items.value.firstOrNull { it.id == recordId }?.let { item ->
+                            LibraryItemMenuCompat(item, callbacks) { controller.closeMenu() }
+                        }
+                    }
                 }
             }
         }

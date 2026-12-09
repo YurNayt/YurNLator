@@ -13,6 +13,8 @@ import com.winlator.cmod.store.steam.SteamLibrary
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Uses the store's title and installation directory, including for older shortcuts. */
 object GameMetadata {
@@ -37,22 +39,39 @@ object GameMetadata {
 
         val fallback = written.ifBlank { name }
         val install = findInstall(context, shortcut, exe)
+        val remembered = if (exe == null) rememberedDisplay(context, shortcut) else null
+        if (remembered != null && install?.title == null) return remembered
+
+        fun remember(title: DisplayName): Pair<DisplayName, File?> {
+            val location = exe ?: remembered?.second
+            ShortcutMetadata.write(context, shortcut, "display", JSONObject()
+                .put("title", title.title).put("suffix", title.suffix).put("exe", location?.path))
+            return title to location
+        }
+
         if (isLauncher(fallback, exe)) {
             val game = install?.title ?: exe?.let { launcherGame(shortcut, it) }
             if (game != null) {
                 val label = fallback.replace(executableExtension, "")
                 val title = DisplayName(game)
-                return (if (identity(label) == identity(game)) title else title.qualified(label)) to exe
+                return remember(if (identity(label) == identity(game)) title else title.qualified(label))
             }
         }
 
         if (written.isNotBlank() && !StoreShortcuts.hasGeneratedName(name, written)) return DisplayName(name) to exe
-        install?.title?.let { return DisplayName(it) to exe }
+        install?.title?.let { return remember(DisplayName(it)) }
         val label = fallback.replace(executableExtension, "")
         if (exe != null && (identity(label) == identity(exe.nameWithoutExtension) || fallback == install?.id)) {
-            return DisplayName(localTitle(shortcut.container, exe)) to exe
+            return remember(DisplayName(localTitle(shortcut.container, exe)))
         }
         return DisplayName(fallback) to exe
+    }
+
+    private fun rememberedDisplay(context: Context, shortcut: Shortcut): Pair<DisplayName, File?>? {
+        val data = ShortcutMetadata.read(context, shortcut, "display") ?: return null
+        val title = data.optString("title").takeIf(String::isNotBlank) ?: return null
+        val exe = data.optString("exe").takeIf(String::isNotBlank)?.let(::File)
+        return DisplayName(title, data.optString("suffix")) to exe
     }
 
     internal data class ArtworkLookup(
@@ -63,29 +82,39 @@ object GameMetadata {
         val exe = GameFiles.executable(shortcut)
         val install = findInstall(context, shortcut, exe)
         val steamId = install?.takeIf { it.steam }?.id?.toIntOrNull()
-        val label = shortcut.desktopName.ifBlank { shortcut.name }.takeUnless {
-            shortcut.getExtra("userRenamed") == "true" && exe != null
-        }.orEmpty()
-        val isLauncher = isLauncher(label, exe)
+        if (exe == null && install?.title == null && steamId == null) {
+            ShortcutMetadata.read(context, shortcut, "artwork")?.let { data ->
+                fun queries(key: String) = data.optJSONArray(key)?.let { array ->
+                    List(array.length()) { array.optString(it) }.filter(String::isNotBlank)
+                }.orEmpty()
+                return ArtworkLookup(data.optInt("steamId").takeIf { it > 0 },
+                    data.optString("title").takeIf(String::isNotBlank), queries("queries"), queries("official"))
+            }
+        }
+        val label = shortcut.desktopName.ifBlank { shortcut.name }
+        val localLabel = label.takeUnless { shortcut.getExtra("userRenamed") == "true" }
+        val isLauncher = isLauncher(localLabel.orEmpty(), exe)
         val title = install?.title ?: when {
-            exe == null -> null
+            exe == null -> rememberedDisplay(context, shortcut)?.first?.title
             isLauncher -> launcherGame(shortcut, exe)
             else -> exeTitle(exe)?.takeUnless {
                 identity(it) == identity(exe.nameWithoutExtension) || isLauncher(it, null)
             }
         }
-        val queries = when {
-            title != null -> listOf(title)
-            isLauncher -> emptyList()
-            else -> GameTitleGuess.candidates(shortcut.name, exe)
-        }
-        val officialFallbackQueries = if (isLauncher || install != null) emptyList() else {
+        val localQueries = if (isLauncher || install != null) emptyList() else {
             // A PE can report an internal project name or a shortened title. Look for an
             // exact catalog match from the other local sources, excluding a manual rename.
-            val localLabel = label.takeUnless { shortcut.getExtra("userRenamed") == "true" }
-            GameTitleGuess.candidates(localLabel, exe).filterNot { it.equals(title, ignoreCase = true) }
+            GameTitleGuess.candidates(localLabel, exe)
         }
-        return ArtworkLookup(steamId, title, queries, officialFallbackQueries)
+        val queries = if (title != null) listOf(title) else localQueries
+        val official = localQueries.filterNot { it.equals(title, ignoreCase = true) }
+        val lookup = ArtworkLookup(steamId, title, queries, official)
+        if ((exe != null || install != null) && (steamId != null || queries.isNotEmpty())) {
+            ShortcutMetadata.write(context, shortcut, "artwork", JSONObject()
+                .put("steamId", steamId).put("title", title)
+                .put("queries", JSONArray(queries)).put("official", JSONArray(official)))
+        }
+        return lookup
     }
 
     private val executableExtension = Regex("""\.(exe|bat|cmd)$""", RegexOption.IGNORE_CASE)

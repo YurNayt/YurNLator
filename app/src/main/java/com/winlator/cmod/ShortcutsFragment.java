@@ -375,6 +375,10 @@ public class ShortcutsFragment extends Fragment {
                 && toolbarSearchItem != null && toolbarSearchItem.isActionViewExpanded()) closeActiveSearch();
     }
 
+    boolean handleLibraryBack() {
+        return libraryController != null && (libraryController.closeMenu() || libraryController.closeSearch());
+    }
+
     boolean closeActiveSearch() {
         return libraryController != null && libraryController.closeSearch();
     }

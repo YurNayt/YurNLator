@@ -113,6 +113,7 @@ import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.OpenGLDriverDefaults
 import com.winlator.cmod.core.StringUtils
+import com.winlator.cmod.store.GameMetadata
 import com.winlator.cmod.fexcore.FEXCorePresetManager
 import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.midi.MidiManager
@@ -498,7 +499,9 @@ internal fun ShortcutEditorV2(
 ) {
     val context = fragment.requireContext()
     val wineContents = remember(context) { com.winlator.cmod.contents.ContentsManager(context).apply { syncContents() } }
-    val initialName = shortcut.desktopName.ifBlank { shortcut.name }
+    val initialName = remember(shortcut.recordId, shortcut.file.path) {
+        GameMetadata.displayName(context, shortcut).text
+    }
     val nameInput = rememberSaveable(shortcut.recordId, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(initialName, TextRange(initialName.length)))
     }

@@ -29,7 +29,7 @@ object GameFiles {
     }
 
     private fun resolvePath(container: Container, path: String): File? {
-        if (path.startsWith('/')) return File(path)
+        if (path.startsWith('/')) return storagePaths(File(path)).firstOrNull(File::isFile)
         if (path.length < 3 || path[1] != ':') return null
         val drive = path[0].uppercaseChar()
         val root = when (drive) {
@@ -42,13 +42,20 @@ object GameFiles {
         val roots = if (drive == 'D') listOfNotNull(root,
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             Environment.getExternalStorageDirectory()) else listOfNotNull(root)
-        return roots.firstNotNullOfOrNull { folder ->
+        return roots.flatMap(::storagePaths).firstNotNullOfOrNull { folder ->
             // Windows paths are case insensitive even when their mapped Android directories aren't.
             parts.fold(folder) { dir, part ->
                 val exact = File(dir, part)
                 if (exact.exists()) exact else dir.listFiles()?.firstOrNull { it.name.equals(part, true) } ?: exact
             }.takeIf(File::isFile)
         }
+    }
+
+    private fun storagePaths(file: File): List<File> {
+        val root = ExternalDrives.volumeRoot(file) ?: return listOf(file)
+        val otherBase = if (root.parent == "/storage") "/mnt/media_rw" else "/storage"
+        val other = File(File(otherBase, root.name), file.absolutePath.removePrefix(root.path).trimStart('/'))
+        return listOf(file, other)
     }
 
     fun folder(container: Container, exe: File): File? {
@@ -65,7 +72,10 @@ object GameFiles {
         if (dir.name.lowercase(Locale.ROOT) in sharedFolders) return null
         val roots = listOf(driveC, Environment.getExternalStorageDirectory(), container.rootDir) +
             container.drivesIterator().mapNotNull { it.getOrNull(1)?.takeIf(String::isNotBlank)?.let(::File) }
-        return dir.takeIf { it.isDirectory && roots.none { root -> canonical(root) == dir } }
+        return dir.takeIf {
+            it.isDirectory && it != ExternalDrives.volumeRoot(it) &&
+                roots.flatMap(::storagePaths).none { root -> canonical(root) == dir }
+        }
     }
 
     internal fun canonical(file: File): File = try {

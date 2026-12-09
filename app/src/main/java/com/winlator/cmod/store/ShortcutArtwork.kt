@@ -16,7 +16,6 @@ import okhttp3.Request
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.io.File
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.function.Consumer
@@ -46,15 +45,15 @@ object ShortcutArtwork {
 
     @JvmStatic
     fun cached(context: Context, shortcut: Shortcut, kind: Kind): File? {
-        return customCover(shortcut, kind) ?: cacheFile(context, shortcut, kind).takeIf(File::isFile)
+        return customCover(shortcut, kind) ?: existingArtwork(context, artworkFile(context, shortcut, kind))
     }
 
     /** Delivers the file, or null, on the main thread. Concurrent views share downloads. */
     @JvmStatic
     fun request(context: Context, shortcut: Shortcut, kind: Kind, done: Consumer<File?>) {
         val app = context.applicationContext
-        val file = cacheFile(app, shortcut, kind)
-        val ready = customCover(shortcut, kind) ?: file.takeIf(File::isFile)
+        val file = artworkFile(app, shortcut, kind)
+        val ready = customCover(shortcut, kind) ?: existingArtwork(app, file)
         if (ready != null) {
             main.post { done.accept(ready) }
             return
@@ -79,13 +78,17 @@ object ShortcutArtwork {
     private fun customCover(shortcut: Shortcut, kind: Kind) =
         if (kind == Kind.COVER) shortcut.customCoverArtPath?.let(::File)?.takeIf(File::isFile) else null
 
-    private fun cacheFile(context: Context, shortcut: Shortcut, kind: Kind): File {
-        // Match the executable rather than the desktop filename. Renames of the same record
-        // retain its artwork; different containers and changes of executable get a new entry.
-        val key = listOf(shortcut.recordId, shortcut.container.id, shortcut.path,
-            shortcut.getExtra("steamAppId"), shortcut.getExtra("epicApp")).joinToString("\u0000")
-        val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
-        return File(context.cacheDir, "shortcut-artwork/${kind.name}-$digest.img")
+    private fun artworkFile(context: Context, shortcut: Shortcut, kind: Kind) =
+        File(context.filesDir, "shortcut-artwork/${kind.name}-${ShortcutMetadata.key(shortcut)}.img")
+
+    private fun existingArtwork(context: Context, file: File): File? {
+        if (file.isFile) return file
+        val old = File(context.cacheDir, "shortcut-artwork/${file.name}")
+        if (old.isFile) {
+            file.parentFile?.mkdirs()
+            if (old.renameTo(file)) return file
+        }
+        return file.takeIf(File::isFile) ?: old.takeIf(File::isFile)
     }
 
     private fun fetch(context: Context, shortcut: Shortcut, kind: Kind, file: File): File? {

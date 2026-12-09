@@ -266,7 +266,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         FragmentManager fragmentManager = getSupportFragmentManager();
         Fragment current = fragmentManager.findFragmentById(R.id.FLFragmentContainer);
         if (current instanceof ShortcutsFragment && current.isVisible()
-                && ((ShortcutsFragment) current).closeActiveSearch()) return;
+                && ((ShortcutsFragment) current).handleLibraryBack()) return;
         // File manager: back goes up a folder (to the drive's root) before leaving the screen.
         if (current instanceof FileManagerFragment && current.isVisible() && ((FileManagerFragment) current).handleBack()) return;
         if (fragmentManager.getBackStackEntryCount() > 0) {
