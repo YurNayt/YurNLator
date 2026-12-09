@@ -23,7 +23,11 @@ import java.util.function.Consumer
 
 /** Shared artwork for library cards, game details and Big Picture. */
 object ShortcutArtwork {
-    enum class Kind(val dimensions: String) { COVER("600x900"), BANNER("460x215") }
+    enum class Kind(val dimensions: String) {
+        COVER("600x900"),
+        BANNER("460x215"),
+        DETAIL_BANNER("920x430"),
+    }
 
     private const val DEFAULT_KEY = "0324c52513634547a7b32d6d323635d0"
     private val worker = Executors.newFixedThreadPool(3)
@@ -89,17 +93,28 @@ object ShortcutArtwork {
         val auth = "Bearer " + (customKey?.takeIf(String::isNotBlank) ?: DEFAULT_KEY)
         val lookup = GameMetadata.artworkLookup(context, shortcut)
         file.parentFile?.mkdirs()
+        if (kind == Kind.DETAIL_BANNER) {
+            val hero = steamArtwork(lookup, kind)
+            if (hero != null && runCatching { download(hero, kind, file) }.getOrDefault(false)) return file
+        }
+
         val grids = runCatching { gridUrls(auth, lookup, kind) }.getOrDefault(emptyList())
         for (url in grids) {
             if (runCatching { download(url, kind, file) }.getOrDefault(false)) return file
         }
 
+        if (kind == Kind.DETAIL_BANNER) return null
+        val official = steamArtwork(lookup, kind) ?: return null
+        return file.takeIf { download(official, kind, it) }
+    }
+
+    private fun steamArtwork(lookup: GameMetadata.ArtworkLookup, kind: Kind): String? {
         val steamId = lookup.steamId?.toString() ?: lookup.verifiedTitle?.let(SteamCatalog::artworkAppId) ?: return null
-        val official = when (kind) {
+        return when (kind) {
             Kind.COVER -> SteamCatalog.portrait(steamId)
             Kind.BANNER -> SteamCatalog.header(steamId)
+            Kind.DETAIL_BANNER -> "https://cdn.akamai.steamstatic.com/steam/apps/$steamId/library_hero.jpg"
         }
-        return file.takeIf { download(official, kind, it) }
     }
 
     private fun gridUrls(auth: String, lookup: GameMetadata.ArtworkLookup, kind: Kind): List<String> {
@@ -125,9 +140,12 @@ object ShortcutArtwork {
             BitmapFactory.decodeFile(pending.path, bounds)
             val width = bounds.outWidth
             val height = bounds.outHeight
-            val correctShape = width > 0 && height > 0 &&
-                if (kind == Kind.COVER) width < height else width.toLong() > height * 3L / 2
-            return correctShape && pending.renameTo(file)
+            val acceptable = width > 0 && height > 0 && when (kind) {
+                Kind.COVER -> width < height
+                Kind.BANNER -> width.toLong() > height * 3L / 2
+                Kind.DETAIL_BANNER -> width >= 920 && height >= 430 && width.toLong() > height * 3L / 2
+            }
+            return acceptable && pending.renameTo(file)
         } finally {
             pending.delete()
         }

@@ -413,7 +413,8 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
             ArtworkCompat(
                 item.bannerPath,
                 null,
-                Modifier.matchParentSize().alpha(.52f)
+                Modifier.matchParentSize().alpha(.52f),
+                ContentScale.Crop
             )
             Box(
                 Modifier.matchParentSize().background(
@@ -431,13 +432,14 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                     ArtworkCompat(
                         item.coverPath ?: item.iconPath,
                         item.fallbackIcon,
-                        Modifier.size(68.dp).clip(RoundedCornerShape(11.dp))
+                        Modifier.size(68.dp).clip(RoundedCornerShape(11.dp)),
+                        ContentScale.Crop
                     )
                     com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.BottomEnd).padding(3.dp), 18.dp)
                 }
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(ShortcutTitle.annotated(item.displayName), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    ShortcutTitle.Lines(item.displayName, fontWeight = FontWeight.SemiBold)
                     Text(item.containerName, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 PlayCompat(item, cb, false)
@@ -461,10 +463,10 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Box(Modifier.aspectRatio(.72f)) {
-            ArtworkCompat(item.coverPath ?: item.iconPath, item.fallbackIcon, Modifier.fillMaxSize())
+            ArtworkCompat(item.coverPath ?: item.iconPath, item.fallbackIcon, Modifier.fillMaxSize(), ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(.92f)))))
             Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 50.dp, bottom = 13.dp)) {
-                Text(ShortcutTitle.annotated(item.displayName), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                ShortcutTitle.Lines(item.displayName, color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(item.containerName, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodySmall)
             }
             com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.TopStart).padding(10.dp), 24.dp)
@@ -483,7 +485,12 @@ private fun RequestArtworkCompat(item: LibraryItem, cb: LibraryCallbacks) {
 }
 
 @Composable
-internal fun ArtworkCompat(path: String?, fallback: Bitmap?, modifier: Modifier) {
+internal fun ArtworkCompat(
+    path: String?,
+    fallback: Bitmap?,
+    modifier: Modifier,
+    contentScale: ContentScale = ContentScale.Fit,
+) {
     val bitmap by key(path, fallback) {
         val cached = remember(path) { ArtworkCache.get(path) }
         produceState(cached ?: fallback) {
@@ -494,7 +501,7 @@ internal fun ArtworkCompat(path: String?, fallback: Bitmap?, modifier: Modifier)
     }
     bitmap?.let {
         Image(it.asImageBitmap(), null, modifier,
-            contentScale = if (path != null && it !== fallback) ContentScale.Fit else ContentScale.Inside)
+            contentScale = if (it === fallback && contentScale == ContentScale.Fit) ContentScale.Inside else contentScale)
     }
 }
 
@@ -538,13 +545,11 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                 .padding(bottom = if (landscape) 10.dp else 24.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
-            Text(
-                ShortcutTitle.annotated(item.displayName),
+            ShortcutTitle.Lines(
+                item.displayName,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                fontWeight = FontWeight.SemiBold
             )
             androidx.compose.material3.HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f)

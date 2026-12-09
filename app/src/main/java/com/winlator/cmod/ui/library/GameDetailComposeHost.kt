@@ -63,15 +63,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.store.GameMetadata.DisplayName
@@ -97,9 +98,7 @@ interface GameDetailCallbacks {
 }
 
 /**
- * The game's page, laid out like Winlator Ludashi 5.0's: the artwork with back / favorite on it,
- * tiles with time played, launches, last launch, size and store, then Play (with a
- * run-as-administrator button) and the game's actions.
+ * Game details with a dedicated artwork area, play statistics and game actions.
  */
 object GameDetailComposeHost {
     @JvmStatic
@@ -151,20 +150,20 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
         onDispose { }
     }
     val artworkShortcut = state.artworkShortcut.value
-    val kind = if (landscape) ShortcutArtwork.Kind.BANNER else ShortcutArtwork.Kind.COVER
-    val artworkPath = key(artworkShortcut, kind) {
-        val preferred = artworkShortcut?.let { ShortcutArtwork.cached(context, it, kind) }
-        val cover = artworkShortcut?.let { ShortcutArtwork.cached(context, it, ShortcutArtwork.Kind.COVER) }
-        val path by produceState((preferred ?: cover)?.path) {
-            if (artworkShortcut != null && preferred == null) {
-                ShortcutArtwork.request(context, artworkShortcut, kind) { file ->
-                    if (file != null) {
-                        value = file.path
-                    } else if (landscape && value == null) {
-                        ShortcutArtwork.request(context, artworkShortcut, ShortcutArtwork.Kind.COVER) { value = it?.path }
-                    }
+    val artworkPath = key(artworkShortcut) {
+        val current = artworkShortcut
+        val kinds = listOf(ShortcutArtwork.Kind.DETAIL_BANNER, ShortcutArtwork.Kind.BANNER, ShortcutArtwork.Kind.COVER)
+        val cached = kinds.map { kind -> current?.let { ShortcutArtwork.cached(context, it, kind) } }
+        val firstReady = cached.indexOfFirst { it != null }.let { if (it < 0) kinds.size else it }
+        val path by produceState(cached.getOrNull(firstReady)?.path) {
+            val shortcutForArtwork = current ?: return@produceState
+            fun request(index: Int) {
+                if (index >= firstReady) return
+                ShortcutArtwork.request(context, shortcutForArtwork, kinds[index]) { file ->
+                    if (file != null) value = file.path else request(index + 1)
                 }
             }
+            request(0)
         }
         path
     }
@@ -190,19 +189,35 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
 }
 
 @Composable
-private fun Artwork(path: String?, fallback: Bitmap?, modifier: Modifier) {
-    Box(modifier.background(MaterialTheme.colorScheme.background)) {
-        ArtworkCompat(path, fallback, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.22f), Color.Transparent, Color.Black.copy(.88f)))))
+private fun DetailHeader(title: DisplayName, subtitle: String, favorite: Boolean, titleStyle: TextStyle, toggle: () -> Unit) {
+    val activity = LocalContext.current as? androidx.activity.ComponentActivity
+    Row(
+        Modifier.fillMaxWidth().padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ArtButton({ activity?.onBackPressedDispatcher?.onBackPressed() }) {
+            Icon(Icons.Outlined.ArrowBack, uiStr(R.string.l_lib_back))
+        }
+        Column(Modifier.weight(1f)) {
+            ShortcutTitle.Lines(
+                title,
+                style = titleStyle,
+                fontWeight = FontWeight.Bold
+            )
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+        }
+        ArtButton(toggle) {
+            Icon(if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, uiStr(R.string.l_lib_favorite))
+        }
     }
 }
 
 @Composable
-private fun ArtControls(favorite: Boolean, toggle: () -> Unit) {
-    val activity = LocalContext.current as? androidx.activity.ComponentActivity
-    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        ArtButton({ activity?.onBackPressedDispatcher?.onBackPressed() }) { Icon(Icons.Outlined.ArrowBack, uiStr(R.string.l_lib_back)) }
-        ArtButton(toggle) { Icon(if (favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder, uiStr(R.string.l_lib_favorite)) }
+private fun DetailArtwork(path: String?, fallback: Bitmap?, modifier: Modifier) {
+    Box(modifier) {
+        ArtworkCompat(path, fallback, Modifier.matchParentSize())
     }
 }
 
@@ -215,41 +230,37 @@ private fun ArtButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean, stats: GameStats,
                             callbacks: GameDetailCallbacks, toggle: () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        Artwork(artworkPath, fallback, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(.55f), Color.Transparent, Color.Black.copy(.45f)))))
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            ArtControls(favorite, toggle)
-            Column(Modifier.align(Alignment.TopStart).padding(start = 76.dp, end = 76.dp, top = 18.dp)) {
-                Text(ShortcutTitle.annotated(title), color = Color.White, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = Color.White.copy(.75f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-            }
-            val compact = maxWidth < 700.dp || maxHeight < 360.dp
-            val available = (maxWidth - 54.dp).coerceAtLeast(200.dp)
-            val panelWidth = minOf(available * .55f, if (compact) 360.dp else 440.dp)
-            val statsWidth = (available - panelWidth).coerceAtLeast(100.dp)
-            Surface(
-                Modifier.align(Alignment.BottomEnd).padding(18.dp).width(panelWidth).heightIn(max = (maxHeight - 116.dp).coerceAtLeast(100.dp)),
-                shape = RoundedCornerShape(22.dp), color = Color.Black.copy(.48f), border = BorderStroke(1.dp, Color.White.copy(.18f))
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val artworkHeight = (maxHeight * .56f).coerceAtLeast(150.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            DetailHeader(title, subtitle, favorite, MaterialTheme.typography.headlineLarge, toggle)
+            DetailArtwork(artworkPath, fallback, Modifier.fillMaxWidth().height(artworkHeight))
+            Row(
+                Modifier.fillMaxWidth().padding(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PlayRow(callbacks, onArtwork = true)
-                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TileAction(Icons.Outlined.Settings, uiStr(R.string.l_lib_configure), Modifier.weight(1f), callbacks::onConfigure)
-                        TileAction(Icons.Outlined.Dns, uiStr(R.string.l_gd_container), Modifier.weight(1f), callbacks::onArguments)
-                        TileAction(Icons.Outlined.Public, uiStr(R.string.l_gd_presets), Modifier.weight(1f), callbacks::onPresets)
-                    }
-                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TileAction(Icons.Outlined.Extension, uiStr(R.string.l_gd_components), Modifier.weight(1f), callbacks::onComponents)
-                        TileAction(Icons.Outlined.Folder, uiStr(R.string.l_lib_game_folder), Modifier.weight(1f), callbacks::onGameFolder)
-                        TileAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove), Modifier.weight(1f), callbacks::onRemove, true)
+                StatsGrid(stats, Modifier.weight(.9f), twoColumnWidth = 200.dp)
+                Surface(
+                    Modifier.weight(1.1f),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PlayRow(callbacks)
+                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TileAction(Icons.Outlined.Settings, uiStr(R.string.l_lib_configure), Modifier.weight(1f), callbacks::onConfigure)
+                            TileAction(Icons.Outlined.Dns, uiStr(R.string.l_gd_container), Modifier.weight(1f), callbacks::onArguments)
+                            TileAction(Icons.Outlined.Public, uiStr(R.string.l_gd_presets), Modifier.weight(1f), callbacks::onPresets)
+                        }
+                        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TileAction(Icons.Outlined.Extension, uiStr(R.string.l_gd_components), Modifier.weight(1f), callbacks::onComponents)
+                            TileAction(Icons.Outlined.Folder, uiStr(R.string.l_lib_game_folder), Modifier.weight(1f), callbacks::onGameFolder)
+                            TileAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove), Modifier.weight(1f), callbacks::onRemove, true)
+                        }
                     }
                 }
             }
-            Column(
-                Modifier.align(Alignment.BottomStart).padding(18.dp).width(minOf(statsWidth, 440.dp))
-                    .heightIn(max = (maxHeight - 128.dp).coerceAtLeast(80.dp)).verticalScroll(rememberScrollState())
-            ) { StatsGrid(stats, Modifier.fillMaxWidth(), onArtwork = true) }
         }
     }
 }
@@ -258,17 +269,11 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkPath: S
 private fun PortraitDetail(title: DisplayName, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean, stats: GameStats,
                            callbacks: GameDetailCallbacks, toggle: () -> Unit) {
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.28f)) {
-            Artwork(artworkPath, fallback, Modifier.fillMaxSize())
-            ArtControls(favorite, toggle)
-            Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-                Text(ShortcutTitle.annotated(title), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, color = Color.White.copy(.75f), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+        DetailHeader(title, subtitle, favorite, MaterialTheme.typography.headlineMedium, toggle)
+        DetailArtwork(artworkPath, fallback, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             StatsGrid(stats, Modifier.fillMaxWidth())
-            PlayRow(callbacks, onArtwork = false)
+            PlayRow(callbacks)
             DetailAction(Icons.Outlined.Settings, uiStr(R.string.l_lib_configure), callbacks::onConfigure)
             DetailAction(Icons.Outlined.Dns, uiStr(R.string.l_lib_enter_container), callbacks::onArguments)
             DetailAction(Icons.Outlined.Public, uiStr(R.string.l_lib_community_presets), callbacks::onPresets)
@@ -282,7 +287,7 @@ private fun PortraitDetail(title: DisplayName, subtitle: String, artworkPath: St
 
 /** Play, and next to it the same launch as administrator. */
 @Composable
-private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean) {
+private fun PlayRow(callbacks: GameDetailCallbacks) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(callbacks::onPlay, Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) {
@@ -290,9 +295,9 @@ private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean) {
             Text(uiStr(R.string.l_lib_play), fontWeight = FontWeight.Bold, maxLines = 1)
         }
         Surface(callbacks::onPlayAdmin, Modifier.size(52.dp), shape = RoundedCornerShape(12.dp),
-            color = if (onArtwork) Color.White.copy(.10f) else MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant)) {
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AdminPanelSettings, uiStr(R.string.l_gd_run_admin)) }
         }
     }
@@ -300,8 +305,9 @@ private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean) {
 
 @Composable
 private fun TileAction(icon: ImageVector, label: String, modifier: Modifier, click: () -> Unit, destructive: Boolean = false) {
-    Surface(click, modifier.fillMaxHeight(), shape = RoundedCornerShape(12.dp), color = Color.White.copy(.10f),
-        contentColor = if (destructive) MaterialTheme.colorScheme.error else Color.White, border = BorderStroke(1.dp, Color.White.copy(.16f))) {
+    Surface(click, modifier.fillMaxHeight(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(horizontal = 3.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(icon, null, Modifier.size(23.dp))
             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -323,7 +329,7 @@ private fun DetailAction(icon: ImageVector, label: String, click: () -> Unit, de
 private data class Stat(val icon: ImageVector, val label: String, val value: String)
 
 @Composable
-private fun StatsGrid(stats: GameStats, modifier: Modifier = Modifier, onArtwork: Boolean = false) {
+private fun StatsGrid(stats: GameStats, modifier: Modifier = Modifier, twoColumnWidth: Dp = 280.dp) {
     val entries = buildList {
         add(Stat(Icons.Outlined.Schedule, uiStr(R.string.l_gd_playtime), if (stats.playtimeMillis > 0) formatPlaytime(stats.playtimeMillis) else "—"))
         add(Stat(Icons.Outlined.SportsEsports, uiStr(R.string.l_gd_launches), stats.playCount.toString()))
@@ -335,16 +341,16 @@ private fun StatsGrid(stats: GameStats, modifier: Modifier = Modifier, onArtwork
         }
     }
     BoxWithConstraints(modifier) {
-        val columns = if (maxWidth >= (if (onArtwork) 200.dp else 280.dp) && LocalConfiguration.current.fontScale <= 1.3f) 2 else 1
+        val columns = if (maxWidth >= twoColumnWidth && LocalConfiguration.current.fontScale <= 1.3f) 2 else 1
         val showIcons = maxWidth >= 280.dp
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             entries.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { e ->
                         Surface(Modifier.weight(1f), shape = RoundedCornerShape(10.dp),
-                            color = if (onArtwork) Color.Black.copy(.58f) else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant)) {
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (showIcons) { Icon(e.icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)) }
                                 Column(Modifier.weight(1f)) {

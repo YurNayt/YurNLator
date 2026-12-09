@@ -38,12 +38,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.drawerlayout.widget.DrawerLayout
@@ -156,7 +156,7 @@ internal fun LandscapePagerCore(
                                 border = MaterialTheme.colorScheme.selectionTileBorder(selected, onArtwork = true)
                             ) {
                                 Box {
-                                    ArtworkCompat(candidate.coverPath ?: candidate.iconPath, candidate.fallbackIcon, Modifier.fillMaxSize())
+                                    ArtworkCompat(candidate.coverPath ?: candidate.iconPath, candidate.fallbackIcon, Modifier.fillMaxSize(), ContentScale.Crop)
                                     com.winlator.cmod.store.StoreBadge(candidate.store, Modifier.align(Alignment.TopStart).padding(10.dp), 26.dp)
                                 }
                             }
@@ -165,7 +165,7 @@ internal fun LandscapePagerCore(
                 }
                 Spacer(Modifier.width(26.dp))
                 Column(Modifier.weight(.9f)) {
-                    Text(ShortcutTitle.annotated(item.displayName), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    ShortcutTitle.Lines(item.displayName, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                     Text(environmentLabel, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.size(13.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
