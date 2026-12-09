@@ -858,7 +858,9 @@ public class BigPictureActivity extends AppCompatActivity {
             if (shortcut.icon != null) coverArtView.setImageBitmap(shortcut.icon);
             else coverArtView.setImageResource(R.drawable.cover_art_placeholder);
             ShortcutArtwork.request(this, shortcut, ShortcutArtwork.Kind.COVER, file -> {
-                if (isDestroyed() || currentShortcut != shortcut || shortcut.getCustomCoverArtPath() != null) return;
+                if (isDestroyed() || currentShortcut != shortcut) return;
+                String customPath = shortcut.getCustomCoverArtPath();
+                if (customPath != null && new File(customPath).isFile() && !new File(customPath).equals(file)) return;
                 Bitmap loaded = file == null ? null : BitmapFactory.decodeFile(file.getPath());
                 if (loaded != null) coverArtView.setImageBitmap(loaded);
                 else showCustomCoverArtUploadOption(shortcut);

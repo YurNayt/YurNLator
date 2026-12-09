@@ -1,5 +1,7 @@
 package com.winlator.cmod.bigpicture;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,6 +13,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.winlator.cmod.BigPictureActivity;
 import com.winlator.cmod.R;
 import com.winlator.cmod.container.Shortcut;
+import com.winlator.cmod.store.ShortcutArtwork;
+
+import java.io.File;
 
 import java.util.List;
 
@@ -48,11 +53,17 @@ public class BigPictureAdapter extends RecyclerView.Adapter<BigPictureAdapter.Vi
     public void onBindViewHolder(ViewHolder holder, int position) {
         Shortcut shortcut = shortcuts.get(position);
 
-        // Set shortcut's icon in the carousel
-        if (shortcut.icon != null) {
-            holder.iconView.setImageBitmap(shortcut.icon);
-        } else {
-            holder.iconView.setImageResource(R.mipmap.ic_launcher_foreground); // Placeholder for missing icon
+        holder.iconView.setTag(shortcut);
+        holder.iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        File cover = ShortcutArtwork.cached(holder.iconView.getContext(), shortcut, ShortcutArtwork.Kind.COVER);
+        if (!setCover(holder, cover)) {
+            if (shortcut.icon != null) holder.iconView.setImageBitmap(shortcut.icon);
+            else holder.iconView.setImageResource(R.mipmap.ic_launcher_foreground);
+            ShortcutArtwork.request(holder.iconView.getContext(), shortcut, ShortcutArtwork.Kind.COVER, file -> {
+                if (holder.iconView.getTag() == shortcut && holder.getBindingAdapterPosition() != RecyclerView.NO_POSITION) {
+                    setCover(holder, file);
+                }
+            });
         }
 
         // Make sure the item can receive focus
@@ -79,6 +90,16 @@ public class BigPictureAdapter extends RecyclerView.Adapter<BigPictureAdapter.Vi
 
 
 
+
+    private static boolean setCover(ViewHolder holder, File file) {
+        if (file == null) return false;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = 2;
+        Bitmap cover = BitmapFactory.decodeFile(file.getPath(), options);
+        if (cover == null) return false;
+        holder.iconView.setImageBitmap(cover);
+        return true;
+    }
 
     @Override
     public int getItemCount() {

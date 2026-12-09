@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -40,10 +41,10 @@ internal object ShortcutRemovalDialog {
                         Text(question)
                         if (removeFiles != null) {
                             Row(
-                                Modifier.fillMaxWidth()
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                     .toggleable(value = withFiles, role = Role.Checkbox, onValueChange = { withFiles = it })
                                     .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.Top,
+                                verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Checkbox(checked = withFiles, onCheckedChange = null)

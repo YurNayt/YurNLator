@@ -385,6 +385,7 @@ public class ShortcutsFragment extends Fragment {
             items.add(new LibraryItem(
                     shortcut.getRecordId(),
                     shortcut.file.getPath(),
+                    shortcut.path,
                     displayNameFor(shortcut),
                     shortcut.container != null ? shortcut.container.getName() : "",
                     cover != null ? cover.getPath() : null,

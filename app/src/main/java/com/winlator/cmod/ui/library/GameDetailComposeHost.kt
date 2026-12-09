@@ -153,11 +153,17 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
     val artworkShortcut = state.artworkShortcut.value
     val kind = if (landscape) ShortcutArtwork.Kind.BANNER else ShortcutArtwork.Kind.COVER
     val artworkPath = key(artworkShortcut, kind) {
-        val path by produceState(
-            artworkShortcut?.let { ShortcutArtwork.cached(context, it, kind)?.path }
-        ) {
-            if (artworkShortcut != null && value == null) {
-                ShortcutArtwork.request(context, artworkShortcut, kind) { value = it?.path }
+        val preferred = artworkShortcut?.let { ShortcutArtwork.cached(context, it, kind) }
+        val cover = artworkShortcut?.let { ShortcutArtwork.cached(context, it, ShortcutArtwork.Kind.COVER) }
+        val path by produceState((preferred ?: cover)?.path) {
+            if (artworkShortcut != null && preferred == null) {
+                ShortcutArtwork.request(context, artworkShortcut, kind) { file ->
+                    if (file != null) {
+                        value = file.path
+                    } else if (landscape && value == null) {
+                        ShortcutArtwork.request(context, artworkShortcut, ShortcutArtwork.Kind.COVER) { value = it?.path }
+                    }
+                }
             }
         }
         path

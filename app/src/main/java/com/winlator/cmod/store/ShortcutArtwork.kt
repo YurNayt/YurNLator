@@ -89,11 +89,11 @@ object ShortcutArtwork {
         val auth = "Bearer " + (customKey?.takeIf(String::isNotBlank) ?: DEFAULT_KEY)
         val lookup = GameMetadata.artworkLookup(context, shortcut)
         val steamGrids = lookup.steamId?.let {
-            api.getGridsBySteamId(auth, it, "alternate", kind.dimensions, "static").execute().body()?.data
+            api.getGridsBySteamId(auth, it, null, kind.dimensions, "static").execute().body()?.data
         }
         val grids = steamGrids?.takeIf { it.isNotEmpty() } ?: run {
             val id = matchGame(auth, lookup) ?: return null
-            api.getGridsByGameId(auth, id, "alternate", kind.dimensions, "static").execute().body()?.data.orEmpty()
+            api.getGridsByGameId(auth, id, null, kind.dimensions, "static").execute().body()?.data.orEmpty()
         }
         file.parentFile?.mkdirs()
         for (grid in grids.take(4)) {

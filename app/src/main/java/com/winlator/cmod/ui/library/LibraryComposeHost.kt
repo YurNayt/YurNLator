@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 data class LibraryItem(
     val id: String,
     val shortcutPath: String,
+    val executablePath: String,
     val displayName: DisplayName,
     val containerName: String,
     val coverPath: String?,

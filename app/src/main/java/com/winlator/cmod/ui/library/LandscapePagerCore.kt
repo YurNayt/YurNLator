@@ -100,8 +100,7 @@ internal fun LandscapePagerCore(
             }
     }
 
-    LaunchedEffect(item.id, item.shortcutPath) {
-        if (item.coverPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "cover")
+    LaunchedEffect(item.id, item.shortcutPath, item.executablePath) {
         if (item.bannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
     }
 
@@ -138,6 +137,9 @@ internal fun LandscapePagerCore(
                         key = { page -> items.getOrNull(page)?.id ?: "stale-library-page-$page" }
                     ) { page ->
                         val candidate = items.getOrNull(page) ?: return@HorizontalPager
+                        LaunchedEffect(candidate.id, candidate.shortcutPath, candidate.executablePath) {
+                            if (candidate.coverPath == null) callbacks.onArtworkNeeded(candidate.shortcutPath, "cover")
+                        }
                         val pageOffset = ((pager.currentPage - page) + pager.currentPageOffsetFraction)
                             .absoluteValue
                             .coerceIn(0f, 1f)

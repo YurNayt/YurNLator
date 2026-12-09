@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -400,7 +401,7 @@ private fun LibraryFilterChip(label: String, selected: Boolean, onArtwork: Boole
 internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
     RequestArtworkCompat(item, cb)
     Surface(
-        modifier = Modifier.fillMaxWidth().height(92.dp).combinedClickable(
+        modifier = Modifier.fillMaxWidth().combinedClickable(
             onClick = { cb.onOpen(item.shortcutPath) },
             onLongClick = { cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SETTINGS) }
         ),
@@ -412,10 +413,10 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
             ArtworkCompat(
                 item.bannerPath,
                 null,
-                Modifier.fillMaxSize().alpha(.52f)
+                Modifier.matchParentSize().alpha(.52f)
             )
             Box(
-                Modifier.fillMaxSize().background(
+                Modifier.matchParentSize().background(
                     Brush.horizontalGradient(
                         listOf(
                             MaterialTheme.colorScheme.surface.copy(.38f),
@@ -425,7 +426,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                     )
                 )
             )
-            Row(Modifier.fillMaxSize().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     ArtworkCompat(
                         item.coverPath ?: item.iconPath,
@@ -475,7 +476,7 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
 
 @Composable
 private fun RequestArtworkCompat(item: LibraryItem, cb: LibraryCallbacks) {
-    LaunchedEffect(item.id, item.shortcutPath, item.coverPath, item.bannerPath) {
+    LaunchedEffect(item.id, item.shortcutPath, item.executablePath, item.coverPath, item.bannerPath) {
         if (item.coverPath == null) cb.onArtworkNeeded(item.shortcutPath, "cover")
         if (item.bannerPath == null) cb.onArtworkNeeded(item.shortcutPath, "banner")
     }
