@@ -48,6 +48,7 @@ public class ContainerManager {
     private static final Object CONTAINER_MUTATION_LOCK = new Object();
     private static final Set<Integer> RESERVED_CONTAINER_IDS = new HashSet<>();
     private static final Set<String> RESERVED_CONTAINER_NAMES = new HashSet<>();
+    private static final Set<String> ACTIVE_SETTINGS_STAGING_NAMES = new HashSet<>();
     private static final Map<Integer, Integer> ACTIVE_CONTAINER_COUNTS = new HashMap<>();
     private static boolean copyRecoveryScheduled;
     private final ArrayList<Container> containers = new ArrayList<>();
@@ -192,24 +193,56 @@ public class ContainerManager {
         });
     }
 
+    /** Creates a new editor container while reserving its display name against concurrent creation. */
+    public void createContainerFromEditorAsync(final JSONObject data, ContentsManager contentsManager,
+                                                Callback<ContainerCreationResult> callback) {
+        final Handler handler = new Handler(Looper.getMainLooper());
+        Executors.newSingleThreadExecutor().execute(() -> {
+            boolean[] nameTaken = {false};
+            Container created = createContainer(data, contentsManager, null, false, nameTaken);
+            ContainerCreationResult result = created != null
+                    ? new ContainerCreationResult(created, ContainerCreationStatus.CREATED)
+                    : new ContainerCreationResult(null, nameTaken[0]
+                            ? ContainerCreationStatus.NAME_TAKEN : ContainerCreationStatus.FAILED);
+            handler.post(() -> callback.call(result));
+        });
+    }
+
     /** Creates a settings-based copy in a hidden staging directory and publishes it only when ready. */
     public ContainerCreationHandle createContainerFromSettingsAsync(final JSONObject data,
                                                                       ContentsManager contentsManager,
-                                                                      Callback<Container> callback) {
+                                                                      Callback<ContainerCreationResult> callback) {
         final Handler handler = new Handler(Looper.getMainLooper());
         final ContainerCreationHandle handle = new ContainerCreationHandle();
         Thread worker = new Thread(() -> {
-            Container created;
+            Container created = null;
+            boolean[] nameTaken = {false};
             try {
-                created = createContainer(data, contentsManager, handle, true);
+                created = createContainer(data, contentsManager, handle, true, nameTaken);
             } finally {
                 handle.finish();
             }
-            Container result = created;
+            final ContainerCreationResult result;
+            if (created != null) result = new ContainerCreationResult(created, ContainerCreationStatus.CREATED);
+            else if (nameTaken[0]) result = new ContainerCreationResult(null, ContainerCreationStatus.NAME_TAKEN);
+            else if (handle.isCancelled()) result = new ContainerCreationResult(null, ContainerCreationStatus.CANCELLED);
+            else result = new ContainerCreationResult(null, ContainerCreationStatus.FAILED);
             handler.post(() -> callback.call(result));
         }, "ContainerSettingsCopy");
         handle.start(worker);
         return handle;
+    }
+
+    public enum ContainerCreationStatus { CREATED, NAME_TAKEN, FAILED, CANCELLED }
+
+    public static final class ContainerCreationResult {
+        public final Container container;
+        public final ContainerCreationStatus status;
+
+        private ContainerCreationResult(Container container, ContainerCreationStatus status) {
+            this.container = container;
+            this.status = status;
+        }
     }
 
     public static final class ContainerCreationHandle {
@@ -287,20 +320,22 @@ public class ContainerManager {
     }
 
     private Container createContainer(JSONObject data, ContentsManager contentsManager) {
-        return createContainer(data, contentsManager, null, false);
+        return createContainer(data, contentsManager, null, false, null);
     }
 
     private Container createContainer(JSONObject data, ContentsManager contentsManager,
-                                      ContainerCreationHandle handle, boolean staged) {
+                                      ContainerCreationHandle handle, boolean staged, boolean[] nameTaken) {
         File stagingDir = null;
         boolean saved = false;
         int id = -1;
         String reservedName = null;
+        String stagingName = null;
         try {
             if (handle != null && handle.isCancelled()) return null;
-            if (staged) {
+            if (staged || nameTaken != null) {
                 String requestedName = data.optString("name", "").trim();
                 if (!reserveContainerName(requestedName)) {
+                    if (nameTaken != null) nameTaken[0] = true;
                     Log.w("ContainerManager", "Container copy name is already in use: " + requestedName);
                     return null;
                 }
@@ -314,11 +349,18 @@ public class ContainerManager {
             File workingDir = staged
                     ? new File(homeDir, ".container-create-" + id + "-" + UUID.randomUUID())
                     : targetDir;
+            if (staged) {
+                if (workingDir.exists() || FileUtils.isSymlink(workingDir)) return null;
+                synchronized (CONTAINER_MUTATION_LOCK) {
+                    ACTIVE_SETTINGS_STAGING_NAMES.add(workingDir.getName());
+                }
+                stagingDir = workingDir;
+                stagingName = workingDir.getName();
+            }
             if (!workingDir.mkdirs()) {
                 Log.e("ContainerManager", "Unable to create container directory: " + workingDir);
                 return null;
             }
-            if (staged) stagingDir = workingDir;
 
             Container container = new Container(id, this);
             container.setRootDir(workingDir);
@@ -376,7 +418,37 @@ public class ContainerManager {
                 releaseContainerId(id);
             }
             if (reservedName != null) releaseContainerName(reservedName);
+            if (stagingName != null) {
+                synchronized (CONTAINER_MUTATION_LOCK) {
+                    ACTIVE_SETTINGS_STAGING_NAMES.remove(stagingName);
+                }
+            }
         }
+    }
+
+    public boolean isContainerNameTaken(String requestedName) {
+        if (requestedName == null || requestedName.trim().isEmpty()) return false;
+        synchronized (CONTAINER_MUTATION_LOCK) {
+            return isContainerNameTakenLocked(requestedName.trim());
+        }
+    }
+
+    private boolean isContainerNameTakenLocked(String requestedName) {
+        String normalized = requestedName.toLowerCase(java.util.Locale.ROOT);
+        if (RESERVED_CONTAINER_NAMES.contains(normalized)) return true;
+        for (Container container : containers) {
+            if (container.getName().equalsIgnoreCase(requestedName)) return true;
+        }
+        File[] directories = homeDir.listFiles();
+        if (directories != null) for (File directory : directories) {
+            File config = new File(directory, ".container");
+            if (!config.isFile()) continue;
+            try {
+                String existingName = new JSONObject(FileUtils.readString(config)).optString("name");
+                if (existingName.equalsIgnoreCase(requestedName)) return true;
+            } catch (Exception ignored) {}
+        }
+        return false;
     }
 
     private boolean reserveContainerName(String requestedName) {
@@ -384,19 +456,7 @@ public class ContainerManager {
         String trimmed = requestedName.trim();
         String normalized = trimmed.toLowerCase(java.util.Locale.ROOT);
         synchronized (CONTAINER_MUTATION_LOCK) {
-            if (RESERVED_CONTAINER_NAMES.contains(normalized)) return false;
-            for (Container container : containers) {
-                if (container.getName().equalsIgnoreCase(trimmed)) return false;
-            }
-            File[] directories = homeDir.listFiles();
-            if (directories != null) for (File directory : directories) {
-                File config = new File(directory, ".container");
-                if (!config.isFile()) continue;
-                try {
-                    String existingName = new JSONObject(FileUtils.readString(config)).optString("name");
-                    if (existingName.equalsIgnoreCase(trimmed)) return false;
-                } catch (Exception ignored) {}
-            }
+            if (isContainerNameTakenLocked(trimmed)) return false;
             RESERVED_CONTAINER_NAMES.add(normalized);
             return true;
         }
@@ -422,6 +482,15 @@ public class ContainerManager {
                             else Log.w("ContainerManager", "Copy recovery left state unchanged; event=" + event
                                     + " operation=" + operationId + " path=" + path.getAbsolutePath());
                         });
+                ContainerFileOps.recoverIncompleteContainerCreations(homeDir,
+                        ACTIVE_SETTINGS_STAGING_NAMES, FileUtils::delete,
+                        (stagingName, event, path) -> {
+                            if ("staging_recovered".equals(event))
+                                Log.i("ContainerManager", "Settings creation recovery event=" + event
+                                        + " staging=" + stagingName);
+                            else Log.w("ContainerManager", "Settings creation recovery left state unchanged; event="
+                                    + event + " staging=" + stagingName + " path=" + path.getAbsolutePath());
+                        });
             }
         }, "ContainerCopyRecovery");
         recovery.setDaemon(true);
@@ -429,18 +498,11 @@ public class ContainerManager {
     }
 
     public String suggestCopyName(String sourceName) {
-        Set<String> existing = new HashSet<>();
-        for (Container container : containers) existing.add(container.getName());
-        File[] directories = homeDir.listFiles();
-        if (directories != null) for (File dir : directories) {
-            File config = new File(dir, ".container");
-            if (!config.isFile()) continue;
-            try {
-                String name = new JSONObject(FileUtils.readString(config)).optString("name");
-                if (!name.isEmpty()) existing.add(name);
-            } catch (Exception ignored) {}
-        }
-        return ContainerFileOps.uniqueCopyName(sourceName, context.getString(R.string._copy), existing);
+        String base = sourceName == null || sourceName.trim().isEmpty() ? "Container" : sourceName.trim();
+        int suffix = 2;
+        String candidate = base + " (" + suffix + ")";
+        while (isContainerNameTaken(candidate)) candidate = base + " (" + ++suffix + ")";
+        return candidate;
     }
 
     private boolean removeContainer(int containerId) {

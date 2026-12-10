@@ -453,6 +453,14 @@
     <string name="l_ed_new_container">New container</string>
     <string name="l_ed_creating">Creating…</string>
     <string name="l_ed_create_container">Create container</string>
+    <string name="l_ed_container_name_taken">Name is already in use</string>
+    <string name="l_cc_title">Create a copy</string>
+    <string name="l_cc_description">The Wine prefix will be created from scratch. Games and programs inside it are not copied.</string>
+    <string name="l_cc_create">Create</string>
+    <string name="l_cc_edit_settings">Edit settings…</string>
+    <string name="l_cc_created">Container %1$s was created</string>
+    <string name="l_cc_failed">Could not create the container</string>
+    <string name="l_cc_cancelled">Container creation was cancelled</string>
     <string name="l_ed_container_settings">Container settings</string>
     <string name="l_ed_shortcut_copied_to_1_s">Shortcut copied to %1$s</string>
     <string name="l_ed_shortcut_settings">Shortcut settings</string>

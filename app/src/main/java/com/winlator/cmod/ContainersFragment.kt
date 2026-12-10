@@ -15,11 +15,15 @@ import com.winlator.cmod.contents.ContentProfile
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.ProtonVersions
 import com.winlator.cmod.core.RemoteFetch
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collect
 import com.winlator.cmod.ui.container.ContainerCreateComposeFragment
+import com.winlator.cmod.ui.container.containerCopyResultMessage
 import com.winlator.cmod.ui.containers.ContainerUiModel
 import com.winlator.cmod.ui.containers.ContainersCallbacks
 import com.winlator.cmod.ui.containers.ContainersComposeHost
@@ -57,6 +61,21 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         parentFragmentManager.addOnBackStackChangedListener(backStackListener)
+        val coordinator = (requireActivity().application as YurnApp).containerCopyCoordinator
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                coordinator.operations.collect { operations ->
+                    operations.filter { it.status != com.winlator.cmod.container.ContainerCopyCoordinator.Status.RUNNING }
+                        .filter { !it.acknowledged }
+                        .forEach { operation ->
+                            val result = coordinator.claimResult(operation.operationId) ?: return@forEach
+                            refresh()
+                            val ctx = context ?: return@forEach
+                            Toast.makeText(ctx, containerCopyResultMessage(result), Toast.LENGTH_LONG).show()
+                        }
+                }
+            }
+        }
     }
 
     override fun onDestroyView() {

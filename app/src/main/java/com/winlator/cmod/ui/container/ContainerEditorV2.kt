@@ -163,12 +163,18 @@ private class ContainerEditorStateV2(
     context: Context,
     manager: ContainerManager,
     val editing: Container?,
-    source: Container? = editing
+    source: Container? = editing,
+    initialName: String? = null
 ) {
     private val preferredDriver = GpuProfileManager.defaultGraphicsDriverVersion(context)
 
     var runtime by mutableStateOf(source?.wineVersion.orEmpty())
-    var name by mutableStateOf(if (editing != null) editing.name else source?.let { manager.suggestCopyName(it.name) } ?: "Container-${manager.nextContainerId}")
+    var name by mutableStateOf(
+        if (editing != null) editing.name
+        else initialName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: source?.let { manager.suggestCopyName(it.name) }
+            ?: "Container-${manager.nextContainerId}"
+    )
     var drives by mutableStateOf(source?.let { ContainerSettingsCopy.availableDrives(it.drives) } ?: Container.DEFAULT_DRIVES)
     var screen by mutableStateOf(source?.screenSize ?: Container.DEFAULT_SCREEN_SIZE)
     var audio by mutableStateOf(source?.audioDriver ?: Container.DEFAULT_AUDIO_DRIVER)
@@ -370,7 +376,13 @@ private class ContainerEditorStateV2(
 }
 
 @Composable
-internal fun ContainerEditorV2(editId: Int?, copyFromId: Int?, onBack: () -> Unit, onCreated: () -> Unit) {
+internal fun ContainerEditorV2(
+    editId: Int?,
+    copyFromId: Int?,
+    initialName: String? = null,
+    onBack: () -> Unit,
+    onCreated: () -> Unit
+) {
     val context = LocalContext.current
     val manager = remember { ContainerManager(context) }
     val contents = remember { ContentsManager(context).apply { syncContents() } }
@@ -384,8 +396,8 @@ internal fun ContainerEditorV2(editId: Int?, copyFromId: Int?, onBack: () -> Uni
         return
     }
     val initialSettings = copySource ?: editing
-    val state = remember(editing?.id, copySource?.id) {
-        ContainerEditorStateV2(context, manager, editing, initialSettings)
+    val state = remember(editing?.id, copySource?.id, initialName) {
+        ContainerEditorStateV2(context, manager, editing, initialSettings, initialName)
     }
     val scope = rememberCoroutineScope()
 
@@ -398,6 +410,18 @@ internal fun ContainerEditorV2(editId: Int?, copyFromId: Int?, onBack: () -> Uni
     var creating by remember { mutableStateOf(false) }
     var creationHandle by remember { mutableStateOf<ContainerManager.ContainerCreationHandle?>(null) }
     var cancelRequested by remember { mutableStateOf(false) }
+    var nameConflict by remember { mutableStateOf(false) }
+    var nameValidationRevision by remember { mutableIntStateOf(0) }
+    val requestedContainerName = state.name.trim().ifBlank { "Container-${manager.nextContainerId}" }
+    val containerNameTaken = remember(state.name, nameValidationRevision, nameConflict, editing?.id) {
+        editing == null && (nameConflict || manager.isContainerNameTaken(requestedContainerName))
+    }
+
+    fun changeContainerName(value: String) {
+        state.name = value
+        nameConflict = false
+        nameValidationRevision++
+    }
 
     fun cancelCopyOrGoBack() {
         if (copySource != null && creating) {
@@ -621,6 +645,12 @@ internal fun ContainerEditorV2(editId: Int?, copyFromId: Int?, onBack: () -> Uni
 
     fun createContainer() {
         if (creating || state.runtime.isBlank()) return
+        if (editing == null && manager.isContainerNameTaken(requestedContainerName)) {
+            nameConflict = true
+            nameValidationRevision++
+            return
+        }
+        nameConflict = false
         val wineInfo = WineInfo.fromIdentifier(context, contents, state.runtime)
         if (wineInfo.path.isNullOrBlank()) {
             Toast.makeText(context, uiStr(R.string.l_ed_selected_wine_proton_is_not_installed), Toast.LENGTH_LONG).show()
@@ -709,26 +739,41 @@ internal fun ContainerEditorV2(editId: Int?, copyFromId: Int?, onBack: () -> Uni
                 ContainerSettingsCopy.mergeEdited(JSONObject(sourceConfig), data, state.name.trim().ifBlank { "Container-${manager.nextContainerId}" })
             } else data
             if (copySource != null) {
-                creationHandle = manager.createContainerFromSettingsAsync(finalData, contents) { created ->
+                creationHandle = manager.createContainerFromSettingsAsync(finalData, contents) { result ->
                     creating = false
                     creationHandle = null
-                    if (cancelRequested && created == null) {
-                        cancelRequested = false
-                        onBack()
-                    } else if (created == null) {
-                        Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
-                    } else {
-                        applyMouseWarp(created)
-                        onCreated()
+                    when (result.status) {
+                        ContainerManager.ContainerCreationStatus.CREATED -> {
+                            applyMouseWarp(result.container)
+                            onCreated()
+                        }
+                        ContainerManager.ContainerCreationStatus.NAME_TAKEN -> {
+                            cancelRequested = false
+                            nameConflict = true
+                            nameValidationRevision++
+                        }
+                        ContainerManager.ContainerCreationStatus.CANCELLED -> {
+                            if (cancelRequested) {
+                                cancelRequested = false
+                                onBack()
+                            }
+                        }
+                        else -> Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
                     }
                 }
             } else {
-                manager.createContainerAsync(finalData, contents) { created ->
+                manager.createContainerFromEditorAsync(finalData, contents) { result ->
                     creating = false
-                    if (created == null) Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
-                    else {
-                        applyMouseWarp(created)
-                        onCreated()
+                    when (result.status) {
+                        ContainerManager.ContainerCreationStatus.CREATED -> {
+                            applyMouseWarp(result.container)
+                            onCreated()
+                        }
+                        ContainerManager.ContainerCreationStatus.NAME_TAKEN -> {
+                            nameConflict = true
+                            nameValidationRevision++
+                        }
+                        else -> Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -808,7 +853,7 @@ internal fun ContainerEditorV2(editId: Int?, copyFromId: Int?, onBack: () -> Uni
                 Surface(color = MaterialTheme.colorScheme.background) {
                     Button(
                         onClick = ::createContainer,
-                        enabled = state.runtime.isNotBlank() && !creating,
+                        enabled = state.runtime.isNotBlank() && !creating && !containerNameTaken,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(50.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
@@ -859,7 +904,8 @@ internal fun ContainerEditorV2(editId: Int?, copyFromId: Int?, onBack: () -> Uni
                             ContainerCategoryV2(
                                 category, state, runtimeChoices, arm64, screenEntries, graphicsEntries,
                                 wrapperEntries, audioEntries, localeEntries, soundFonts, gpuNames, fexPresets,
-                                boxPresets, catalog, installing, ::installWine, ::installDriver, ::installRuntime
+                                boxPresets, catalog, installing, containerNameTaken, ::changeContainerName,
+                                ::installWine, ::installDriver, ::installRuntime
                             )
                         }
                     }
@@ -886,7 +932,8 @@ internal fun ContainerEditorV2(editId: Int?, copyFromId: Int?, onBack: () -> Uni
                         ContainerCategoryV2(
                             category, state, runtimeChoices, arm64, screenEntries, graphicsEntries,
                             wrapperEntries, audioEntries, localeEntries, soundFonts, gpuNames, fexPresets,
-                            boxPresets, catalog, installing, ::installWine, ::installDriver, ::installRuntime
+                            boxPresets, catalog, installing, containerNameTaken, ::changeContainerName,
+                            ::installWine, ::installDriver, ::installRuntime
                         )
                     }
                 }
@@ -913,6 +960,8 @@ private fun ContainerCategoryV2(
     boxPresets: Map<String, String>,
     catalog: SettingsCatalog?,
     installing: Set<String>,
+    nameTaken: Boolean,
+    onNameChanged: (String) -> Unit,
     installWine: (WineRuntimeOption) -> Unit,
     installDriver: (DriverOption) -> Unit,
     installRuntime: (String, String, (String) -> Unit) -> Unit
@@ -937,7 +986,15 @@ private fun ContainerCategoryV2(
     when (category) {
         "General" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
-                SettingText("Name", s.name) { s.name = it }
+                SettingText("Name", s.name, onChanged = onNameChanged)
+                if (nameTaken) {
+                    Text(
+                        uiStr(R.string.l_ed_container_name_taken),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                    )
+                }
                 SettingsDivider()
                 SettingWineRuntimeChoice("Wine / Proton", s.runtime, runtimes, installing, installWine) { s.runtime = it }
             }

@@ -9,6 +9,9 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog as AppCompatAlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,9 +81,11 @@ import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.ui.AppWindowMode
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.container.ContainerCreateComposeFragment
+import com.winlator.cmod.ui.container.containerCopyResultMessage
 import com.winlator.cmod.ui.theme.WinZTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.ArrayDeque
@@ -107,6 +112,21 @@ class ContainersSettingsActivity : AppCompatActivity() {
         }
 
         if (savedInstanceState == null) showHome()
+        val coordinator = (application as com.winlator.cmod.YurnApp).containerCopyCoordinator
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                coordinator.operations.collect { operations ->
+                    operations.filter { it.status != com.winlator.cmod.container.ContainerCopyCoordinator.Status.RUNNING }
+                        .filter { !it.acknowledged }
+                        .forEach { operation ->
+                            val result = coordinator.claimResult(operation.operationId) ?: return@forEach
+                            refresh()
+                            Toast.makeText(this@ContainersSettingsActivity,
+                                containerCopyResultMessage(result), Toast.LENGTH_LONG).show()
+                        }
+                }
+            }
+        }
     }
 
     override fun onResume() {

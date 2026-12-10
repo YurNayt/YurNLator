@@ -5,6 +5,10 @@ import com.winlator.cmod.core.CrashReports
 
 /** Installs the crash reporter in every process of the app (main screens and the game screen). */
 class YurnApp : Application() {
+    val containerCopyCoordinator: com.winlator.cmod.container.ContainerCopyCoordinator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        com.winlator.cmod.container.ContainerCopyCoordinator(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
         CrashReports.install(this)

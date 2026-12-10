@@ -85,6 +85,50 @@ public class ContainerFileOpsTest {
         assertTrue(state.isFile());
     }
 
+    @Test public void creationRecoveryDeletesOnlyStrictInactiveStagingDirectories() throws Exception {
+        File home = temporaryFolder.newFolder("settings-create-recovery-home");
+        String uuid = java.util.UUID.randomUUID().toString();
+        File orphan = new File(home, ".container-create-21-" + uuid);
+        assertTrue(orphan.mkdirs());
+        Files.writeString(new File(orphan, "partial").toPath(), "partial");
+        File malformed = new File(home, ".container-create-legacy");
+        assertTrue(malformed.mkdirs());
+
+        int recovered = ContainerFileOps.recoverIncompleteContainerCreations(home,
+                java.util.Collections.emptySet(), com.winlator.cmod.core.FileUtils::delete, null);
+
+        assertEquals(1, recovered);
+        assertFalse(orphan.exists());
+        assertTrue(malformed.isDirectory());
+    }
+
+    @Test public void creationRecoveryLeavesAnActiveStagingDirectoryUntouched() throws Exception {
+        File home = temporaryFolder.newFolder("active-settings-create-home");
+        String name = ".container-create-22-" + java.util.UUID.randomUUID();
+        File active = new File(home, name);
+        assertTrue(active.mkdirs());
+        Files.writeString(new File(active, "partial").toPath(), "partial");
+
+        int recovered = ContainerFileOps.recoverIncompleteContainerCreations(home,
+                java.util.Collections.singleton(name), com.winlator.cmod.core.FileUtils::delete, null);
+
+        assertEquals(0, recovered);
+        assertTrue(active.isDirectory());
+        assertTrue(new File(active, "partial").isFile());
+    }
+
+    @Test public void creationRecoveryLeavesStagingWhenDeletionFails() throws Exception {
+        File home = temporaryFolder.newFolder("failed-settings-create-home");
+        File staging = new File(home, ".container-create-23-" + java.util.UUID.randomUUID());
+        assertTrue(staging.mkdirs());
+
+        int recovered = ContainerFileOps.recoverIncompleteContainerCreations(home,
+                java.util.Collections.emptySet(), ignored -> false, null);
+
+        assertEquals(0, recovered);
+        assertTrue(staging.isDirectory());
+    }
+
     @Test public void deleteSuccessVerifiesDirectoryIsGone() throws Exception {
         File target = temporaryFolder.newFolder("to-delete");
         Files.writeString(new File(target, "file").toPath(), "data");

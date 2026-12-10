@@ -171,6 +171,59 @@ public final class ContainerFileOps {
         return recovered;
     }
 
+    /** Recovers only strict, inactive staging directories used by settings-based creation. */
+    public static int recoverIncompleteContainerCreations(File home, Collection<String> activeStagingNames,
+                                                          DeleteOperation deleteOperation,
+                                                          CopyRecoveryListener listener) {
+        if (home == null || deleteOperation == null) return 0;
+        File[] entries = home.listFiles((dir, name) -> name.startsWith(".container-create-"));
+        if (entries == null) return 0;
+        Set<String> active = activeStagingNames == null ? java.util.Collections.emptySet()
+                : new HashSet<>(activeStagingNames);
+        int recovered = 0;
+        for (File entry : entries) {
+            String name = entry.getName();
+            String suffix = name.substring(".container-create-".length());
+            int separator = suffix.indexOf('-');
+            String idText = separator < 0 ? "" : suffix.substring(0, separator);
+            String uuidText = separator < 0 ? "" : suffix.substring(separator + 1);
+            int id;
+            try {
+                id = Integer.parseInt(idText);
+            } catch (NumberFormatException e) {
+                reportRecovery(listener, name, "invalid_staging_name", entry);
+                continue;
+            }
+            if (id <= 0 || !isUuid(uuidText)) {
+                reportRecovery(listener, name, "invalid_staging_name", entry);
+                continue;
+            }
+            if (active.contains(name)) {
+                reportRecovery(listener, name, "active_creation", entry);
+                continue;
+            }
+            try {
+                File canonicalHome = home.getCanonicalFile();
+                File canonicalEntry = entry.getCanonicalFile();
+                if (!canonicalHome.equals(canonicalEntry.getParentFile())
+                        || !name.equals(".container-create-" + id + "-" + uuidText)
+                        || !entry.isDirectory() || FileUtils.isSymlink(entry)) {
+                    reportRecovery(listener, name, "staging_validation_failed", entry);
+                    continue;
+                }
+                if (!deleteOperation.delete(entry) || entry.exists() || FileUtils.isSymlink(entry)) {
+                    reportRecovery(listener, name, "staging_cleanup_failed", entry);
+                    continue;
+                }
+                recovered++;
+                reportRecovery(listener, name, "staging_recovered", entry);
+            } catch (Exception e) {
+                reportRecovery(listener, name, "staging_recovery_error_" + e.getClass().getSimpleName(), entry);
+            }
+        }
+        return recovered;
+    }
+
     private static File copyOperationState(File home, String operationId) {
         return new File(home, COPY_STATE_PREFIX + operationId + COPY_STATE_SUFFIX);
     }

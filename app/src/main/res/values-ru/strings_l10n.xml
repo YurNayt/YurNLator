@@ -453,6 +453,14 @@
     <string name="l_ed_new_container">Новый контейнер</string>
     <string name="l_ed_creating">Создание…</string>
     <string name="l_ed_create_container">Создать контейнер</string>
+    <string name="l_ed_container_name_taken">Имя уже занято</string>
+    <string name="l_cc_title">Создать копию</string>
+    <string name="l_cc_description">Wine-префикс создаётся заново. Игры и программы внутри него не копируются.</string>
+    <string name="l_cc_create">Создать</string>
+    <string name="l_cc_edit_settings">Изменить настройки…</string>
+    <string name="l_cc_created">Контейнер «%1$s» создан</string>
+    <string name="l_cc_failed">Не удалось создать контейнер</string>
+    <string name="l_cc_cancelled">Создание контейнера отменено</string>
     <string name="l_ed_container_settings">Настройки контейнера</string>
     <string name="l_ed_shortcut_copied_to_1_s">Ярлык скопирован в %1$s</string>
     <string name="l_ed_shortcut_settings">Настройки ярлыка</string>
