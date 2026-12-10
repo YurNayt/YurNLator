@@ -53,19 +53,19 @@ public abstract class WineUtils {
         registryEditor.setHexValue("Control Panel\\Desktop\\WindowMetrics", "StatusFont", fontNormalData);
     }
 
-    public static void applySystemTweaks(Context context, WineInfo wineInfo) {
+    public static boolean applySystemTweaks(Context context, WineInfo wineInfo) {
         File rootDir = ImageFs.find(context).getRootDir();
         File systemRegFile = new File(rootDir, ImageFs.WINEPREFIX+"/system.reg");
         File userRegFile = new File(rootDir, ImageFs.WINEPREFIX+"/user.reg");
 
-        try (WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile)) {
-            registryEditor.setStringValue("Software\\Classes\\.reg", null, "REGfile");
-            registryEditor.setStringValue("Software\\Classes\\.reg", "Content Type", "application/reg");
-            registryEditor.setStringValue("Software\\Classes\\REGfile\\Shell\\Open\\command", null, "C:\\windows\\regedit.exe /C \"%1\"");
-
-            registryEditor.setStringValue("Software\\Classes\\dllfile\\DefaultIcon", null, "shell32.dll,-154");
-            registryEditor.setStringValue("Software\\Classes\\lnkfile\\DefaultIcon", null, "shell32.dll,-30");
-            registryEditor.setStringValue("Software\\Classes\\inifile\\DefaultIcon", null, "shell32.dll,-151");
+        WineRegistryEditor systemEditor = new WineRegistryEditor(systemRegFile);
+        try (systemEditor) {
+            systemEditor.setStringValue("Software\\Classes\\.reg", null, "REGfile");
+            systemEditor.setStringValue("Software\\Classes\\.reg", "Content Type", "application/reg");
+            systemEditor.setStringValue("Software\\Classes\\REGfile\\Shell\\Open\\command", null, "C:\\windows\\regedit.exe /C \"%1\"");
+            systemEditor.setStringValue("Software\\Classes\\dllfile\\DefaultIcon", null, "shell32.dll,-154");
+            systemEditor.setStringValue("Software\\Classes\\lnkfile\\DefaultIcon", null, "shell32.dll,-30");
+            systemEditor.setStringValue("Software\\Classes\\inifile\\DefaultIcon", null, "shell32.dll,-151");
         }
 
         final String[] direct3dLibs = {"d3d8", "d3d9", "d3d10", "d3d10_1", "d3d10core", "d3d11", "d3d12", "d3d12core", "ddraw", "dxgi", "wined3d"};
@@ -73,19 +73,24 @@ public abstract class WineUtils {
         final String dllOverridesKey = "Software\\Wine\\DllOverrides";
         final String[] openglLibs = {"opengl32"};
 
-        try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
-            for (String name : direct3dLibs) registryEditor.setStringValue(dllOverridesKey, name, "native,builtin");
-            for (String name : xinputLibs) registryEditor.setStringValue(dllOverridesKey, name, "builtin,native");
-            setWindowMetrics(registryEditor);
-            if (wineInfo.isArm64EC() && !GPUInformation.getRenderer(null,null).contains("Mali")) for(String name: openglLibs) registryEditor.setStringValue(dllOverridesKey, name, "native,builtin");
+        WineRegistryEditor userEditor = new WineRegistryEditor(userRegFile);
+        try (userEditor) {
+            for (String name : direct3dLibs) userEditor.setStringValue(dllOverridesKey, name, "native,builtin");
+            for (String name : xinputLibs) userEditor.setStringValue(dllOverridesKey, name, "builtin,native");
+            setWindowMetrics(userEditor);
+            if (wineInfo.isArm64EC() && !GPUInformation.getRenderer(null,null).contains("Mali")) {
+                for (String name : openglLibs) userEditor.setStringValue(dllOverridesKey, name, "native,builtin");
+            }
         }
+        return systemEditor.wasSuccessful() && userEditor.wasSuccessful();
     }
 
-    public static void overrideWinComponentDlls(Context context, Container container, String identifier, boolean useNative) {
+    public static boolean overrideWinComponentDlls(Context context, Container container, String identifier, boolean useNative) {
         final String dllOverridesKey = "Software\\Wine\\DllOverrides";
         File userRegFile = new File(container.getRootDir(), ".wine/user.reg");
 
-        try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
+        WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile);
+        try (registryEditor) {
             JSONObject wincomponentsJSONObject = new JSONObject(FileUtils.readString(context, "wincomponents/wincomponents.json"));
             JSONArray dlnames = wincomponentsJSONObject.getJSONArray(identifier);
             for (int i = 0; i < dlnames.length(); i++) {
@@ -96,12 +101,17 @@ public abstract class WineUtils {
                 else registryEditor.removeValue(dllOverridesKey, dlname);
             }
         }
-        catch (JSONException e) {}
+        catch (Exception e) {
+            android.util.Log.e("WineUtils", "Failed to update Windows component DLL overrides: " + identifier, e);
+            return false;
+        }
+        return registryEditor.wasSuccessful();
     }
 
-    public static void setWinComponentRegistryKeys(File systemRegFile, String identifier, boolean useNative, Context context) {
+    public static boolean setWinComponentRegistryKeys(File systemRegFile, String identifier, boolean useNative, Context context) {
         if (identifier.equals("directsound")) {
-            try (WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile)) {
+            WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile);
+            try (registryEditor) {
                 final String key64 = "Software\\Classes\\CLSID\\{083863F1-70DE-11D0-BD40-00A0C911CE86}\\Instance\\{E30629D1-27E5-11CE-875D-00608CB78066}";
                 final String key32 = "Software\\Classes\\Wow6432Node\\CLSID\\{083863F1-70DE-11D0-BD40-00A0C911CE86}\\Instance\\{E30629D1-27E5-11CE-875D-00608CB78066}";
 
@@ -121,7 +131,8 @@ public abstract class WineUtils {
             }
         }
         else if (identifier.equals("xaudio")) {
-            try (WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile)) {
+            WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile);
+            try (registryEditor) {
                 if (useNative) {
                     registryEditor.setStringValue("Software\\Classes\\Wow6432Node\\CLSID\\{074B110F-7F58-4743-AEA5-12F1B5074ED}\\InprocServer32", null, "C:\\windows\\syswow64\\xactengine3_5.dll");
                     registryEditor.setStringValue("Software\\Classes\\Wow6432Node\\CLSID\\{0977D092-2D95-4E43-8D42-9DDCC2545ED5}\\InprocServer32", null, "C:\\windows\\syswow64\\xactengine3_4.dll");
@@ -206,7 +217,9 @@ public abstract class WineUtils {
                     registryEditor.setStringValue("Software\\Classes\\Wow6432Node\\CLSID\\{F5CA7B34-8055-42C0-B836-216129EB7E30}\\InprocServer32", null, "C:\\windows\\system32\\xaudio2_2.dll");
                 }
             }
+            return registryEditor.wasSuccessful();
         }
+        return true;
     }
 
 public static void changeServicesStatus(Container container, String startupSelection) {

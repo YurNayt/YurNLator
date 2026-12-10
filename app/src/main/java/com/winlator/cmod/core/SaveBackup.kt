@@ -107,35 +107,98 @@ object SaveBackup {
      */
     @JvmStatic
     @Synchronized
-    fun backup(container: Container, reason: Reason): File? = runCatching {
-        val files = collect(container)
-        if (files.isEmpty()) return null
-        val dir = dirFor(container).apply { mkdirs() }
-        val print = fingerprint(files)
-        val printFile = File(dir, ".last")
-        if (reason != Reason.MANUAL && printFile.isFile && printFile.readText() == print && list(container).isNotEmpty()) return null
-        val name = SimpleDateFormat(STAMP, Locale.US).format(Date()) + "_" + reason.tag + ".zip"
-        val tmp = File(dir, "$name.part")
-        ZipOutputStream(FileOutputStream(tmp).buffered()).use { zip ->
-            val buf = ByteArray(64 * 1024)
-            for ((path, f) in files) {
-                val entry = ZipEntry(path).apply { time = f.lastModified() }
-                runCatching {
-                    FileInputStream(f).use { input ->
-                        zip.putNextEntry(entry)
-                        while (true) { val n = input.read(buf); if (n < 0) break; zip.write(buf, 0, n) }
-                        zip.closeEntry()
-                    }
-                }.onFailure { Log.w(TAG, "skipped $path: ${it.message}") }
+    fun backup(container: Container, reason: Reason): File? {
+        val started = System.nanoTime()
+        var outcome = "failed"
+        var stage = "collect_files_and_fingerprint"
+        var errorType: String? = null
+        try {
+            val (files, print) = timedStage(container.id, stage) {
+                val collected = collect(container)
+                collected to fingerprint(collected)
             }
+            if (files.isEmpty()) {
+                outcome = "skipped_no_files"
+                return null
+            }
+            val dir = dirFor(container).apply { mkdirs() }
+            val printFile = File(dir, ".last")
+            if (reason != Reason.MANUAL && printFile.isFile && printFile.readText() == print && list(container).isNotEmpty()) {
+                outcome = "skipped_unchanged"
+                return null
+            }
+
+            val name = SimpleDateFormat(STAMP, Locale.US).format(Date()) + "_" + reason.tag + ".zip"
+            val tmp = File(dir, "$name.part")
+            stage = "create_zip"
+            val zipSize = timedStage(container.id, stage) {
+                ZipOutputStream(FileOutputStream(tmp).buffered()).use { zip ->
+                    val buf = ByteArray(64 * 1024)
+                    for ((path, file) in files) {
+                        val entry = ZipEntry(path).apply { time = file.lastModified() }
+                        timedEntry(container.id) {
+                            FileInputStream(file).use { input ->
+                                zip.putNextEntry(entry)
+                                while (true) { val n = input.read(buf); if (n < 0) break; zip.write(buf, 0, n) }
+                                zip.closeEntry()
+                            }
+                        }
+                    }
+                }
+                tmp.length()
+            }
+            val out = File(dir, name)
+            stage = "publish_zip"
+            val publishStarted = System.nanoTime()
+            val published = tmp.renameTo(out)
+            Log.i(TAG, "containerId=${container.id} stage=publish_zip duration_ms=${elapsedMs(publishStarted)} " +
+                    "result=${if (published) "ok" else "failed"}" + (if (published) "" else " error=rename_failed"))
+            if (!published) {
+                tmp.delete()
+                outcome = "failed"
+                errorType = "rename_failed"
+                return null
+            }
+            stage = "write_fingerprint"
+            timedStage(container.id, stage) { printFile.writeText(print) }
+            list(container).drop(KEEP).forEach { it.file.delete() }
+            Log.i(TAG, "containerId=${container.id} stage=backup_archive files=${files.size} size_bytes=$zipSize result=ok")
+            outcome = "ok"
+            return out
+        } catch (e: Exception) {
+            errorType = e.javaClass.simpleName
+            Log.w(TAG, "containerId=${container.id} stage=$stage result=failed error=$errorType")
+            return null
+        } finally {
+            Log.i(TAG, "containerId=${container.id} stage=backup_total duration_ms=${elapsedMs(started)} " +
+                    "result=$outcome" + (errorType?.let { " error=$it" } ?: ""))
         }
-        val out = File(dir, name)
-        if (!tmp.renameTo(out)) { tmp.delete(); return null }
-        printFile.writeText(print)
-        list(container).drop(KEEP).forEach { it.file.delete() }
-        Log.i(TAG, "${container.name}: ${files.size} files -> ${out.path}")
-        out
-    }.onFailure { Log.w(TAG, "backup of ${container.name} failed", it) }.getOrNull()
+    }
+
+    private inline fun <T> timedStage(containerId: Int, stage: String, block: () -> T): T {
+        val started = System.nanoTime()
+        var error: String? = null
+        try {
+            return block()
+        } catch (e: Exception) {
+            error = e.javaClass.simpleName
+            throw e
+        } finally {
+            Log.i(TAG, "containerId=$containerId stage=$stage duration_ms=${elapsedMs(started)} " +
+                    "result=${if (error == null) "ok" else "failed"}" + (error?.let { " error=$it" } ?: ""))
+        }
+    }
+
+    private inline fun timedEntry(containerId: Int, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            Log.w(TAG, "containerId=$containerId stage=zip_entry result=skipped error=${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun elapsedMs(startedNanos: Long): Long =
+        ((System.nanoTime() - startedNanos) / 1_000_000L).coerceAtLeast(0L)
 
     /** Background backup (after a game session, before removing a container…). */
     @JvmStatic

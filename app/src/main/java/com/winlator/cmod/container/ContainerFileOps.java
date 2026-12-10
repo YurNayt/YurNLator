@@ -9,11 +9,16 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Locale;
 import java.util.UUID;
 
-/** Small filesystem/configuration operations shared by container duplication and removal. */
+/** Small filesystem operations shared by container recovery and removal. */
 public final class ContainerFileOps {
+    private static final String COPY_STATE_PREFIX = ".container-copy-state-";
+    private static final String COPY_STATE_SUFFIX = ".json";
+
     private ContainerFileOps() {}
 
     public interface DeleteOperation {
@@ -34,21 +39,6 @@ public final class ContainerFileOps {
             if (value != null && value.toLowerCase(Locale.ROOT).equals(expected.toLowerCase(Locale.ROOT))) return true;
         }
         return false;
-    }
-
-    public static JSONObject prepareCopyConfig(JSONObject source, int newId, String newName) throws org.json.JSONException {
-        if (source == null || newId <= 0 || newName == null || newName.trim().isEmpty()) {
-            throw new org.json.JSONException("Invalid container copy identity");
-        }
-        JSONObject copy = new JSONObject(source.toString());
-        copy.put("id", newId);
-        copy.put("name", newName);
-        // Pre-setting legacy container files used the model default implicitly.
-        if (!copy.has("emulator")) copy.put("emulator", Container.DEFAULT_EMULATOR);
-        else if (!(copy.opt("emulator") instanceof String) || copy.optString("emulator").trim().isEmpty()) {
-            throw new org.json.JSONException("Invalid emulator setting");
-        }
-        return copy;
     }
 
     public static boolean writeJsonAtomically(File target, String json) {
@@ -81,39 +71,177 @@ public final class ContainerFileOps {
         }
     }
 
-    public static boolean preservesSettings(JSONObject source, JSONObject saved) {
-        if (source == null || saved == null) return false;
-        java.util.Iterator<String> keys = source.keys();
-        while (keys.hasNext()) {
-            String key = keys.next();
-            if ("id".equals(key) || "name".equals(key)) continue;
-            if (!saved.has(key)) return false;
-            Object before = source.opt(key);
-            Object after = saved.opt(key);
-            if (before == null ? after != null : !before.toString().equals(after != null ? after.toString() : null)) return false;
-        }
-        return true;
+    public interface CopyRecoveryListener {
+        void onRecoveryEvent(String operationId, String event, File path);
     }
 
-    public static boolean publishCopiedDirectory(File temporaryDirectory, File finalDirectory) {
-        File config = temporaryDirectory != null ? new File(temporaryDirectory, ".container") : null;
-        if (temporaryDirectory == null || finalDirectory == null || !temporaryDirectory.isDirectory()
-                || config == null || !config.isFile() || config.length() == 0 || finalDirectory.exists()) return false;
+    public static File createCopyOperationState(File home, int id, String name, String operationId) {
+        if (home == null || id <= 0 || name == null || name.trim().isEmpty() || !isUuid(operationId)) return null;
+        File state = copyOperationState(home, operationId);
+        if (state.exists()) return null;
+        JSONObject data = new JSONObject();
         try {
-            try {
-                Files.move(temporaryDirectory.toPath(), finalDirectory.toPath(), StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporaryDirectory.toPath(), finalDirectory.toPath());
-            }
-            return finalDirectory.isDirectory() && !temporaryDirectory.exists();
-        } catch (Exception e) {
-            return false;
+            data.put("id", id);
+            data.put("operationId", operationId);
+            data.put("name", name);
+            data.put("format", 1);
+        } catch (org.json.JSONException e) {
+            return null;
         }
+        return writeJsonAtomically(state, data.toString()) ? state : null;
+    }
+
+    public static boolean removeCopyOperationState(File state) {
+        if (state == null) return false;
+        if (!state.exists()) return true;
+        return state.isFile() && state.delete() && !state.exists();
+    }
+
+    /**
+     * Recovers only staging trees owned by a valid operation-state file. Unknown or active trees
+     * are left untouched. A final container path is never removed by recovery.
+     */
+    public static int recoverIncompleteCopies(File home, String containerPrefix,
+                                              Collection<String> activeOperationIds,
+                                              DeleteOperation deleteOperation,
+                                              CopyRecoveryListener listener) {
+        if (home == null || containerPrefix == null || deleteOperation == null) return 0;
+        File[] states = home.listFiles((dir, name) -> name.startsWith(COPY_STATE_PREFIX)
+                && name.endsWith(COPY_STATE_SUFFIX));
+        if (states == null) return 0;
+        Set<String> active = activeOperationIds == null ? java.util.Collections.emptySet()
+                : new HashSet<>(activeOperationIds);
+        int recovered = 0;
+        for (File state : states) {
+            String operationId = operationIdFromState(state);
+            try {
+                if (!isUuid(operationId)) {
+                    reportRecovery(listener, operationId, "invalid_state_name", state);
+                    continue;
+                }
+                JSONObject data = new JSONObject(FileUtils.readString(state));
+                int id = data.getInt("id");
+                if (id <= 0 || !operationId.equals(data.getString("operationId"))
+                        || data.optInt("format", -1) != 1) {
+                    reportRecovery(listener, operationId, "invalid_state", state);
+                    continue;
+                }
+                if (active.contains(operationId)) {
+                    reportRecovery(listener, operationId, "active", state);
+                    continue;
+                }
+
+                File canonicalHome = home.getCanonicalFile();
+                File temporary = new File(home, ".container-copy-" + id + "-" + operationId);
+                File target = new File(home, containerPrefix + "-" + id);
+                if (!canonicalHome.equals(temporary.getCanonicalFile().getParentFile())
+                        || !canonicalHome.equals(target.getCanonicalFile().getParentFile())
+                        || !temporary.getName().equals(".container-copy-" + id + "-" + operationId)
+                        || !target.getName().equals(containerPrefix + "-" + id)) {
+                    reportRecovery(listener, operationId, "path_validation_failed", state);
+                    continue;
+                }
+                if (target.exists() || FileUtils.isSymlink(target)) {
+                    if (!temporary.exists() && !FileUtils.isSymlink(temporary) && target.isDirectory()
+                            && hasIdentity(new File(target, ".container"), id, data.getString("name"), true)
+                            && removeCopyOperationState(state)) {
+                        recovered++;
+                        reportRecovery(listener, operationId, "published_state_recovered", state);
+                    } else {
+                        reportRecovery(listener, operationId, "published_target_exists", state);
+                    }
+                    continue;
+                }
+                if (temporary.exists() || FileUtils.isSymlink(temporary)) {
+                    if (!deleteOperation.delete(temporary) || temporary.exists() || FileUtils.isSymlink(temporary)) {
+                        reportRecovery(listener, operationId, "staging_cleanup_failed", temporary);
+                        continue;
+                    }
+                }
+                if (removeCopyOperationState(state)) {
+                    recovered++;
+                    reportRecovery(listener, operationId, "recovered", state);
+                } else {
+                    reportRecovery(listener, operationId, "state_cleanup_failed", state);
+                }
+            } catch (Exception e) {
+                reportRecovery(listener, operationId, "recovery_error_" + e.getClass().getSimpleName(), state);
+            }
+        }
+        return recovered;
+    }
+
+    private static File copyOperationState(File home, String operationId) {
+        return new File(home, COPY_STATE_PREFIX + operationId + COPY_STATE_SUFFIX);
+    }
+
+    private static String operationIdFromState(File state) {
+        String name = state.getName();
+        return name.startsWith(COPY_STATE_PREFIX) && name.endsWith(COPY_STATE_SUFFIX)
+                ? name.substring(COPY_STATE_PREFIX.length(), name.length() - COPY_STATE_SUFFIX.length()) : "";
+    }
+
+    private static boolean isUuid(String value) {
+        try { return value != null && UUID.fromString(value).toString().equalsIgnoreCase(value); }
+        catch (IllegalArgumentException e) { return false; }
+    }
+
+    private static void reportRecovery(CopyRecoveryListener listener, String operationId, String event, File path) {
+        if (listener != null) listener.onRecoveryEvent(operationId, event, path);
+    }
+
+    public interface DeleteStageListener {
+        void onStage(int containerId, String stage, long durationMs, boolean success, String error);
     }
 
     public static boolean deleteAndVerify(File target, DeleteOperation operation) {
+        return deleteAndVerify(0, target, operation, null);
+    }
+
+    public static boolean deleteAndVerify(int containerId, File target, DeleteOperation operation,
+                                          DeleteStageListener listener) {
         if (target == null || operation == null) return false;
-        if (!target.exists() && !FileUtils.isSymlink(target)) return false;
-        return operation.delete(target) && !target.exists() && !FileUtils.isSymlink(target);
+        try {
+            if (!target.exists() && !FileUtils.isSymlink(target)) {
+                reportDeleteStage(listener, containerId, "precheck", 0, false, "path_already_absent");
+                return false;
+            }
+        } catch (RuntimeException e) {
+            reportDeleteStage(listener, containerId, "precheck", 0, false, e.getClass().getSimpleName());
+            return false;
+        }
+
+        long started = System.nanoTime();
+        boolean deleted = false;
+        String deleteError = null;
+        try {
+            deleted = operation.delete(target);
+            if (!deleted) deleteError = "delete_returned_false";
+        } catch (RuntimeException e) {
+            deleteError = e.getClass().getSimpleName();
+        }
+        long deleteDuration = elapsedMs(started);
+        reportDeleteStage(listener, containerId, "recursive_delete", deleteDuration, deleted, deleteError);
+
+        started = System.nanoTime();
+        boolean absent = false;
+        String verifyError = null;
+        try {
+            absent = !target.exists() && !FileUtils.isSymlink(target);
+        } catch (RuntimeException e) {
+            verifyError = e.getClass().getSimpleName();
+        }
+        if (!absent && verifyError == null) verifyError = "path_still_exists";
+        reportDeleteStage(listener, containerId, "verify_absent", elapsedMs(started), absent, verifyError);
+        return deleted && absent;
+    }
+
+    private static long elapsedMs(long startedNanos) {
+        return Math.max(0, (System.nanoTime() - startedNanos) / 1_000_000L);
+    }
+
+    private static void reportDeleteStage(DeleteStageListener listener, int containerId, String stage,
+                                          long durationMs, boolean success, String error) {
+        if (listener != null) listener.onStage(containerId, stage, durationMs, success, error);
     }
 }

@@ -39,6 +39,7 @@ import com.winlator.cmod.core.GpuProfileManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -94,6 +95,7 @@ import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.box64.Box64PresetManager
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.container.ContainerSettingsCopy
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.FileUtils
@@ -160,86 +162,89 @@ private val containerComponentRowsV2 = listOf(
 private class ContainerEditorStateV2(
     context: Context,
     manager: ContainerManager,
-    val editing: Container?
+    val editing: Container?,
+    source: Container? = editing
 ) {
     private val preferredDriver = GpuProfileManager.defaultGraphicsDriverVersion(context)
 
-    var runtime by mutableStateOf(editing?.wineVersion.orEmpty())
-    var name by mutableStateOf(editing?.name ?: "Container-${manager.nextContainerId}")
-    var screen by mutableStateOf(editing?.screenSize ?: Container.DEFAULT_SCREEN_SIZE)
-    var audio by mutableStateOf(editing?.audioDriver ?: Container.DEFAULT_AUDIO_DRIVER)
-    var oboeProfile by mutableStateOf(editing?.getExtra("oboeProfile", "low") ?: "low")
-    var oboeApi by mutableStateOf(editing?.getExtra("oboeApi", "auto") ?: "auto")
-    var oboeAdaptive by mutableStateOf((editing?.getExtra("oboeAdaptive", "1") ?: "1") != "0")
-    var oboeExclusive by mutableStateOf((editing?.getExtra("oboeExclusive", "0") ?: "0") == "1")
+    var runtime by mutableStateOf(source?.wineVersion.orEmpty())
+    var name by mutableStateOf(if (editing != null) editing.name else source?.let { manager.suggestCopyName(it.name) } ?: "Container-${manager.nextContainerId}")
+    var drives by mutableStateOf(source?.let { ContainerSettingsCopy.availableDrives(it.drives) } ?: Container.DEFAULT_DRIVES)
+    var screen by mutableStateOf(source?.screenSize ?: Container.DEFAULT_SCREEN_SIZE)
+    var audio by mutableStateOf(source?.audioDriver ?: Container.DEFAULT_AUDIO_DRIVER)
+    var oboeProfile by mutableStateOf(source?.getExtra("oboeProfile", "low") ?: "low")
+    var oboeApi by mutableStateOf(source?.getExtra("oboeApi", "auto") ?: "auto")
+    var oboeAdaptive by mutableStateOf((source?.getExtra("oboeAdaptive", "1") ?: "1") != "0")
+    var oboeExclusive by mutableStateOf((source?.getExtra("oboeExclusive", "0") ?: "0") == "1")
     var hudMode by mutableIntStateOf(
-        editing?.getExtra("hudMode", if (editing.isShowFPS) "1" else "0")?.toIntOrNull() ?: 0
+        source?.getExtra("hudMode", if (source.isShowFPS) "1" else "0")?.toIntOrNull() ?: 0
     )
-    var showFps by mutableStateOf(editing?.getExtra("hud_show_fps", "true") != "false")
-    var showCpu by mutableStateOf(editing?.getExtra("hud_show_cpu", "true") != "false")
-    var showGpu by mutableStateOf(editing?.getExtra("hud_show_gpu", "true") != "false")
-    var showBatt by mutableStateOf(editing?.getExtra("hud_show_batt", "true") != "false")
-    var showRam by mutableStateOf(editing?.getExtra("hud_show_ram", "true") != "false")
-    var showRenderer by mutableStateOf(editing?.getExtra("hud_show_renderer", "true") != "false")
-    var showGpuName by mutableStateOf(editing?.getExtra("hud_show_gpu_name", "true") != "false")
-    var showCpuTemp by mutableStateOf(editing?.getExtra("hud_show_cpu_temp", "true") != "false")
-    var showBatteryTemp by mutableStateOf(editing?.getExtra("hud_show_battery_temp", "true") != "false")
-    var showChargeState by mutableStateOf(editing?.getExtra("hud_show_charge_state", "true") != "false")
-    var showCpuClock by mutableStateOf(editing?.getExtra("hud_show_cpu_clock", "true") != "false")
-    var showGpuTemp by mutableStateOf(editing?.getExtra("hud_show_gpu_temp", "true") != "false")
-    var showGpuClock by mutableStateOf(editing?.getExtra("hud_show_gpu_clock", "true") != "false")
-    var showLows by mutableStateOf(editing?.getExtra("hud_show_lows", "true") != "false")
+    var showFps by mutableStateOf(source?.getExtra("hud_show_fps", "true") != "false")
+    var showCpu by mutableStateOf(source?.getExtra("hud_show_cpu", "true") != "false")
+    var showGpu by mutableStateOf(source?.getExtra("hud_show_gpu", "true") != "false")
+    var showBatt by mutableStateOf(source?.getExtra("hud_show_batt", "true") != "false")
+    var showRam by mutableStateOf(source?.getExtra("hud_show_ram", "true") != "false")
+    var showRenderer by mutableStateOf(source?.getExtra("hud_show_renderer", "true") != "false")
+    var showGpuName by mutableStateOf(source?.getExtra("hud_show_gpu_name", "true") != "false")
+    var showCpuTemp by mutableStateOf(source?.getExtra("hud_show_cpu_temp", "true") != "false")
+    var showBatteryTemp by mutableStateOf(source?.getExtra("hud_show_battery_temp", "true") != "false")
+    var showChargeState by mutableStateOf(source?.getExtra("hud_show_charge_state", "true") != "false")
+    var showCpuClock by mutableStateOf(source?.getExtra("hud_show_cpu_clock", "true") != "false")
+    var showGpuTemp by mutableStateOf(source?.getExtra("hud_show_gpu_temp", "true") != "false")
+    var showGpuClock by mutableStateOf(source?.getExtra("hud_show_gpu_clock", "true") != "false")
+    var showLows by mutableStateOf(source?.getExtra("hud_show_lows", "true") != "false")
     var locale by mutableStateOf(
-        editing?.getLC_ALL().orEmpty().ifBlank {
-            if (editing == null) {
+        source?.getLC_ALL().orEmpty().ifBlank {
+            if (source == null) {
                 val system = Locale.getDefault()
                 normalizeLocaleValue("${system.language}_${system.country}")
             } else ""
         }
     )
-    var soundFont by mutableStateOf(editing?.getMIDISoundFont().orEmpty())
-    var fullscreen by mutableStateOf(editing?.isFullscreenStretched ?: false)
-    var desktopTheme by mutableStateOf(if (editing?.desktopTheme.orEmpty().startsWith("LIGHT", true)) "Light" else "Dark")
-    var desktopBackground by mutableStateOf(if (editing?.desktopTheme.orEmpty().contains(",COLOR,", true)) "Solid Color" else "Image")
+    var soundFont by mutableStateOf(source?.getMIDISoundFont().orEmpty())
+    var fullscreen by mutableStateOf(source?.isFullscreenStretched ?: false)
+    var desktopTheme by mutableStateOf(if (source?.desktopTheme.orEmpty().startsWith("LIGHT", true)) "Light" else "Dark")
+    var desktopBackground by mutableStateOf(if (source?.desktopTheme.orEmpty().contains(",COLOR,", true)) "Solid Color" else "Image")
     var wallpaperStamp by mutableStateOf(
         WineThemeManager.getUserWallpaperFile(context).takeIf { it.isFile }?.lastModified() ?: 0L
     )
-    var mouseWarp by mutableStateOf(editing?.getExtra("mouseWarpOverride", "disable") ?: "disable")
-    var decoder by mutableStateOf(editing?.getExtra(MediaDecoder.KEY_BACKEND, MediaDecoder.BACKEND_GSTREAMER)?.ifBlank { MediaDecoder.BACKEND_GSTREAMER } ?: MediaDecoder.BACKEND_GSTREAMER)
-    var softwareDecoding by mutableStateOf(editing?.getExtra(MediaDecoder.KEY_SOFTWARE_DECODING, "0") == "1")
+    var mouseWarp by mutableStateOf(source?.getExtra("mouseWarpOverride", "disable") ?: "disable")
+    var decoder by mutableStateOf(source?.getExtra(MediaDecoder.KEY_BACKEND, MediaDecoder.BACKEND_GSTREAMER)?.ifBlank { MediaDecoder.BACKEND_GSTREAMER } ?: MediaDecoder.BACKEND_GSTREAMER)
+    var softwareDecoding by mutableStateOf(source?.getExtra(MediaDecoder.KEY_SOFTWARE_DECODING, "0") == "1")
 
     var renderer by mutableStateOf(
-        if (editing?.isRendererNative == true) "EGL" else "Vulkan"
+        if (source?.isRendererNative == true) "EGL" else "Vulkan"
     )
-    var rendererPresentMode by mutableStateOf(editing?.rendererPresentMode ?: "fifo")
+    var rendererPresentMode by mutableStateOf(source?.rendererPresentMode ?: "fifo")
     /** "x11" / "wayland" (experimental, Bannerlator's compositor). */
-    var displayBackend by mutableStateOf(editing?.getExtra("displayBackend", "x11")?.ifBlank { "x11" } ?: "x11")
-    var rendererDriver by mutableStateOf(editing?.rendererDriverId ?: "system")
-    var filterMode by mutableIntStateOf(editing?.rendererFilterMode ?: 0)
-    var upscalerPower by mutableStateOf(Fsr4NpuManager.resolvePower(editing, null))
-    var upscalerNpuSync by mutableStateOf(Fsr4NpuManager.resolveNpuSync(editing, null))
-    var upscalerMode by mutableStateOf(editing?.getExtra("fsr4NpuMode", com.winlator.cmod.core.Fsr4NpuManager.MODE_OFF) ?: com.winlator.cmod.core.Fsr4NpuManager.MODE_OFF)
-    var upscalerBackend by mutableStateOf(editing?.getExtra("fsr4NpuEngine", com.winlator.cmod.core.Fsr4NpuManager.BACKEND_FSR4_1_LITE_GPU) ?: com.winlator.cmod.core.Fsr4NpuManager.BACKEND_FSR4_1_LITE_GPU)
-    var upscalerSharpness by mutableIntStateOf(editing?.getExtra("fsr4Sharpness", "55")?.toIntOrNull() ?: 55)
-    var surfaceFormat by mutableStateOf(editing?.getSurfaceFormat() ?: "auto")
-    var trueDisplayX by mutableStateOf(editing?.getTrueDisplayX() ?: false)
-    var displayXPerformanceMode by mutableStateOf(editing?.getDisplayXPerformanceMode() ?: true)
-    var displayXPresentAtRefreshRate by mutableStateOf(editing?.getDisplayXPresentAtRefreshRate() ?: true)
+    var displayBackend by mutableStateOf(source?.getExtra("displayBackend", "x11")?.ifBlank { "x11" } ?: "x11")
+    var rendererDriver by mutableStateOf(source?.rendererDriverId ?: "system")
+    var filterMode by mutableIntStateOf(source?.rendererFilterMode ?: 0)
+    var upscalerPower by mutableStateOf(Fsr4NpuManager.resolvePower(source, null))
+    var upscalerNpuSync by mutableStateOf(Fsr4NpuManager.resolveNpuSync(source, null))
+    var upscalerMode by mutableStateOf(source?.getExtra("fsr4NpuMode", com.winlator.cmod.core.Fsr4NpuManager.MODE_OFF) ?: com.winlator.cmod.core.Fsr4NpuManager.MODE_OFF)
+    var upscalerBackend by mutableStateOf(source?.getExtra("fsr4NpuEngine", com.winlator.cmod.core.Fsr4NpuManager.BACKEND_FSR4_1_LITE_GPU) ?: com.winlator.cmod.core.Fsr4NpuManager.BACKEND_FSR4_1_LITE_GPU)
+    var upscalerSharpness by mutableIntStateOf(source?.getExtra("fsr4Sharpness", "55")?.toIntOrNull() ?: 55)
+    var useDisplayX by mutableStateOf(source?.getUseDisplayX() ?: false)
+    var surfaceFormat by mutableStateOf(source?.getSurfaceFormat() ?: "auto")
+    var trueDisplayX by mutableStateOf(source?.getTrueDisplayX() ?: false)
+    var displayXPerformanceMode by mutableStateOf(source?.getDisplayXPerformanceMode() ?: true)
+    var displayXPresentAtRefreshRate by mutableStateOf(source?.getDisplayXPresentAtRefreshRate() ?: true)
 
     var graphicsDriver by mutableStateOf(
-        editing?.graphicsDriver ?: if (preferredDriver == DefaultVersion.WRAPPER_ADRENO) {
+        source?.graphicsDriver ?: if (preferredDriver == DefaultVersion.WRAPPER_ADRENO) {
             "freedreno"
         } else Container.DEFAULT_GRAPHICS_DRIVER
     )
     var graphicsConfig by mutableStateOf(
-        (editing?.graphicsDriverConfig ?: GpuProfileManager.defaultGraphicsDriverConfig(context)).let { original ->
+        (source?.graphicsDriverConfig ?: GpuProfileManager.defaultGraphicsDriverConfig(context)).let { original ->
             if (readConfig(original, "version", ';').isBlank()) writeConfig(original, "version", preferredDriver, ';') else original
         }
     )
     var driverVersion by mutableStateOf(readConfig(graphicsConfig, "version", ';').ifBlank { preferredDriver })
     var rendererDriverFollowsVulkan by mutableStateOf(
-        editing?.getExtra("rendererDriverFollowsVulkan")?.let { it == "1" }
-            ?: (editing == null || editing.rendererDriverId == "system" || editing.rendererDriverId.equals(driverVersion, true))
+        source?.getExtra("rendererDriverFollowsVulkan")?.let { it == "1" }
+            ?: (source == null || source.rendererDriverId == "system" || source.rendererDriverId.equals(driverVersion, true))
     )
     var blacklistedExtensions by mutableStateOf(readConfig(graphicsConfig, "blacklistedExtensions", ';'))
     var vulkanVersion by mutableStateOf(readConfig(graphicsConfig, "vulkanVersion", ';').ifBlank { "1.3" })
@@ -250,59 +255,61 @@ private class ContainerEditorStateV2(
     var disablePresentWait by mutableStateOf(readConfig(graphicsConfig, "disablePresentWait", ';') == "1")
     var resourceType by mutableStateOf(readConfig(graphicsConfig, "resourceType", ';').ifBlank { "auto" })
 
-    var wrapper by mutableStateOf(editing?.dxWrapper ?: Container.DEFAULT_DXWRAPPER)
-    var wrapperConfig by mutableStateOf(editing?.dxWrapperConfig ?: Container.DEFAULT_DXWRAPPERCONFIG)
+    var wrapper by mutableStateOf(source?.dxWrapper ?: Container.DEFAULT_DXWRAPPER)
+    var wrapperConfig by mutableStateOf(source?.dxWrapperConfig ?: Container.DEFAULT_DXWRAPPERCONFIG)
     val dxvkVersion get() = readConfig(wrapperConfig, "version", ',').ifBlank { DefaultVersion.DXVK }
     val vkd3dVersion get() = readConfig(wrapperConfig, "vkd3dVersion", ',').ifBlank { DefaultVersion.VKD3D }
     var ddrawWrapper by mutableStateOf(readConfig(wrapperConfig, "ddrawrapper", ',').ifBlank { "none" })
 
-    var emulator by mutableStateOf(editing?.emulator ?: "FEXCore")
-    var fexVersion by mutableStateOf(editing?.fexCoreVersion ?: DefaultVersion.FEXCORE)
-    var boxVersion by mutableStateOf(editing?.box64Version ?: DefaultVersion.BOX64)
-    var fexPreset by mutableStateOf(editing?.fexCorePreset ?: FEXCorePreset.INTERMEDIATE)
-    var boxPreset by mutableStateOf(editing?.box64Preset ?: Box64Preset.COMPATIBILITY)
+    var emulator by mutableStateOf(source?.emulator ?: "FEXCore")
+    var fexVersion by mutableStateOf(source?.fexCoreVersion ?: DefaultVersion.FEXCORE)
+    var boxVersion by mutableStateOf(source?.box64Version ?: DefaultVersion.BOX64)
+    var fexPreset by mutableStateOf(source?.fexCorePreset ?: FEXCorePreset.INTERMEDIATE)
+    var boxPreset by mutableStateOf(source?.box64Preset ?: Box64Preset.COMPATIBILITY)
 
-    var exclusive by mutableStateOf(editing?.isExclusiveXInput ?: true)
-    var xinput by mutableStateOf(editing?.let { (it.inputType and WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt()) != 0 } ?: true)
-    var dinput by mutableStateOf(editing?.let { (it.inputType and WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()) != 0 } ?: false)
+    var exclusive by mutableStateOf(source?.isExclusiveXInput ?: true)
+    var xinput by mutableStateOf(source?.let { (it.inputType and WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt()) != 0 } ?: true)
+    var dinput by mutableStateOf(source?.let { (it.inputType and WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()) != 0 } ?: false)
     /** GamepadApi container choice: "" auto, "xinput", "both" (sets the old switches above). */
-    var padApi by mutableStateOf(editing?.let { com.winlator.cmod.session.GamepadApi.containerChoice(it) } ?: "")
-    var pcSpeed by mutableStateOf(editing?.let { com.winlator.cmod.inputcontrols.PcInput.containerSpeed(it) }
+    var padApi by mutableStateOf(source?.let { com.winlator.cmod.session.GamepadApi.containerChoice(it) } ?: "")
+    var pcSpeed by mutableStateOf(source?.let { com.winlator.cmod.inputcontrols.PcInput.containerSpeed(it) }
         ?: com.winlator.cmod.inputcontrols.PcInput.DEFAULT_SPEED)
     fun choosePadApi(v: String) {
         padApi = v
         val both = v == com.winlator.cmod.session.GamepadApi.BOTH
         exclusive = !both; xinput = true; dinput = both
     }
-    var syncCpu by mutableStateOf(editing?.isSyncCpuTopology ?: false)
+    var syncCpu by mutableStateOf(source?.isSyncCpuTopology ?: false)
     /** Force SSBS (arm64ec Proton): on unless turned off. */
-    var forceSsbs by mutableStateOf(editing?.getExtra("forceSsbs", "1") != "0")
-    var mangoPreload by mutableStateOf(editing?.getExtra("mangohudPreload", "0") == "1")
+    var forceSsbs by mutableStateOf(source?.getExtra("forceSsbs", "1") != "0")
+    var mangoPreload by mutableStateOf(source?.getExtra("mangohudPreload", "0") == "1")
 
     private val cpuCount = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
     val cpu64 = mutableStateListOf<Boolean>().apply {
-        val set = editing?.getCPUList(true)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet()
+        val set = source?.getCPUList(true)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet()
         repeat(cpuCount) { add(set == null || set.isEmpty() || it.toString() in set) }
     }
     val cpu32 = mutableStateListOf<Boolean>().apply {
-        val set = editing?.getCPUListWoW64(true)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet()
+        val set = source?.getCPUListWoW64(true)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet()
         repeat(cpuCount) { add(set == null || set.isEmpty() || it.toString() in set) }
     }
 
-    var runAsAdmin by mutableStateOf(editing?.let { com.winlator.cmod.session.AdminRun.containerOn(it) } ?: true)
-    var startup by mutableIntStateOf(editing?.startupSelection?.toInt() ?: Container.STARTUP_SELECTION_ESSENTIAL.toInt())
-    var openGlDefaultInitialized by mutableStateOf((editing?.getExtra("openGlDefaultInitialized", "0") ?: "0") == "1")
-    private val initialEnvVars = cleanContainerEnvironment(editing?.envVars ?: GpuProfileManager.defaultEnvVars(context), keepTurnipDebug = editing != null)
+    var runAsAdmin by mutableStateOf(source?.let { com.winlator.cmod.session.AdminRun.containerOn(it) } ?: true)
+    var startup by mutableIntStateOf(source?.startupSelection?.toInt() ?: Container.STARTUP_SELECTION_ESSENTIAL.toInt())
+    var openGlDefaultInitialized by mutableStateOf(
+        if (editing == null && source != null) true else (source?.getExtra("openGlDefaultInitialized", "0") ?: "0") == "1"
+    )
+    private val initialEnvVars = cleanContainerEnvironment(source?.envVars ?: GpuProfileManager.defaultEnvVars(context), keepTurnipDebug = source != null)
     private val shouldAddMesaGlOverride = graphicsDriver.equals("freedreno", true) &&
         envValue(initialEnvVars, "MESA_GL_VERSION_OVERRIDE").isNullOrBlank()
     var autoMesaGlVersionOverride by mutableStateOf(
-        (editing?.getExtra("autoMesaGlVersionOverride", "0") ?: "0") == "1" || shouldAddMesaGlOverride
+        (source?.getExtra("autoMesaGlVersionOverride", "0") ?: "0") == "1" || shouldAddMesaGlOverride
     )
     var envVars by mutableStateOf(
         if (shouldAddMesaGlOverride) envPut(initialEnvVars, "MESA_GL_VERSION_OVERRIDE", "3.3") else initialEnvVars
     )
     val components = mutableStateMapOf<String, Int>().apply {
-        putAll(parseContainerComponentsV2(editing?.winComponents ?: Container.DEFAULT_WINCOMPONENTS))
+        putAll(parseContainerComponentsV2(source?.winComponents ?: Container.DEFAULT_WINCOMPONENTS))
     }
 
     fun graphics(key: String, value: String) {
@@ -354,7 +361,7 @@ private class ContainerEditorStateV2(
     fun fingerprint(): String = listOf(
         name, screen, audio, oboeProfile, oboeApi, oboeAdaptive, oboeExclusive, hudMode, showFps, showCpu, showGpu, showBatt, showRam, showRenderer, showGpuName, showCpuTemp, showBatteryTemp, showChargeState, showCpuClock, showGpuTemp, showGpuClock, showLows, locale, soundFont,
         fullscreen, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp,
-        renderer, rendererPresentMode, rendererDriver, rendererDriverFollowsVulkan, filterMode, upscalerMode, upscalerBackend, upscalerSharpness, surfaceFormat, trueDisplayX, displayBackend,
+        renderer, rendererPresentMode, rendererDriver, rendererDriverFollowsVulkan, filterMode, upscalerMode, upscalerBackend, upscalerSharpness, useDisplayX, surfaceFormat, trueDisplayX, displayBackend,
         displayXPerformanceMode, displayXPresentAtRefreshRate, graphicsDriver, graphicsConfig,
         wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, boxPreset, exclusive, xinput, dinput, padApi, runAsAdmin,
         syncCpu, forceSsbs, mangoPreload, startup, openGlDefaultInitialized, autoMesaGlVersionOverride, envVars,
@@ -363,12 +370,23 @@ private class ContainerEditorStateV2(
 }
 
 @Composable
-internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -> Unit) {
+internal fun ContainerEditorV2(editId: Int?, copyFromId: Int?, onBack: () -> Unit, onCreated: () -> Unit) {
     val context = LocalContext.current
     val manager = remember { ContainerManager(context) }
     val contents = remember { ContentsManager(context).apply { syncContents() } }
     val editing = remember(editId) { editId?.let(manager::getContainerById) }
-    val state = remember(editing?.id) { ContainerEditorStateV2(context, manager, editing) }
+    val copySource = remember(copyFromId) { copyFromId?.let(manager::getContainerById) }
+    if (copyFromId != null && copySource == null) {
+        LaunchedEffect(copyFromId) {
+            Toast.makeText(context, uiStr(R.string.l_cs_container_config_unavailable), Toast.LENGTH_LONG).show()
+            onBack()
+        }
+        return
+    }
+    val initialSettings = copySource ?: editing
+    val state = remember(editing?.id, copySource?.id) {
+        ContainerEditorStateV2(context, manager, editing, initialSettings)
+    }
     val scope = rememberCoroutineScope()
 
     var category by remember { mutableStateOf("General") }
@@ -378,7 +396,16 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     var revision by remember { mutableIntStateOf(0) }
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var creating by remember { mutableStateOf(false) }
+    var creationHandle by remember { mutableStateOf<ContainerManager.ContainerCreationHandle?>(null) }
+    var cancelRequested by remember { mutableStateOf(false) }
 
+    fun cancelCopyOrGoBack() {
+        if (copySource != null && creating) {
+            if (!cancelRequested && creationHandle?.cancel() == true) cancelRequested = true
+        } else onBack()
+    }
+
+    BackHandler(enabled = copySource != null && creating, onBack = ::cancelCopyOrGoBack)
     val runtimeOptions by produceState<List<WineRuntimeOption>>(emptyList(), revision) {
         // Saved data first (instant, offline), then refresh from the network in the background.
         value = loadWineRuntimeOptions(context, allowNetwork = false)
@@ -396,8 +423,8 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         state.runtime.isNotBlank() && WineInfo.fromIdentifier(context, contents, state.runtime).isArm64EC
     }.getOrDefault(false)
 
-    LaunchedEffect(arm64, editing?.id) {
-        if (editing == null) {
+    LaunchedEffect(arm64, editing?.id, copySource?.id) {
+        if (editing == null && copySource == null) {
             if (arm64) {
                 if (state.emulator != "FEXCore" && state.emulator != "WOWBox64") state.emulator = "FEXCore"
                 if (state.boxVersion == DefaultVersion.BOX64) state.boxVersion = DefaultVersion.WOWBOX64
@@ -529,7 +556,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         container.putExtra("fsr4NpuMode", state.upscalerMode)
         container.putExtra("fsr4NpuEngine", state.upscalerBackend)
         container.putExtra("fsr4Sharpness", state.upscalerSharpness.toString())
-        container.setUseDisplayX(false)
+        container.setUseDisplayX(state.useDisplayX)
         container.setSurfaceFormat(state.surfaceFormat)
         container.setTrueDisplayX(state.trueDisplayX)
         container.setDisplayXPerformanceMode(state.displayXPerformanceMode)
@@ -618,9 +645,9 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                 put("dxwrapper", state.wrapper)
                 put("dxwrapperConfig", state.wrapperConfig)
                 put("audioDriver", state.audio)
-                put("emulator", if (arm64) if (state.emulator == "FEXCore") "FEXCore" else "Box64" else "Box64")
+                put("emulator", state.emulator)
                 put("wincomponents", serializeContainerComponentsV2(state.components))
-                put("drives", Container.DEFAULT_DRIVES)
+                put("drives", state.drives)
                 put("showFPS", state.hudMode != 0)
                 put("fullscreenStretched", state.fullscreen)
                 put("exclusiveXInput", state.exclusive)
@@ -661,7 +688,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                     .put("fsr4NpuEngine", state.upscalerBackend)
                     .put("fsr4Sharpness", state.upscalerSharpness.toString())
                     .put("mouseWarpOverride", state.mouseWarp)
-                    .put("useDisplayX", "0")
+                    .put("useDisplayX", if (state.useDisplayX) "1" else "0")
                     .put("surfaceFormat", state.surfaceFormat)
                     .put("trueDisplayX", if (state.trueDisplayX) "1" else "0")
                     .put("displayXPerformanceMode", if (state.displayXPerformanceMode) "1" else "0")
@@ -676,12 +703,33 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                     .put("openGlDefaultInitialized", if (state.openGlDefaultInitialized) "1" else "0")
                     .put("autoMesaGlVersionOverride", if (state.autoMesaGlVersionOverride) "1" else "0"))
             }
-            manager.createContainerAsync(data, contents) { created ->
-                creating = false
-                if (created == null) Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
-                else {
-                    applyMouseWarp(created)
-                    onCreated()
+            val finalData = if (copySource != null) {
+                val sourceConfig = FileUtils.readString(copySource.configFile)
+                if (sourceConfig.isBlank()) throw IllegalStateException("Source container settings could not be read")
+                ContainerSettingsCopy.mergeEdited(JSONObject(sourceConfig), data, state.name.trim().ifBlank { "Container-${manager.nextContainerId}" })
+            } else data
+            if (copySource != null) {
+                creationHandle = manager.createContainerFromSettingsAsync(finalData, contents) { created ->
+                    creating = false
+                    creationHandle = null
+                    if (cancelRequested && created == null) {
+                        cancelRequested = false
+                        onBack()
+                    } else if (created == null) {
+                        Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
+                    } else {
+                        applyMouseWarp(created)
+                        onCreated()
+                    }
+                }
+            } else {
+                manager.createContainerAsync(finalData, contents) { created ->
+                    creating = false
+                    if (created == null) Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
+                    else {
+                        applyMouseWarp(created)
+                        onCreated()
+                    }
                 }
             }
         } catch (_: Exception) {
@@ -747,7 +795,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
         topBar = {
             TopAppBar(
                 title = { Text(if (editing == null) uiStr(R.string.l_ed_new_container) else state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, null) } },
+                navigationIcon = { IconButton(onClick = ::cancelCopyOrGoBack) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
                     CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {
                         GlossaryButton()
@@ -803,7 +851,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                     contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (editing == null && category == "General") item("template") {
+                    if (editing == null && copySource == null && category == "General") item("template") {
                         ContainerTemplateCard(template, onNormal = { template = "normal" }, onSetup = ::applySetupTemplate)
                     }
                     item(category) {
@@ -831,7 +879,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
                     contentPadding = PaddingValues(bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (editing == null && category == "General") item("template") {
+                    if (editing == null && copySource == null && category == "General") item("template") {
                         ContainerTemplateCard(template, onNormal = { template = "normal" }, onSetup = ::applySetupTemplate)
                     }
                     item(category) {

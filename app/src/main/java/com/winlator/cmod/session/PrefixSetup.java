@@ -27,7 +27,7 @@ import java.io.File;
  *  4. Windows components (WinComponentFiles);
  *  5. desktop theme, start menu, drive letters (dosdevices), controller registry keys;
  *  6. Windows services for the startup selection.
- * The container's record of what's installed is saved once at the end.
+ * Installation markers are saved immediately after each step succeeds so a failed step can retry.
  */
 public final class PrefixSetup {
     private final Context context;
@@ -37,13 +37,11 @@ public final class PrefixSetup {
     private final LaunchConfig launch;
     private final ScreenInfo screen;
     private final boolean wayland;
-    private final boolean firstTimeBoot;
     private final OnExtractFileListener listener;
     private final DxWrapperFiles dx;
 
     public PrefixSetup(Context context, ImageFs imageFs, WineInfo wineInfo, Container container, LaunchConfig launch,
-                       ScreenInfo screen, boolean wayland, boolean firstTimeBoot, OnExtractFileListener listener,
-                       DxWrapperFiles dx) {
+                       ScreenInfo screen, boolean wayland, OnExtractFileListener listener, DxWrapperFiles dx) {
         this.dx = dx;
         this.context = context;
         this.imageFs = imageFs;
@@ -52,7 +50,6 @@ public final class PrefixSetup {
         this.launch = launch;
         this.screen = screen;
         this.wayland = wayland;
-        this.firstTimeBoot = firstTimeBoot;
         this.listener = listener;
     }
 
@@ -60,36 +57,48 @@ public final class PrefixSetup {
      * Runs every step. [wrapperId] is DxWrapperFiles.wrapperId(...) of this launch; [env] gets what
      * the steps need at run time (a ddraw wrapper's config file).
      */
-    public void run(String wrapperId, EnvVars env) {
-        boolean changed = false;
+    public boolean run(String wrapperId, EnvVars env) {
         setDisplayDriver();
 
         String imgVersion = String.valueOf(imageFs.getVersion());
-        if (!container.getExtra("imgVersion").equals(imgVersion)) {
-            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, "container_pattern_common.tzst", imageFs.getRootDir());
-            WineUtils.applySystemTweaks(context, wineInfo);
-            container.putExtra("graphicsDriver", null);
-            container.putExtra("desktopTheme", null);
-            container.putExtra("imgVersion", imgVersion);
-            changed = true;
-        }
+        boolean imageReady = PrefixSetupStep.applyIfNeeded(
+                container.getExtra("imgVersion").equals(imgVersion),
+                () -> {
+                    boolean extracted = TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                            "container_pattern_common.tzst", imageFs.getRootDir());
+                    if (!extracted) {
+                        Log.e("PrefixSetup", "Failed to extract common prefix template");
+                        return false;
+                    }
+                    if (!WineUtils.applySystemTweaks(context, wineInfo)) {
+                        Log.e("PrefixSetup", "Failed to apply common Wine registry tweaks");
+                        return false;
+                    }
+                    return true;
+                },
+                () -> saveImageVersion(imgVersion));
+        if (!imageReady) return false;
 
-        if (dx.filesMissing(wrapperId) || !wrapperId.equals(container.getExtra("dxwrapper"))) {
-            dx.install(wrapperId, env);
-            container.putExtra("dxwrapper", wrapperId);
-            changed = true;
-        }
+        boolean dxAlreadyApplied = !dx.filesMissing(wrapperId)
+                && wrapperId.equals(container.getExtra("dxwrapper"));
+        boolean dxReady = PrefixSetupStep.applyIfNeeded(dxAlreadyApplied, () -> {
+            if (dx.install(wrapperId, env)) return true;
+            Log.e("PrefixSetup", "DXWrapper installation failed: " + wrapperId);
+            return false;
+        }, () -> saveMarker("dxwrapper", wrapperId));
+        if (!dxReady) return false;
 
         String wincomponents = launch.getWinComponents();
-        if (!wincomponents.equals(container.getExtra("wincomponents"))) {
-            WinComponentFiles.apply(context, imageFs, container, wincomponents,
-                    container.getExtra("wincomponents", Container.FALLBACK_WINCOMPONENTS), firstTimeBoot, listener,
-                    dx::restoreOriginal);
-            container.putExtra("wincomponents", wincomponents);
-            changed = true;
+        if (!WinComponentFiles.areApplied(container, wincomponents)
+                && !WinComponentFiles.apply(context, imageFs, container, wincomponents, listener, dx::restoreOriginal)) {
+            Log.e("PrefixSetup", "Windows Components installation failed");
+            return false;
         }
+        if (!wincomponents.equals(container.getExtra("wincomponents"))
+                && !saveMarker("wincomponents", wincomponents)) return false;
 
         String desktopTheme = container.getDesktopTheme();
+        boolean changed = false;
         if (!(desktopTheme + "," + screen).equals(container.getExtra("desktopTheme"))) {
             WineThemeManager.apply(context, new WineThemeManager.ThemeInfo(desktopTheme), screen);
             container.putExtra("desktopTheme", desktopTheme + "," + screen);
@@ -113,7 +122,39 @@ public final class PrefixSetup {
             container.putExtra("startupSelection", startup + ":rpc");
             changed = true;
         }
-        if (changed) container.saveData();
+        if (changed && !container.saveData()) {
+            Log.e("PrefixSetup", "Could not save prefix setup metadata");
+            return false;
+        }
+        return true;
+    }
+
+    private boolean saveImageVersion(String version) {
+        String oldImage = container.getExtra("imgVersion");
+        String oldGraphics = container.getExtra("graphicsDriver");
+        String oldTheme = container.getExtra("desktopTheme");
+        container.putExtra("graphicsDriver", null);
+        container.putExtra("desktopTheme", null);
+        container.putExtra("imgVersion", version);
+        if (container.saveData()) return true;
+        restoreExtra("imgVersion", oldImage);
+        restoreExtra("graphicsDriver", oldGraphics);
+        restoreExtra("desktopTheme", oldTheme);
+        Log.e("PrefixSetup", "Could not save common prefix template version");
+        return false;
+    }
+
+    private boolean saveMarker(String key, String value) {
+        String oldValue = container.getExtra(key);
+        container.putExtra(key, value);
+        if (container.saveData()) return true;
+        restoreExtra(key, oldValue);
+        Log.e("PrefixSetup", "Could not save setup marker " + key);
+        return false;
+    }
+
+    private void restoreExtra(String key, String oldValue) {
+        container.putExtra(key, oldValue.isEmpty() ? null : oldValue);
     }
 
     /** X11, or Wayland with winex11.drv set aside (renamed back when X11 is used again). */

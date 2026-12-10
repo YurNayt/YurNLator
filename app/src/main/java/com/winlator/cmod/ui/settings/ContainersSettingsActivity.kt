@@ -156,16 +156,7 @@ class ContainersSettingsActivity : AppCompatActivity() {
     }
 
     private fun duplicateContainer(id: Int) {
-        val manager = ContainerManager(this)
-        val container = manager.getContainerById(id) ?: return
-        manager.duplicateContainerAsync(container) { duplicate ->
-            refresh()
-            Toast.makeText(
-                this,
-                if (duplicate != null) uiStr(R.string.l_cs_container_duplicated) else uiStr(R.string.l_cs_container_duplicate_failed),
-                Toast.LENGTH_LONG
-            ).show()
-        }
+        openFragment(ContainerCreateComposeFragment.forCopy(id))
     }
 
     private fun removeContainer(id: Int) {

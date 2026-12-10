@@ -22,6 +22,7 @@ public class WineRegistryEditor implements Closeable {
     private final File file;
     private final File cloneFile;
     private boolean modified = false;
+    private boolean successful = true;
     private boolean createKeyIfNotExist = true;
     private int lastParentKeyPosition = 0;
     private String lastParentKey = "";
@@ -47,10 +48,11 @@ public class WineRegistryEditor implements Closeable {
         cloneFile = FileUtils.createTempFile(file.getParentFile(), FileUtils.getBasename(file.getPath()));
         if (!file.isFile()) {
             try {
-                cloneFile.createNewFile();
+                if (!cloneFile.createNewFile()) successful = false;
             } catch (IOException e) {
+                successful = false;
             }
-        } else FileUtils.copy(file, cloneFile);
+        } else if (!FileUtils.copy(file, cloneFile)) successful = false;
     }
 
     private static String escape(String str) {
@@ -71,9 +73,12 @@ public class WineRegistryEditor implements Closeable {
     @Override
     public void close() {
         if (modified && cloneFile.exists()) {
-            cloneFile.renameTo(file);
-        } else cloneFile.delete();
+            if (!cloneFile.renameTo(file)) successful = false;
+        } else if (cloneFile.exists() && !cloneFile.delete()) successful = false;
     }
+
+    /** Whether opening, editing and committing this registry file completed successfully. */
+    public boolean wasSuccessful() { return successful; }
 
     private void resetLastParentKeyPositionIfNeed(String newKey) {
         int lastIndex = newKey.lastIndexOf("\\");
@@ -124,14 +129,17 @@ public class WineRegistryEditor implements Closeable {
             while ((length = reader.read(buffer)) != -1) writer.write(buffer, 0, length);
             success = true;
         } catch (IOException e) {
+            successful = false;
         }
 
         if (success) {
             modified = true;
-            tempFile.renameTo(cloneFile);
-            return new Location(offset, totalLength, totalLength);
+            if (tempFile.renameTo(cloneFile)) return new Location(offset, totalLength, totalLength);
+            successful = false;
+            return null;
         } else {
-            tempFile.delete();
+            successful = false;
+            if (tempFile.exists() && !tempFile.delete()) successful = false;
             return null;
         }
     }
@@ -196,7 +204,9 @@ public class WineRegistryEditor implements Closeable {
         try (BufferedReader reader = new BufferedReader(new FileReader(cloneFile), StreamUtils.BUFFER_SIZE)) {
             reader.skip(valueLocation.start);
             success = reader.read(buffer) == buffer.length;
+            if (!success) this.successful = false;
         } catch (IOException e) {
+            this.successful = false;
         }
         return success ? unescape(new String(buffer)) : null;
     }
@@ -237,12 +247,16 @@ public class WineRegistryEditor implements Closeable {
             while ((length = reader.read(buffer)) != -1) writer.write(buffer, 0, length);
             success = true;
         } catch (IOException e) {
+            successful = false;
         }
 
         if (success) {
             modified = true;
-            tempFile.renameTo(cloneFile);
-        } else tempFile.delete();
+            if (!tempFile.renameTo(cloneFile)) successful = false;
+        } else {
+            successful = false;
+            if (tempFile.exists() && !tempFile.delete()) successful = false;
+        }
     }
 
     public void removeValue(String key, String name) {
@@ -295,12 +309,16 @@ public class WineRegistryEditor implements Closeable {
             while ((length = reader.read(buffer)) != -1) writer.write(buffer, 0, length);
             success = true;
         } catch (IOException e) {
+            successful = false;
         }
 
         if (success) {
             modified = true;
-            tempFile.renameTo(cloneFile);
-        } else tempFile.delete();
+            if (!tempFile.renameTo(cloneFile)) successful = false;
+        } else {
+            successful = false;
+            if (tempFile.exists() && !tempFile.delete()) successful = false;
+        }
         return success;
     }
 
@@ -345,6 +363,7 @@ public class WineRegistryEditor implements Closeable {
             if (end == -1) end = totalLength - 1;
             return start != -1 ? new Location(offset, start, end) : null;
         } catch (IOException e) {
+            successful = false;
             return null;
         }
     }
@@ -392,6 +411,7 @@ public class WineRegistryEditor implements Closeable {
             if (end == -1) end = totalLength - 1;
             return start != -1 ? new Location(keyLocation.start + offset, keyLocation.start + start, keyLocation.start + end) : null;
         } catch (IOException e) {
+            successful = false;
             return null;
         }
     }

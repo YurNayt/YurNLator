@@ -262,7 +262,7 @@
     <string name="l_ctr_add_container">Add container</string>
     <string name="l_ctr_no_containers_yet">No containers yet</string>
     <string name="l_ctr_create_a_container_to_prepare_your">Create a container to prepare your first Windows environment.</string>
-    <string name="l_ctr_duplicate">Duplicate</string>
+    <string name="l_ctr_duplicate">Create from settings</string>
     <string name="l_ctr_remove">Remove</string>
     <string name="l_ctr_container_info">Container info</string>
     <string name="l_ic_bindings_1_s">Bindings: %1$s</string>
@@ -916,9 +916,8 @@
     <string name="l_crash_share">Share</string>
     <string name="l_crash_send_the_crash_report">Send the crash report</string>
     <string name="l_cs_1_s_and_its_container_files">%1$s and its container files will be deleted.</string>
-    <string name="l_cs_container_duplicated">Container duplicated</string>
     <string name="l_cs_remove_container">Remove container?</string>
-    <string name="l_cs_container_duplicate_failed">Container could not be copied</string>
+    <string name="l_cs_container_activation_failed">Could not activate this container.</string>
     <string name="l_cs_container_remove_failed">Container could not be removed</string>
     <string name="l_cs_container_config_unavailable">Configuration is damaged. Launching and editing are unavailable.</string>
     <string name="l_cs_container_removed">Container removed</string>
@@ -1254,5 +1253,6 @@
     <string name="affinity_unknown">Unknown</string>
     <string name="affinity_count">%1$d of %2$d selected</string>
     <string name="component_downloads">Component downloads</string>
+    <string name="l_sc_prefix_setup_failed">Prefix setup failed. Try launching again to retry the incomplete step.</string>
     <string name="l_sc_runtime_prepare_failed">Could not prepare the container for %1$s.</string>
 </resources>

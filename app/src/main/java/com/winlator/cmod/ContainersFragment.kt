@@ -129,19 +129,8 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
         }
     }
 
-    override fun onDuplicate(containerId: Int) {
-        val ctx = requireContext()
-        val manager = ContainerManager(ctx)
-        val container = manager.getContainerById(containerId) ?: return
-        manager.duplicateContainerAsync(container) { duplicate ->
-            refresh()
-            Toast.makeText(
-                ctx,
-                if (duplicate != null) uiStr(R.string.l_cs_container_duplicated) else uiStr(R.string.l_cs_container_duplicate_failed),
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
+    override fun onDuplicate(containerId: Int) =
+        openEditor(ContainerCreateComposeFragment.forCopy(containerId))
 
     override fun onRemove(containerId: Int) {
         val ctx = requireContext()

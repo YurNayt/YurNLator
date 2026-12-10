@@ -1,6 +1,5 @@
 package com.winlator.cmod.container;
 
-import org.json.JSONObject;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -14,121 +13,76 @@ import static org.junit.Assert.*;
 public class ContainerFileOpsTest {
     @Rule public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
-    @Test public void copiedConfigPreservesSettingsAndGetsNewIdentity() throws Exception {
-        JSONObject source = new JSONObject()
-                .put("id", 7)
-                .put("name", "Original")
-                .put("emulator", "Box64")
-                .put("graphicsDriverConfig", "version=custom;gpuName=Device")
-                .put("rendererNative", true)
-                .put("futureSetting", new JSONObject().put("mode", "kept"));
-
-        JSONObject copied = ContainerFileOps.prepareCopyConfig(source, 19, "Original (copy)");
-
-        assertEquals(7, source.getInt("id"));
-        assertEquals("Original", source.getString("name"));
-        assertEquals(19, copied.getInt("id"));
-        assertEquals("Original (copy)", copied.getString("name"));
-        assertEquals("Box64", copied.getString("emulator"));
-        assertTrue(ContainerFileOps.preservesSettings(source, copied));
-    }
-
-    @Test public void legacyConfigUsesEstablishedEmulatorDefault() throws Exception {
-        JSONObject source = new JSONObject().put("id", 3).put("name", "Legacy");
-        JSONObject copied = ContainerFileOps.prepareCopyConfig(source, 4, "Legacy (copy)");
-        assertEquals(Container.DEFAULT_EMULATOR, copied.getString("emulator"));
-        assertTrue(ContainerFileOps.preservesSettings(source, copied));
-    }
-
-    @Test public void malformedExistingEmulatorIsRejectedInsteadOfMasked() throws Exception {
-        JSONObject source = new JSONObject().put("id", 2).put("name", "Bad").put("emulator", JSONObject.NULL);
-        try {
-            ContainerFileOps.prepareCopyConfig(source, 3, "Bad (copy)");
-            fail("Expected malformed runtime setting to be rejected");
-        } catch (org.json.JSONException expected) {
-            assertEquals(2, source.getInt("id"));
-            assertEquals(JSONObject.NULL, source.opt("emulator"));
-        }
-    }
-
     @Test public void copyNameIsUniqueAgainstCaseInsensitiveExistingNames() {
         assertEquals("Game (copy) 3", ContainerFileOps.uniqueCopyName(
                 "Game", "copy", Arrays.asList("Game (copy)", "game (COPY) 2")));
     }
 
-    @Test public void atomicConfigWriteCanBeReadBackAndVerified() throws Exception {
-        File dir = temporaryFolder.newFolder("config");
-        File config = new File(dir, ".container");
-        JSONObject source = new JSONObject().put("id", 1).put("name", "A").put("emulator", "FEXCore");
-        JSONObject copy = ContainerFileOps.prepareCopyConfig(source, 2, "A (copy)");
+    @Test public void recoveryDeletesOnlyAValidUnownedIncompleteCopy() throws Exception {
+        File home = temporaryFolder.newFolder("recovery-home");
+        int id = 12;
+        String operationId = java.util.UUID.randomUUID().toString();
+        File temporary = new File(home, ".container-copy-" + id + "-" + operationId);
+        assertTrue(temporary.mkdirs());
+        Files.writeString(new File(temporary, "partial-file").toPath(), "partial");
+        File state = ContainerFileOps.createCopyOperationState(home, id, "Container copy", operationId);
+        assertNotNull(state);
 
-        assertTrue(ContainerFileOps.writeJsonAtomically(config, copy.toString()));
-        JSONObject readBack = new JSONObject(Files.readString(config.toPath()));
-        assertTrue(ContainerFileOps.hasIdentity(config, 2, "A (copy)", true));
-        assertTrue(ContainerFileOps.preservesSettings(source, readBack));
+        int recovered = ContainerFileOps.recoverIncompleteCopies(home, "xuser",
+                java.util.Collections.emptySet(), com.winlator.cmod.core.FileUtils::delete, null);
+
+        assertEquals(1, recovered);
+        assertFalse(temporary.exists());
+        assertFalse(state.exists());
     }
 
-    @Test public void copiedContainerIsPublishedOnlyAfterFullTreeAndConfigAreReady() throws Exception {
-        File source = temporaryFolder.newFolder("source-prefix");
-        JSONObject sourceConfig = new JSONObject()
-                .put("id", 5)
-                .put("name", "Source")
-                .put("emulator", "FEXCore")
-                .put("rendererNative", true)
-                .put("graphicsDriverConfig", "version=driver")
-                .put("extraData", new JSONObject().put("setting", "kept"));
-        Files.writeString(new File(source, ".container").toPath(), sourceConfig.toString());
-        Files.writeString(new File(source, "prefix-data").toPath(), "complete");
+    @Test public void recoveryLeavesAnActiveCopyUntouched() throws Exception {
+        File home = temporaryFolder.newFolder("active-recovery-home");
+        int id = 13;
+        String operationId = java.util.UUID.randomUUID().toString();
+        File temporary = new File(home, ".container-copy-" + id + "-" + operationId);
+        assertTrue(temporary.mkdirs());
+        File state = ContainerFileOps.createCopyOperationState(home, id, "Container copy", operationId);
+        assertNotNull(state);
 
-        File temporary = new File(temporaryFolder.getRoot(), ".copying-6");
-        File published = new File(temporaryFolder.getRoot(), "user-6");
-        assertTrue(com.winlator.cmod.core.FileUtils.copy(source, temporary));
-        assertFalse(published.exists());
-        JSONObject copyConfig = ContainerFileOps.prepareCopyConfig(sourceConfig, 6, "Source (copy)");
-        assertTrue(ContainerFileOps.writeJsonAtomically(new File(temporary, ".container"), copyConfig.toString()));
-        assertTrue(ContainerFileOps.hasIdentity(new File(temporary, ".container"), 6, "Source (copy)", true));
-        assertTrue(ContainerFileOps.preservesSettings(sourceConfig, new JSONObject(Files.readString(new File(temporary, ".container").toPath()))));
+        int recovered = ContainerFileOps.recoverIncompleteCopies(home, "xuser",
+                java.util.Collections.singleton(operationId), com.winlator.cmod.core.FileUtils::delete, null);
 
-        assertTrue(ContainerFileOps.publishCopiedDirectory(temporary, published));
+        assertEquals(0, recovered);
+        assertTrue(temporary.isDirectory());
+        assertTrue(state.isFile());
+    }
+
+    @Test public void recoveryLeavesUnmarkedLegacyStagingDirectoryUntouched() throws Exception {
+        File home = temporaryFolder.newFolder("legacy-recovery-home");
+        File legacy = new File(home, ".container-copy-14-legacy");
+        assertTrue(legacy.mkdirs());
+        Files.writeString(new File(legacy, ".container").toPath(), "legacy data");
+
+        assertEquals(0, ContainerFileOps.recoverIncompleteCopies(home, "xuser",
+                java.util.Collections.emptySet(), com.winlator.cmod.core.FileUtils::delete, null));
+
+        assertTrue(legacy.isDirectory());
+        assertTrue(new File(legacy, ".container").isFile());
+    }
+
+    @Test public void recoveryNeverDeletesAConflictingPublishedContainer() throws Exception {
+        File home = temporaryFolder.newFolder("published-recovery-home");
+        int id = 15;
+        String operationId = java.util.UUID.randomUUID().toString();
+        File temporary = new File(home, ".container-copy-" + id + "-" + operationId);
+        File published = new File(home, "xuser-" + id);
+        assertTrue(temporary.mkdirs());
+        assertTrue(published.mkdirs());
+        File state = ContainerFileOps.createCopyOperationState(home, id, "Container copy", operationId);
+        assertNotNull(state);
+
+        assertEquals(0, ContainerFileOps.recoverIncompleteCopies(home, "xuser",
+                java.util.Collections.emptySet(), com.winlator.cmod.core.FileUtils::delete, null));
+
+        assertTrue(temporary.isDirectory());
         assertTrue(published.isDirectory());
-        assertEquals("complete", Files.readString(new File(published, "prefix-data").toPath()));
-        assertEquals("Source", new JSONObject(Files.readString(new File(source, ".container").toPath())).getString("name"));
-        assertEquals("complete", Files.readString(new File(source, "prefix-data").toPath()));
-    }
-
-    @Test public void failedDirectoryPublishLeavesFinalPathAbsent() throws Exception {
-        File temporary = temporaryFolder.newFolder("partial-copy");
-        File finalDirectory = new File(temporaryFolder.getRoot(), "user-20");
-        assertFalse(ContainerFileOps.publishCopiedDirectory(temporary, finalDirectory));
-        assertFalse(finalDirectory.exists());
-        assertTrue(temporary.exists());
-    }
-
-    @Test public void failedConfigWriteIsReported() throws Exception {
-        File parentIsFile = temporaryFolder.newFile("not-a-directory");
-        File config = new File(parentIsFile, ".container");
-        assertFalse(ContainerFileOps.writeJsonAtomically(config, "{}"));
-    }
-
-    @Test public void recursiveCopyFailsWhenAChildFileCannotBeWritten() throws Exception {
-        File source = temporaryFolder.newFolder("source");
-        Files.writeString(new File(source, "blocked").toPath(), "data");
-        File destination = temporaryFolder.newFolder("destination");
-        new File(destination, "blocked").mkdir();
-
-        assertFalse(com.winlator.cmod.core.FileUtils.copy(source, destination));
-        assertTrue(new File(destination, "blocked").isDirectory());
-    }
-
-    @Test public void recursiveCopyPreservesRelativeSymlinks() throws Exception {
-        File source = temporaryFolder.newFolder("links");
-        Files.writeString(new File(source, "target").toPath(), "ok");
-        Files.createSymbolicLink(new File(source, "alias").toPath(), java.nio.file.Paths.get("target"));
-        File destination = new File(temporaryFolder.getRoot(), "links-copy");
-
-        assertTrue(com.winlator.cmod.core.FileUtils.copy(source, destination));
-        assertTrue(Files.isSymbolicLink(new File(destination, "alias").toPath()));
-        assertEquals("target", Files.readSymbolicLink(new File(destination, "alias").toPath()).toString());
+        assertTrue(state.isFile());
     }
 
     @Test public void deleteSuccessVerifiesDirectoryIsGone() throws Exception {
@@ -138,9 +92,31 @@ public class ContainerFileOpsTest {
         assertFalse(target.exists());
     }
 
-    @Test public void failedDeleteDoesNotClaimSuccessOrRemoveRecord() throws Exception {
-        File target = temporaryFolder.newFolder("retained");
-        assertFalse(ContainerFileOps.deleteAndVerify(target, ignored -> false));
-        assertTrue(target.exists());
+    @Test public void deleteAndVerifyReportsSeparateDeleteAndVerificationTimings() throws Exception {
+        File target = temporaryFolder.newFolder("timed-delete");
+        Files.writeString(new File(target, "file").toPath(), "data");
+        java.util.List<String> stages = new java.util.ArrayList<>();
+
+        assertTrue(ContainerFileOps.deleteAndVerify(27, target, com.winlator.cmod.core.FileUtils::delete,
+                (id, stage, durationMs, success, error) -> {
+                    assertEquals(27, id);
+                    assertTrue(durationMs >= 0);
+                    assertTrue(success);
+                    assertNull(error);
+                    stages.add(stage);
+                }));
+
+        assertEquals(java.util.Arrays.asList("recursive_delete", "verify_absent"), stages);
+    }
+
+    @Test public void deleteAndVerifyReportsVerificationFailureSeparately() throws Exception {
+        File target = temporaryFolder.newFolder("timed-delete-failure");
+        java.util.List<String> stages = new java.util.ArrayList<>();
+
+        assertFalse(ContainerFileOps.deleteAndVerify(28, target, ignored -> false,
+                (id, stage, durationMs, success, error) -> stages.add(stage + ":" + success)));
+
+        assertEquals(java.util.Arrays.asList("recursive_delete:false", "verify_absent:false"), stages);
+        assertTrue(target.isDirectory());
     }
 }

@@ -31,6 +31,8 @@ import java.net.URLDecoder;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Stack;
 import java.util.UUID;
@@ -153,6 +155,10 @@ public abstract class FileUtils {
     }
 
     public static boolean copy(File srcFile, File dstFile, Callback<File> callback) {
+        return copyTreeEntry(srcFile, dstFile, callback);
+    }
+
+    private static boolean copyTreeEntry(File srcFile, File dstFile, Callback<File> callback) {
         if (srcFile == null || dstFile == null || (!srcFile.exists() && !isSymlink(srcFile))) return false;
         if (isSymlink(srcFile)) {
             try {
@@ -174,7 +180,7 @@ public abstract class FileUtils {
             if (filenames == null) return false;
             for (String filename : filenames) {
                 File source = new File(srcFile, filename);
-                if (!copy(source, new File(dstFile, filename), callback)) {
+                if (!copyTreeEntry(source, new File(dstFile, filename), callback)) {
                     Log.e(TAG, "Failed to copy directory entry: " + source.getAbsolutePath());
                     return false;
                 }
@@ -182,7 +188,11 @@ public abstract class FileUtils {
             return true;
         } else {
             File parent = dstFile.getParentFile();
-            if (!srcFile.isFile() || (parent != null && !parent.exists() && !parent.mkdirs())) return false;
+            if (!srcFile.isFile()) {
+                Log.e(TAG, "Unsupported filesystem object (" + fileType(srcFile) + "): " + srcFile.getAbsolutePath());
+                return false;
+            }
+            if (parent != null && !parent.exists() && !parent.mkdirs()) return false;
 
             try (FileChannel inChannel = (new FileInputStream(srcFile)).getChannel();
                  FileChannel outChannel = (new FileOutputStream(dstFile)).getChannel()) {
@@ -202,6 +212,17 @@ public abstract class FileUtils {
                 return false;
             }
         }
+    }
+
+    private static String fileType(File file) {
+        try {
+            BasicFileAttributes attributes = Files.readAttributes(file.toPath(), BasicFileAttributes.class,
+                    LinkOption.NOFOLLOW_LINKS);
+            if (attributes.isOther()) return "special";
+            if (attributes.isDirectory()) return "directory";
+            if (attributes.isSymbolicLink()) return "symbolic-link";
+        } catch (IOException ignored) {}
+        return "not-a-regular-file";
     }
 
     public static boolean copy(Context context, Object src, File dstFile, Callback<File> callback) {

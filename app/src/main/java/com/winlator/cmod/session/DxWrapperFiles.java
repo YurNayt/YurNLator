@@ -88,7 +88,8 @@ public final class DxWrapperFiles {
     }
 
     /** Puts the wrapper's DLLs into system32 / syswow64. [envVars] gets what a ddraw wrapper needs. */
-    public void install(String wrapperId, EnvVars envVars) {
+    public boolean install(String wrapperId, EnvVars envVars) {
+        boolean success = true;
         if (wrapperId.contains("dxvk")) {
             Log.d(TAG, "Extracting DXVK wrapper files: " + wrapperId);
             String[] parts = wrapperId.split(";");
@@ -99,49 +100,58 @@ public final class DxWrapperFiles {
             ContentProfile dxvkProfile = contentsManager.getProfileByEntryName(dxvkWrapper);
             if (dxvkProfile != null) {
                 Log.d(TAG, "Applying user-defined DXVK content profile: " + dxvkWrapper);
-                contentsManager.applyContent(dxvkProfile);
+                success &= contentsManager.applyContent(dxvkProfile);
             } else {
                 Log.d(TAG, "Extracting fallback DXVK .tzst archive: " + dxvkWrapper);
-                extract("dxwrapper/" + dxvkWrapper + ".tzst");
+                success &= extract("dxwrapper/" + dxvkWrapper + ".tzst");
                 if (compareVersion(dxvkWrapper, "2.4") < 0) {
                     Log.d(TAG, "Extracting d8vk as part of DXVK version " + dxvkWrapper);
-                    extract("dxwrapper/d8vk-" + DefaultVersion.D8VK + ".tzst");
+                    success &= extract("dxwrapper/d8vk-" + DefaultVersion.D8VK + ".tzst");
                 }
             }
 
             if (vkd3dWrapper.contains("None")) {
                 Log.d(TAG, "No VKD3D selected, restoring original d3d12");
-                restoreOriginal("d3d12.dll", "d3d12core.dll");
+                success &= restoreOriginal("d3d12.dll", "d3d12core.dll");
             } else {
                 ContentProfile vkd3dProfile = contentsManager.getProfileByEntryName(vkd3dWrapper);
                 if (vkd3dProfile != null) {
                     Log.d(TAG, "Applying user-defined VKD3D content profile: " + vkd3dWrapper);
-                    contentsManager.applyContent(vkd3dProfile);
+                    success &= contentsManager.applyContent(vkd3dProfile);
                 } else {
                     Log.d(TAG, "Extracting fallback VKD3D .tzst archive: " + vkd3dWrapper);
-                    extract("dxwrapper/" + vkd3dWrapper + ".tzst");
+                    success &= extract("dxwrapper/" + vkd3dWrapper + ".tzst");
                 }
             }
 
             Log.d(TAG, "Extracting nglide wrapper");
-            extract("ddrawrapper/nglide.tzst");
+            success &= extract("ddrawrapper/nglide.tzst");
 
-            if (ddrawrapper.contains("None")) {
+            if (DdrawWrapperSetup.isNone(ddrawrapper)) {
                 Log.d(TAG, "No DDraw wrapper selected, restoring original ddraw files");
-                restoreOriginal("ddraw.dll", "d3dimm.dll");
-            } else if (ddrawrapper.equals("d7vk")) {
-                applyD7vk();
+            } else if (DdrawWrapperSetup.isD7vk(ddrawrapper)) {
+                Log.d(TAG, "Applying D7VK DDraw wrapper");
             } else {
-                if (ddrawrapper.equals("cnc-ddraw"))
+                if ("cnc-ddraw".equalsIgnoreCase(ddrawrapper))
                     envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
                 Log.d(TAG, "Extracting ddrawrapper " + ddrawrapper);
-                extract("ddrawrapper/" + ddrawrapper + ".tzst");
             }
-            Log.d(TAG, "Finished DXVK wrapper files: " + wrapperId);
+            success &= DdrawWrapperSetup.apply(ddrawrapper, new DdrawWrapperSetup.Actions() {
+                @Override public boolean restoreOriginal() {
+                    return DxWrapperFiles.this.restoreOriginal("ddraw.dll", "d3dimm.dll");
+                }
+                @Override public boolean applyD7vk() { return DxWrapperFiles.this.applyD7vk(); }
+                @Override public boolean extract(String archive) { return DxWrapperFiles.this.extract(archive); }
+            });
+            Log.d(TAG, "Finished DXVK wrapper files: " + wrapperId + " success=" + success);
         } else if (wrapperId.contains("wined3d")) {
             Log.d(TAG, "Restoring original DLL files for wined3d");
-            restoreOriginal(ALL_DLLS);
+            success &= restoreOriginal(ALL_DLLS);
+        } else {
+            Log.e(TAG, "Unknown DX wrapper id: " + wrapperId);
+            success = false;
         }
+        return success;
     }
 
     /**
@@ -149,28 +159,39 @@ public final class DxWrapperFiles {
      * DLLs live, and Wine's own ddraw.dll next to it as ddraw_.dll (it hands the 2D / DirectDraw
      * part to Wine's).
      */
-    private void applyD7vk() {
+    private boolean applyD7vk() {
         Log.d(TAG, "Extracting D7VK");
-        extract("ddrawrapper/d7vk.tzst");
+        boolean success = extract("ddrawrapper/d7vk.tzst");
         File dir = new File(windowsDir, wineInfo.isWin64() ? "syswow64" : "system32");
         File builtin = new File(imageFs.getWinePath() + "/lib/wine/i386-windows/ddraw.dll");
-        if (!builtin.isFile() || !FileUtils.copy(builtin, new File(dir, "ddraw_.dll")))
-            Log.e(TAG, "D7VK: Wine's ddraw.dll not found at " + builtin);
+        File target = new File(dir, "ddraw_.dll");
+        if (!builtin.isFile() || !OriginalDllRestorer.copyAndVerify(builtin, target, FileUtils::copy)) {
+            Log.e(TAG, "D7VK: Wine's ddraw.dll not found or could not be copied from " + builtin);
+            success = false;
+        }
+        return success;
     }
 
-    private void extract(String asset) {
-        TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, asset, windowsDir, listener);
+    private boolean extract(String asset) {
+        return TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, asset, windowsDir, listener);
     }
 
-    /** Copies Wine's own DLLs back into system32 / syswow64. */
-    public void restoreOriginal(String... dlls) {
+    /** Copies Wine's own DLLs back into system32 / syswow64, removing wrappers when Wine lacks a DLL. */
+    public boolean restoreOriginal(String... dlls) {
         File system32dlls = new File(imageFs.getWinePath() + (wineInfo.isArm64EC()
                 ? "/lib/wine/aarch64-windows" : "/lib/wine/x86_64-windows"));
         File syswow64dlls = new File(imageFs.getWinePath() + "/lib/wine/i386-windows");
+        boolean success = true;
         for (String dll : dlls) {
-            FileUtils.copy(new File(system32dlls, dll), new File(windowsDir, "system32/" + dll));
-            FileUtils.copy(new File(syswow64dlls, dll), new File(windowsDir, "syswow64/" + dll));
+            success &= restoreOne(new File(system32dlls, dll), new File(windowsDir, "system32/" + dll));
+            success &= restoreOne(new File(syswow64dlls, dll), new File(windowsDir, "syswow64/" + dll));
         }
+        return success;
+    }
+
+    private boolean restoreOne(File source, File destination) {
+        // Some Wine builds do not ship every optional DLL. Remove a stale wrapper if present.
+        return OriginalDllRestorer.restore(source, destination, FileUtils::copy);
     }
 
     private static final Pattern SEMVER_LOOSE = Pattern.compile("(\\d+)\\.(\\d+)(?:\\.(\\d+))?");

@@ -86,6 +86,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
     /** The drawer's dim (DrawerLayout's default 0x99000000); the quick menu's swipe fades it. */
     static final int DRAWER_SCRIM_ALPHA = 0x99;
     private ContainerManager containerManager;
+    private boolean containerActivated;
+    private final Object preparationLifecycleLock = new Object();
+    private Thread preparationThread;
+    private boolean preparationInProgress;
+    private boolean deactivateAfterPreparation;
     protected Container container;
     XServer xServer;
     InputControlsManager inputControlsManager;
@@ -244,53 +249,93 @@ public class XServerDisplayActivity extends AppCompatActivity {
             // A gamepad connected before the game started: its notice now, and the on-screen
             // buttons step aside (once the controls above are in place).
             timeoutHandler.postDelayed(() -> { if (winHandler != null) winHandler.announceConnectedPads(); }, 600);
-            Executors.newSingleThreadExecutor().execute(() -> {
-                if (!containerManager.prepareWineRuntime(container, wineVersion, wineInfo, contentsManager)) {
+            Thread preparation = new Thread(() -> {
+                try (com.winlator.cmod.session.ContainerPreparationLocks.Lease ignored =
+                             com.winlator.cmod.session.ContainerPreparationLocks.acquire(container.id)) {
+                    checkPreparationInterrupted();
+                    if (!reloadContainerStateForPreparation()) {
+                        runOnUiThread(() -> {
+                            Toast.makeText(this, R.string.l_sc_prefix_setup_failed, Toast.LENGTH_LONG).show();
+                            finish();
+                        });
+                        return;
+                    }
+                    firstTimeBoot = container.getExtra("imgVersion").isEmpty();
+                    if (!containerManager.prepareWineRuntime(container, wineVersion, wineInfo, contentsManager)) {
+                        runOnUiThread(() -> {
+                            Toast.makeText(this, UiStrings.get(R.string.l_sc_runtime_prepare_failed, wineVersion), Toast.LENGTH_LONG).show();
+                            finish();
+                        });
+                        return;
+                    }
+                    checkPreparationInterrupted();
+                    if (!setupWineSystemFiles()) {
+                        runOnUiThread(() -> {
+                            Toast.makeText(this, R.string.l_sc_prefix_setup_failed, Toast.LENGTH_LONG).show();
+                            finish();
+                        });
+                        return;
+                    }
+                    checkPreparationInterrupted();
+                    extractGraphicsDriverFiles();
+                    changeWineAudioDriver();
+                    com.winlator.cmod.session.MediaDecoder.applyRegistry(
+                            new File(imageFs.getRootDir(), ImageFs.WINEPREFIX + "/user.reg"), container, shortcut);
+                    com.winlator.cmod.session.RefreshRate.applyWineModeEmulation(imageFs, wineInfo);
+                    // A game from the Steam library: its newer cloud saves and its achievements, before it starts.
+                    try { com.winlator.cmod.session.AdminRun.beforeLaunch(container, shortcut,
+                            getIntent().getBooleanExtra(com.winlator.cmod.session.AdminRun.EXTRA, false)); }
+                    catch (Throwable t) { android.util.Log.w("AdminRun", "before launch", t); }
+                    try { com.winlator.cmod.store.steam.SteamInstallScript.beforeLaunch(this, container, shortcut); }
+                    catch (Throwable t) { android.util.Log.w("SteamInstallScript", "before launch", t); }
+                    try { com.winlator.cmod.session.LauncherFixes.apply(container); }
+                    catch (Throwable t) { android.util.Log.w("LauncherFixes", "before launch", t); }
+                    try { com.winlator.cmod.session.UbisoftGames.beforeLaunch(this, container, shortcut); }
+                    catch (Throwable t) { android.util.Log.w("UbisoftGames", "before launch", t); }
+                    try { com.winlator.cmod.session.ProgramDllOverrides.beforeLaunch(container, shortcut); }
+                    catch (Throwable t) { android.util.Log.w("ProgramDllOverrides", "before launch", t); }
+                    try { com.winlator.cmod.session.GameLanguage.beforeLaunch(container, shortcut); }
+                    catch (Throwable t) { android.util.Log.w("GameLanguage", "before launch", t); }
+                    try { com.winlator.cmod.store.epic.EpicLaunch.beforeLaunch(this, shortcut); }
+                    catch (Throwable t) { android.util.Log.w("EpicLaunch", "before launch", t); }
+                    try { com.winlator.cmod.store.epic.EpicSync.beforeLaunch(this, container, shortcut); }
+                    catch (Throwable t) { android.util.Log.w("EpicSync", "before launch", t); }
+                    try { com.winlator.cmod.store.steam.SteamSync.beforeLaunch(this, container, shortcut); }
+                    catch (Throwable t) { android.util.Log.w("SteamSync", "before launch", t); }
+                    // "In game" on the Steam profile, and a card for each achievement earned in the game.
+                    try { com.winlator.cmod.store.steam.SteamPlaying.start(this, shortcut); }
+                    catch (Throwable t) { android.util.Log.w("SteamPlaying", "start", t); }
+                    try { com.winlator.cmod.store.steam.AchievementWatcher.start(this, findViewById(R.id.FLXServerDisplay), container, shortcut); }
+                    catch (Throwable t) { android.util.Log.w("AchievementWatcher", "start", t); }
+                    try { com.winlator.cmod.store.epic.EpicAchievements.start(this, findViewById(R.id.FLXServerDisplay), shortcut); }
+                    catch (Throwable t) { android.util.Log.w("EpicAchievements", "start", t); }
+                    checkPreparationInterrupted();
+                    setupXEnvironment();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    android.util.Log.i("XServerDisplayActivity", "Container preparation wait interrupted for " + container.id);
+                    runOnUiThread(this::finish);
+                } catch (Exception e) {
+                    android.util.Log.e("XServerDisplayActivity", "Container preparation failed for " + container.id, e);
                     runOnUiThread(() -> {
-                        Toast.makeText(this, UiStrings.get(R.string.l_sc_runtime_prepare_failed, wineVersion), Toast.LENGTH_LONG).show();
+                        Toast.makeText(this, R.string.l_sc_prefix_setup_failed, Toast.LENGTH_LONG).show();
                         finish();
                     });
-                    return;
+                } finally {
+                    finishContainerPreparation();
                 }
-                setupWineSystemFiles();
-                extractGraphicsDriverFiles();
-                changeWineAudioDriver();
-                com.winlator.cmod.session.MediaDecoder.applyRegistry(
-                        new File(imageFs.getRootDir(), ImageFs.WINEPREFIX + "/user.reg"), container, shortcut);
-                com.winlator.cmod.session.RefreshRate.applyWineModeEmulation(imageFs, wineInfo);
-                // A game from the Steam library: its newer cloud saves and its achievements, before it starts.
-                try { com.winlator.cmod.session.AdminRun.beforeLaunch(container, shortcut,
-                        getIntent().getBooleanExtra(com.winlator.cmod.session.AdminRun.EXTRA, false)); }
-                catch (Throwable t) { android.util.Log.w("AdminRun", "before launch", t); }
-                try { com.winlator.cmod.store.steam.SteamInstallScript.beforeLaunch(this, container, shortcut); }
-                catch (Throwable t) { android.util.Log.w("SteamInstallScript", "before launch", t); }
-                try { com.winlator.cmod.session.LauncherFixes.apply(container); }
-                catch (Throwable t) { android.util.Log.w("LauncherFixes", "before launch", t); }
-                try { com.winlator.cmod.session.UbisoftGames.beforeLaunch(this, container, shortcut); }
-                catch (Throwable t) { android.util.Log.w("UbisoftGames", "before launch", t); }
-                try { com.winlator.cmod.session.ProgramDllOverrides.beforeLaunch(container, shortcut); }
-                catch (Throwable t) { android.util.Log.w("ProgramDllOverrides", "before launch", t); }
-                try { com.winlator.cmod.session.GameLanguage.beforeLaunch(container, shortcut); }
-                catch (Throwable t) { android.util.Log.w("GameLanguage", "before launch", t); }
-                try { com.winlator.cmod.store.epic.EpicLaunch.beforeLaunch(this, shortcut); }
-                catch (Throwable t) { android.util.Log.w("EpicLaunch", "before launch", t); }
-                try { com.winlator.cmod.store.epic.EpicSync.beforeLaunch(this, container, shortcut); }
-                catch (Throwable t) { android.util.Log.w("EpicSync", "before launch", t); }
-                try { com.winlator.cmod.store.steam.SteamSync.beforeLaunch(this, container, shortcut); }
-                catch (Throwable t) { android.util.Log.w("SteamSync", "before launch", t); }
-                // "In game" on the Steam profile, and a card for each achievement earned in the game.
-                try { com.winlator.cmod.store.steam.SteamPlaying.start(this, shortcut); }
-                catch (Throwable t) { android.util.Log.w("SteamPlaying", "start", t); }
-                try { com.winlator.cmod.store.steam.AchievementWatcher.start(this, findViewById(R.id.FLXServerDisplay), container, shortcut); }
-                catch (Throwable t) { android.util.Log.w("AchievementWatcher", "start", t); }
-                try { com.winlator.cmod.store.epic.EpicAchievements.start(this, findViewById(R.id.FLXServerDisplay), shortcut); }
-                catch (Throwable t) { android.util.Log.w("EpicAchievements", "start", t); }
-                try {
-                    setupXEnvironment();
-                } catch (PackageManager.NameNotFoundException e) {
-                    throw new RuntimeException(e);
-                }
-            });
+            }, "ContainerPrep-" + container.id);
+            synchronized (preparationLifecycleLock) {
+                preparationThread = preparation;
+                preparationInProgress = true;
+            }
+            try {
+                preparation.start();
+            } catch (RuntimeException e) {
+                finishContainerPreparation();
+                android.util.Log.e("XServerDisplayActivity", "Could not start container preparation thread", e);
+                finish();
+            }
         };
 
         if (xServer.screenInfo.height > xServer.screenInfo.width) {
@@ -416,7 +461,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         shortcut = target.shortcut;
         playtime.setName(target.shortcutName);
         playtime.countLaunch();
-        containerManager.activateContainer(container);
+        if (!containerManager.activateContainer(container)) {
+            Toast.makeText(this, UiStrings.get(R.string.l_cs_container_activation_failed), Toast.LENGTH_LONG).show();
+            finish();
+            return false;
+        }
+        containerActivated = true;
 
         // Bundle finder run: end the session by itself when YurnBench is done, crashed or hung.
         if (getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)) {
@@ -611,12 +661,38 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        synchronized (preparationLifecycleLock) {
+            if (preparationInProgress) {
+                deactivateAfterPreparation = true;
+                if (preparationThread != null) preparationThread.interrupt();
+            } else {
+                deactivateContainerSession();
+            }
+        }
         com.winlator.cmod.store.steam.AchievementWatcher.stop();
         com.winlator.cmod.store.epic.EpicAchievements.stop();
         com.winlator.cmod.store.steam.SteamPlaying.stop();
         if (gameExitWatcher != null) gameExitWatcher.stop();
         lifecycle.destroy();
         super.onDestroy();
+    }
+
+    private void finishContainerPreparation() {
+        synchronized (preparationLifecycleLock) {
+            preparationInProgress = false;
+            preparationThread = null;
+            if (deactivateAfterPreparation) {
+                deactivateAfterPreparation = false;
+                deactivateContainerSession();
+            }
+        }
+    }
+
+    private void deactivateContainerSession() {
+        if (containerActivated && containerManager != null && container != null) {
+            containerManager.deactivateContainer(container.id);
+            containerActivated = false;
+        }
     }
 
     @Override
@@ -644,8 +720,25 @@ public class XServerDisplayActivity extends AppCompatActivity {
         catch (Throwable t) { return null; }
     }
 
+    private static void checkPreparationInterrupted() throws InterruptedException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Container preparation interrupted");
+    }
+
+    /** Reload persisted setup markers after waiting for another session to finish preparing this container. */
+    private boolean reloadContainerStateForPreparation() {
+        try {
+            String json = FileUtils.readString(container.getConfigFile());
+            if (json == null || json.trim().isEmpty()) return false;
+            container.loadData(new org.json.JSONObject(json));
+            return true;
+        } catch (Exception e) {
+            android.util.Log.e("XServerDisplayActivity", "Could not reload container state before preparation", e);
+            return false;
+        }
+    }
+
     /** Gets the prefix ready for this launch: session/PrefixSetup (YurNLator base, part 5). */
-    private void setupWineSystemFiles() {
+    private boolean setupWineSystemFiles() {
         String wrapperId = DxWrapperFiles.wrapperId(this.dxwrapper, dxwrapperConfig.get("version"),
                 dxwrapperConfig.get("vkd3dVersion"), dxwrapperConfig.get("ddrawrapper"));
         // A game on a memory card whose container has no drive for that card yet (added before,
@@ -654,8 +747,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             try { com.winlator.cmod.core.ExternalDrives.ensureMappedFor(container, shortcut.path); }
             catch (Throwable t) { android.util.Log.w("ExternalDrives", "launch", t); }
         }
-        new com.winlator.cmod.session.PrefixSetup(this, imageFs, wineInfo, container, launchConfig, xServer.screenInfo,
-                waylandMode, firstTimeBoot, onExtractFileListener, dxWrapperFiles()).run(wrapperId, envVars);
+        return new com.winlator.cmod.session.PrefixSetup(this, imageFs, wineInfo, container, launchConfig, xServer.screenInfo,
+                waylandMode, onExtractFileListener, dxWrapperFiles()).run(wrapperId, envVars);
     }
 
     private void setupXEnvironment() throws PackageManager.NameNotFoundException {
