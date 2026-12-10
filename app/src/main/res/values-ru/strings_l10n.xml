@@ -262,7 +262,7 @@
     <string name="l_ctr_add_container">Добавить контейнер</string>
     <string name="l_ctr_no_containers_yet">Контейнеров пока нет</string>
     <string name="l_ctr_create_a_container_to_prepare_your">Создайте контейнер — это ваша первая среда Windows.</string>
-    <string name="l_ctr_duplicate">Создать по настройкам</string>
+    <string name="l_ctr_duplicate">Создать контейнер по настройкам</string>
     <string name="l_ctr_remove">Удалить</string>
     <string name="l_ctr_container_info">О контейнере</string>
     <string name="l_ic_bindings_1_s">Назначений: %1$s</string>
@@ -454,7 +454,7 @@
     <string name="l_ed_creating">Создание…</string>
     <string name="l_ed_create_container">Создать контейнер</string>
     <string name="l_ed_container_name_taken">Имя уже занято</string>
-    <string name="l_cc_title">Копировать контейнер</string>
+    <string name="l_cc_title">Создание контейнера по настройкам</string>
     <string name="l_cc_description">Wine-префикс создаётся заново. Игры и программы внутри него не копируются.</string>
     <string name="l_cc_create">Создать</string>
     <string name="l_cc_settings_always">Настройки (всегда)</string>

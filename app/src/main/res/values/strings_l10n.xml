@@ -262,7 +262,7 @@
     <string name="l_ctr_add_container">Add container</string>
     <string name="l_ctr_no_containers_yet">No containers yet</string>
     <string name="l_ctr_create_a_container_to_prepare_your">Create a container to prepare your first Windows environment.</string>
-    <string name="l_ctr_duplicate">Create from settings</string>
+    <string name="l_ctr_duplicate">Create container from settings</string>
     <string name="l_ctr_remove">Remove</string>
     <string name="l_ctr_container_info">Container info</string>
     <string name="l_ic_bindings_1_s">Bindings: %1$s</string>
@@ -454,7 +454,7 @@
     <string name="l_ed_creating">Creating…</string>
     <string name="l_ed_create_container">Create container</string>
     <string name="l_ed_container_name_taken">Name is already in use</string>
-    <string name="l_cc_title">Copy container</string>
+    <string name="l_cc_title">Create container from settings</string>
     <string name="l_cc_description">The Wine prefix will be created from scratch. Games and programs inside it are not copied.</string>
     <string name="l_cc_create">Create</string>
     <string name="l_cc_settings_always">Settings (always)</string>
