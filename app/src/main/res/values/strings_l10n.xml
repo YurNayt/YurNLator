@@ -457,8 +457,14 @@
     <string name="l_cc_title">Create container from settings</string>
     <string name="l_cc_description">The Wine prefix will be created from scratch. Games and programs inside it are not copied.</string>
     <string name="l_cc_create">Create</string>
-    <string name="l_cc_settings_always">Settings (always)</string>
     <string name="l_cc_edit_settings">Edit settings</string>
+    <string name="l_cc_saves">Saved games</string>
+    <string name="l_cc_components_on_first_launch">Selected components install on the first launch.</string>
+    <string name="l_cc_continue_in_background">Continue in background</string>
+    <string name="l_cc_no_saves">Container %1$s was created. No saves were found.</string>
+    <string name="l_cc_source_active">Close the source container or wait for its saves to finish copying, then try again.</string>
+    <string name="l_cc_saves_no_space">Not enough free space to copy the saves.</string>
+    <string name="l_cc_saves_failed">Could not copy the saves. Container creation was stopped.</string>
     <string name="l_cc_created">Container %1$s was created</string>
     <string name="l_cc_failed">Could not create the container</string>
     <string name="l_cc_cancelled">Container creation was cancelled</string>

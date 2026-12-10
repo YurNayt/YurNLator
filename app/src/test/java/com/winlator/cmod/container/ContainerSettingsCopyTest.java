@@ -93,4 +93,21 @@ public class ContainerSettingsCopyTest {
         assertEquals("E:" + available.getAbsolutePath(), ContainerSettingsCopy.availableDrives(encoded));
         assertEquals("", ContainerSettingsCopy.availableDrives(""));
     }
+
+    @Test public void componentChoiceUsesEditedSelectionOrCleanPrefixDefaults() throws Exception {
+        JSONObject source = new JSONObject().put("dxcomponents", "directsound=1")
+                .put("extraData", new JSONObject().put("wincomponents", "already installed"));
+        JSONObject edited = new JSONObject().put("wincomponents", "vcrun2010=0");
+
+        JSONObject legacy = ContainerSettingsCopy.prepareForCopy(source, null, "Copy", true);
+        assertEquals("directsound=1", legacy.getString("wincomponents"));
+        JSONObject selected = ContainerSettingsCopy.prepareForCopy(source, edited, "Copy", true);
+        assertEquals("vcrun2010=0", selected.getString("wincomponents"));
+        assertFalse(selected.has("dxcomponents"));
+        assertFalse(selected.getJSONObject("extraData").has("wincomponents"));
+        assertEquals(Container.DEFAULT_WINCOMPONENTS,
+                ContainerSettingsCopy.prepareForCopy(source, edited, "Copy", false).getString("wincomponents"));
+        assertEquals("directsound=1", source.getString("dxcomponents"));
+        assertEquals("already installed", source.getJSONObject("extraData").getString("wincomponents"));
+    }
 }

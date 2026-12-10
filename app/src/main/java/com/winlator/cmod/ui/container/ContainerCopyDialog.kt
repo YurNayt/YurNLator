@@ -1,14 +1,17 @@
 package com.winlator.cmod.ui.container
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.uiStr
@@ -26,7 +30,11 @@ import com.winlator.cmod.ui.uiStr
 internal fun ContainerCopyDialog(
     name: String,
     nameTaken: Boolean,
+    copySaves: Boolean,
+    copyWindowsComponents: Boolean,
     onNameChanged: (String) -> Unit,
+    onCopySavesChanged: (Boolean) -> Unit,
+    onCopyWindowsComponentsChanged: (Boolean) -> Unit,
     onCreate: () -> Unit,
     onEditSettings: () -> Unit,
     onCancel: () -> Unit
@@ -35,23 +43,22 @@ internal fun ContainerCopyDialog(
         onDismissRequest = onCancel,
         title = { Text(uiStr(R.string.l_cc_title)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(uiStr(R.string.l_cc_description))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                 ) {
-                    Icon(
-                        Icons.Outlined.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(uiStr(R.string.l_cc_settings_always), modifier = Modifier.weight(1f))
+                    Text(uiStr(R.string.l_ed_container_settings), modifier = Modifier.weight(1f))
                     IconButton(onClick = onEditSettings) {
                         Icon(Icons.Outlined.Edit, contentDescription = uiStr(R.string.l_cc_edit_settings))
                     }
                 }
+                CopyOption(uiStr(R.string.l_cc_saves), copySaves, onCopySavesChanged)
+                CopyOption(
+                    uiStr(R.string.l_lib_windows_components), copyWindowsComponents, onCopyWindowsComponentsChanged,
+                    description = uiStr(R.string.l_cc_components_on_first_launch)
+                )
                 OutlinedTextField(
                     value = name,
                     onValueChange = onNameChanged,
@@ -74,4 +81,19 @@ internal fun ContainerCopyDialog(
             TextButton(onClick = onCancel) { Text(uiStr(R.string.l_qm_cancel)) }
         }
     )
+}
+
+@Composable
+private fun CopyOption(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, description: String? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Column(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
+            Text(label)
+            if (description != null) Text(description, style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }

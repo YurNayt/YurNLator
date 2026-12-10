@@ -1,6 +1,7 @@
 package com.winlator.cmod.container
 
 import android.content.Context
+import android.util.Log
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.core.FileUtils
 import kotlinx.coroutines.CancellationException
@@ -22,7 +23,7 @@ import kotlin.coroutines.resume
 
 /** Owns settings-copy jobs independently of the Fragment or Activity that started them. */
 class ContainerCopyCoordinator(context: Context) {
-    enum class Status { RUNNING, SUCCEEDED, NAME_TAKEN, FAILED, CANCELLED }
+    enum class Status { RUNNING, SUCCEEDED, SUCCEEDED_WITHOUT_SAVES, NAME_TAKEN, SOURCE_ACTIVE, NO_SPACE, SAVES_FAILED, FAILED, CANCELLED }
     enum class StartDisposition { STARTED, NAME_TAKEN, INVALID_NAME }
 
     data class Operation(
@@ -45,7 +46,8 @@ class ContainerCopyCoordinator(context: Context) {
     private val mutableOperations = MutableStateFlow<List<Operation>>(emptyList())
     val operations: StateFlow<List<Operation>> = mutableOperations.asStateFlow()
 
-    fun start(sourceContainerId: Int, requestedName: String): StartAttempt {
+    fun start(sourceContainerId: Int, requestedName: String, editedSettings: String?,
+              copySaves: Boolean, copyWindowsComponents: Boolean): StartAttempt {
         val name = requestedName.trim()
         if (name.isEmpty()) return StartAttempt(StartDisposition.INVALID_NAME, null)
         val key = name.lowercase(Locale.ROOT)
@@ -58,7 +60,9 @@ class ContainerCopyCoordinator(context: Context) {
                 UUID.randomUUID().toString(), sourceContainerId, name, Status.RUNNING
             )
             appendOperation(operation)
-            val job = scope.launch(start = CoroutineStart.LAZY) { runCopy(operation, key) }
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                runCopy(operation, editedSettings, copySaves, copyWindowsComponents)
+            }
             jobs[operation.operationId] = job
             job.invokeOnCompletion { cause ->
                 synchronized(lock) {
@@ -100,7 +104,8 @@ class ContainerCopyCoordinator(context: Context) {
         }
     }
 
-    private suspend fun runCopy(operation: Operation, nameKey: String) {
+    private suspend fun runCopy(operation: Operation, editedSettings: String?,
+                                copySaves: Boolean, copyWindowsComponents: Boolean) {
         try {
             val prepared = withContext(Dispatchers.IO) {
                 val manager = ContainerManager(appContext)
@@ -108,33 +113,32 @@ class ContainerCopyCoordinator(context: Context) {
                     ?: throw IllegalStateException("Source container is unavailable")
                 val sourceJson = FileUtils.readString(source.configFile)
                 if (sourceJson.isNullOrBlank()) throw IllegalStateException("Source settings are unavailable")
-                val data = ContainerSettingsCopy.prepare(JSONObject(sourceJson), operation.name)
+                val sourceSettings = JSONObject(sourceJson)
+                if (!sourceSettings.has("wineVersion")) sourceSettings.put("wineVersion", source.wineVersion)
+                val data = ContainerSettingsCopy.prepareForCopy(
+                    sourceSettings, editedSettings?.let { JSONObject(it) }, operation.name, copyWindowsComponents
+                )
                 val contents = ContentsManager(appContext).apply { syncContents() }
                 Triple(manager, data, contents)
             }
-            val result = awaitCreation(operation.operationId, prepared.first, prepared.second, prepared.third)
-            when (result.status) {
-                ContainerManager.ContainerCreationStatus.CREATED -> complete(
-                    operation.operationId, Status.SUCCEEDED, result.container.id
-                )
-                ContainerManager.ContainerCreationStatus.NAME_TAKEN -> complete(
-                    operation.operationId, Status.NAME_TAKEN
-                )
-                ContainerManager.ContainerCreationStatus.CANCELLED -> complete(
-                    operation.operationId, Status.CANCELLED
-                )
-                else -> complete(operation.operationId, Status.FAILED)
+            val savesFromId = if (copySaves) operation.sourceContainerId else 0
+            val result = awaitCreation(operation.operationId, prepared.first, prepared.second, prepared.third, savesFromId)
+            val status = when (result.status) {
+                ContainerManager.ContainerCreationStatus.CREATED -> Status.SUCCEEDED
+                ContainerManager.ContainerCreationStatus.CREATED_WITHOUT_SAVES -> Status.SUCCEEDED_WITHOUT_SAVES
+                ContainerManager.ContainerCreationStatus.NAME_TAKEN -> Status.NAME_TAKEN
+                ContainerManager.ContainerCreationStatus.SOURCE_ACTIVE -> Status.SOURCE_ACTIVE
+                ContainerManager.ContainerCreationStatus.NO_SPACE -> Status.NO_SPACE
+                ContainerManager.ContainerCreationStatus.SAVES_FAILED -> Status.SAVES_FAILED
+                ContainerManager.ContainerCreationStatus.CANCELLED -> Status.CANCELLED
+                else -> Status.FAILED
             }
+            complete(operation.operationId, status, result.container?.id)
         } catch (_: CancellationException) {
             complete(operation.operationId, Status.CANCELLED)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.e("ContainerCopy", "Could not copy container ${operation.sourceContainerId}", error)
             complete(operation.operationId, Status.FAILED)
-        } finally {
-            synchronized(lock) {
-                activeNames.remove(nameKey)
-                jobs.remove(operation.operationId)
-                handles.remove(operation.operationId)
-            }
         }
     }
 
@@ -142,22 +146,19 @@ class ContainerCopyCoordinator(context: Context) {
         operationId: String,
         manager: ContainerManager,
         data: JSONObject,
-        contents: ContentsManager
+        contents: ContentsManager,
+        savesFromId: Int
     ): ContainerManager.ContainerCreationResult = suspendCancellableCoroutine { continuation ->
-        var callbackFinished = false
-        val handle = manager.createContainerFromSettingsAsync(data, contents) { result ->
-            synchronized(lock) {
-                callbackFinished = true
-                handles.remove(operationId)
+        val handle = synchronized(lock) {
+            if (!continuation.isActive) return@suspendCancellableCoroutine
+            manager.createContainerFromSettingsAsync(data, contents, savesFromId) { result ->
+                if (continuation.isActive) continuation.resume(result)
+            }.also {
+                handles[operationId] = it
             }
-            if (continuation.isActive) continuation.resume(result)
-        }
-        synchronized(lock) {
-            if (!callbackFinished) handles[operationId] = handle
         }
         continuation.invokeOnCancellation {
             handle.cancel()
-            synchronized(lock) { handles.remove(operationId) }
         }
     }
 

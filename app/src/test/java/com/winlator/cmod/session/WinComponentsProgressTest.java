@@ -55,7 +55,7 @@ public class WinComponentsProgressTest {
         assertTrue(WinComponentsProgress.allApplied("a=1", legacyV1, migratedActive));
         final int[] writes = {0};
         assertTrue(WinComponentsProgress.applyPending("a=1", legacyV1, migratedActive, true,
-                (id, value) -> fail("A successful individual state must not be reinstalled during format migration"),
+                (id, value) -> { throw new AssertionError("A successful individual state must not be reinstalled during format migration"); },
                 (saved, active) -> { writes[0]++; return true; }));
         assertEquals(1, writes[0]);
     }
@@ -67,7 +67,7 @@ public class WinComponentsProgressTest {
                 (id, value) -> true, writer()));
         assertFalse(WinComponentsProgress.allApplied("a=1", installed, active));
         assertTrue(WinComponentsProgress.applyPending("a=1", installed, active, false,
-                (id, value) -> fail("Excluding a component must not reinstall remaining entries"), writer()));
+                (id, value) -> { throw new AssertionError("Excluding a component must not reinstall remaining entries"); }, writer()));
         assertEquals("1", installed.get("b")); // retained installation history; no rollback
         assertFalse(active.contains("b"));
 
@@ -83,7 +83,7 @@ public class WinComponentsProgressTest {
         assertTrue(WinComponentsProgress.applyPending("a=1,b=0,c=1", installed, active, false,
                 (id, value) -> true, writer()));
         assertTrue(WinComponentsProgress.applyPending("a=1,c=1", installed, active, false,
-                (id, value) -> fail("Unchanged selected components must not reinstall"), writer()));
+                (id, value) -> { throw new AssertionError("Unchanged selected components must not reinstall"); }, writer()));
         assertTrue(active.containsAll(Arrays.asList("a", "c")));
         assertFalse(active.contains("b"));
     }
@@ -106,7 +106,7 @@ public class WinComponentsProgressTest {
                 (id, value) -> true, writer()));
         assertFalse(WinComponentsProgress.allApplied("", installed, active));
         assertTrue(WinComponentsProgress.applyPending("", installed, active, false,
-                (id, value) -> fail("Empty selection must not install or rollback components"), writer()));
+                (id, value) -> { throw new AssertionError("Empty selection must not install or rollback components"); }, writer()));
         assertEquals("1", installed.get("a"));
         assertTrue(active.isEmpty());
     }
@@ -117,7 +117,7 @@ public class WinComponentsProgressTest {
         installed.put("a", "0");
         active.add("a");
         assertFalse(WinComponentsProgress.applyPending("a=1", installed, active, false,
-                (id, value) -> fail("No install before pending status is persisted"),
+                (id, value) -> { throw new AssertionError("No install before pending status is persisted"); },
                 (saved, selected) -> false));
         assertEquals("0", installed.get("a"));
         assertTrue(active.contains("a"));

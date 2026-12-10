@@ -7,14 +7,16 @@ import android.view.ViewGroup
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.activity.compose.BackHandler
 import com.winlator.cmod.YurnApp
 import com.winlator.cmod.container.ContainerCopyCoordinator
 import com.winlator.cmod.container.ContainerManager
@@ -93,6 +95,11 @@ class ContainerCreateComposeFragment : Fragment() {
                 var copyName by rememberSaveable(copyFromId) {
                     mutableStateOf(copySource?.let { manager.suggestCopyName(it.name) }.orEmpty())
                 }
+                var copyDraft by rememberSaveable(copyFromId) { mutableStateOf<String?>(null) }
+                var copySaves by rememberSaveable(copyFromId) { mutableStateOf(false) }
+                var copyWindowsComponents by rememberSaveable(copyFromId) { mutableStateOf(true) }
+                var operationId by rememberSaveable(copyFromId) { mutableStateOf<String?>(null) }
+                var cancelling by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var nameConflict by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var nameCheckRevision by remember { mutableStateOf(0) }
                 val nameTaken = remember(copyName, nameConflict, nameCheckRevision) {
@@ -101,8 +108,35 @@ class ContainerCreateComposeFragment : Fragment() {
                 val copyCoordinator = remember {
                     (context.applicationContext as YurnApp).containerCopyCoordinator
                 }
-                BackHandler(enabled = copyFromId != null && !showCopyDialog) {
+                val operations by copyCoordinator.operations.collectAsState()
+                val runningOperation = operationId?.let { id ->
+                    operations.firstOrNull { it.operationId == id }
+                        ?: copyCoordinator.operations.value.firstOrNull { it.operationId == id }
+                }
+                LaunchedEffect(operationId, runningOperation?.status) {
+                    if (operationId == null || runningOperation?.status == ContainerCopyCoordinator.Status.RUNNING) {
+                        return@LaunchedEffect
+                    }
+                    operationId = null
+                    cancelling = false
+                    when (runningOperation?.status) {
+                        ContainerCopyCoordinator.Status.SUCCEEDED,
+                        ContainerCopyCoordinator.Status.SUCCEEDED_WITHOUT_SAVES -> closeEditorSafely()
+                        ContainerCopyCoordinator.Status.NAME_TAKEN -> nameConflict = true
+                        else -> Unit
+                    }
+                }
+                fun startCopy(name: String, draft: String?) {
+                    if (copyFromId == null) return
+                    copyName = name
+                    copyDraft = draft
+                    val attempt = copyCoordinator.start(copyFromId, name, draft, copySaves, copyWindowsComponents)
                     showCopyDialog = true
+                    when (attempt.disposition) {
+                        ContainerCopyCoordinator.StartDisposition.STARTED -> operationId = attempt.operationId
+                        ContainerCopyCoordinator.StartDisposition.NAME_TAKEN -> nameConflict = true
+                        ContainerCopyCoordinator.StartDisposition.INVALID_NAME -> Unit
+                    }
                 }
 
                 if (copyFromId != null && copySource == null) {
@@ -113,22 +147,37 @@ class ContainerCreateComposeFragment : Fragment() {
                             TextButton(onClick = ::closeEditorSafely) { Text(uiStr(R.string.l_qm_cancel)) }
                         }
                     )
+                } else if (operationId != null) {
+                    AlertDialog(
+                        onDismissRequest = ::closeEditorSafely,
+                        title = { Text(uiStr(R.string.l_ed_creating)) },
+                        text = { LinearProgressIndicator() },
+                        confirmButton = {
+                            TextButton(onClick = ::closeEditorSafely) { Text(uiStr(R.string.l_cc_continue_in_background)) }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                enabled = !cancelling,
+                                onClick = {
+                                    operationId?.let { cancelling = copyCoordinator.cancel(it) }
+                                }
+                            ) { Text(uiStr(R.string.l_qm_cancel)) }
+                        }
+                    )
                 } else if (copyFromId != null && showCopyDialog) {
                     ContainerCopyDialog(
                         name = copyName,
                         nameTaken = nameTaken,
+                        copySaves = copySaves,
+                        onCopySavesChanged = { copySaves = it },
+                        copyWindowsComponents = copyWindowsComponents,
+                        onCopyWindowsComponentsChanged = { copyWindowsComponents = it },
                         onNameChanged = {
                             copyName = it
                             nameConflict = false
                             nameCheckRevision++
                         },
-                        onCreate = {
-                            when (copyCoordinator.start(copyFromId, copyName).disposition) {
-                                ContainerCopyCoordinator.StartDisposition.STARTED -> closeEditorSafely()
-                                ContainerCopyCoordinator.StartDisposition.NAME_TAKEN -> nameConflict = true
-                                ContainerCopyCoordinator.StartDisposition.INVALID_NAME -> nameConflict = true
-                            }
-                        },
+                        onCreate = { startCopy(copyName, copyDraft) },
                         onEditSettings = { showCopyDialog = false },
                         onCancel = ::closeEditorSafely
                     )
@@ -137,12 +186,15 @@ class ContainerCreateComposeFragment : Fragment() {
                         editId = editId,
                         copyFromId = copyFromId,
                         initialName = copyName.takeIf { copyFromId != null },
+                        copyDraft = copyDraft,
                         onBack = ::closeEditorSafely,
-                        onCopyEditBack = { editedName ->
+                        onCopyEditBack = { editedName, draft ->
                             copyName = editedName
+                            copyDraft = draft
                             nameConflict = false
                             showCopyDialog = true
                         },
+                        onCopyCreate = ::startCopy,
                         onCreated = ::closeEditorSafely
                     )
                 }

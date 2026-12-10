@@ -171,7 +171,7 @@ private class ContainerEditorStateV2(
     var runtime by mutableStateOf(source?.wineVersion.orEmpty())
     var name by mutableStateOf(
         if (editing != null) editing.name
-        else initialName?.trim()?.takeIf { it.isNotEmpty() }
+        else initialName
             ?: source?.let { manager.suggestCopyName(it.name) }
             ?: "Container-${manager.nextContainerId}"
     )
@@ -380,8 +380,10 @@ internal fun ContainerEditorV2(
     editId: Int?,
     copyFromId: Int?,
     initialName: String? = null,
+    copyDraft: String? = null,
     onBack: () -> Unit,
-    onCopyEditBack: (String) -> Unit = { onBack() },
+    onCopyEditBack: (String, String) -> Unit,
+    onCopyCreate: (String, String) -> Unit,
     onCreated: () -> Unit
 ) {
     val context = LocalContext.current
@@ -396,8 +398,10 @@ internal fun ContainerEditorV2(
         }
         return
     }
-    val initialSettings = copySource ?: editing
-    val state = remember(editing?.id, copySource?.id, initialName) {
+    val state = remember(editing?.id, copySource?.id, initialName, copyDraft) {
+        val initialSettings = if (copySource != null && copyDraft != null) {
+            Container(copySource.id, manager).apply { loadData(JSONObject(copyDraft)) }
+        } else copySource ?: editing
         ContainerEditorStateV2(context, manager, editing, initialSettings, initialName)
     }
     val scope = rememberCoroutineScope()
@@ -409,8 +413,6 @@ internal fun ContainerEditorV2(
     var revision by remember { mutableIntStateOf(0) }
     var installing by remember { mutableStateOf<Set<String>>(emptySet()) }
     var creating by remember { mutableStateOf(false) }
-    var creationHandle by remember { mutableStateOf<ContainerManager.ContainerCreationHandle?>(null) }
-    var cancelRequested by remember { mutableStateOf(false) }
     var nameConflict by remember { mutableStateOf(false) }
     var nameValidationRevision by remember { mutableIntStateOf(0) }
     val requestedContainerName = state.name.trim().ifBlank { "Container-${manager.nextContainerId}" }
@@ -424,14 +426,6 @@ internal fun ContainerEditorV2(
         nameValidationRevision++
     }
 
-    fun cancelCopyOrGoBack() {
-        if (copySource != null && creating) {
-            if (!cancelRequested && creationHandle?.cancel() == true) cancelRequested = true
-        } else if (copySource != null) onCopyEditBack(state.name)
-        else onBack()
-    }
-
-    BackHandler(enabled = copySource != null && creating, onBack = ::cancelCopyOrGoBack)
     val runtimeOptions by produceState<List<WineRuntimeOption>>(emptyList(), revision) {
         // Saved data first (instant, offline), then refresh from the network in the background.
         value = loadWineRuntimeOptions(context, allowNetwork = false)
@@ -645,6 +639,92 @@ internal fun ContainerEditorV2(
         if (editing != null) runCatching { saveExisting(editing) }
     }
 
+    fun editorSettings(): JSONObject = JSONObject().apply {
+        put("name", state.name.trim().ifBlank { "Container-${manager.nextContainerId}" })
+        put("screenSize", normalizeResolution(state.screen))
+        put("envVars", cleanContainerEnvironment(state.envVars, keepTurnipDebug = true))
+        put("cpuList", state.cpu64.indices.filter { state.cpu64[it] }.joinToString(","))
+        put("cpuListWoW64", state.cpu32.indices.filter { state.cpu32[it] }.joinToString(","))
+        put("syncCpuTopology", state.syncCpu)
+        put("graphicsDriver", state.graphicsDriver)
+        put("graphicsDriverConfig", state.graphicsConfig)
+        put("rendererNative", state.renderer == "EGL")
+        put("rendererPresentMode", state.rendererPresentMode)
+        if (state.rendererDriver.isNotBlank()) put("rendererDriverId", state.rendererDriver)
+        put("rendererFilterMode", state.filterMode)
+        put("dxwrapper", state.wrapper)
+        put("dxwrapperConfig", state.wrapperConfig)
+        put("audioDriver", state.audio)
+        put("emulator", state.emulator)
+        put("wincomponents", serializeContainerComponentsV2(state.components))
+        put("drives", state.drives)
+        put("showFPS", state.hudMode != 0)
+        put("fullscreenStretched", state.fullscreen)
+        put("exclusiveXInput", state.exclusive)
+        var inputType = 0
+        if (state.xinput) inputType = inputType or WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt()
+        if (state.dinput) inputType = inputType or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()
+        put("inputType", inputType)
+        put("startupSelection", state.startup)
+        put("box64Version", state.boxVersion)
+        put("box64Preset", state.boxPreset)
+        put("fexcoreVersion", state.fexVersion)
+        put("fexcorePreset", state.fexPreset)
+        put("desktopTheme", containerDesktopThemeValueV2(state.desktopTheme, state.desktopBackground, state.wallpaperStamp))
+        put("wineVersion", state.runtime)
+        put("midiSoundFont", state.soundFont)
+        put("lc_all", state.locale)
+        put("extraData", JSONObject()
+            .put("rendererDriverFollowsVulkan", if (state.rendererDriverFollowsVulkan) "1" else "0")
+            .put("hudMode", state.hudMode.toString())
+            .put("hud_show_fps", state.showFps.toString())
+            .put("hud_show_cpu", state.showCpu.toString())
+            .put("hud_show_gpu", state.showGpu.toString())
+            .put("hud_show_batt", state.showBatt.toString())
+            .put("hud_show_ram", state.showRam.toString())
+            .put("hud_show_renderer", state.showRenderer.toString())
+            .put("hud_show_gpu_name", state.showGpuName.toString())
+            .put("hud_show_cpu_temp", state.showCpuTemp.toString())
+            .put("hud_show_battery_temp", state.showBatteryTemp.toString())
+            .put("hud_show_charge_state", state.showChargeState.toString())
+            .put("hud_show_cpu_clock", state.showCpuClock.toString())
+            .put("hud_show_gpu_temp", state.showGpuTemp.toString())
+            .put("hud_show_gpu_clock", state.showGpuClock.toString())
+            .put("hud_show_lows", state.showLows.toString())
+            .put("forceSsbs", if (state.forceSsbs) "1" else "0")
+            .put("mangohudPreload", if (state.mangoPreload) "1" else "0")
+            .put("fsr4NpuPower", state.upscalerPower)
+            .put("fsr4NpuSync", state.upscalerNpuSync)
+            .put("fsr4NpuMode", state.upscalerMode)
+            .put("fsr4NpuEngine", state.upscalerBackend)
+            .put("fsr4Sharpness", state.upscalerSharpness.toString())
+            .put("mouseWarpOverride", state.mouseWarp)
+            .put(MediaDecoder.KEY_BACKEND, state.decoder)
+            .put(MediaDecoder.KEY_SOFTWARE_DECODING, if (state.softwareDecoding) "1" else "0")
+            .put(com.winlator.cmod.inputcontrols.PcInput.SPEED_KEY, String.format(Locale.ROOT, "%.1f", state.pcSpeed))
+            .put("useDisplayX", if (state.useDisplayX) "1" else "0")
+            .put("surfaceFormat", state.surfaceFormat)
+            .put("trueDisplayX", if (state.trueDisplayX) "1" else "0")
+            .put("displayXPerformanceMode", if (state.displayXPerformanceMode) "1" else "0")
+            .put("displayXPresentAtRefreshRate", if (state.displayXPresentAtRefreshRate) "1" else "0")
+            .put("oboeProfile", state.oboeProfile)
+            .put("displayBackend", state.displayBackend)
+            .put("oboeApi", state.oboeApi)
+            .put("oboeAdaptive", if (state.oboeAdaptive) "1" else "0")
+            .put("oboeExclusive", if (state.oboeExclusive) "1" else "0")
+            .put(com.winlator.cmod.session.GamepadApi.KEY, state.padApi)
+            .put(com.winlator.cmod.session.AdminRun.KEY, if (state.runAsAdmin) "1" else "0")
+            .put("openGlDefaultInitialized", if (state.openGlDefaultInitialized) "1" else "0")
+            .put("autoMesaGlVersionOverride", if (state.autoMesaGlVersionOverride) "1" else "0"))
+    }
+
+    fun goBack() {
+        if (copySource != null) onCopyEditBack(state.name, editorSettings().toString())
+        else onBack()
+    }
+
+    BackHandler(enabled = copySource != null, onBack = ::goBack)
+
     fun createContainer() {
         if (creating || state.runtime.isBlank()) return
         if (editing == null && manager.isContainerNameTaken(requestedContainerName)) {
@@ -658,125 +738,25 @@ internal fun ContainerEditorV2(
             Toast.makeText(context, uiStr(R.string.l_ed_selected_wine_proton_is_not_installed), Toast.LENGTH_LONG).show()
             return
         }
-        creating = true
         try {
-            val data = JSONObject().apply {
-                put("name", state.name.trim().ifBlank { "Container-${manager.nextContainerId}" })
-                put("screenSize", normalizeResolution(state.screen))
-                put("envVars", cleanContainerEnvironment(state.envVars, keepTurnipDebug = true))
-                put("cpuList", state.cpu64.indices.filter { state.cpu64[it] }.joinToString(","))
-                put("cpuListWoW64", state.cpu32.indices.filter { state.cpu32[it] }.joinToString(","))
-                if (state.syncCpu) put("syncCpuTopology", true)
-                put("graphicsDriver", state.graphicsDriver)
-                put("graphicsDriverConfig", state.graphicsConfig)
-                put("rendererNative", state.renderer == "EGL")
-                put("rendererPresentMode", state.rendererPresentMode)
-                if (state.rendererDriver.isNotBlank()) put("rendererDriverId", state.rendererDriver)
-                put("rendererDriverFollowsVulkan", if (state.rendererDriverFollowsVulkan) "1" else "0")
-                if (state.filterMode != 0) put("rendererFilterMode", state.filterMode)
-                put("dxwrapper", state.wrapper)
-                put("dxwrapperConfig", state.wrapperConfig)
-                put("audioDriver", state.audio)
-                put("emulator", state.emulator)
-                put("wincomponents", serializeContainerComponentsV2(state.components))
-                put("drives", state.drives)
-                put("showFPS", state.hudMode != 0)
-                put("fullscreenStretched", state.fullscreen)
-                put("exclusiveXInput", state.exclusive)
-                var inputType = 0
-                if (state.xinput) inputType = inputType or WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt()
-                if (state.dinput) inputType = inputType or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()
-                put("inputType", inputType)
-                put("startupSelection", state.startup)
-                put("box64Version", state.boxVersion)
-                put("box64Preset", state.boxPreset)
-                put("fexcoreVersion", state.fexVersion)
-                put("fexcorePreset", state.fexPreset)
-                put("desktopTheme", containerDesktopThemeValueV2(state.desktopTheme, state.desktopBackground, state.wallpaperStamp))
-                put("wineVersion", state.runtime)
-                put("midiSoundFont", state.soundFont)
-                put("lc_all", state.locale)
-                put("extraData", JSONObject()
-                    .put("hudMode", state.hudMode.toString())
-                    .put("hud_show_fps", state.showFps.toString())
-                    .put("hud_show_cpu", state.showCpu.toString())
-                    .put("hud_show_gpu", state.showGpu.toString())
-                    .put("hud_show_batt", state.showBatt.toString())
-                    .put("hud_show_ram", state.showRam.toString())
-                    .put("hud_show_renderer", state.showRenderer.toString())
-                    .put("hud_show_gpu_name", state.showGpuName.toString())
-                    .put("hud_show_cpu_temp", state.showCpuTemp.toString())
-                    .put("hud_show_battery_temp", state.showBatteryTemp.toString())
-                    .put("hud_show_charge_state", state.showChargeState.toString())
-                    .put("hud_show_cpu_clock", state.showCpuClock.toString())
-                    .put("hud_show_gpu_temp", state.showGpuTemp.toString())
-                    .put("hud_show_gpu_clock", state.showGpuClock.toString())
-                    .put("hud_show_lows", state.showLows.toString())
-                    .put("forceSsbs", if (state.forceSsbs) "1" else "0")
-                    .put("mangohudPreload", if (state.mangoPreload) "1" else "0")
-                    .put("fsr4NpuPower", state.upscalerPower)
-                    .put("fsr4NpuSync", state.upscalerNpuSync)
-                    .put("fsr4NpuMode", state.upscalerMode)
-                    .put("fsr4NpuEngine", state.upscalerBackend)
-                    .put("fsr4Sharpness", state.upscalerSharpness.toString())
-                    .put("mouseWarpOverride", state.mouseWarp)
-                    .put("useDisplayX", if (state.useDisplayX) "1" else "0")
-                    .put("surfaceFormat", state.surfaceFormat)
-                    .put("trueDisplayX", if (state.trueDisplayX) "1" else "0")
-                    .put("displayXPerformanceMode", if (state.displayXPerformanceMode) "1" else "0")
-                    .put("displayXPresentAtRefreshRate", if (state.displayXPresentAtRefreshRate) "1" else "0")
-                    .put("oboeProfile", state.oboeProfile)
-                    .put("displayBackend", state.displayBackend)
-                    .put("oboeApi", state.oboeApi)
-                    .put("oboeAdaptive", if (state.oboeAdaptive) "1" else "0")
-                    .put("oboeExclusive", if (state.oboeExclusive) "1" else "0")
-                    .apply { if (state.padApi.isNotEmpty()) put(com.winlator.cmod.session.GamepadApi.KEY, state.padApi) }
-                    .put(com.winlator.cmod.session.AdminRun.KEY, if (state.runAsAdmin) "1" else "0")
-                    .put("openGlDefaultInitialized", if (state.openGlDefaultInitialized) "1" else "0")
-                    .put("autoMesaGlVersionOverride", if (state.autoMesaGlVersionOverride) "1" else "0"))
-            }
-            val finalData = if (copySource != null) {
-                val sourceConfig = FileUtils.readString(copySource.configFile)
-                if (sourceConfig.isBlank()) throw IllegalStateException("Source container settings could not be read")
-                ContainerSettingsCopy.mergeEdited(JSONObject(sourceConfig), data, state.name.trim().ifBlank { "Container-${manager.nextContainerId}" })
-            } else data
+            val data = editorSettings()
             if (copySource != null) {
-                creationHandle = manager.createContainerFromSettingsAsync(finalData, contents) { result ->
-                    creating = false
-                    creationHandle = null
-                    when (result.status) {
-                        ContainerManager.ContainerCreationStatus.CREATED -> {
-                            applyMouseWarp(result.container)
-                            onCreated()
-                        }
-                        ContainerManager.ContainerCreationStatus.NAME_TAKEN -> {
-                            cancelRequested = false
-                            nameConflict = true
-                            nameValidationRevision++
-                        }
-                        ContainerManager.ContainerCreationStatus.CANCELLED -> {
-                            if (cancelRequested) {
-                                cancelRequested = false
-                                if (copySource != null) onCopyEditBack(state.name) else onBack()
-                            }
-                        }
-                        else -> Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
+                onCopyCreate(requestedContainerName, data.toString())
+                return
+            }
+            creating = true
+            manager.createContainerFromEditorAsync(data, contents) { result ->
+                creating = false
+                when (result.status) {
+                    ContainerManager.ContainerCreationStatus.CREATED -> {
+                        applyMouseWarp(result.container)
+                        onCreated()
                     }
-                }
-            } else {
-                manager.createContainerFromEditorAsync(finalData, contents) { result ->
-                    creating = false
-                    when (result.status) {
-                        ContainerManager.ContainerCreationStatus.CREATED -> {
-                            applyMouseWarp(result.container)
-                            onCreated()
-                        }
-                        ContainerManager.ContainerCreationStatus.NAME_TAKEN -> {
-                            nameConflict = true
-                            nameValidationRevision++
-                        }
-                        else -> Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
+                    ContainerManager.ContainerCreationStatus.NAME_TAKEN -> {
+                        nameConflict = true
+                        nameValidationRevision++
                     }
+                    else -> Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()
                 }
             }
         } catch (_: Exception) {
@@ -842,7 +822,7 @@ internal fun ContainerEditorV2(
         topBar = {
             TopAppBar(
                 title = { Text(if (editing == null) uiStr(R.string.l_ed_new_container) else state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = ::cancelCopyOrGoBack) { Icon(Icons.Outlined.ArrowBack, null) } },
+                navigationIcon = { IconButton(onClick = ::goBack) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
                     CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {
                         GlossaryButton()

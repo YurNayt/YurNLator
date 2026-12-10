@@ -14,8 +14,10 @@ import com.winlator.cmod.core.Callback;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.MSLink;
 import com.winlator.cmod.core.OnExtractFileListener;
+import com.winlator.cmod.core.SaveBackup;
 import com.winlator.cmod.core.TarCompressorUtils;
 import com.winlator.cmod.core.WineInfo;
+import com.winlator.cmod.core.WineRegistryEditor;
 import com.winlator.cmod.core.WineThemeManager;
 import com.winlator.cmod.xenvironment.ImageFs;
 
@@ -49,6 +51,7 @@ public class ContainerManager {
     private static final Set<Integer> RESERVED_CONTAINER_IDS = new HashSet<>();
     private static final Set<String> RESERVED_CONTAINER_NAMES = new HashSet<>();
     private static final Set<String> ACTIVE_SETTINGS_STAGING_NAMES = new HashSet<>();
+    private static final Set<Integer> COPYING_SAVE_SOURCES = new HashSet<>();
     private static final Map<Integer, Integer> ACTIVE_CONTAINER_COUNTS = new HashMap<>();
     private static boolean copyRecoveryScheduled;
     private final ArrayList<Container> containers = new ArrayList<>();
@@ -152,6 +155,7 @@ public class ContainerManager {
     public boolean activateContainer(Container container) {
         if (container == null) return false;
         synchronized (CONTAINER_MUTATION_LOCK) {
+            if (COPYING_SAVE_SOURCES.contains(container.id)) return false;
             container.setRootDir(getContainerDirectory(container.id));
             WineThemeManager.getUserWallpaperFile(context);
 
@@ -199,7 +203,7 @@ public class ContainerManager {
         final Handler handler = new Handler(Looper.getMainLooper());
         Executors.newSingleThreadExecutor().execute(() -> {
             boolean[] nameTaken = {false};
-            Container created = createContainer(data, contentsManager, null, false, nameTaken);
+            Container created = createContainer(data, contentsManager, null, nameTaken);
             ContainerCreationResult result = created != null
                     ? new ContainerCreationResult(created, ContainerCreationStatus.CREATED)
                     : new ContainerCreationResult(null, nameTaken[0]
@@ -211,29 +215,77 @@ public class ContainerManager {
     /** Creates a settings-based copy in a hidden staging directory and publishes it only when ready. */
     public ContainerCreationHandle createContainerFromSettingsAsync(final JSONObject data,
                                                                       ContentsManager contentsManager,
+                                                                      int savesFromId,
                                                                       Callback<ContainerCreationResult> callback) {
         final Handler handler = new Handler(Looper.getMainLooper());
-        final ContainerCreationHandle handle = new ContainerCreationHandle();
+        final ContainerCreationHandle handle = new ContainerCreationHandle(savesFromId);
         Thread worker = new Thread(() -> {
             Container created = null;
-            boolean[] nameTaken = {false};
+            ContainerCreationStatus status;
             try {
-                created = createContainer(data, contentsManager, handle, true, nameTaken);
+                boolean[] nameTaken = {false};
+                created = createContainer(data, contentsManager, handle, nameTaken);
+                if (created != null) status = handle.successStatus;
+                else if (nameTaken[0]) status = ContainerCreationStatus.NAME_TAKEN;
+                else if (handle.isCancelled()) status = ContainerCreationStatus.CANCELLED;
+                else status = handle.failureStatus;
             } finally {
                 handle.finish();
             }
-            final ContainerCreationResult result;
-            if (created != null) result = new ContainerCreationResult(created, ContainerCreationStatus.CREATED);
-            else if (nameTaken[0]) result = new ContainerCreationResult(null, ContainerCreationStatus.NAME_TAKEN);
-            else if (handle.isCancelled()) result = new ContainerCreationResult(null, ContainerCreationStatus.CANCELLED);
-            else result = new ContainerCreationResult(null, ContainerCreationStatus.FAILED);
+            final ContainerCreationResult result = new ContainerCreationResult(created, status);
             handler.post(() -> callback.call(result));
         }, "ContainerSettingsCopy");
         handle.start(worker);
         return handle;
     }
 
-    public enum ContainerCreationStatus { CREATED, NAME_TAKEN, FAILED, CANCELLED }
+    public enum ContainerCreationStatus {
+        CREATED, CREATED_WITHOUT_SAVES, NAME_TAKEN, SOURCE_ACTIVE, NO_SPACE, SAVES_FAILED, FAILED, CANCELLED
+    }
+
+    private boolean copyStagedSaves(Container staged, ContainerCreationHandle handle) {
+        int sourceId = handle.savesFromId;
+        Container source = getContainerById(sourceId);
+        if (source == null) {
+            handle.failureStatus = ContainerCreationStatus.SAVES_FAILED;
+            return false;
+        }
+        synchronized (CONTAINER_MUTATION_LOCK) {
+            if (ACTIVE_CONTAINER_COUNTS.getOrDefault(sourceId, 0) > 0
+                    || !COPYING_SAVE_SOURCES.add(sourceId)) {
+                handle.failureStatus = ContainerCreationStatus.SOURCE_ACTIVE;
+                return false;
+            }
+        }
+        try {
+            if (!source.getConfigFile().isFile()) {
+                handle.failureStatus = ContainerCreationStatus.SAVES_FAILED;
+                return false;
+            }
+            switch (SaveBackup.copyToFreshPrefix(source, staged)) {
+                case NO_FILES:
+                    handle.successStatus = ContainerCreationStatus.CREATED_WITHOUT_SAVES;
+                    return true;
+                case COPIED:
+                    return true;
+                case NO_SPACE:
+                    handle.failureStatus = ContainerCreationStatus.NO_SPACE;
+                    return false;
+            }
+            return false;
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (IOException error) {
+            Log.e("ContainerManager", "Unable to transfer saves from container " + sourceId, error);
+            handle.failureStatus = ContainerCreationStatus.SAVES_FAILED;
+            return false;
+        } finally {
+            synchronized (CONTAINER_MUTATION_LOCK) {
+                COPYING_SAVE_SOURCES.remove(sourceId);
+            }
+        }
+    }
 
     public static final class ContainerCreationResult {
         public final Container container;
@@ -246,10 +298,17 @@ public class ContainerManager {
     }
 
     public static final class ContainerCreationHandle {
+        private final int savesFromId;
         private Thread worker;
         private boolean cancelled;
         private boolean publishing;
         private boolean finished;
+        private ContainerCreationStatus successStatus = ContainerCreationStatus.CREATED;
+        private ContainerCreationStatus failureStatus = ContainerCreationStatus.FAILED;
+
+        private ContainerCreationHandle(int savesFromId) {
+            this.savesFromId = savesFromId;
+        }
 
         private synchronized void start(Thread thread) {
             worker = thread;
@@ -320,11 +379,12 @@ public class ContainerManager {
     }
 
     private Container createContainer(JSONObject data, ContentsManager contentsManager) {
-        return createContainer(data, contentsManager, null, false, null);
+        return createContainer(data, contentsManager, null, null);
     }
 
     private Container createContainer(JSONObject data, ContentsManager contentsManager,
-                                      ContainerCreationHandle handle, boolean staged, boolean[] nameTaken) {
+                                      ContainerCreationHandle handle, boolean[] nameTaken) {
+        boolean staged = handle != null;
         File stagingDir = null;
         boolean saved = false;
         int id = -1;
@@ -373,6 +433,20 @@ public class ContainerManager {
                 return null;
             }
             if (handle != null && handle.isCancelled()) return null;
+            if (staged) {
+                String mouseWarp = container.getExtra("mouseWarpOverride");
+                if (!mouseWarp.isEmpty()) {
+                    File userRegistry = new File(workingDir, ".wine/user.reg");
+                    if (!userRegistry.isFile()) return null;
+                    WineRegistryEditor registry = new WineRegistryEditor(userRegistry);
+                    try (WineRegistryEditor editor = registry) {
+                        editor.setStringValue("Software\\Wine\\DirectInput", "MouseWarpOverride", mouseWarp);
+                    }
+                    if (!registry.wasSuccessful()) return null;
+                }
+                if (handle.savesFromId > 0 && !copyStagedSaves(container, handle)) return null;
+                if (handle.isCancelled()) return null;
+            }
             if (!container.saveData() || !ContainerFileOps.hasIdentity(container.getConfigFile(), id,
                     container.getName(), staged)) {
                 Log.e("ContainerManager", "Unable to verify saved container " + id);
@@ -518,7 +592,8 @@ public class ContainerManager {
                     || !canonicalTarget.getName().equals(ImageFs.USER + "-" + containerId)) return false;
             synchronized (CONTAINER_MUTATION_LOCK) {
                 if (!target.exists() && !FileUtils.isSymlink(target)) return false;
-                if (ACTIVE_CONTAINER_COUNTS.getOrDefault(containerId, 0) > 0) return false;
+                if (ACTIVE_CONTAINER_COUNTS.getOrDefault(containerId, 0) > 0
+                        || COPYING_SAVE_SOURCES.contains(containerId)) return false;
                 Container existing = getContainerById(containerId);
                 Container backupSource = existing != null ? existing : new Container(containerId, this);
                 backupSource.setRootDir(target);
