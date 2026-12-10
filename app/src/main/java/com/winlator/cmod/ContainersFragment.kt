@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
+import com.winlator.cmod.ui.container.ContainerDialogs
 import com.winlator.cmod.ui.container.ContainerCreateComposeFragment
 import com.winlator.cmod.ui.container.containerCopyResultMessage
 import com.winlator.cmod.ui.containers.ContainerUiModel
@@ -155,39 +156,22 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
         val ctx = requireContext()
         val manager = ContainerManager(ctx)
         val containerName = manager.getContainerById(containerId)?.name ?: "Container-$containerId"
-        AlertDialog.Builder(ctx)
-            .setTitle(uiStr(R.string.l_cs_remove_container))
-            .setMessage(uiStr(R.string.l_cs_1_s_and_its_container_files, containerName))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(uiStr(R.string.l_ctr_remove)) { _, _ ->
-                manager.removeContainerAsync(containerId) { removed ->
-                    refresh()
-                    Toast.makeText(
-                        ctx,
-                        if (removed) uiStr(R.string.l_cs_container_removed) else uiStr(R.string.l_cs_container_remove_failed),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+        ContainerDialogs.remove(ctx, containerName) {
+            manager.removeContainerAsync(containerId) { removed ->
+                refresh()
+                Toast.makeText(
+                    ctx,
+                    if (removed) uiStr(R.string.l_cs_container_removed) else uiStr(R.string.l_cs_container_remove_failed),
+                    Toast.LENGTH_LONG
+                ).show()
             }
-            .show()
+        }
     }
 
     override fun onInfo(containerId: Int) {
         val ctx = requireContext()
         val container = ContainerManager(ctx).getContainerById(containerId) ?: return
-        AlertDialog.Builder(ctx)
-            .setTitle(container.name)
-            .setMessage(
-                "Wine / Proton: ${container.wineVersion}\n" +
-                    "Screen size: ${container.screenSize}\n" +
-                    "Graphics driver: ${container.graphicsDriver}\n" +
-                    "DX wrapper: ${container.getDXWrapper()}\n" +
-                    "Folder: ${container.rootDir.absolutePath}"
-            )
-            .setPositiveButton(android.R.string.ok, null)
-            .setNeutralButton("Repair Wine files") { _, _ -> repairWine(container) }
-            .setNegativeButton(uiStr(R.string.l_sv_title)) { _, _ -> showSaves(container) }
-            .show()
+        ContainerDialogs.info(ctx, container, onRepair = { repairWine(container) }, onSaves = { showSaves(container) })
     }
 
     /** The container's save backups (Download/YurNLator/Saves): back up now, or restore one. */

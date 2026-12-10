@@ -53,6 +53,7 @@ public final class GuestLaunch {
         launcher.setWineInfo(wineInfo);
 
         ArrayList<String> fixMessages = new ArrayList<>();
+        if (componentCommand == null) Rdr2LaunchFix.allowBuiltinVulkan(container, shortcut, fixMessages::add);
         String replacementExe = Rdr2LaunchFix.prepare(context, container,
                 componentCommand == null ? shortcut : null, overrides, fixMessages::add);
         String startCommand = componentCommand != null ? componentCommand

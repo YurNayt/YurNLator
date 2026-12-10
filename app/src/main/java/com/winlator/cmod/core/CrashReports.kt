@@ -4,7 +4,6 @@ import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import android.app.Activity
 import android.app.ActivityManager
-import android.app.AlertDialog
 import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.ClipData
@@ -12,8 +11,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.widget.ScrollView
-import android.widget.TextView
+import com.winlator.cmod.ui.components.CrashReportDialog
 import androidx.preference.PreferenceManager
 import java.io.File
 import java.io.PrintWriter
@@ -134,6 +132,7 @@ object CrashReports {
         val seen = prefs.getLong(PREF_SEEN, 0L)
         val parts = mutableListOf<String>()
         var newest = seen
+        var latestReason: Int? = null
 
         val file = File(activity.filesDir, FILE)
         if (file.isFile && file.lastModified() > seen) {
@@ -159,6 +158,7 @@ object CrashReports {
                     }
                     val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(info.timestamp))
                     parts += "$kind in ${info.processName} at $time\n${info.description.orEmpty()}" + details(info)
+                    if (info.timestamp >= newest) latestReason = info.reason
                     newest = maxOf(newest, info.timestamp)
                 }
         }
@@ -167,26 +167,17 @@ object CrashReports {
 
         val report = (if (parts.first().startsWith("YurNLator")) "" else header(activity) + "\n") + parts.joinToString("\n\n---\n\n")
         val saved = saveToDownloads(activity, report)
-        val text = TextView(activity).apply {
-            setText((if (saved != null) uiStr(R.string.l_crash_saved_1_s, saved) else "") + report)
-            setTextIsSelectable(true)
-            textSize = 11f
-            setPadding(48, 24, 48, 24)
-        }
-        AlertDialog.Builder(activity)
-            .setTitle(uiStr(R.string.l_crash_yurnlator_closed_unexpectedly_last_time))
-            .setView(ScrollView(activity).apply { addView(text) })
-            .setPositiveButton(uiStr(R.string.l_crash_share)) { _, _ ->
+        CrashReportDialog.show(activity, report, saved, latestReason == ApplicationExitInfo.REASON_LOW_MEMORY,
+            onShare = {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, "YurNLator crash report")
                     .putExtra(Intent.EXTRA_TEXT, report)
                 activity.startActivity(Intent.createChooser(send, uiStr(R.string.l_crash_send_the_crash_report)))
-            }
-            .setNeutralButton(uiStr(R.string.l_fm_copy)) { _, _ ->
+            },
+            onCopy = {
                 val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("YurNLator crash", report))
             }
-            .setNegativeButton(uiStr(R.string.l_qm_close), null)
-            .show()
+        )
     }
 }

@@ -7,6 +7,7 @@ import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.GameFiles;
+import com.winlator.cmod.core.ShortcutCommand;
 import com.winlator.cmod.core.WineRegistryEditor;
 
 import java.io.File;
@@ -41,6 +42,41 @@ final class Rdr2LaunchFix {
             Pattern.CASE_INSENSITIVE);
 
     private Rdr2LaunchFix() {}
+
+    /** Native-only Vulkan in an old prefix can prevent RDR2's imports from loading at all. */
+    static void allowBuiltinVulkan(Container container, Shortcut shortcut, Consumer<String> log) {
+        if (shortcut != null) {
+            String executable = ShortcutCommand.parse(shortcut.path).executable.replace('\\', '/');
+            String name = executable.substring(executable.lastIndexOf('/') + 1);
+            if (!GAME.equalsIgnoreCase(name) && !LAUNCHER.equalsIgnoreCase(name)) return;
+            for (ProgramDllOverrides.Entry entry : ProgramDllOverrides.read(shortcut)) {
+                if (GAME.equalsIgnoreCase(entry.getExe()) &&
+                        ("vulkan-1".equalsIgnoreCase(entry.getDll()) || "*vulkan-1".equalsIgnoreCase(entry.getDll()))) return;
+            }
+        }
+
+        File registry = new File(container.getRootDir(), ".wine/user.reg");
+        if (!registry.isFile()) return;
+        WineRegistryEditor reg = new WineRegistryEditor(registry);
+        boolean changed = false;
+        try (WineRegistryEditor editor = reg) {
+            for (String module : new String[]{"vulkan-1", "*vulkan-1"}) {
+                String mode = editor.getStringValue(key(GAME), module, "").trim();
+                if (mode.equalsIgnoreCase("n") || mode.equalsIgnoreCase("native")) {
+                    editor.setStringValue(key(GAME), module, "native,builtin");
+                    changed = true;
+                }
+            }
+        } catch (RuntimeException e) {
+            log.accept("RDR2: could not check Vulkan DLL load order: " + e.getMessage());
+            return;
+        }
+        if (changed) {
+            log.accept(reg.wasSuccessful()
+                    ? "RDR2: vulkan-1 now falls back to Wine's builtin DLL if native is unavailable"
+                    : "RDR2: could not save the Vulkan DLL fallback");
+        }
+    }
 
     static synchronized String prepare(Context context, Container container, Shortcut shortcut,
                                        EnvVars overrides, Consumer<String> log) {

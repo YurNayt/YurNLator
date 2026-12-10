@@ -146,6 +146,7 @@ import com.winlator.cmod.ui.settings.loadSettingsCatalog
 import com.winlator.cmod.ui.settings.loadWineRuntimeOptions
 import com.winlator.cmod.ui.settings.localeDisplayValue
 import com.winlator.cmod.ui.settings.normalizeLocaleValue
+import com.winlator.cmod.ui.container.ResolutionSetting
 import com.winlator.cmod.ui.settings.normalizeResolution
 import com.winlator.cmod.ui.settings.readConfig
 import com.winlator.cmod.ui.settings.writeConfig
@@ -567,7 +568,6 @@ internal fun ShortcutEditorV2(
         return "${container.name} · $runtime"
     }
 
-    val screenEntries = remember { context.resources.getStringArray(R.array.screen_size_entries).toList() }
     val graphicsEntries = remember { context.resources.getStringArray(R.array.graphics_driver_entries).toList() }
     val audioEntries = remember { context.resources.getStringArray(R.array.audio_driver_entries).toList() }
     val wrapperEntries = remember { context.resources.getStringArray(R.array.dxwrapper_entries).toList() }
@@ -753,7 +753,7 @@ internal fun ShortcutEditorV2(
                     item(category) {
                         CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {
                             ShortcutCategoryV2(
-                                category, state, catalog, screenEntries, graphicsEntries, audioEntries,
+                                category, state, catalog, graphicsEntries, audioEntries,
                                 wrapperEntries, localeEntries, soundFonts, gpuNames, fexPresets, boxPresets,
                                 profiles, containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
                                 runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver,
@@ -781,7 +781,7 @@ internal fun ShortcutEditorV2(
                 ) {
                     item(category) {
                         ShortcutCategoryV2(
-                            category, state, catalog, screenEntries, graphicsEntries, audioEntries,
+                            category, state, catalog, graphicsEntries, audioEntries,
                             wrapperEntries, localeEntries, soundFonts, gpuNames, fexPresets, boxPresets,
                             profiles, containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
                             runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver,
@@ -799,7 +799,6 @@ private fun ShortcutCategoryV2(
     category: String,
     s: ShortcutEditorStateV2,
     catalog: SettingsCatalog?,
-    screenEntries: List<String>,
     graphicsEntries: List<String>,
     audioEntries: List<String>,
     wrapperEntries: List<String>,
@@ -951,26 +950,9 @@ private fun ShortcutCategoryV2(
 
         "Video" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
-                var customScreenSelected by remember {
-                    mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
-                }
-                val screenChoice = if (customScreenSelected) "Custom"
-                else screenEntries.firstOrNull { normalizeResolution(it).equals(s.screen, true) } ?: "Custom"
-                SettingChoice("Screen Size", screenChoice, screenEntries) {
-                    if (it.equals("Custom", true)) {
-                        customScreenSelected = true
-                    } else {
-                        customScreenSelected = false
-                        s.screen = normalizeResolution(it)
-                        s.extra("screenSize", s.screen)
-                    }
-                }
-                if (screenChoice == "Custom") {
-                    SettingsDivider()
-                    SettingText("Custom resolution", s.screen) { value ->
-                        s.screen = value
-                        if (Regex("\\d{2,5}x\\d{2,5}").matches(value.trim())) s.extra("screenSize", normalizeResolution(value))
-                    }
+                ResolutionSetting(s.screen) {
+                    s.screen = it
+                    s.extra("screenSize", it)
                 }
                 SettingsDivider()
                 SettingMappedChoice("Display backend", s.displayBackend,

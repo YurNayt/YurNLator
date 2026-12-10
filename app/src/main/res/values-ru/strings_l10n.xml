@@ -1282,4 +1282,10 @@
     <string name="component_downloads">Загрузка компонентов</string>
     <string name="l_sc_prefix_setup_failed">Не удалось подготовить префикс. Запустите контейнер ещё раз, чтобы повторить незавершённый этап.</string>
     <string name="l_sc_runtime_prepare_failed">Не удалось подготовить контейнер для %1$s.</string>
+    <string name="yurn_repair_wine_files">Восстановить файлы Wine</string>
+    <string name="yurn_wine_proton">Wine / Proton</string>
+    <string name="yurn_display_aspect">Как у экрана</string>
+    <string name="yurn_crash_memory">Android закрыл приложение из-за нехватки памяти</string>
+    <string name="yurn_crash_show_report">Показать отчёт</string>
+    <string name="yurn_crash_hide_report">Скрыть отчёт</string>
 </resources>

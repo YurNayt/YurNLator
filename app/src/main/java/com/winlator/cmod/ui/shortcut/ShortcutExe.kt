@@ -3,6 +3,7 @@ package com.winlator.cmod.ui.shortcut
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.GameFiles
+import com.winlator.cmod.core.ShortcutCommand
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
@@ -125,28 +126,12 @@ object ShortcutExe {
         if (previous == null) return "Exec=wine \"$executable\""
         val wineAt = previous.lastIndexOf("wine ")
         val prefix = if (wineAt >= 0) previous.substring(0, wineAt + 5) else "wine "
-        val command = if (wineAt >= 0) previous.substring(wineAt + 5) else ""
-        val argumentStart = if (command.trimStart().startsWith("\"")) {
-            command.indexOf('"', command.indexOf('"') + 1).takeIf { it >= 0 }?.plus(1)
-        } else {
-            command.indexOfFirst(Char::isWhitespace).takeIf { it >= 0 }
-        }
-        val arguments = argumentStart?.let { command.substring(it) }.orEmpty()
-        return "Exec=" + prefix + "\"$executable\"" + arguments
+        val command = if (wineAt >= 0) previous.substring(wineAt + 5) else previous
+        val arguments = ShortcutCommand.parse(command).arguments
+        return "Exec=" + prefix + "\"$executable\"" + if (arguments.isEmpty()) "" else " $arguments"
     }
 
-    private fun executablePart(path: String): String {
-        val trimmed = path.trim()
-        if (trimmed.startsWith('"')) {
-            val close = trimmed.indexOf('"', 1)
-            if (close > 0) return trimmed.substring(1, close)
-        }
-        val lower = trimmed.lowercase(Locale.ROOT)
-        val end = listOf(".exe", ".bat", ".cmd", ".msi", ".lnk")
-            .mapNotNull { ext -> lower.indexOf(ext).takeIf { it >= 0 }?.plus(ext.length) }
-            .minOrNull()
-        return if (end == null) trimmed else trimmed.substring(0, end).trim()
-    }
+    private fun executablePart(path: String): String = ShortcutCommand.parse(path).executable
 
     private data class DesktopLine(val text: String, val ending: String)
 

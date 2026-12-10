@@ -7,11 +7,12 @@ import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog as AppCompatAlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +81,8 @@ import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.ui.AppWindowMode
 import com.winlator.cmod.ui.applyAppFullscreen
+import com.winlator.cmod.ui.container.ContainerDialogs
+import com.winlator.cmod.ui.container.ContainerInfoFields
 import com.winlator.cmod.ui.container.ContainerCreateComposeFragment
 import com.winlator.cmod.ui.container.containerCopyResultMessage
 import com.winlator.cmod.ui.theme.WinZTheme
@@ -182,21 +185,16 @@ class ContainersSettingsActivity : AppCompatActivity() {
     private fun removeContainer(id: Int) {
         val manager = ContainerManager(this)
         val containerName = manager.getContainerById(id)?.name ?: "Container-$id"
-        AppCompatAlertDialog.Builder(this)
-            .setTitle(uiStr(R.string.l_cs_remove_container))
-            .setMessage(uiStr(R.string.l_cs_1_s_and_its_container_files, containerName))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(uiStr(R.string.l_ctr_remove)) { _, _ ->
-                manager.removeContainerAsync(id) { removed ->
-                    refresh()
-                    Toast.makeText(
-                        this,
-                        if (removed) uiStr(R.string.l_cs_container_removed) else uiStr(R.string.l_cs_container_remove_failed),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+        ContainerDialogs.remove(this, containerName) {
+            manager.removeContainerAsync(id) { removed ->
+                refresh()
+                Toast.makeText(
+                    this,
+                    if (removed) uiStr(R.string.l_cs_container_removed) else uiStr(R.string.l_cs_container_remove_failed),
+                    Toast.LENGTH_LONG
+                ).show()
             }
-            .show()
+        }
     }
 
     private fun runContainer(id: Int) {
@@ -426,7 +424,7 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
         icon = { Icon(Icons.Outlined.Storage, null) },
         title = { Text(uiStr(R.string.l_cs_container_properties)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
                     container.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -434,6 +432,7 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                ContainerInfoFields(container)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (loading) {
                     Row(

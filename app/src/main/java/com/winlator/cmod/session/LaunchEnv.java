@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.core.EnvVars;
-import com.winlator.cmod.core.FileUtils;
+import com.winlator.cmod.core.ShortcutCommand;
 import com.winlator.cmod.core.StringUtils;
 
 /**
@@ -51,22 +51,7 @@ public final class LaunchEnv {
     /** A normal shortcut must have a path with a directory; otherwise dirname() cannot build /dir. */
     public static boolean hasValidExecutablePath(Shortcut shortcut) {
         if (shortcut == null) return true;
-        String path = shortcut.path == null ? "" : shortcut.path.trim();
-        if (path.isEmpty()) return false;
-        String executable = path;
-        if (path.startsWith("\"")) {
-            int closingQuote = path.indexOf('"', 1);
-            if (closingQuote < 0) return false;
-            executable = path.substring(1, closingQuote);
-        } else {
-            String lower = path.toLowerCase(java.util.Locale.ROOT);
-            int end = -1;
-            for (String extension : new String[]{".exe", ".bat", ".cmd", ".msi", ".lnk"}) {
-                int at = lower.indexOf(extension);
-                if (at >= 0 && (end < 0 || at + extension.length() < end)) end = at + extension.length();
-            }
-            if (end >= 0) executable = path.substring(0, end);
-        }
+        String executable = ShortcutCommand.parse(shortcut.path).executable;
         if (executable.isEmpty()) return false;
         // .lnk is passed directly to Wine and does not use dirname().
         if (executable.toLowerCase(java.util.Locale.ROOT).endsWith(".lnk")) return true;
@@ -91,32 +76,18 @@ public final class LaunchEnv {
             if (!hasValidExecutablePath(shortcut)) {
                 throw new IllegalArgumentException("Shortcut has no valid executable path: " + shortcut.file);
             }
-            String execArgs = shortcut.getExtra("execArgs");
-            execArgs = !execArgs.isEmpty() ? " " + execArgs : "";
-            if (shortcut.path.endsWith(".lnk")) {
-                args += "\"" + shortcut.path + "\"" + execArgs;
+            ShortcutCommand command = ShortcutCommand.parse(shortcut.path);
+            String executable = command.executable;
+            String savedArgs = shortcut.getExtra("execArgs").trim();
+            String execArgs = (command.arguments.isEmpty() ? "" : " " + command.arguments)
+                    + (savedArgs.isEmpty() ? "" : " " + savedArgs);
+            if (executable.toLowerCase(java.util.Locale.ROOT).endsWith(".lnk")) {
+                args += "\"" + executable + "\"" + execArgs;
             } else {
-                String fullPath = shortcut.path.replace("\"", "");
-                String exeDir, filename;
-                if (fullPath.contains("\\")) {
-                    int lastSlash = fullPath.lastIndexOf("\\");
-                    if (lastSlash != -1) {
-                        exeDir = fullPath.substring(0, lastSlash);
-                        filename = fullPath.substring(lastSlash + 1);
-                    } else {
-                        exeDir = "D:\\";
-                        filename = fullPath;
-                    }
-                } else {
-                    exeDir = FileUtils.getDirname(fullPath);
-                    filename = FileUtils.getName(fullPath);
-                }
-                int dotIndex = filename.lastIndexOf(".");
-                int spaceIndex = dotIndex != -1 ? filename.indexOf(" ", dotIndex) : -1;
-                if (spaceIndex != -1) {
-                    execArgs = filename.substring(spaceIndex + 1) + execArgs;
-                    filename = filename.substring(0, spaceIndex);
-                }
+                int separator = Math.max(executable.lastIndexOf('/'), executable.lastIndexOf('\\'));
+                boolean root = separator == 0 || (separator == 2 && executable.charAt(1) == ':');
+                String exeDir = executable.substring(0, root ? separator + 1 : separator);
+                String filename = executable.substring(separator + 1);
                 args += "/dir " + StringUtils.escapeDOSPath(exeDir) + " \""
                         + (replacementExe == null ? filename : replacementExe) + "\"" + execArgs;
             }

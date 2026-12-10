@@ -1282,4 +1282,10 @@
     <string name="component_downloads">Component downloads</string>
     <string name="l_sc_prefix_setup_failed">Prefix setup failed. Try launching again to retry the incomplete step.</string>
     <string name="l_sc_runtime_prepare_failed">Could not prepare the container for %1$s.</string>
+    <string name="yurn_repair_wine_files">Repair Wine files</string>
+    <string name="yurn_wine_proton">Wine / Proton</string>
+    <string name="yurn_display_aspect">Display ratio</string>
+    <string name="yurn_crash_memory">Android closed the app because it ran out of memory</string>
+    <string name="yurn_crash_show_report">Show report</string>
+    <string name="yurn_crash_hide_report">Hide report</string>
 </resources>

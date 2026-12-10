@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
@@ -30,6 +31,10 @@ class CrashActivity : Activity() {
             ?: runCatching { File(filesDir, "crash/last-crash.txt").readText() }.getOrNull()
             ?: "—"
         val pad = (16 * resources.displayMetrics.density).toInt()
+        fun panel(color: Int) = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = pad.toFloat()
+        }
 
         val title = TextView(this).apply {
             setText(if (ru) "YurNLator аварийно закрылся" else "YurNLator crashed")
@@ -40,7 +45,7 @@ class CrashActivity : Activity() {
         val hint = TextView(this).apply {
             setText(if (ru) "Скопируйте или отправьте этот отчёт разработчику." else "Copy or share this report with the developer.")
             setTextColor(Color.LTGRAY)
-            setPadding(0, pad / 4, 0, pad / 2)
+            setPadding(0, pad / 2, 0, pad)
         }
         val body = TextView(this).apply {
             setText(text)
@@ -49,7 +54,11 @@ class CrashActivity : Activity() {
             setTextColor(Color.rgb(0xE6, 0xE6, 0xE6))
             setTextIsSelectable(true)
         }
-        val scroll = ScrollView(this).apply { addView(body) }
+        val scroll = ScrollView(this).apply {
+            background = panel(Color.rgb(0x20, 0x22, 0x29))
+            setPadding(pad, pad, pad, pad)
+            addView(body)
+        }
 
         fun button(label: String, click: () -> Unit) = Button(this).apply {
             setText(label)
@@ -58,6 +67,7 @@ class CrashActivity : Activity() {
         }
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            setPadding(0, pad / 2, 0, 0)
             addView(button(if (ru) "Копировать" else "Copy") {
                 (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("YurNLator crash", text))

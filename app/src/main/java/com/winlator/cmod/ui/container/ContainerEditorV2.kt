@@ -455,7 +455,6 @@ internal fun ContainerEditorV2(
         }
     }
 
-    val screenEntries = remember { context.resources.getStringArray(R.array.screen_size_entries).toList() }
     val graphicsEntries = remember { context.resources.getStringArray(R.array.graphics_driver_entries).toList() }
     val wrapperEntries = remember { context.resources.getStringArray(R.array.dxwrapper_entries).toList() }
     val audioEntries = remember { context.resources.getStringArray(R.array.audio_driver_entries).toList() }
@@ -884,7 +883,7 @@ internal fun ContainerEditorV2(
                     item(category) {
                         CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {
                             ContainerCategoryV2(
-                                category, state, runtimeChoices, arm64, screenEntries, graphicsEntries,
+                                category, state, runtimeChoices, arm64, graphicsEntries,
                                 wrapperEntries, audioEntries, localeEntries, soundFonts, gpuNames, fexPresets,
                                 boxPresets, catalog, installing, containerNameTaken, ::changeContainerName,
                                 ::installWine, ::installDriver, ::installRuntime
@@ -912,7 +911,7 @@ internal fun ContainerEditorV2(
                     }
                     item(category) {
                         ContainerCategoryV2(
-                            category, state, runtimeChoices, arm64, screenEntries, graphicsEntries,
+                            category, state, runtimeChoices, arm64, graphicsEntries,
                             wrapperEntries, audioEntries, localeEntries, soundFonts, gpuNames, fexPresets,
                             boxPresets, catalog, installing, containerNameTaken, ::changeContainerName,
                             ::installWine, ::installDriver, ::installRuntime
@@ -931,7 +930,6 @@ private fun ContainerCategoryV2(
     s: ContainerEditorStateV2,
     runtimes: List<WineRuntimeOption>,
     arm64: Boolean,
-    screenEntries: List<String>,
     graphicsEntries: List<String>,
     wrapperEntries: List<String>,
     audioEntries: List<String>,
@@ -1113,23 +1111,7 @@ private fun ContainerCategoryV2(
 
         "Video" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
-                var customScreenSelected by remember {
-                    mutableStateOf(screenEntries.none { normalizeResolution(it).equals(s.screen, true) })
-                }
-                val shownScreen = if (customScreenSelected) "Custom"
-                else screenEntries.firstOrNull { normalizeResolution(it).equals(s.screen, true) } ?: "Custom"
-                SettingChoice("Screen Size", shownScreen, screenEntries) {
-                    if (it.equals("Custom", true)) {
-                        customScreenSelected = true
-                    } else {
-                        customScreenSelected = false
-                        s.screen = normalizeResolution(it)
-                    }
-                }
-                if (shownScreen == "Custom") {
-                    SettingsDivider()
-                    SettingText("Custom resolution", s.screen) { s.screen = it }
-                }
+                ResolutionSetting(s.screen) { s.screen = it }
                 SettingsDivider()
                 SettingMappedChoice("Display backend", s.displayBackend,
                     linkedMapOf("x11" to "X11", "wayland" to "Wayland (experimental)")) { s.displayBackend = it }
