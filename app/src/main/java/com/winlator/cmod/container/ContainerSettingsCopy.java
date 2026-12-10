@@ -90,9 +90,9 @@ public final class ContainerSettingsCopy {
         try {
             for (String[] drive : Container.drivesIterator(encodedDrives)) {
                 if (drive == null || drive.length < 2 || drive[0].isEmpty() || drive[1].isEmpty()) continue;
-                File path = new File(drive[1]);
-                if (!path.isDirectory() || !path.canRead()) continue;
-                available.append(drive[0]).append(':').append(drive[1]);
+                File path = com.winlator.cmod.core.ExternalDrives.readableDirectory(new File(drive[1]));
+                if (path == null) continue;
+                available.append(drive[0]).append(':').append(path.getPath());
             }
         } catch (RuntimeException ignored) {
             return "";

@@ -3,6 +3,7 @@ package com.winlator.cmod.core
 import android.util.Log
 import com.winlator.cmod.container.Container
 import java.io.File
+import java.nio.file.Path
 import java.util.Locale
 
 /**
@@ -28,6 +29,25 @@ object ExternalDrives {
             return File(base + volume)
         }
         return null
+    }
+
+    internal fun mountPaths(file: File): List<File> {
+        val root = volumeRoot(file) ?: return listOf(file)
+        val otherBase = if (root.parent == "/storage") "/mnt/media_rw" else "/storage"
+        val relative = root.toPath().relativize(file.absoluteFile.toPath()).toString()
+        return listOf(file, File(File(otherBase, root.name), relative))
+    }
+
+    @JvmStatic
+    fun readableDirectory(file: File): File? = mountPaths(file).firstOrNull { it.isDirectory && it.canRead() }
+
+    /** A comparison path. Either Android mount path for a volume denotes the same files. */
+    internal fun identity(file: File): Path {
+        val canonical = GameFiles.canonical(file)
+        val mounted = if (volumeRoot(canonical) != null) canonical else file
+        val root = volumeRoot(mounted) ?: return canonical.toPath()
+        val relative = root.toPath().relativize(mounted.absoluteFile.toPath())
+        return File("/storage", root.name).toPath().resolve(relative).normalize()
     }
 
     /** True when [file] is (now) on one of [container]'s drives; false when no letter is free. */

@@ -105,6 +105,7 @@ class ContainerCreateComposeFragment : Fragment() {
                 var copySaves by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var copyWindowsComponents by rememberSaveable(copyFromId) { mutableStateOf(true) }
                 var copyShortcuts by rememberSaveable(copyFromId) { mutableStateOf(false) }
+                var deselectedShortcuts by rememberSaveable(copyFromId) { mutableStateOf(arrayListOf<String>()) }
                 var operationId by rememberSaveable(copyFromId) { mutableStateOf<String?>(null) }
                 var cancelling by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var nameConflict by rememberSaveable(copyFromId) { mutableStateOf(false) }
@@ -151,7 +152,11 @@ class ContainerCreateComposeFragment : Fragment() {
                 }
                 fun startCopy(name: String, draft: String?) {
                     if (copyFromId == null) return
-                    val plan = if (copyShortcuts) shortcutPreview?.getOrNull() ?: return else null
+                    val plan = if (copyShortcuts) {
+                        val preview = shortcutPreview?.getOrNull() ?: return
+                        preview.without(deselectedShortcuts.toSet())
+                            .takeIf { it.entries.isNotEmpty() || it.skipped.isNotEmpty() }
+                    } else null
                     copyName = name
                     copyDraft = draft
                     val attempt = copyCoordinator.start(copyFromId, name, draft, copySaves, copyWindowsComponents, plan)
@@ -199,6 +204,9 @@ class ContainerCreateComposeFragment : Fragment() {
                         copyShortcuts = copyShortcuts,
                         onCopyShortcutsChanged = { copyShortcuts = it },
                         shortcutPreview = shortcutPreview,
+                        deselectedShortcuts = deselectedShortcuts.toSet(),
+                        onShortcutSelectionChanged = { deselectedShortcuts = ArrayList(it) },
+                        onRefreshShortcuts = { previewRevision++ },
                         onNameChanged = {
                             copyName = it
                             nameConflict = false

@@ -1,6 +1,7 @@
 package com.winlator.cmod.container
 
 import com.winlator.cmod.core.GameFiles
+import com.winlator.cmod.core.ExternalDrives
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileVisitResult.CONTINUE
@@ -24,8 +25,22 @@ object ContainerShortcutCopy {
         val executable: String,
         val folder: String?,
         val drive: Char?,
-    )
-    data class Plan(val sourceId: Int, val entries: List<Entry>, val folders: List<Folder>, val skipped: List<String>)
+        val title: String = File(filename).nameWithoutExtension,
+    ) {
+        val selectionKey: String get() = "$recordId:$filename"
+    }
+    data class Plan(val sourceId: Int, val entries: List<Entry>, val folders: List<Folder>, val skipped: List<String>) {
+        fun without(deselected: Set<String>): Plan {
+            val chosen = entries.filter { it.selectionKey !in deselected }
+            val chosenFolders = chosen.mapNotNull { it.folder }.toSet()
+            return copy(entries = chosen, folders = folders.filter { it.relativePath in chosenFolders })
+        }
+
+        fun foldersToCopy(): List<Folder> {
+            val roots = topFolders(entries.mapNotNull { it.folder }).toSet()
+            return folders.filter { it.relativePath in roots }
+        }
+    }
 
     class NotEnoughSpace : IOException()
     class PlanChanged : IOException()
@@ -46,7 +61,7 @@ object ContainerShortcutCopy {
 
         val eligibleFolders = ArrayList<Folder>()
         val rejected = HashSet<String>()
-        for (relative in topFolders(candidates.mapNotNull { it.folder })) {
+        for (relative in candidates.mapNotNull { it.folder }.distinct().sorted()) {
             checkCancelled()
             try {
                 val directory = safeChild(driveC, relative)
@@ -57,7 +72,7 @@ object ContainerShortcutCopy {
             }
         }
         val entries = candidates.filter { candidate ->
-            val keep = candidate.folder == null || rejected.none { contains(it, candidate.folder) }
+            val keep = candidate.folder == null || candidate.folder !in rejected
             if (!keep) skipped += File(candidate.filename).nameWithoutExtension
             keep
         }
@@ -72,7 +87,7 @@ object ContainerShortcutCopy {
         val live = preview(source, ::checkInterrupted)
         val sourceC = driveC(source)
         val targetC = driveC(staged)
-        val skipped = (confirmed.skipped + live.skipped).toMutableList()
+        val skipped = confirmed.skipped.toMutableList()
         val byName = live.entries.associateBy { it.filename }
         val entries = confirmed.entries.filter { approved ->
             val unchanged = byName[approved.filename] == approved
@@ -82,8 +97,9 @@ object ContainerShortcutCopy {
         }
 
         val checkedFolders = live.folders.associateBy { it.relativePath }
-        val folders = confirmed.folders.filter { folder ->
-            entries.any { it.folder != null && contains(folder.relativePath, it.folder) }
+        val folders = confirmed.copy(entries = entries).foldersToCopy()
+        if (entries.any { entry -> entry.folder != null && folders.none { contains(it.relativePath, entry.folder) } }) {
+            throw PlanChanged()
         }
         if (folders.any { checkedFolders[it.relativePath] != it }) throw PlanChanged()
 
@@ -120,11 +136,16 @@ object ContainerShortcutCopy {
                 val stagedExecutable = safeChild(targetC, executable)
                 if (!Files.isRegularFile(stagedExecutable, NOFOLLOW_LINKS)) throw IOException("The copied game executable is missing")
                 "C:/$executable"
-            }
+            } ?: sharedReplacement(staged, entry)
             if (!shortcut.cloneToContainer(staged, replacement)) throw IOException("Cannot copy shortcut: ${entry.filename}")
             val copied = Shortcut(staged, File(staged.desktopDir, entry.filename))
-            val expected = replacement?.let { safeChild(targetC, it.removePrefix("C:/")).toString() } ?: entry.executable
-            if (GameFiles.executable(copied)?.canonicalPath != expected) throw IOException("Invalid copied shortcut: ${entry.filename}")
+            val expected = if (entry.folder == null) entry.executable
+                else safeChild(targetC, requireNotNull(replacement).removePrefix("C:/")).toString()
+            val copiedExecutable = GameFiles.readableExecutable(copied)
+            val actual = copiedExecutable?.let {
+                if (entry.folder == null) ExternalDrives.identity(it).toString() else it.canonicalPath
+            }
+            if (actual != expected) throw IOException("Invalid copied shortcut: ${entry.filename}")
         }
         return skipped.distinct()
     }
@@ -133,26 +154,27 @@ object ContainerShortcutCopy {
         if (!file.isFile || Files.isSymbolicLink(file.toPath())) return null
         val shortcut = Shortcut(source, file)
         if (shortcut.libraryRecordLocation() == null) return null
-        val executable = GameFiles.executable(shortcut)?.takeIf(File::canRead) ?: return null
+        val executable = GameFiles.readableExecutable(shortcut) ?: return null
         if (executable.extension.lowercase() !in listOf("exe", "bat", "cmd", "msi")) return null
         if (Files.isSymbolicLink(executable.toPath())) return null
         val rawPath = shortcut.path.trim().removePrefix("\"")
         val drive = rawPath.takeIf { it.length > 2 && it[1] == ':' }?.first()?.uppercaseChar()
         val resolved = executable.canonicalFile.toPath()
+        val title = shortcut.desktopName.ifBlank { file.nameWithoutExtension }
         if (resolved.startsWith(driveC)) {
             val folder = GameFiles.folder(source, executable)?.toPath() ?: return null
             if (!folder.startsWith(driveC) || folder == driveC) return null
             val relative = driveC.relativize(folder).toString()
-            return Entry(file.name, shortcut.recordId, shortcut.path, resolved.toString(), relative, null)
+            return Entry(file.name, shortcut.recordId, shortcut.path, resolved.toString(), relative, null, title)
         }
         if (drive == 'C' || executable.absoluteFile.toPath().startsWith(rawDriveC(source)) ||
             resolved.startsWith(source.rootDir.canonicalFile.toPath())
         ) return null
-        if (drive == 'Z') return Entry(file.name, shortcut.recordId, shortcut.path, resolved.toString(), null, drive)
+        val identity = ExternalDrives.identity(executable)
+        if (drive == 'Z') return Entry(file.name, shortcut.recordId, shortcut.path, identity.toString(), null, drive, title)
         val bindings = driveBindings(source)
-        val shared = drive ?: listOf('D', 'F').firstOrNull { bindings[it]?.let(resolved::startsWith) == true } ?: return null
-        if (shared !in listOf('D', 'F') || !resolved.startsWith(bindings[shared] ?: return null)) return null
-        return Entry(file.name, shortcut.recordId, shortcut.path, resolved.toString(), null, shared)
+        val shared = sharedDrive(drive, identity, bindings.mapValues { ExternalDrives.identity(it.value) }) ?: return null
+        return Entry(file.name, shortcut.recordId, shortcut.path, identity.toString(), null, shared, title)
     }
 
     private fun sharedExecutableMatches(source: Container, staged: Container, entry: Entry): Boolean {
@@ -160,17 +182,43 @@ object ContainerShortcutCopy {
         if (entry.drive != 'Z') {
             val original = driveBindings(source)[entry.drive] ?: return false
             val target = driveBindings(staged)[entry.drive] ?: return false
-            if (original != target || !Files.isDirectory(target)) return false
+            if (ExternalDrives.identity(original) != ExternalDrives.identity(target) ||
+                ExternalDrives.readableDirectory(target) == null) return false
         }
-        val resolved = GameFiles.executable(Shortcut(staged, desktop)) ?: return false
-        return resolved.canRead() && resolved.canonicalPath == entry.executable
+        val resolved = GameFiles.readableExecutable(Shortcut(staged, desktop)) ?: return false
+        return ExternalDrives.identity(resolved).toString() == entry.executable
     }
 
-    private fun driveBindings(container: Container): Map<Char, Path> =
+    private fun sharedReplacement(staged: Container, entry: Entry): String? {
+        val drive = entry.drive ?: return null
+        if (drive == 'Z') return null
+        val bindings = driveBindings(staged)
+        val configured = bindings[drive] ?: return null
+        val readable = ExternalDrives.readableDirectory(configured) ?: return null
+        if (readable != configured) {
+            staged.drives = bindings.entries.joinToString("") { (letter, path) ->
+                "$letter:${if (letter == drive) readable.path else path.path}"
+            }
+        }
+        // Removable volumes may be visible through a different Android mount on the next launch.
+        // A DOS path follows the selected drive mapping instead of the original host mount.
+        if (ExternalDrives.volumeRoot(readable) == null) return null
+        val relative = ExternalDrives.identity(readable).relativize(Paths.get(entry.executable))
+        return "$drive:/${relative.toString().replace(File.separatorChar, '/')}"
+    }
+
+    private fun driveBindings(container: Container): Map<Char, File> =
         container.drivesIterator().mapNotNull { (letter, path) ->
             val drive = letter.singleOrNull()?.uppercaseChar() ?: return@mapNotNull null
-            drive to File(path).canonicalFile.toPath()
+            drive to File(path)
         }.toMap()
+
+    internal fun sharedDrive(drive: Char?, executable: Path, bindings: Map<Char, Path>): Char? {
+        val mapped = bindings.filterKeys { it in 'A'..'Y' && it != 'C' }
+        if (drive != null) return drive.takeIf { mapped[it]?.let(executable::startsWith) == true }
+        return mapped.entries.filter { executable.startsWith(it.value) }
+            .maxByOrNull { it.value.nameCount }?.key
+    }
 
     private fun rawDriveC(container: Container) = File(container.rootDir, ".wine/drive_c").toPath().toAbsolutePath().normalize()
 

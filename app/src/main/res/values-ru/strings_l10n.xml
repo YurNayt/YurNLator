@@ -468,6 +468,9 @@
     <string name="l_cc_checking_shortcuts">Проверяем ярлыки игр…</string>
     <string name="l_cc_shortcut_preview_failed">Не удалось проверить ярлыки игр.</string>
     <string name="l_cc_shortcuts_count">Ярлыков к переносу: %1$d</string>
+    <string name="l_cc_shortcuts_select_all">Выбрать все</string>
+    <string name="l_cc_shortcuts_clear">Снять выбор</string>
+    <string name="l_cc_shortcuts_refresh">Обновить список ярлыков</string>
     <string name="l_cc_shortcuts_unavailable">Файл или диск недоступен либо папка игры не подходит для переноса: %1$s</string>
     <string name="l_cc_shortcuts_skipped">Пропущенные ярлыки: %1$s</string>
     <string name="l_cc_shortcuts_failed">Не удалось перенести ярлыки игр. Создание контейнера прервано.</string>

@@ -40,6 +40,9 @@ internal fun ContainerCopyDialog(
     onCopyWindowsComponentsChanged: (Boolean) -> Unit,
     onCopyShortcutsChanged: (Boolean) -> Unit,
     shortcutPreview: Result<ContainerShortcutCopy.Plan>?,
+    deselectedShortcuts: Set<String>,
+    onShortcutSelectionChanged: (Set<String>) -> Unit,
+    onRefreshShortcuts: () -> Unit,
     onCreate: () -> Unit,
     onEditSettings: () -> Unit,
     onCancel: () -> Unit
@@ -65,7 +68,9 @@ internal fun ContainerCopyDialog(
                     description = uiStr(R.string.l_cc_components_on_first_launch)
                 )
                 CopyOption(uiStr(R.string.l_cc_game_shortcuts), copyShortcuts, onCopyShortcutsChanged)
-                if (copyShortcuts) ShortcutCopyPreview(shortcutPreview)
+                if (copyShortcuts) {
+                    ShortcutCopyPreview(shortcutPreview, deselectedShortcuts, onShortcutSelectionChanged, onRefreshShortcuts)
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = onNameChanged,
@@ -92,20 +97,43 @@ internal fun ContainerCopyDialog(
 }
 
 @Composable
-private fun ShortcutCopyPreview(preview: Result<ContainerShortcutCopy.Plan>?) {
+private fun ShortcutCopyPreview(
+    preview: Result<ContainerShortcutCopy.Plan>?,
+    deselected: Set<String>,
+    onSelectionChanged: (Set<String>) -> Unit,
+    onRefresh: () -> Unit
+) {
     val plan = preview?.getOrNull()
     if (plan == null) {
         Text(uiStr(if (preview == null) R.string.l_cc_checking_shortcuts else R.string.l_cc_shortcut_preview_failed))
+        if (preview != null) TextButton(onClick = onRefresh) { Text(uiStr(R.string.l_cc_shortcuts_refresh)) }
         return
     }
-    Text(uiStr(R.string.l_cc_shortcuts_count, plan.entries.size), style = MaterialTheme.typography.bodySmall)
-    for (folder in plan.folders) {
+    val selected = plan.without(deselected)
+    if (plan.entries.isNotEmpty()) {
+        val allKeys = plan.entries.map { it.selectionKey }.toSet()
+        val allSelected = selected.entries.size == plan.entries.size
+        TextButton(onClick = { onSelectionChanged(if (allSelected) deselected + allKeys else deselected - allKeys) }) {
+            Text(uiStr(if (allSelected) R.string.l_cc_shortcuts_clear else R.string.l_cc_shortcuts_select_all))
+        }
+    }
+    val titleCounts = plan.entries.groupingBy { it.title }.eachCount()
+    for (entry in plan.entries) {
+        val location = entry.drive?.let { "$it:" } ?: "C:\\" + entry.folder.orEmpty().replace('/', '\\')
+        val description = if ((titleCounts[entry.title] ?: 0) > 1) "$location · ${entry.filename}" else location
+        CopyOption(entry.title, entry.selectionKey !in deselected, onCheckedChange = { checked ->
+            onSelectionChanged(if (checked) deselected - entry.selectionKey else deselected + entry.selectionKey)
+        }, description = description)
+    }
+    Text(uiStr(R.string.l_cc_shortcuts_count, selected.entries.size), style = MaterialTheme.typography.bodySmall)
+    for (folder in selected.foldersToCopy()) {
         Text("C:\\" + folder.relativePath.replace('/', '\\') + " · " + StringUtils.formatBytes(folder.size),
             style = MaterialTheme.typography.bodySmall)
     }
     if (plan.skipped.isNotEmpty()) {
         Text(uiStr(R.string.l_cc_shortcuts_unavailable, plan.skipped.joinToString()),
             style = MaterialTheme.typography.bodySmall)
+        TextButton(onClick = onRefresh) { Text(uiStr(R.string.l_cc_shortcuts_refresh)) }
     }
 }
 

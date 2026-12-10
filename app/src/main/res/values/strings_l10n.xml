@@ -468,6 +468,9 @@
     <string name="l_cc_checking_shortcuts">Checking game shortcuts…</string>
     <string name="l_cc_shortcut_preview_failed">Could not check the game shortcuts.</string>
     <string name="l_cc_shortcuts_count">Shortcuts to transfer: %1$d</string>
+    <string name="l_cc_shortcuts_select_all">Select all</string>
+    <string name="l_cc_shortcuts_clear">Clear selection</string>
+    <string name="l_cc_shortcuts_refresh">Refresh shortcut list</string>
     <string name="l_cc_shortcuts_unavailable">Files or drives unavailable, or installation folder unsupported: %1$s</string>
     <string name="l_cc_shortcuts_skipped">Skipped shortcuts: %1$s</string>
     <string name="l_cc_shortcuts_failed">Could not transfer the game shortcuts. Container creation was stopped.</string>

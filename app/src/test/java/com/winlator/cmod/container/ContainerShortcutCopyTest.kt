@@ -1,7 +1,10 @@
 package com.winlator.cmod.container
 
+import com.winlator.cmod.core.ExternalDrives
+import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.Paths
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -13,6 +16,31 @@ class ContainerShortcutCopyTest {
     @Test fun overlappingFoldersAreCountedOnce() {
         assertEquals(listOf("Games/A", "Games/AA"),
             ContainerShortcutCopy.topFolders(listOf("Games/A/Data", "Games/AA", "Games/A", "Games/A")))
+    }
+
+    @Test fun selectingOnlyTheNestedGameUsesOnlyItsFolderAndSize() {
+        val parent = ContainerShortcutCopy.Entry("Parent.desktop", "one", "", "", "Games/Parent", null)
+        val child = ContainerShortcutCopy.Entry("Child.desktop", "two", "", "", "Games/Parent/Child", null)
+        val parentFolder = ContainerShortcutCopy.Folder("Games/Parent", 500L)
+        val childFolder = ContainerShortcutCopy.Folder("Games/Parent/Child", 120L)
+        val preview = ContainerShortcutCopy.Plan(1, listOf(parent, child), listOf(parentFolder, childFolder), emptyList())
+        assertEquals(listOf(parentFolder), preview.foldersToCopy())
+        val selected = preview.without(setOf(parent.selectionKey))
+        assertEquals(listOf(child), selected.entries)
+        assertEquals(listOf(childFolder), selected.foldersToCopy())
+    }
+
+    @Test fun usbDriveWorksWithEitherAndroidMountAndPreservesItsLetter() {
+        val mount = "/storage/A1B2-C3D4"
+        val alternate = "/mnt/media_rw/A1B2-C3D4"
+        val storage = ExternalDrives.identity(File(mount, "Games"))
+        val executable = ExternalDrives.identity(File(alternate, "Games/Title/game.exe"))
+        assertEquals(ExternalDrives.identity(File(mount, "Games/Title/game.exe")), executable)
+        assertEquals('E', ContainerShortcutCopy.sharedDrive('E', executable, mapOf('E' to storage)))
+        assertEquals('E', ContainerShortcutCopy.sharedDrive(null, executable, mapOf('E' to storage)))
+        assertNull(ContainerShortcutCopy.sharedDrive('F', executable, mapOf('E' to storage)))
+        assertNull(ContainerShortcutCopy.sharedDrive(null, executable, mapOf('E' to Paths.get("$mount/Other"))))
+        assertNull(ContainerShortcutCopy.sharedDrive(null, executable, mapOf('C' to storage, 'Z' to storage)))
     }
 
     @Test fun installationCopiesOnlyIntoTheNewTree() {

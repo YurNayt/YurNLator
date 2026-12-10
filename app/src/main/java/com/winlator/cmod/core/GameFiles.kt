@@ -21,15 +21,20 @@ object GameFiles {
     )
 
     @JvmStatic
-    fun executable(shortcut: Shortcut): File? {
+    fun executable(shortcut: Shortcut): File? = executable(shortcut, File::isFile)
+
+    internal fun readableExecutable(shortcut: Shortcut): File? =
+        executable(shortcut) { it.isFile && it.canRead() }
+
+    private fun executable(shortcut: Shortcut, accept: (File) -> Boolean): File? {
         val raw = shortcut.path.trim()
         val paths = if (raw.startsWith('"')) sequenceOf(raw.drop(1).substringBefore('"'))
                     else sequenceOf(raw) + programEnd.findAll(raw).map { raw.substring(0, it.range.last + 1) }
-        return paths.firstNotNullOfOrNull { resolvePath(shortcut.container, it)?.takeIf(File::isFile) }
+        return paths.firstNotNullOfOrNull { resolvePath(shortcut.container, it, accept) }
     }
 
-    private fun resolvePath(container: Container, path: String): File? {
-        if (path.startsWith('/')) return storagePaths(File(path)).firstOrNull(File::isFile)
+    private fun resolvePath(container: Container, path: String, accept: (File) -> Boolean): File? {
+        if (path.startsWith('/')) return ExternalDrives.mountPaths(File(path)).firstOrNull(accept)
         if (path.length < 3 || path[1] != ':') return null
         val drive = path[0].uppercaseChar()
         val root = when (drive) {
@@ -42,20 +47,14 @@ object GameFiles {
         val roots = if (drive == 'D') listOfNotNull(root,
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             Environment.getExternalStorageDirectory()) else listOfNotNull(root)
-        return roots.flatMap(::storagePaths).firstNotNullOfOrNull { folder ->
+        return roots.flatMap(ExternalDrives::mountPaths).firstNotNullOfOrNull { folder ->
             // Windows paths are case insensitive even when their mapped Android directories aren't.
-            parts.fold(folder) { dir, part ->
+            val candidate = parts.fold(folder) { dir, part ->
                 val exact = File(dir, part)
                 if (exact.exists()) exact else dir.listFiles()?.firstOrNull { it.name.equals(part, true) } ?: exact
-            }.takeIf(File::isFile)
+            }
+            if (drive == 'Z') ExternalDrives.mountPaths(candidate).firstOrNull(accept) else candidate.takeIf(accept)
         }
-    }
-
-    private fun storagePaths(file: File): List<File> {
-        val root = ExternalDrives.volumeRoot(file) ?: return listOf(file)
-        val otherBase = if (root.parent == "/storage") "/mnt/media_rw" else "/storage"
-        val other = File(File(otherBase, root.name), file.absolutePath.removePrefix(root.path).trimStart('/'))
-        return listOf(file, other)
     }
 
     fun folder(container: Container, exe: File): File? {
@@ -74,7 +73,7 @@ object GameFiles {
             container.drivesIterator().mapNotNull { it.getOrNull(1)?.takeIf(String::isNotBlank)?.let(::File) }
         return dir.takeIf {
             it.isDirectory && it != ExternalDrives.volumeRoot(it) &&
-                roots.flatMap(::storagePaths).none { root -> canonical(root) == dir }
+                roots.flatMap(ExternalDrives::mountPaths).none { root -> canonical(root) == dir }
         }
     }
 
