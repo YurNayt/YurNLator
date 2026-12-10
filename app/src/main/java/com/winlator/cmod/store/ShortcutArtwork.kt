@@ -10,6 +10,7 @@ import com.winlator.cmod.bigpicture.steamgrid.SteamGridDBApi
 import com.winlator.cmod.bigpicture.steamgrid.SteamGridGridsResponse
 import com.winlator.cmod.bigpicture.steamgrid.SteamGridGridsResponseDeserializer
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.container.ShortcutAssets
 import com.winlator.cmod.core.GameTitleGuess
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -45,7 +46,7 @@ object ShortcutArtwork {
 
     @JvmStatic
     fun cached(context: Context, shortcut: Shortcut, kind: Kind): File? {
-        return customCover(shortcut, kind) ?: existingArtwork(context, artworkFile(context, shortcut, kind))
+        return recordCover(shortcut, kind) ?: existingArtwork(context, artworkFile(context, shortcut, kind))
     }
 
     /** Delivers the file, or null, on the main thread. Concurrent views share downloads. */
@@ -53,7 +54,7 @@ object ShortcutArtwork {
     fun request(context: Context, shortcut: Shortcut, kind: Kind, done: Consumer<File?>) {
         val app = context.applicationContext
         val file = artworkFile(app, shortcut, kind)
-        val ready = customCover(shortcut, kind) ?: existingArtwork(app, file)
+        val ready = recordCover(shortcut, kind) ?: existingArtwork(app, file)
         if (ready != null) {
             main.post { done.accept(ready) }
             return
@@ -75,8 +76,18 @@ object ShortcutArtwork {
         }
     }
 
-    private fun customCover(shortcut: Shortcut, kind: Kind) =
-        if (kind == Kind.COVER) shortcut.customCoverArtPath?.let(::File)?.takeIf(File::isFile) else null
+    private fun recordCover(shortcut: Shortcut, kind: Kind): File? {
+        if (kind != Kind.COVER) return null
+        return shortcut.customCoverArtPath?.let(::File)?.takeIf(File::isFile)
+            ?: ShortcutAssets.file(shortcut, ShortcutAssets.CACHED_COVER)?.takeIf(File::isFile)
+    }
+
+    @JvmStatic
+    fun coverForClone(context: Context, shortcut: Shortcut): File? {
+        val automatic = artworkFile(context, shortcut, Kind.COVER)
+        return recordCover(shortcut, Kind.COVER) ?: automatic.takeIf(File::isFile)
+            ?: File(context.cacheDir, "shortcut-artwork/${automatic.name}").takeIf(File::isFile)
+    }
 
     private fun artworkFile(context: Context, shortcut: Shortcut, kind: Kind) =
         File(context.filesDir, "shortcut-artwork/${kind.name}-${ShortcutMetadata.key(shortcut)}.img")

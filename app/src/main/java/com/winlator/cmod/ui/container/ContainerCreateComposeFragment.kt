@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,10 +21,15 @@ import androidx.compose.material3.TextButton
 import com.winlator.cmod.YurnApp
 import com.winlator.cmod.container.ContainerCopyCoordinator
 import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.container.ContainerShortcutCopy
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import androidx.fragment.app.Fragment
 import com.winlator.cmod.ui.theme.WinZTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.io.IOException
 
 class ContainerCreateComposeFragment : Fragment() {
     private var closePendingUntilResumed = false
@@ -98,10 +104,26 @@ class ContainerCreateComposeFragment : Fragment() {
                 var copyDraft by rememberSaveable(copyFromId) { mutableStateOf<String?>(null) }
                 var copySaves by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var copyWindowsComponents by rememberSaveable(copyFromId) { mutableStateOf(true) }
+                var copyShortcuts by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var operationId by rememberSaveable(copyFromId) { mutableStateOf<String?>(null) }
                 var cancelling by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var nameConflict by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var nameCheckRevision by remember { mutableStateOf(0) }
+                var previewRevision by remember { mutableStateOf(0) }
+                val shortcutPreview by produceState<Result<ContainerShortcutCopy.Plan>?>(null, copyShortcuts, previewRevision) {
+                    value = null
+                    if (copyShortcuts && copySource != null) {
+                        value = withContext(Dispatchers.IO) {
+                            try {
+                                Result.success(ContainerShortcutCopy.preview(copySource) { ensureActive() })
+                            } catch (error: IOException) {
+                                Result.failure(error)
+                            } catch (error: SecurityException) {
+                                Result.failure(error)
+                            }
+                        }
+                    }
+                }
                 val nameTaken = remember(copyName, nameConflict, nameCheckRevision) {
                     nameConflict || manager.isContainerNameTaken(copyName)
                 }
@@ -123,14 +145,16 @@ class ContainerCreateComposeFragment : Fragment() {
                         ContainerCopyCoordinator.Status.SUCCEEDED,
                         ContainerCopyCoordinator.Status.SUCCEEDED_WITHOUT_SAVES -> closeEditorSafely()
                         ContainerCopyCoordinator.Status.NAME_TAKEN -> nameConflict = true
+                        ContainerCopyCoordinator.Status.SHORTCUT_PLAN_CHANGED -> previewRevision++
                         else -> Unit
                     }
                 }
                 fun startCopy(name: String, draft: String?) {
                     if (copyFromId == null) return
+                    val plan = if (copyShortcuts) shortcutPreview?.getOrNull() ?: return else null
                     copyName = name
                     copyDraft = draft
-                    val attempt = copyCoordinator.start(copyFromId, name, draft, copySaves, copyWindowsComponents)
+                    val attempt = copyCoordinator.start(copyFromId, name, draft, copySaves, copyWindowsComponents, plan)
                     showCopyDialog = true
                     when (attempt.disposition) {
                         ContainerCopyCoordinator.StartDisposition.STARTED -> operationId = attempt.operationId
@@ -172,6 +196,9 @@ class ContainerCreateComposeFragment : Fragment() {
                         onCopySavesChanged = { copySaves = it },
                         copyWindowsComponents = copyWindowsComponents,
                         onCopyWindowsComponentsChanged = { copyWindowsComponents = it },
+                        copyShortcuts = copyShortcuts,
+                        onCopyShortcutsChanged = { copyShortcuts = it },
+                        shortcutPreview = shortcutPreview,
                         onNameChanged = {
                             copyName = it
                             nameConflict = false
@@ -194,7 +221,14 @@ class ContainerCreateComposeFragment : Fragment() {
                             nameConflict = false
                             showCopyDialog = true
                         },
-                        onCopyCreate = ::startCopy,
+                        onCopyCreate = { name, draft ->
+                            if (copyShortcuts) {
+                                copyName = name
+                                copyDraft = draft
+                                nameConflict = false
+                                showCopyDialog = true
+                            } else startCopy(name, draft)
+                        },
                         onCreated = ::closeEditorSafely
                     )
                 }

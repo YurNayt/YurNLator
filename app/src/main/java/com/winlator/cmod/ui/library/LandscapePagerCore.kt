@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +51,7 @@ import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.components.selectionTileBorder
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlin.math.absoluteValue
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -85,17 +86,18 @@ internal fun LandscapePagerCore(
         }
     }
 
-    LaunchedEffect(items.map { it.id }, selectedShortcutPath.value) {
+    val visibleIds = items.map { it.id }
+    val latestItems by rememberUpdatedState(items)
+    LaunchedEffect(visibleIds, selectedShortcutPath.value) {
         val selectedPage = items.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
-        val targetPage = if (selectedPage >= 0) selectedPage else pager.currentPage.coerceIn(items.indices)
-        if (pager.currentPage != targetPage) pager.scrollToPage(targetPage)
+        if (selectedPage >= 0 && pager.currentPage != selectedPage) pager.scrollToPage(selectedPage)
     }
 
-    LaunchedEffect(pager, items) {
-        snapshotFlow { pager.currentPage }
-            .distinctUntilChanged()
+    LaunchedEffect(pager, visibleIds) {
+        snapshotFlow { pager.settledPage }
+            .drop(1)
             .collect { page ->
-                items.getOrNull(page)?.let { selectedShortcutPath.value = it.shortcutPath }
+                latestItems.getOrNull(page)?.let { selectedShortcutPath.value = it.shortcutPath }
             }
     }
 

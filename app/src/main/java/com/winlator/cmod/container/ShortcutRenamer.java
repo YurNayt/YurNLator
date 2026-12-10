@@ -12,7 +12,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.UUID;
 
 /** Shared, rollback-safe rename operation for shortcut editors. */
@@ -133,28 +133,26 @@ public final class ShortcutRenamer {
     }
 
     private static void updatePinnedPath(Context context, Shortcut shortcut, File target) throws IOException {
-        String uuid = shortcut.getExtra("uuid");
-        if (uuid == null || uuid.isEmpty()) return;
         ShortcutManager manager = context.getSystemService(ShortcutManager.class);
         if (manager == null) return;
 
+        ArrayList<ShortcutInfo> updates = new ArrayList<>();
+        File original = shortcut.file.getCanonicalFile();
         for (ShortcutInfo pinned : manager.getPinnedShortcuts()) {
-            if (!uuid.equals(pinned.getId())) continue;
             Intent[] intents = pinned.getIntents();
             if (intents == null || intents.length == 0) continue;
             int last = intents.length - 1;
             Intent launch = intents[last];
             if (launch == null || launch.getIntExtra("container_id", Integer.MIN_VALUE) != shortcut.container.id) continue;
             String oldPath = launch.getStringExtra("shortcut_path");
-            if (oldPath == null || !new File(oldPath).getCanonicalFile().equals(shortcut.file.getCanonicalFile())) continue;
+            if (oldPath == null || !new File(oldPath).getCanonicalFile().equals(original)) continue;
 
             intents[last] = new Intent(launch).putExtra("shortcut_path", target.getPath());
-            ShortcutInfo update = new ShortcutInfo.Builder(context, uuid).setIntents(intents).build();
-            // Keep the original .desktop path if Android rejects the matching pin's update.
-            if (!manager.updateShortcuts(Collections.singletonList(update))) {
-                throw new IOException("Android rejected the pinned shortcut path update");
-            }
-            return;
+            updates.add(new ShortcutInfo.Builder(context, pinned.getId()).setIntents(intents).build());
+        }
+        // Keep the original .desktop path if Android rejects the matching pins' update.
+        if (!updates.isEmpty() && !manager.updateShortcuts(updates)) {
+            throw new IOException("Android rejected the pinned shortcut path update");
         }
     }
 

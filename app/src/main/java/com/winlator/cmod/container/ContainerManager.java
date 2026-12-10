@@ -51,7 +51,7 @@ public class ContainerManager {
     private static final Set<Integer> RESERVED_CONTAINER_IDS = new HashSet<>();
     private static final Set<String> RESERVED_CONTAINER_NAMES = new HashSet<>();
     private static final Set<String> ACTIVE_SETTINGS_STAGING_NAMES = new HashSet<>();
-    private static final Set<Integer> COPYING_SAVE_SOURCES = new HashSet<>();
+    private static final Set<Integer> COPYING_DATA_SOURCES = new HashSet<>();
     private static final Map<Integer, Integer> ACTIVE_CONTAINER_COUNTS = new HashMap<>();
     private static boolean copyRecoveryScheduled;
     private final ArrayList<Container> containers = new ArrayList<>();
@@ -155,7 +155,7 @@ public class ContainerManager {
     public boolean activateContainer(Container container) {
         if (container == null) return false;
         synchronized (CONTAINER_MUTATION_LOCK) {
-            if (COPYING_SAVE_SOURCES.contains(container.id)) return false;
+            if (COPYING_DATA_SOURCES.contains(container.id)) return false;
             container.setRootDir(getContainerDirectory(container.id));
             WineThemeManager.getUserWallpaperFile(context);
 
@@ -216,9 +216,10 @@ public class ContainerManager {
     public ContainerCreationHandle createContainerFromSettingsAsync(final JSONObject data,
                                                                       ContentsManager contentsManager,
                                                                       int savesFromId,
+                                                                      ContainerShortcutCopy.Plan shortcutPlan,
                                                                       Callback<ContainerCreationResult> callback) {
         final Handler handler = new Handler(Looper.getMainLooper());
-        final ContainerCreationHandle handle = new ContainerCreationHandle(savesFromId);
+        final ContainerCreationHandle handle = new ContainerCreationHandle(savesFromId, shortcutPlan);
         Thread worker = new Thread(() -> {
             Container created = null;
             ContainerCreationStatus status;
@@ -232,7 +233,7 @@ public class ContainerManager {
             } finally {
                 handle.finish();
             }
-            final ContainerCreationResult result = new ContainerCreationResult(created, status);
+            final ContainerCreationResult result = new ContainerCreationResult(created, status, handle.skippedShortcuts);
             handler.post(() -> callback.call(result));
         }, "ContainerSettingsCopy");
         handle.start(worker);
@@ -240,49 +241,58 @@ public class ContainerManager {
     }
 
     public enum ContainerCreationStatus {
-        CREATED, CREATED_WITHOUT_SAVES, NAME_TAKEN, SOURCE_ACTIVE, NO_SPACE, SAVES_FAILED, FAILED, CANCELLED
+        CREATED, CREATED_WITHOUT_SAVES, NAME_TAKEN, SOURCE_ACTIVE, NO_SPACE,
+        SAVES_FAILED, SHORTCUTS_FAILED, SHORTCUT_PLAN_CHANGED, FAILED, CANCELLED
     }
 
-    private boolean copyStagedSaves(Container staged, ContainerCreationHandle handle) {
-        int sourceId = handle.savesFromId;
+    private boolean copyStagedData(Container staged, ContainerCreationHandle handle) {
+        int sourceId = handle.shortcutPlan != null ? handle.shortcutPlan.getSourceId() : handle.savesFromId;
+        if (sourceId == 0) return true;
         Container source = getContainerById(sourceId);
-        if (source == null) {
-            handle.failureStatus = ContainerCreationStatus.SAVES_FAILED;
-            return false;
-        }
+        if (source == null || !source.getConfigFile().isFile()) return false;
         synchronized (CONTAINER_MUTATION_LOCK) {
             if (ACTIVE_CONTAINER_COUNTS.getOrDefault(sourceId, 0) > 0
-                    || !COPYING_SAVE_SOURCES.add(sourceId)) {
+                    || !COPYING_DATA_SOURCES.add(sourceId)) {
                 handle.failureStatus = ContainerCreationStatus.SOURCE_ACTIVE;
                 return false;
             }
         }
         try {
-            if (!source.getConfigFile().isFile()) {
+            if (handle.shortcutPlan != null) {
+                handle.failureStatus = ContainerCreationStatus.SHORTCUTS_FAILED;
+                handle.skippedShortcuts = ContainerShortcutCopy.transfer(source, staged, handle.shortcutPlan);
+                handle.failureStatus = ContainerCreationStatus.FAILED;
+            }
+            if (handle.savesFromId != 0) {
                 handle.failureStatus = ContainerCreationStatus.SAVES_FAILED;
-                return false;
+                switch (SaveBackup.copyToFreshPrefix(source, staged)) {
+                    case NO_FILES:
+                        handle.successStatus = ContainerCreationStatus.CREATED_WITHOUT_SAVES;
+                        break;
+                    case NO_SPACE:
+                        handle.failureStatus = ContainerCreationStatus.NO_SPACE;
+                        return false;
+                    case COPIED:
+                        break;
+                }
+                handle.failureStatus = ContainerCreationStatus.FAILED;
             }
-            switch (SaveBackup.copyToFreshPrefix(source, staged)) {
-                case NO_FILES:
-                    handle.successStatus = ContainerCreationStatus.CREATED_WITHOUT_SAVES;
-                    return true;
-                case COPIED:
-                    return true;
-                case NO_SPACE:
-                    handle.failureStatus = ContainerCreationStatus.NO_SPACE;
-                    return false;
-            }
+            return true;
+        } catch (ContainerShortcutCopy.NotEnoughSpace error) {
+            handle.failureStatus = ContainerCreationStatus.NO_SPACE;
+            return false;
+        } catch (ContainerShortcutCopy.PlanChanged error) {
+            handle.failureStatus = ContainerCreationStatus.SHORTCUT_PLAN_CHANGED;
             return false;
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             return false;
         } catch (IOException error) {
-            Log.e("ContainerManager", "Unable to transfer saves from container " + sourceId, error);
-            handle.failureStatus = ContainerCreationStatus.SAVES_FAILED;
+            Log.e("ContainerManager", "Unable to transfer data from container " + sourceId, error);
             return false;
         } finally {
             synchronized (CONTAINER_MUTATION_LOCK) {
-                COPYING_SAVE_SOURCES.remove(sourceId);
+                COPYING_DATA_SOURCES.remove(sourceId);
             }
         }
     }
@@ -290,15 +300,23 @@ public class ContainerManager {
     public static final class ContainerCreationResult {
         public final Container container;
         public final ContainerCreationStatus status;
+        public final List<String> skippedShortcuts;
 
         private ContainerCreationResult(Container container, ContainerCreationStatus status) {
+            this(container, status, java.util.Collections.emptyList());
+        }
+
+        private ContainerCreationResult(Container container, ContainerCreationStatus status, List<String> skippedShortcuts) {
             this.container = container;
             this.status = status;
+            this.skippedShortcuts = skippedShortcuts;
         }
     }
 
     public static final class ContainerCreationHandle {
         private final int savesFromId;
+        private final ContainerShortcutCopy.Plan shortcutPlan;
+        private List<String> skippedShortcuts = java.util.Collections.emptyList();
         private Thread worker;
         private boolean cancelled;
         private boolean publishing;
@@ -306,8 +324,9 @@ public class ContainerManager {
         private ContainerCreationStatus successStatus = ContainerCreationStatus.CREATED;
         private ContainerCreationStatus failureStatus = ContainerCreationStatus.FAILED;
 
-        private ContainerCreationHandle(int savesFromId) {
+        private ContainerCreationHandle(int savesFromId, ContainerShortcutCopy.Plan shortcutPlan) {
             this.savesFromId = savesFromId;
+            this.shortcutPlan = shortcutPlan;
         }
 
         private synchronized void start(Thread thread) {
@@ -444,7 +463,7 @@ public class ContainerManager {
                     }
                     if (!registry.wasSuccessful()) return null;
                 }
-                if (handle.savesFromId > 0 && !copyStagedSaves(container, handle)) return null;
+                if (!copyStagedData(container, handle)) return null;
                 if (handle.isCancelled()) return null;
             }
             if (!container.saveData() || !ContainerFileOps.hasIdentity(container.getConfigFile(), id,
@@ -593,7 +612,7 @@ public class ContainerManager {
             synchronized (CONTAINER_MUTATION_LOCK) {
                 if (!target.exists() && !FileUtils.isSymlink(target)) return false;
                 if (ACTIVE_CONTAINER_COUNTS.getOrDefault(containerId, 0) > 0
-                        || COPYING_SAVE_SOURCES.contains(containerId)) return false;
+                        || COPYING_DATA_SOURCES.contains(containerId)) return false;
                 Container existing = getContainerById(containerId);
                 Container backupSource = existing != null ? existing : new Container(containerId, this);
                 backupSource.setRootDir(target);
@@ -638,6 +657,8 @@ public class ContainerManager {
             shortcuts.sort(Comparator.comparing((Shortcut shortcut) -> shortcut.file.getAbsolutePath()));
             migrateShortcutRecordIds(shortcuts);
             migrateDuplicateShortcutUuids(shortcuts);
+            com.winlator.cmod.session.RecordPlaytime.migrate(context, shortcuts);
+            ShortcutAssets.migrate(context, shortcuts);
             for (Shortcut shortcut : shortcuts) {
                 if (!shortcut.getRecordId().isEmpty()) shortcut.pinWineVersion();
             }

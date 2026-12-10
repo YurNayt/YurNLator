@@ -459,14 +459,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         container = target.container;
         shortcut = target.shortcut;
-        playtime.setName(target.shortcutName);
-        playtime.countLaunch();
+        playtime.setShortcut(shortcut);
         if (!containerManager.activateContainer(container)) {
             Toast.makeText(this, UiStrings.get(R.string.l_cs_container_activation_failed), Toast.LENGTH_LONG).show();
             finish();
             return false;
         }
         containerActivated = true;
+        playtime.countLaunch();
 
         // Bundle finder run: end the session by itself when YurnBench is done, crashed or hung.
         if (getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)) {

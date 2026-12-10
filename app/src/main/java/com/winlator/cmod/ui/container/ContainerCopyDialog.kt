@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
+import com.winlator.cmod.container.ContainerShortcutCopy
+import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.ui.uiStr
 
 @Composable
@@ -32,9 +34,12 @@ internal fun ContainerCopyDialog(
     nameTaken: Boolean,
     copySaves: Boolean,
     copyWindowsComponents: Boolean,
+    copyShortcuts: Boolean,
     onNameChanged: (String) -> Unit,
     onCopySavesChanged: (Boolean) -> Unit,
     onCopyWindowsComponentsChanged: (Boolean) -> Unit,
+    onCopyShortcutsChanged: (Boolean) -> Unit,
+    shortcutPreview: Result<ContainerShortcutCopy.Plan>?,
     onCreate: () -> Unit,
     onEditSettings: () -> Unit,
     onCancel: () -> Unit
@@ -59,6 +64,8 @@ internal fun ContainerCopyDialog(
                     uiStr(R.string.l_lib_windows_components), copyWindowsComponents, onCopyWindowsComponentsChanged,
                     description = uiStr(R.string.l_cc_components_on_first_launch)
                 )
+                CopyOption(uiStr(R.string.l_cc_game_shortcuts), copyShortcuts, onCopyShortcutsChanged)
+                if (copyShortcuts) ShortcutCopyPreview(shortcutPreview)
                 OutlinedTextField(
                     value = name,
                     onValueChange = onNameChanged,
@@ -73,7 +80,8 @@ internal fun ContainerCopyDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onCreate, enabled = name.isNotBlank() && !nameTaken) {
+            TextButton(onClick = onCreate, enabled = name.isNotBlank() && !nameTaken &&
+                    (!copyShortcuts || shortcutPreview?.isSuccess == true)) {
                 Text(uiStr(R.string.l_cc_create))
             }
         },
@@ -81,6 +89,24 @@ internal fun ContainerCopyDialog(
             TextButton(onClick = onCancel) { Text(uiStr(R.string.l_qm_cancel)) }
         }
     )
+}
+
+@Composable
+private fun ShortcutCopyPreview(preview: Result<ContainerShortcutCopy.Plan>?) {
+    val plan = preview?.getOrNull()
+    if (plan == null) {
+        Text(uiStr(if (preview == null) R.string.l_cc_checking_shortcuts else R.string.l_cc_shortcut_preview_failed))
+        return
+    }
+    Text(uiStr(R.string.l_cc_shortcuts_count, plan.entries.size), style = MaterialTheme.typography.bodySmall)
+    for (folder in plan.folders) {
+        Text("C:\\" + folder.relativePath.replace('/', '\\') + " · " + StringUtils.formatBytes(folder.size),
+            style = MaterialTheme.typography.bodySmall)
+    }
+    if (plan.skipped.isNotEmpty()) {
+        Text(uiStr(R.string.l_cc_shortcuts_unavailable, plan.skipped.joinToString()),
+            style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable

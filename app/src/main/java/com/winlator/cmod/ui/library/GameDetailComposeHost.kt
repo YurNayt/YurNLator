@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -121,9 +122,6 @@ class GameDetailUiState(
     val subtitle: MutableState<String> = mutableStateOf(subtitle)
     val favorite: MutableState<Boolean> = mutableStateOf(favorite)
 
-    // Keep the displayed stats source stable during rename; stats migration is a separate task.
-    val statsShortcut: Shortcut? = shortcut
-
     val artworkShortcut = mutableStateOf(shortcut)
 
     fun updateShortcut(title: DisplayName, shortcut: Shortcut) {
@@ -136,7 +134,7 @@ class GameDetailUiState(
 private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCallbacks) {
     val title = state.title.value
     val subtitle = state.subtitle.value
-    val shortcut = state.statsShortcut
+    val shortcut = state.artworkShortcut.value
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
     val activity = LocalContext.current as? MainActivity
     val context = LocalContext.current.applicationContext
@@ -149,7 +147,6 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
         }
         onDispose { }
     }
-    val artworkShortcut = state.artworkShortcut.value
     // Counted again when the page comes back from a game.
     var resumed by remember { mutableIntStateOf(0) }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -158,16 +155,18 @@ private fun GameDetailScreen(state: GameDetailUiState, callbacks: GameDetailCall
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
-    val stats by produceState(GameStats(), shortcut?.file?.path, resumed) {
-        if (shortcut == null) return@produceState
-        val basic = withContext(Dispatchers.IO) { GameStatsLoader.load(context, shortcut) }
-        value = basic
-        value = basic.copy(sizeText = withContext(Dispatchers.IO) { GameStatsLoader.size(context, shortcut) })
+    val stats by key(shortcut?.libraryUiId) {
+        produceState(GameStats(), shortcut?.path, resumed) {
+            if (shortcut == null) return@produceState
+            val basic = withContext(Dispatchers.IO) { GameStatsLoader.load(context, shortcut) }
+            value = basic
+            value = basic.copy(sizeText = withContext(Dispatchers.IO) { GameStatsLoader.size(context, shortcut) })
+        }
     }
     val favorite = state.favorite.value
     val toggle = { state.favorite.value = !state.favorite.value; callbacks.onFavorite(state.favorite.value) }
-    if (landscape) LandscapeDetail(title, subtitle, artworkShortcut, favorite, stats, callbacks, toggle)
-    else PortraitDetail(title, subtitle, artworkShortcut, favorite, stats, callbacks, toggle)
+    if (landscape) LandscapeDetail(title, subtitle, shortcut, favorite, stats, callbacks, toggle)
+    else PortraitDetail(title, subtitle, shortcut, favorite, stats, callbacks, toggle)
 }
 
 @Composable

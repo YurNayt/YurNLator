@@ -19,7 +19,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Environment;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -48,6 +47,7 @@ import androidx.preference.PreferenceManager;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.container.Shortcut;
+import com.winlator.cmod.container.ShortcutAssets;
 import com.winlator.cmod.contentdialog.ContentDialog;
 import com.winlator.cmod.ui.shortcut.ShortcutSettingsComposeDialog;
 import com.winlator.cmod.ui.shortcut.ShortcutRenameEvent;
@@ -68,12 +68,10 @@ import retrofit2.Callback;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -108,10 +106,10 @@ public class ShortcutsFragment extends Fragment {
     private final Set<String> artworkRequests = Collections.synchronizedSet(new HashSet<>());
     private boolean skipNextResumeRefresh;
 
-    private Shortcut shortcutForIconUpdate;
+    private String recordForIconUpdate;
     private ActivityResultLauncher<String> iconPickerLauncher;
     private ActivityResultLauncher<String> coverPickerLauncher;
-    private String shortcutPathForCover;
+    private String recordForCover;
     private ActivityResultLauncher<String> contentPickerLauncher;
     private com.winlator.cmod.core.Callback<Uri> pendingContentPickerCallback;
 
@@ -132,16 +130,21 @@ public class ShortcutsFragment extends Fragment {
                     if (recordId != null && !recordId.isEmpty()) onShortcutRenameResult(recordId, newPath);
                 });
 
+        recordForIconUpdate = savedInstanceState != null ? savedInstanceState.getString("recordForIconUpdate") : null;
+        recordForCover = savedInstanceState != null ? savedInstanceState.getString("recordForCover") : null;
         iconPickerLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
-            if (uri != null && shortcutForIconUpdate != null) {
-                updateShortcutIcon(uri, shortcutForIconUpdate);
-            }
+            String recordId = recordForIconUpdate;
+            recordForIconUpdate = null;
+            if (uri == null) return;
+            Shortcut shortcut = findCurrentRecord(recordId);
+            if (shortcut != null) updateShortcutIcon(uri, shortcut);
         });
-        shortcutPathForCover = savedInstanceState != null ? savedInstanceState.getString("shortcutPathForCover") : null;
         coverPickerLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
-            Shortcut shortcut = findShortcut(shortcutPathForCover);
-            shortcutPathForCover = null;
-            if (uri != null && shortcut != null) updateShortcutCover(uri, shortcut);
+            String recordId = recordForCover;
+            recordForCover = null;
+            if (uri == null) return;
+            Shortcut shortcut = findCurrentRecord(recordId);
+            if (shortcut != null) updateShortcutCover(uri, shortcut);
         });
         contentPickerLauncher = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
             com.winlator.cmod.core.Callback<Uri> cb = pendingContentPickerCallback;
@@ -153,7 +156,8 @@ public class ShortcutsFragment extends Fragment {
     @Override
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
-        outState.putString("shortcutPathForCover", shortcutPathForCover);
+        outState.putString("recordForCover", recordForCover);
+        outState.putString("recordForIconUpdate", recordForIconUpdate);
     }
 
     public void pickContentArchive(com.winlator.cmod.core.Callback<Uri> callback) {
@@ -164,7 +168,6 @@ public class ShortcutsFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        manager = new ContainerManager(getContext());
         skipNextResumeRefresh = true;
         loadShortcutsList();
         if (getActivity() != null && ((AppCompatActivity) getActivity()).getSupportActionBar() != null) {
@@ -417,18 +420,9 @@ public class ShortcutsFragment extends Fragment {
         }
     }
 
-    private File getIconsDir() {
-        File targetDir = new File(Environment.getExternalStorageDirectory(), "YurNLator/icons");
-        if (!targetDir.exists()) targetDir.mkdirs();
-        
-        File nomedia = new File(targetDir, ".nomedia");
-        if (!nomedia.exists()) {
-            try { nomedia.createNewFile(); } catch (IOException e) {}
-        }
-        return targetDir;
-    }
-
     public void loadShortcutsList() {
+        if (!isAdded()) return;
+        manager = new ContainerManager(requireContext());
         ArrayList<Shortcut> shortcuts = manager.loadShortcuts();
         allShortcuts.clear();
         if (shortcuts != null) {
@@ -490,19 +484,23 @@ public class ShortcutsFragment extends Fragment {
         return null;
     }
 
+    private Shortcut findCurrentRecord(String recordId) {
+        if (recordId == null || recordId.isEmpty() || !isAdded()) return null;
+        for (Shortcut shortcut : new ContainerManager(requireContext()).loadShortcuts()) {
+            if (recordId.equals(shortcut.getRecordId())) return shortcut;
+        }
+        return null;
+    }
+
     private void publishLibraryItems() {
         if (libraryController == null) return;
         ArrayList<LibraryItem> items = new ArrayList<>();
         for (Shortcut shortcut : allShortcuts) {
-            String baseName = FileUtils.getBasename(shortcut.file.getPath());
-            File userIcon = new File(getIconsDir(), baseName + ".user.png");
-            File autoIcon = new File(getIconsDir(), baseName + ".png");
             File cover = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.COVER);
             File banner = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.BANNER);
             File detailBanner = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.DETAIL_BANNER);
             File detailCapsule = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.DETAIL_CAPSULE);
-            String iconPath = userIcon.exists() ? userIcon.getPath() :
-                    (autoIcon.exists() ? autoIcon.getPath() : null);
+            String iconPath = shortcut.iconFile != null ? shortcut.iconFile.getPath() : null;
 
             String recordId = shortcut.getRecordId();
             items.add(new LibraryItem(
@@ -533,7 +531,7 @@ public class ShortcutsFragment extends Fragment {
             case "detailCapsule": type = ShortcutArtwork.Kind.DETAIL_CAPSULE; break;
             default: type = ShortcutArtwork.Kind.BANNER; break;
         }
-        String requestKey = kind + ":" + shortcut.file.getPath() + ":" + shortcut.path;
+        String requestKey = kind + ":" + shortcut.getLibraryUiId() + ":" + shortcut.path;
         if (!artworkRequests.add(requestKey)) return;
         ShortcutArtwork.request(requireContext(), shortcut, type, file -> {
             artworkRequests.remove(requestKey);
@@ -542,10 +540,11 @@ public class ShortcutsFragment extends Fragment {
                 publishLibraryItems();
             } else if (type == ShortcutArtwork.Kind.COVER) {
                 File exe = com.winlator.cmod.core.GameFiles.executable(shortcut);
-                File icon = new File(getIconsDir(), FileUtils.getBasename(shortcut.file.getPath()) + ".png");
-                if (exe != null && !icon.exists()) {
+                File icon = ShortcutAssets.file(shortcut, ShortcutAssets.AUTO_ICON);
+                if (exe != null && icon != null && shortcut.iconFile == null && !icon.exists()) {
+                    if (!icon.getParentFile().isDirectory() && !icon.getParentFile().mkdirs()) return;
                     ExeIconExtractor.extractAsync(exe, icon, false, () -> {
-                        if (getActivity() != null) getActivity().runOnUiThread(this::publishLibraryItems);
+                        if (getActivity() != null) getActivity().runOnUiThread(this::loadShortcutsList);
                     });
                 }
             }
@@ -588,10 +587,10 @@ public class ShortcutsFragment extends Fragment {
                 .setTitle(UiStrings.get(R.string.l_lib_artwork))
                 .setItems(choices.toArray(new CharSequence[0]), (dialog, selected) -> {
                     if (selected == 0) {
-                        shortcutPathForCover = shortcut.file.getPath();
+                        recordForCover = shortcut.getRecordId();
                         coverPickerLauncher.launch("image/*");
                     } else if (selected == 1) {
-                        shortcutForIconUpdate = shortcut;
+                        recordForIconUpdate = shortcut.getRecordId();
                         iconPickerLauncher.launch("image/*");
                     } else {
                         shortcut.removeCustomCoverArt();
@@ -630,18 +629,8 @@ public class ShortcutsFragment extends Fragment {
     }
 
     private void updateShortcutIcon(Uri sourceUri, Shortcut shortcut) {
-        try {
-            File targetDir = getIconsDir();
-            String baseName = FileUtils.getBasename(shortcut.file.getPath());
-            File destFile = new File(targetDir, baseName + ".user.png");
-
-            try (InputStream is = getContext().getContentResolver().openInputStream(sourceUri);
-                 OutputStream os = new FileOutputStream(destFile)) {
-                byte[] buffer = new byte[1024];
-                int length;
-                while ((length = is.read(buffer)) > 0) os.write(buffer, 0, length);
-            }
-
+        try (InputStream input = requireContext().getContentResolver().openInputStream(sourceUri)) {
+            ShortcutAssets.saveUserIcon(shortcut, input);
             Toast.makeText(getContext(), UiStrings.get(R.string.l_sc_icon_updated), Toast.LENGTH_SHORT).show();
             loadShortcutsList();
 
@@ -801,9 +790,15 @@ public class ShortcutsFragment extends Fragment {
     private void addShortcutToScreen(Shortcut shortcut) {
         ShortcutManager shortcutManager = getSystemService(requireContext(), ShortcutManager.class);
         if (shortcutManager != null && shortcutManager.isRequestPinShortcutSupported()) {
-            File iconDir = getIconsDir();
-            File imgFile = new File(iconDir, FileUtils.getBasename(shortcut.file.getPath()) + ".png");
-            Bitmap bmp = imgFile.exists() ? BitmapFactory.decodeFile(imgFile.getPath()) : shortcut.icon;
+            String uuid = shortcut.getExtra("uuid");
+            if (uuid.isEmpty()) return;
+            for (Shortcut candidate : allShortcuts) {
+                if (candidate != shortcut && uuid.equalsIgnoreCase(candidate.getExtra("uuid"))) {
+                    Toast.makeText(requireContext(), UiStrings.get(R.string.l_sc_pin_conflict), Toast.LENGTH_LONG).show();
+                    return;
+                }
+            }
+            Bitmap bmp = shortcut.icon;
             if (bmp == null) bmp = BitmapFactory.decodeResource(getResources(), R.drawable.icon_wine);
             
             String title = displayNameFor(shortcut).getText();

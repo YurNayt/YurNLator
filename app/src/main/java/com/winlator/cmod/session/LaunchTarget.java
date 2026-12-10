@@ -20,12 +20,9 @@ public final class LaunchTarget {
     public final Container container;
     /** Null when the container's desktop was opened without a game. */
     public final Shortcut shortcut;
-    public final String shortcutName;
-
-    private LaunchTarget(Container container, Shortcut shortcut, String shortcutName) {
+    private LaunchTarget(Container container, Shortcut shortcut) {
         this.container = container;
         this.shortcut = shortcut;
-        this.shortcutName = shortcutName;
     }
 
     /** Null when the requested container or shortcut is unavailable (the screen then closes). */
@@ -40,14 +37,18 @@ public final class LaunchTarget {
         int containerId = intent.getIntExtra("container_id", 0);
         if (containerId == 0 && hasShortcut) containerId = DesktopFile.containerId(new File(shortcutPath));
 
-        String name = intent.getStringExtra("shortcut_name");
-        if (hasShortcut && (name == null || name.isEmpty())) name = DesktopFile.name(new File(shortcutPath));
-
         Container container = containerManager.getContainerById(containerId);
         Log.d(TAG, "container " + containerId + (container == null ? " not found" : "") + ", shortcut " + shortcutPath);
         if (container == null) return null;
         Shortcut shortcut = hasShortcut ? new Shortcut(container, new File(shortcutPath)) : null;
-        return new LaunchTarget(container, shortcut, name);
+        if (shortcut != null && shortcut.libraryRecordLocation() != null) {
+            String location = shortcut.libraryRecordLocation();
+            shortcut = containerManager.loadShortcuts().stream()
+                    .filter(candidate -> location.equals(candidate.libraryRecordLocation()))
+                    .findFirst().orElse(null);
+            if (shortcut == null) return null;
+        }
+        return new LaunchTarget(container, shortcut);
     }
 
     /** A present shortcut extra must resolve to a real desktop file; absence still means container launch. */

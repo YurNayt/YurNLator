@@ -4,6 +4,7 @@ import android.content.Context
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.StringUtils
+import com.winlator.cmod.session.RecordPlaytime
 import com.winlator.cmod.store.GameMetadata
 import com.winlator.cmod.ui.uiStr
 import java.io.IOException
@@ -36,11 +37,11 @@ data class GameStats(
 object GameStatsLoader {
     /** Cheap part (preferences): off the main thread. */
     fun load(context: Context, shortcut: Shortcut): GameStats {
-        val p = context.getSharedPreferences("playtime_stats", Context.MODE_PRIVATE)
+        val playtime = RecordPlaytime.read(context, shortcut)
         return GameStats(
-            playtimeMillis = p.getLong(shortcut.name + "_playtime", 0L),
-            playCount = p.getInt(shortcut.name + "_play_count", 0),
-            lastPlayedMillis = p.getLong(shortcut.name + "_last_played", 0L),
+            playtimeMillis = playtime.millis,
+            playCount = playtime.launches,
+            lastPlayedMillis = playtime.lastPlayed,
             store = com.winlator.cmod.store.StoreOrigin.of(shortcut),
         )
     }

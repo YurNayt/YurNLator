@@ -71,7 +71,8 @@ object ShortcutExe {
     }
 
     /** Replaces only Exec in Desktop Entry, preserving every other line and its line ending. */
-    internal fun withExecutable(contents: String, executable: String): String? {
+    @JvmStatic
+    fun withExecutable(contents: String, executable: String): String? {
         val lines = splitLines(contents)
         val newline = lines.firstOrNull { it.ending.isNotEmpty() }?.ending ?: "\n"
         var desktopHeader = -1

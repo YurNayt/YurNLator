@@ -47,7 +47,13 @@ public class ShortcutBroadcastReceiver extends BroadcastReceiver {
                 ShortcutManager shortcutManager = context.getSystemService(ShortcutManager.class);
 
                 if (shortcutManager != null && shortcutManager.isRequestPinShortcutSupported()) {
-                    ShortcutInfo pinShortcutInfo = new ShortcutInfo.Builder(context, shortcutName)
+                    String path = shortcutIntent.getStringExtra("shortcut_path");
+                    String destination = path != null && !path.isEmpty()
+                            ? shortcutIntent.getIntExtra("container_id", 0) + ":" + path
+                            : shortcutIntent.toUri(Intent.URI_INTENT_SCHEME);
+                    String pinId = java.util.UUID.nameUUIDFromBytes(
+                            destination.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+                    ShortcutInfo pinShortcutInfo = new ShortcutInfo.Builder(context, pinId)
                             .setShortLabel(shortcutName)
                             .setIcon(Icon.createWithBitmap(shortcutIcon))
                             .setIntent(shortcutIntent)

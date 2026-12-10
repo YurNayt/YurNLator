@@ -23,7 +23,10 @@ import kotlin.coroutines.resume
 
 /** Owns settings-copy jobs independently of the Fragment or Activity that started them. */
 class ContainerCopyCoordinator(context: Context) {
-    enum class Status { RUNNING, SUCCEEDED, SUCCEEDED_WITHOUT_SAVES, NAME_TAKEN, SOURCE_ACTIVE, NO_SPACE, SAVES_FAILED, FAILED, CANCELLED }
+    enum class Status {
+        RUNNING, SUCCEEDED, SUCCEEDED_WITHOUT_SAVES, NAME_TAKEN, SOURCE_ACTIVE, NO_SPACE,
+        SAVES_FAILED, SHORTCUTS_FAILED, SHORTCUT_PLAN_CHANGED, FAILED, CANCELLED
+    }
     enum class StartDisposition { STARTED, NAME_TAKEN, INVALID_NAME }
 
     data class Operation(
@@ -32,6 +35,7 @@ class ContainerCopyCoordinator(context: Context) {
         val name: String,
         val status: Status,
         val createdContainerId: Int? = null,
+        val skippedShortcuts: List<String> = emptyList(),
         val acknowledged: Boolean = false
     )
 
@@ -47,7 +51,7 @@ class ContainerCopyCoordinator(context: Context) {
     val operations: StateFlow<List<Operation>> = mutableOperations.asStateFlow()
 
     fun start(sourceContainerId: Int, requestedName: String, editedSettings: String?,
-              copySaves: Boolean, copyWindowsComponents: Boolean): StartAttempt {
+              copySaves: Boolean, copyWindowsComponents: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?): StartAttempt {
         val name = requestedName.trim()
         if (name.isEmpty()) return StartAttempt(StartDisposition.INVALID_NAME, null)
         val key = name.lowercase(Locale.ROOT)
@@ -61,7 +65,7 @@ class ContainerCopyCoordinator(context: Context) {
             )
             appendOperation(operation)
             val job = scope.launch(start = CoroutineStart.LAZY) {
-                runCopy(operation, editedSettings, copySaves, copyWindowsComponents)
+                runCopy(operation, editedSettings, copySaves, copyWindowsComponents, shortcutPlan)
             }
             jobs[operation.operationId] = job
             job.invokeOnCompletion { cause ->
@@ -105,7 +109,7 @@ class ContainerCopyCoordinator(context: Context) {
     }
 
     private suspend fun runCopy(operation: Operation, editedSettings: String?,
-                                copySaves: Boolean, copyWindowsComponents: Boolean) {
+                                copySaves: Boolean, copyWindowsComponents: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?) {
         try {
             val prepared = withContext(Dispatchers.IO) {
                 val manager = ContainerManager(appContext)
@@ -122,7 +126,7 @@ class ContainerCopyCoordinator(context: Context) {
                 Triple(manager, data, contents)
             }
             val savesFromId = if (copySaves) operation.sourceContainerId else 0
-            val result = awaitCreation(operation.operationId, prepared.first, prepared.second, prepared.third, savesFromId)
+            val result = awaitCreation(operation.operationId, prepared.first, prepared.second, prepared.third, savesFromId, shortcutPlan)
             val status = when (result.status) {
                 ContainerManager.ContainerCreationStatus.CREATED -> Status.SUCCEEDED
                 ContainerManager.ContainerCreationStatus.CREATED_WITHOUT_SAVES -> Status.SUCCEEDED_WITHOUT_SAVES
@@ -130,10 +134,12 @@ class ContainerCopyCoordinator(context: Context) {
                 ContainerManager.ContainerCreationStatus.SOURCE_ACTIVE -> Status.SOURCE_ACTIVE
                 ContainerManager.ContainerCreationStatus.NO_SPACE -> Status.NO_SPACE
                 ContainerManager.ContainerCreationStatus.SAVES_FAILED -> Status.SAVES_FAILED
+                ContainerManager.ContainerCreationStatus.SHORTCUTS_FAILED -> Status.SHORTCUTS_FAILED
+                ContainerManager.ContainerCreationStatus.SHORTCUT_PLAN_CHANGED -> Status.SHORTCUT_PLAN_CHANGED
                 ContainerManager.ContainerCreationStatus.CANCELLED -> Status.CANCELLED
                 else -> Status.FAILED
             }
-            complete(operation.operationId, status, result.container?.id)
+            complete(operation.operationId, status, result.container?.id, result.skippedShortcuts)
         } catch (_: CancellationException) {
             complete(operation.operationId, Status.CANCELLED)
         } catch (error: Exception) {
@@ -147,11 +153,12 @@ class ContainerCopyCoordinator(context: Context) {
         manager: ContainerManager,
         data: JSONObject,
         contents: ContentsManager,
-        savesFromId: Int
+        savesFromId: Int,
+        shortcutPlan: ContainerShortcutCopy.Plan?
     ): ContainerManager.ContainerCreationResult = suspendCancellableCoroutine { continuation ->
         val handle = synchronized(lock) {
             if (!continuation.isActive) return@suspendCancellableCoroutine
-            manager.createContainerFromSettingsAsync(data, contents, savesFromId) { result ->
+            manager.createContainerFromSettingsAsync(data, contents, savesFromId, shortcutPlan) { result ->
                 if (continuation.isActive) continuation.resume(result)
             }.also {
                 handles[operationId] = it
@@ -162,12 +169,14 @@ class ContainerCopyCoordinator(context: Context) {
         }
     }
 
-    private fun complete(operationId: String, status: Status, createdContainerId: Int? = null) {
+    private fun complete(operationId: String, status: Status, createdContainerId: Int? = null,
+                         skippedShortcuts: List<String> = emptyList()) {
         synchronized(lock) {
             mutableOperations.value = mutableOperations.value.map { operation ->
                 if (operation.operationId == operationId) operation.copy(
                     status = status,
                     createdContainerId = createdContainerId,
+                    skippedShortcuts = skippedShortcuts,
                     acknowledged = false
                 ) else operation
             }

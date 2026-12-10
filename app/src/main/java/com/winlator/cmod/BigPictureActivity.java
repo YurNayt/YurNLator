@@ -83,6 +83,8 @@ public class BigPictureActivity extends AppCompatActivity {
     private ImageButton playButton;
 
     private Shortcut currentShortcut;
+    private String pendingCoverRecordId;
+    private String restoredRecordId;
     private int lastFocusedItemIndex = RecyclerView.NO_POSITION;
 
 
@@ -124,6 +126,10 @@ public class BigPictureActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            pendingCoverRecordId = savedInstanceState.getString("pending_cover_record_id");
+            restoredRecordId = savedInstanceState.getString("selected_record_id");
+        }
         getSupportActionBar().hide();  // Hide the action bar for full-screen mode
         setContentView(R.layout.big_picture_activity);
 
@@ -745,7 +751,16 @@ public class BigPictureActivity extends AppCompatActivity {
 
 
 
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("pending_cover_record_id", pendingCoverRecordId);
+        if (currentShortcut != null) outState.putString("selected_record_id", currentShortcut.getRecordId());
+    }
+
     private void promptForCustomCoverArtUpload() {
+        if (currentShortcut == null || currentShortcut.getRecordId().isEmpty()) return;
+        pendingCoverRecordId = currentShortcut.getRecordId();
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.setType("image/*");
         startActivityForResult(intent, REQUEST_CODE_UPLOAD_CUSTOM_COVER);
@@ -819,7 +834,18 @@ public class BigPictureActivity extends AppCompatActivity {
             recyclerView.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
             recyclerView.setAdapter(adapter);
 
-            loadShortcutData(shortcuts.get(0));
+            int selected = 0;
+            if (restoredRecordId != null && !restoredRecordId.isEmpty()) {
+                for (int i = 0; i < shortcuts.size(); i++) {
+                    if (restoredRecordId.equals(shortcuts.get(i).getRecordId())) {
+                        selected = i;
+                        break;
+                    }
+                }
+            }
+            restoredRecordId = null;
+            recyclerView.scrollToPosition(selected);
+            loadShortcutData(shortcuts.get(selected));
         }
     }
 
@@ -832,9 +858,9 @@ public class BigPictureActivity extends AppCompatActivity {
         GameMetadata.DisplayName displayName = displayNames.get(shortcut.getRecordId());
         gameTitleView.setText(displayName == null ? shortcut.name : ShortcutTitle.forTextView(displayName));
 
-        SharedPreferences playtimePrefs = getSharedPreferences("playtime_stats", Context.MODE_PRIVATE);
-        long totalPlaytime = playtimePrefs.getLong(shortcut.name + "_playtime", 0);
-        int playCount = playtimePrefs.getInt(shortcut.name + "_play_count", 0);
+        com.winlator.cmod.session.RecordPlaytime.Stats stats = com.winlator.cmod.session.RecordPlaytime.read(this, shortcut);
+        long totalPlaytime = stats.millis;
+        int playCount = stats.launches;
         playCountView.setText("Times Played: " + playCount);
         playtimeView.setText("Playtime: " + formatPlaytime(totalPlaytime));
 
@@ -998,31 +1024,25 @@ public class BigPictureActivity extends AppCompatActivity {
             } else {
                 Log.e("BigPictureActivity", "Failed to copy the MP3 file.");
             }
-        } else if (requestCode == REQUEST_CODE_UPLOAD_CUSTOM_COVER && data.getData() != null) {
-            Uri selectedImageUri = data.getData();
-            try {
-                InputStream inputStream = getContentResolver().openInputStream(selectedImageUri);
-                Bitmap customCoverArt = BitmapFactory.decodeStream(inputStream);
-
-                if (currentShortcut != null) {
-                    currentShortcut.saveCustomCoverArt(customCoverArt);  // Save custom cover art
-
-                    coverArtView.setImageBitmap(customCoverArt);
-
-                    if (uploadText != null) {
-                        uploadText.setVisibility(View.GONE);
-                    }
-
-                    coverArtView.setOnClickListener(v -> {
-                        if (currentShortcut.getCustomCoverArtPath() != null) {
-                            showCoverArtOptionsDialog();
-                        } else {
-                            promptForCustomCoverArtUpload();
+        } else if (requestCode == REQUEST_CODE_UPLOAD_CUSTOM_COVER) {
+            String recordId = pendingCoverRecordId;
+            pendingCoverRecordId = null;
+            if (recordId != null && resultCode == RESULT_OK && data != null && data.getData() != null) {
+                try (InputStream input = getContentResolver().openInputStream(data.getData())) {
+                    Bitmap image = BitmapFactory.decodeStream(input);
+                    if (image != null) {
+                        for (Shortcut shortcut : manager.loadShortcuts()) {
+                            if (!recordId.equals(shortcut.getRecordId())) continue;
+                            if (shortcut.saveCustomCoverArt(image) && currentShortcut != null
+                                    && recordId.equals(currentShortcut.getRecordId())) {
+                                loadShortcutData(shortcut);
+                            }
+                            break;
                         }
-                    });
+                    }
+                } catch (Exception error) {
+                    Log.w("BigPictureActivity", "Could not load cover for " + recordId, error);
                 }
-            } catch (Exception e) {
-                e.printStackTrace();
             }
         }
 

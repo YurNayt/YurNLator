@@ -3,6 +3,7 @@ package com.winlator.cmod.ui.library
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import com.winlator.cmod.container.ContainerManager
@@ -49,8 +50,10 @@ internal fun resolveLibraryEnvironmentLabel(context: Context, item: LibraryItem)
 @Composable
 internal fun libraryEnvironmentLabel(item: LibraryItem): String {
     val context = LocalContext.current
-    val label by produceState(item.containerName, item.shortcutPath) {
-        value = withContext(Dispatchers.IO) { resolveLibraryEnvironmentLabel(context, item) }
+    val label by key(item.id) {
+        produceState(item.containerName, item.shortcutPath, item.containerName) {
+            value = withContext(Dispatchers.IO) { resolveLibraryEnvironmentLabel(context, item) }
+        }
     }
     return label
 }

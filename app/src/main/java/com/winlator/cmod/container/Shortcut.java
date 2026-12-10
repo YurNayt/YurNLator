@@ -2,7 +2,6 @@ package com.winlator.cmod.container;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.os.Environment;
 import android.util.Log;
 
 import com.winlator.cmod.core.FileUtils;
@@ -23,6 +22,7 @@ import java.util.UUID;
 public class Shortcut {
     public static final String WINE_VERSION = "wineVersion";
     public static final String RECORD_ID = "recordId";
+    public static final String CREATED_AS_COPY = "createdAsCopy";
     public final Container container;
     public final String name;
     public final String desktopName;
@@ -32,11 +32,9 @@ public class Shortcut {
     public File iconFile;
     public final String wmClass;
     private final JSONObject extraData = new JSONObject();
-    private Bitmap coverArt;
-    private String customCoverArtPath;
+    private final Bitmap desktopIcon;
+    private final File desktopIconFile;
     private String temporaryLibraryId;
-
-    private static final String COVER_ART_DIR = "app_data/cover_arts/";
 
     public Shortcut(Container container, File file) {
         this.container = container;
@@ -55,7 +53,7 @@ public class Shortcut {
         for (String line : FileUtils.readLines(file)) {
             line = line.trim();
             if (line.isEmpty() || line.startsWith("#")) continue;
-            if (line.startsWith("[")) {
+            if (line.startsWith("[") && line.endsWith("]")) {
                 section = line.substring(1, line.indexOf("]"));
             }
             else {
@@ -72,10 +70,15 @@ public class Shortcut {
                             File potentialIcon = new File(iconDir, value+".png");
                             if (!potentialIcon.exists()) potentialIcon = new File(iconDir, value+".ico");
 
-                            if (potentialIcon.isFile()){
-                                icon = BitmapFactory.decodeFile(potentialIcon.getPath());
-                                iconFile = potentialIcon;
-                                break;
+                            try {
+                                if (potentialIcon.isFile()
+                                        && iconDir.getCanonicalFile().equals(potentialIcon.getCanonicalFile().getParentFile())) {
+                                    icon = BitmapFactory.decodeFile(potentialIcon.getPath());
+                                    iconFile = potentialIcon;
+                                    break;
+                                }
+                            } catch (IOException ignored) {
+                                // The shortcut can still be displayed with its default icon.
                             }
                         }
                     }
@@ -90,26 +93,12 @@ public class Shortcut {
             }
         }
 
-        try {
-            File externalStorage = Environment.getExternalStorageDirectory();
-            File customIconsDir = new File(externalStorage, "YurNLator/icons");
-            String baseName = FileUtils.getBasename(file.getPath());
-            File customIcon = new File(customIconsDir, baseName + ".png");
-
-            if (customIcon.exists()) {
-                Bitmap customBitmap = BitmapFactory.decodeFile(customIcon.getAbsolutePath());
-                if (customBitmap != null) {
-                    icon = customBitmap;
-                    iconFile = customIcon;
-                }
-            }
-        } catch (Exception e) {}
-
         this.name = FileUtils.getBasename(file.getPath());
         this.desktopName = desktopName;
 
-        this.icon = icon;
-        this.iconFile = iconFile;
+        this.desktopIcon = icon;
+        this.desktopIconFile = iconFile;
+        refreshRecordIcon();
 
         if (execArgs.contains("wine ")) {
             this.path = StringUtils.unescape(StringUtils.repairDroppedSpaces(execArgs.substring(execArgs.lastIndexOf("wine ") + 4)));
@@ -119,39 +108,45 @@ public class Shortcut {
 
         this.wmClass = wmClass;
 
-        this.customCoverArtPath = getExtra("customCoverArtPath");
-        loadCoverArt();
         Container.checkObsoleteOrMissingProperties(extraData);
     }
 
-    private void loadCoverArt() {
-        if (customCoverArtPath != null && !customCoverArtPath.isEmpty()) {
-            File customCoverArtFile = new File(customCoverArtPath);
-            if (customCoverArtFile.isFile()) {
-                this.coverArt = BitmapFactory.decodeFile(customCoverArtFile.getPath());
-                return;
+    void refreshRecordIcon() {
+        icon = desktopIcon;
+        iconFile = desktopIconFile;
+        for (String kind : ShortcutAssets.ICON_KINDS) {
+            File candidate = ShortcutAssets.file(this, kind);
+            if (candidate == null || !candidate.isFile()) continue;
+            Bitmap bitmap = BitmapFactory.decodeFile(candidate.getPath());
+            if (bitmap != null) {
+                icon = bitmap;
+                iconFile = candidate;
+                break;
             }
-        }
-        File defaultCoverArtFile = new File(COVER_ART_DIR, this.name + ".png");
-        if (defaultCoverArtFile.isFile()) {
-            this.coverArt = BitmapFactory.decodeFile(defaultCoverArtFile.getPath());
         }
     }
 
-    public Bitmap getCoverArt() { return coverArt; }
-    public void setCoverArt(Bitmap coverArt) { this.coverArt = coverArt; }
-    public String getCustomCoverArtPath() { return customCoverArtPath; }
-
-    public void setCustomCoverArtPath(String customCoverArtPath) {
-        this.customCoverArtPath = customCoverArtPath;
-        putExtra("customCoverArtPath", customCoverArtPath);
-        saveData();
+    public String getCustomCoverArtPath() {
+        File cover = ShortcutAssets.file(this, ShortcutAssets.COVER);
+        return cover != null && cover.isFile() ? cover.getPath() : null;
     }
 
     public String getExtra(String name) { return getExtra(name, ""); }
 
     public String getRecordId() {
         return temporaryLibraryId == null ? getExtra(RECORD_ID) : "";
+    }
+
+    /** Physical owner of an installed library shortcut. Exports outside the library have no owner. */
+    public String libraryRecordLocation() {
+        try {
+            File desktop = container.getDesktopDir().getCanonicalFile();
+            File canonicalFile = file.getCanonicalFile();
+            if (file.isFile() && !Files.isSymbolicLink(file.toPath()) && desktop.equals(canonicalFile.getParentFile())) {
+                return container.id + "|" + canonicalFile.getPath();
+            }
+        } catch (IOException ignored) {}
+        return null;
     }
 
     /** Available to this library snapshot only. Never written to the desktop file. */
@@ -353,19 +348,14 @@ public class Shortcut {
     }
 
     public boolean saveCustomCoverArt(Bitmap coverArt) {
-        File coverArtDir = new File(container.getRootDir(), COVER_ART_DIR);
-        if (!coverArtDir.isDirectory() && !coverArtDir.mkdirs()) return false;
-        String id = getRecordId().isEmpty() ? file.getPath() : getRecordId();
-        String key = UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
-        File coverFile = new File(coverArtDir, key + ".png");
+        File cover = ShortcutAssets.file(this, ShortcutAssets.COVER);
+        if (cover == null) return false;
         File pending = null;
         try {
-            pending = File.createTempFile("cover-", ".png", coverArtDir);
-            if (!FileUtils.saveBitmapToFile(coverArt, pending) || pending.length() == 0 || !pending.renameTo(coverFile)) {
-                return false;
-            }
-            this.coverArt = coverArt;
-            setCustomCoverArtPath(coverFile.getPath());
+            Files.createDirectories(cover.getParentFile().toPath());
+            pending = File.createTempFile("cover-", ".png", cover.getParentFile());
+            if (!FileUtils.saveBitmapToFile(coverArt, pending) || pending.length() == 0) return false;
+            Files.move(pending.toPath(), cover.toPath(), StandardCopyOption.REPLACE_EXISTING);
             return true;
         } catch (IOException e) {
             Log.e("Shortcut", "Could not save cover art", e);
@@ -376,19 +366,19 @@ public class Shortcut {
     }
 
     public void removeCustomCoverArt() {
-        if (customCoverArtPath != null && !customCoverArtPath.isEmpty()) {
-            File customCoverArtFile = new File(customCoverArtPath);
-            if (customCoverArtFile.exists()) customCoverArtFile.delete();
-        }
-
-        this.customCoverArtPath = null;
-        this.coverArt = null;
+        File cover = ShortcutAssets.file(this, ShortcutAssets.COVER);
+        if (cover != null && cover.exists() && !cover.delete()) return;
         putExtra("customCoverArtPath", null);
         saveData();
     }
 
     public boolean cloneToContainer(Container newContainer) {
+        return cloneToContainer(newContainer, null);
+    }
+
+    public boolean cloneToContainer(Container newContainer, String replacementExecutable) {
         File temporaryFile = null;
+        ArrayList<File> copiedAssets = new ArrayList<>();
         try {
             if (newContainer == null || this.container == null || this.file == null
                     || newContainer.id == this.container.id) return false;
@@ -406,6 +396,7 @@ public class Shortcut {
             boolean recordIdWritten = false;
             boolean uuidWritten = false;
             boolean wineVersionWritten = false;
+            boolean copyMarkerWritten = false;
             String newRecordId;
             do {
                 newRecordId = UUID.randomUUID().toString();
@@ -451,10 +442,14 @@ public class Shortcut {
                         currentExtraDataSectionIndex = lineIndex;
                     }
                     updatedContent.append(line).append('\n');
+                    if (section.equals("Extra Data") && !copyMarkerWritten) {
+                        updatedContent.append(CREATED_AS_COPY).append("=1\n");
+                        copyMarkerWritten = true;
+                    }
                     continue;
                 }
 
-                if (line.startsWith("container_id:")) {
+                if (trimmed.startsWith("container_id:")) {
                     updatedContent.append("container_id:").append(newContainer.id).append("\n");
                     containerIdFound = true;
                 } else if (section.equals("Extra Data")) {
@@ -470,6 +465,8 @@ public class Shortcut {
                             updatedContent.append("uuid=").append(newUuid).append('\n');
                             uuidWritten = true;
                         }
+                    } else if (key.equals("customCoverArtPath") || key.equals(CREATED_AS_COPY)) {
+                        continue;
                     } else if (key.equals(WINE_VERSION)) {
                         String value = line.substring(separator + 1);
                         if (!wineVersionWritten && !value.trim().isEmpty()) {
@@ -506,33 +503,33 @@ public class Shortcut {
                 updatedContent.append("[Extra Data]\n")
                         .append(RECORD_ID).append('=').append(newRecordId).append('\n')
                         .append("uuid=").append(newUuid).append('\n')
+                        .append(CREATED_AS_COPY).append("=1\n")
                         .append(WINE_VERSION).append('=').append(container.getWineVersion()).append('\n');
                 recordIdWritten = true;
                 uuidWritten = true;
                 wineVersionWritten = true;
             }
 
+            String desktop = updatedContent.toString();
+            if (replacementExecutable != null) {
+                desktop = com.winlator.cmod.ui.shortcut.ShortcutExe.withExecutable(desktop, replacementExecutable);
+                if (desktop == null) return false;
+            }
             temporaryFile = Files.createTempFile(targetDirectory.toPath(), ".yurnlator-clone-", ".tmp").toFile();
-            if (!FileUtils.writeString(temporaryFile, updatedContent.toString())) return false;
-            // Move without REPLACE_EXISTING: a file created at the destination after the
-            // initial check must never be overwritten by this clone.
+            if (!FileUtils.writeString(temporaryFile, desktop)) return false;
+            ShortcutAssets.copyForClone(this, newContainer, newRecordId, copiedAssets);
+            // Move without replacement so a concurrent creation cannot be overwritten.
             Files.move(temporaryFile.toPath(), newShortcutFile.toPath());
             temporaryFile = null;
-
-            if (this.iconFile != null && this.iconFile.isFile()) {
-                File newIconFile = new File(newContainer.getIconsDir(64), this.iconFile.getName());
-                try {
-                    FileUtils.copy(this.iconFile, newIconFile);
-                } catch (Exception e) {
-                    Log.w("Shortcut", "Could not copy shortcut icon while cloning", e);
-                }
-            }
-
+            copiedAssets.clear();
             return true;
         } catch (Exception e) {
             Log.e("Shortcut", "Failed to clone shortcut to new container", e);
             return false;
         } finally {
+            for (File asset : copiedAssets) {
+                if (!asset.delete()) Log.w("Shortcut", "Could not clean failed clone asset " + asset);
+            }
             if (temporaryFile != null && temporaryFile.exists() && !temporaryFile.delete()) {
                 Log.w("Shortcut", "Could not remove incomplete shortcut clone " + temporaryFile.getAbsolutePath());
             }
