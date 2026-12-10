@@ -15,6 +15,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.winlator.cmod.YurnApp
+import com.winlator.cmod.container.ContainerCopyCoordinator
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
