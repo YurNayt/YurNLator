@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1796560948,
+ "updated": 1796931098,
  "presets": [
+  {
+   "id": "cbb139579f47",
+   "game": "Resident Evil 4 1.10 - Leve PTBR",
+   "game_key": "residentevil4110leveptbr",
+   "exe": "game.exe",
+   "title": "",
+   "author": "",
+   "device": "Xiaomi 23122PCD1G",
+   "soc": "SM7435",
+   "gpu": "Adreno 710",
+   "created": 1796931087,
+   "app_version": "v1.2.1",
+   "issue": 16,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1796931098
+  },
   {
    "id": "b3aef24f4fd3",
    "game": "OpenIV",
