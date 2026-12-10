@@ -96,6 +96,22 @@ public final class WinComponentFiles {
 
     public static boolean areApplied(Container container, String wanted) {
         ProgressSnapshot progress = readProgress(container);
+        // Before per-component progress existed, PrefixSetup stored the selected list in
+        // extraData.wincomponents. Preserve that established state for existing prefixes instead
+        // of extracting/replacing their DLLs again on the first launch after upgrading the app.
+        // Freshly copied prefixes have this marker cleared by ContainerSettingsCopy, so they
+        // still install their selected components normally.
+        if (!progressFile(container).exists()) {
+            String legacy = container.getExtra("wincomponents");
+            Map<String, String> desired = WinComponentsProgress.parseList(wanted);
+            if (!legacy.isEmpty() && desired.equals(WinComponentsProgress.parseList(legacy))) {
+                java.util.HashSet<String> active = new java.util.HashSet<>(desired.keySet());
+                if (saveProgress(progressFile(container), desired, active)) {
+                    Log.i(TAG, "Adopted existing Windows component marker without reinstalling files");
+                    return true;
+                }
+            }
+        }
         return progress.trusted && !progress.needsUpgrade
                 && WinComponentsProgress.allApplied(wanted, progress.values, progress.active);
     }

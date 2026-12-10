@@ -165,13 +165,17 @@ class PerfSession(
         if (!started) return
         started = false
         ui.removeCallbacksAndMessages(null)
+        // Activity.onDestroy runs on the main thread. RootShell.exec() can wait for a
+        // blocked/slow su process, so none of the device-global cleanup may run here.
         TempWatchdog.stop()
-        runCatching { PerfPriority.restore() }
-        runCatching { FreqTuner.stopGuard() }
-        runCatching { PerfRevertRegistry.revertAll() }
-        runCatching { PerfGpuTurbo.revert() }
-        runCatching { GalaxyPerfManager.stop() }
         GameModeSignal.exitGameplay(activity)
+        io.execute {
+            runCatching { PerfPriority.restore() }
+            runCatching { FreqTuner.stopGuard() }
+            runCatching { PerfRevertRegistry.revertAll() }
+            runCatching { PerfGpuTurbo.revert() }
+            runCatching { GalaxyPerfManager.stop() }
+        }
         io.shutdown()
     }
 

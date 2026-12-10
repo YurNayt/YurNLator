@@ -41,6 +41,32 @@ object ExternalDrives {
     @JvmStatic
     fun readableDirectory(file: File): File? = mountPaths(file).firstOrNull { it.isDirectory && it.canRead() }
 
+    /** Rebinds removable drives to the currently readable Android mount before Wine creates z: links. */
+    @JvmStatic
+    fun refreshMappings(container: Container): Boolean {
+        var changed = false
+        val mappings = container.drivesIterator().mapNotNull { drive ->
+            val letter = drive[0]?.uppercase(Locale.ROOT)?.firstOrNull() ?: return@mapNotNull null
+            val configured = drive[1]?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val root = File(configured)
+            val readable = if (volumeRoot(root) != null) readableDirectory(root) else null
+            val selected = readable ?: root
+            if (readable != null && readable.absoluteFile.toPath().normalize() != root.absoluteFile.toPath().normalize()) {
+                changed = true
+            }
+            letter to selected.path
+        }
+        if (changed) {
+            container.drives = mappings.joinToString("") { (letter, path) -> "$letter:$path" }
+            container.saveData()
+            WineUtils.createDosdevicesSymlinks(container)
+        }
+        return mappings.all { (_, path) ->
+            val root = File(path)
+            volumeRoot(root) == null || readableDirectory(root) != null
+        }
+    }
+
     /** A comparison path. Either Android mount path for a volume denotes the same files. */
     internal fun identity(file: File): Path {
         val canonical = GameFiles.canonical(file)
@@ -85,7 +111,31 @@ object ExternalDrives {
     @JvmStatic
     fun ensureMappedFor(container: Container, shortcutPath: String?): Boolean {
         val p = shortcutPath?.trim()?.trim('"')?.trim() ?: return true
-        if (!p.startsWith("/")) return true
-        return ensureMapped(container, File(p))
+        refreshMappings(container)
+        if (p.startsWith("/")) return ensureMapped(container, File(p))
+
+        // A removable volume can be exposed through /storage/<UUID> on one launch and
+        // /mnt/media_rw/<UUID> on another. Repair the mapped host path before Wine starts,
+        // because GameFiles can resolve both aliases for preview but Wine's dosdevices link
+        // uses only the configured one.
+        if (p.length >= 3 && p[1] == ':' && p[0].isLetter()) {
+            val letter = p[0].uppercaseChar().toString()
+            val configured = container.drivesIterator().firstOrNull {
+                it[0]?.equals(letter, ignoreCase = true) == true
+            }?.getOrNull(1)?.takeIf(String::isNotBlank)?.let(::File) ?: return true
+            if (volumeRoot(configured) == null) return true
+            val readable = readableDirectory(configured) ?: return false
+            if (readable.absoluteFile.toPath().normalize() != configured.absoluteFile.toPath().normalize()) {
+                val mappings = container.drivesIterator().mapNotNull { drive ->
+                    val l = drive[0]?.uppercase(Locale.ROOT)?.firstOrNull() ?: return@mapNotNull null
+                    val path = drive[1]?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    l to if (l == letter[0]) readable.path else path
+                }
+                container.drives = mappings.joinToString("") { (l, path) -> "$l:$path" }
+                container.saveData()
+                WineUtils.createDosdevicesSymlinks(container)
+            }
+        }
+        return true
     }
 }

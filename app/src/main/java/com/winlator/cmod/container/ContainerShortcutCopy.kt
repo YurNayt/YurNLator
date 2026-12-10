@@ -171,9 +171,17 @@ object ContainerShortcutCopy {
             resolved.startsWith(source.rootDir.canonicalFile.toPath())
         ) return null
         val identity = ExternalDrives.identity(executable)
-        if (drive == 'Z') return Entry(file.name, shortcut.recordId, shortcut.path, identity.toString(), null, drive, title)
         val bindings = driveBindings(source)
-        val shared = sharedDrive(drive, identity, bindings.mapValues { ExternalDrives.identity(it.value) }) ?: return null
+        // Z: is the Wine host-drive shortcut used for absolute Android paths. It cannot be
+        // copied as Z: into another prefix: z: is prefix-specific. When it points at removable
+        // storage, resolve it to the source container's mapped drive so the clone keeps a real
+        // E:/F:/... binding to the same volume.
+        val shared = if (drive == 'Z' && ExternalDrives.volumeRoot(executable) == null) {
+            return Entry(file.name, shortcut.recordId, shortcut.path, identity.toString(), null, drive, title)
+        } else {
+            sharedDrive(drive?.takeUnless { it == 'Z' }, identity,
+                bindings.mapValues { ExternalDrives.identity(it.value) }) ?: return null
+        }
         return Entry(file.name, shortcut.recordId, shortcut.path, identity.toString(), null, shared, title)
     }
 

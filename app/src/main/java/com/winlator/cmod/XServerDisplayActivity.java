@@ -741,6 +741,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private boolean setupWineSystemFiles() {
         String wrapperId = DxWrapperFiles.wrapperId(this.dxwrapper, dxwrapperConfig.get("version"),
                 dxwrapperConfig.get("vkd3dVersion"), dxwrapperConfig.get("ddrawrapper"));
+        // The same removable volume can receive a different Android mount alias after reconnect.
+        // Refresh all container drives even when opening the container without a game shortcut.
+        try { com.winlator.cmod.core.ExternalDrives.refreshMappings(container); }
+        catch (Throwable t) { android.util.Log.w("ExternalDrives", "refresh mappings", t); }
         // A game on a memory card whose container has no drive for that card yet (added before,
         // or moved to another container): give the card a drive before Wine looks for the game.
         if (shortcut != null) {
