@@ -381,6 +381,7 @@ internal fun ContainerEditorV2(
     copyFromId: Int?,
     initialName: String? = null,
     onBack: () -> Unit,
+    onCopyEditBack: (String) -> Unit = { onBack() },
     onCreated: () -> Unit
 ) {
     val context = LocalContext.current
@@ -426,7 +427,8 @@ internal fun ContainerEditorV2(
     fun cancelCopyOrGoBack() {
         if (copySource != null && creating) {
             if (!cancelRequested && creationHandle?.cancel() == true) cancelRequested = true
-        } else onBack()
+        } else if (copySource != null) onCopyEditBack(state.name)
+        else onBack()
     }
 
     BackHandler(enabled = copySource != null && creating, onBack = ::cancelCopyOrGoBack)
@@ -755,7 +757,7 @@ internal fun ContainerEditorV2(
                         ContainerManager.ContainerCreationStatus.CANCELLED -> {
                             if (cancelRequested) {
                                 cancelRequested = false
-                                onBack()
+                                if (copySource != null) onCopyEditBack(state.name) else onBack()
                             }
                         }
                         else -> Toast.makeText(context, uiStr(R.string.l_ed_unable_to_create_container), Toast.LENGTH_LONG).show()

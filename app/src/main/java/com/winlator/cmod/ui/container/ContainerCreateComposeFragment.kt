@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import com.winlator.cmod.YurnApp
 import com.winlator.cmod.container.ContainerCopyCoordinator
 import com.winlator.cmod.container.ContainerManager
@@ -100,6 +101,9 @@ class ContainerCreateComposeFragment : Fragment() {
                 val copyCoordinator = remember {
                     (context.applicationContext as YurnApp).containerCopyCoordinator
                 }
+                BackHandler(enabled = copyFromId != null && !showCopyDialog) {
+                    showCopyDialog = true
+                }
 
                 if (copyFromId != null && copySource == null) {
                     AlertDialog(
@@ -134,6 +138,11 @@ class ContainerCreateComposeFragment : Fragment() {
                         copyFromId = copyFromId,
                         initialName = copyName.takeIf { copyFromId != null },
                         onBack = ::closeEditorSafely,
+                        onCopyEditBack = { editedName ->
+                            copyName = editedName
+                            nameConflict = false
+                            showCopyDialog = true
+                        },
                         onCreated = ::closeEditorSafely
                     )
                 }

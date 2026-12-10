@@ -3,7 +3,11 @@ package com.winlator.cmod.ui.container
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,6 +33,17 @@ internal fun ContainerCopyDialog(
         text = {
             Column {
                 Text(uiStr(R.string.l_cc_description))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                ) {
+                    Checkbox(checked = true, onCheckedChange = null)
+                    Text(uiStr(R.string.l_cc_settings_always), modifier = Modifier.weight(1f))
+                    TextButton(onClick = onEditSettings) {
+                        Text(uiStr(R.string.l_cc_edit_settings))
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = onNameChanged,
@@ -48,10 +63,7 @@ internal fun ContainerCopyDialog(
             }
         },
         dismissButton = {
-            androidx.compose.foundation.layout.Row {
-                TextButton(onClick = onEditSettings) { Text(uiStr(R.string.l_cc_edit_settings)) }
-                TextButton(onClick = onCancel) { Text(uiStr(R.string.l_qm_cancel)) }
-            }
+            TextButton(onClick = onCancel) { Text(uiStr(R.string.l_qm_cancel)) }
         }
     )
 }
