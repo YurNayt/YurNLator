@@ -3,8 +3,13 @@ package com.winlator.cmod.ui;
 import android.content.Context;
 import android.graphics.Rect;
 import android.util.AttributeSet;
+import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
+
+import com.winlator.cmod.R;
+
+import java.util.function.IntConsumer;
 
 /** Holds the library's viewport in place when the system moves or resizes it for the keyboard. */
 public final class MainWindowViewport extends FrameLayout {
@@ -15,6 +20,11 @@ public final class MainWindowViewport extends FrameLayout {
     private int lockedHeight;
     private int lockedTop;
     private float originalTranslation;
+    private View searchToolbar;
+    private float toolbarTranslation;
+    private float toolbarZ;
+    private int searchHeaderInset;
+    private IntConsumer searchHeaderInsetListener;
 
     public MainWindowViewport(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -27,6 +37,11 @@ public final class MainWindowViewport extends FrameLayout {
         originalTranslation = getTranslationY();
         getLocationOnScreen(location);
         lockedTop = location[1];
+        searchToolbar = findViewById(R.id.Toolbar);
+        if (searchToolbar != null) {
+            toolbarTranslation = searchToolbar.getTranslationY();
+            toolbarZ = searchToolbar.getTranslationZ();
+        }
         getViewTreeObserver().addOnPreDrawListener(positionListener);
     }
 
@@ -37,21 +52,51 @@ public final class MainWindowViewport extends FrameLayout {
         ViewTreeObserver observer = getViewTreeObserver();
         if (observer.isAlive()) observer.removeOnPreDrawListener(positionListener);
         setTranslationY(originalTranslation);
+        restoreToolbarPosition();
+        searchToolbar = null;
+        updateSearchHeaderInset(0);
         requestLayout();
+    }
+
+    public void setSearchHeaderInsetListener(IntConsumer listener) {
+        searchHeaderInsetListener = listener;
+        if (listener != null) listener.accept(searchHeaderInset);
+    }
+
+    private void updateSearchHeaderInset(int inset) {
+        if (searchHeaderInset == inset) return;
+        searchHeaderInset = inset;
+        if (searchHeaderInsetListener != null) searchHeaderInsetListener.accept(inset);
+    }
+
+    private void restoreToolbarPosition() {
+        if (searchToolbar == null) return;
+        searchToolbar.setTranslationY(toolbarTranslation);
+        searchToolbar.setTranslationZ(toolbarZ);
     }
 
     private boolean restoreTop() {
         if (lockedHeight > 0) {
             getLocationOnScreen(location);
-            int currentTop = location[1];
-            // Some keyboards make the OS reserve a strip at the top. Content outside
-            // that frame is clipped by the window, even if its layout position is restored.
+            int correction = lockedTop - location[1];
+            if (correction != 0) setTranslationY(getTranslationY() + correction);
+
+            // Keep the game list anchored. Only move the input when Android covers the top edge.
             getRootView().getLocationOnScreen(location);
             getWindowVisibleDisplayFrame(visibleFrame);
             int safeTop = Math.max(lockedTop, location[1]);
             if (!visibleFrame.isEmpty()) safeTop = Math.max(safeTop, visibleFrame.top);
-            int correction = safeTop - currentTop;
-            if (correction != 0) setTranslationY(getTranslationY() + correction);
+            if (searchToolbar != null && searchToolbar.getVisibility() == View.VISIBLE) {
+                searchToolbar.getLocationOnScreen(location);
+                int normalToolbarTop = location[1] - Math.round(searchToolbar.getTranslationY() - toolbarTranslation);
+                int toolbarInset = Math.max(0, safeTop - normalToolbarTop);
+                searchToolbar.setTranslationY(toolbarTranslation + toolbarInset);
+                searchToolbar.setTranslationZ(toolbarInset > 0 ? toolbarZ + 1f : toolbarZ);
+                updateSearchHeaderInset(0);
+            } else {
+                restoreToolbarPosition();
+                updateSearchHeaderInset(safeTop - lockedTop);
+            }
         }
         return true;
     }
