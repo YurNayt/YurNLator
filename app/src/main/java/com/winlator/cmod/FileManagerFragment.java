@@ -3,6 +3,7 @@ package com.winlator.cmod;
 import com.winlator.cmod.ui.UiStrings;
 import com.winlator.cmod.R;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -11,11 +12,15 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
+import android.provider.DocumentsContract;
 import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -32,9 +37,10 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.ListPopupWindow;
 import androidx.appcompat.widget.Toolbar;
 import androidx.fragment.app.Fragment;
@@ -51,7 +57,6 @@ import com.winlator.cmod.core.StringUtils;
 import com.winlator.cmod.core.WineUtils;
 import com.winlator.cmod.store.GameMetadata;
 import com.winlator.cmod.store.StoreShortcuts;
-import com.winlator.cmod.ui.FileManagerLandscapeNavHost;
 import com.winlator.cmod.ui.FileManagerLocations;
 import com.winlator.cmod.ui.WinZBottomNavigationView;
 import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
@@ -74,6 +79,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class FileManagerFragment extends Fragment {
     private static final String ARG_START_PATH = "start_path";
     private static final String ARG_DRIVE_ROOT = "drive_root";
+    private static final String STATE_CHOOSING_FAVORITE = "choosing_favorite";
     private static final String FAVORITE_PATH = "favorite_path";
     private static final String FAVORITE_ROOT = "favorite_root";
 
@@ -105,6 +111,10 @@ public class FileManagerFragment extends Fragment {
     private TextView progressText;
     private TextView progressPercent;
     private boolean isOperationCancelled = false;
+    private boolean choosingFavorite;
+    private int viewOrientation;
+    private final ActivityResultLauncher<Uri> favoritePicker = registerForActivityResult(
+            new ActivityResultContracts.OpenDocumentTree(), this::onFavoriteChosen);
 
     private interface ContainerAction {
         void onContainerSelected(Container container);
@@ -114,21 +124,14 @@ public class FileManagerFragment extends Fragment {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         containerManager = new ContainerManager(requireContext());
-    }
-
-    @Override
-    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
-        super.onViewCreated(view, savedInstanceState);
-        if (getActivity() != null && ((AppCompatActivity) getActivity()).getSupportActionBar() != null) {
-            ((AppCompatActivity) getActivity()).getSupportActionBar().setTitle(UiStrings.get(R.string.l_set_file_manager));
-        }
+        choosingFavorite = savedInstanceState != null && savedInstanceState.getBoolean(STATE_CHOOSING_FAVORITE);
     }
 
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.file_manager_fragment, container, false);
-        installLandscapeNavigation(view);
+        viewOrientation = getResources().getConfiguration().orientation;
 
         tvCurrentPath = view.findViewById(R.id.TVCurrentPath);
         recyclerView = view.findViewById(R.id.RecyclerViewFiles);
@@ -194,6 +197,7 @@ public class FileManagerFragment extends Fragment {
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         saveLocation(outState);
+        outState.putBoolean(STATE_CHOOSING_FAVORITE, choosingFavorite);
     }
 
     private void saveLocation(Bundle state) {
@@ -216,7 +220,11 @@ public class FileManagerFragment extends Fragment {
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (!isAdded() || getView() == null) return;
+        if (!choosingFavorite) refreshOrientation();
+    }
+
+    private void refreshOrientation() {
+        if (!isAdded() || getView() == null || viewOrientation == getResources().getConfiguration().orientation) return;
 
         Bundle args = new Bundle();
         saveLocation(args);
@@ -233,33 +241,12 @@ public class FileManagerFragment extends Fragment {
         return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
     }
 
-    private void installLandscapeNavigation(View view) {
-        if (!isLandscape() || !(requireActivity() instanceof MainActivity)) return;
-        View rootView = view.findViewById(R.id.FileManagerRoot);
-        View content = view.findViewById(R.id.FileManagerContent);
-        if (!(rootView instanceof android.widget.FrameLayout) || content == null) return;
-
-        android.widget.FrameLayout root = (android.widget.FrameLayout) rootView;
-        View navigation = FileManagerLandscapeNavHost.create((MainActivity) requireActivity());
-        android.widget.FrameLayout.LayoutParams navParams = new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(54), Gravity.TOP);
-        root.addView(navigation, 0, navParams);
-
-        ViewGroup.LayoutParams rawParams = content.getLayoutParams();
-        if (rawParams instanceof android.widget.FrameLayout.LayoutParams) {
-            android.widget.FrameLayout.LayoutParams contentParams =
-                    (android.widget.FrameLayout.LayoutParams) rawParams;
-            contentParams.topMargin = dp(54);
-            content.setLayoutParams(contentParams);
-        }
-    }
-
     private void updateLandscapeChrome() {
         if (!(requireActivity() instanceof MainActivity)) return;
         MainActivity activity = (MainActivity) requireActivity();
         boolean landscape = isLandscape();
         activity.setBottomNavigationVisible(!landscape);
-        activity.setMainToolbarVisible(!landscape);
+        activity.setMainToolbarVisible(false);
 
         Toolbar toolbar = activity.findViewById(R.id.Toolbar);
         if (toolbar != null) toolbar.getMenu().clear();
@@ -383,67 +370,56 @@ public class FileManagerFragment extends Fragment {
     }
 
     private List<File> getExternalStorageRoots() {
-        ArrayList<File> result = new ArrayList<>();
         java.util.LinkedHashMap<String, File> roots = new java.util.LinkedHashMap<>();
-        String primaryPath = normalizeFilePath(Environment.getExternalStorageDirectory().getAbsolutePath());
-
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            android.os.storage.StorageManager storageManager =
-                    (android.os.storage.StorageManager) requireContext().getSystemService(Context.STORAGE_SERVICE);
-            if (storageManager != null) {
-                for (android.os.storage.StorageVolume volume : storageManager.getStorageVolumes()) {
-                    if (volume.isPrimary()) continue;
-                    File directory = volume.getDirectory();
-                    if (directory != null && directory.exists()) {
-                        roots.put(normalizeFilePath(directory.getAbsolutePath()), directory);
-                    }
-                }
+        StorageManager storageManager = requireContext().getSystemService(StorageManager.class);
+        if (storageManager != null) {
+            for (StorageVolume volume : storageManager.getStorageVolumes()) {
+                if (volume.isPrimary() || !isMounted(volume.getState())) continue;
+                File directory = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
+                        ? volume.getDirectory() : null;
+                if (directory == null && volume.getUuid() != null) directory = new File("/storage", volume.getUuid());
+                addExternalStorageRoot(roots, directory);
             }
         }
 
         File[] appExternalDirs = requireContext().getExternalFilesDirs(null);
         if (appExternalDirs != null) {
             for (File appDir : appExternalDirs) {
-                if (appDir == null) continue;
-                File cursor = appDir;
-                while (cursor != null && cursor.getParentFile() != null) {
-                    File parent = cursor.getParentFile();
-                    if ("/storage".equals(parent.getAbsolutePath())) {
-                        String path = normalizeFilePath(cursor.getAbsolutePath());
-                        if (!path.equals(primaryPath)) roots.put(path, cursor);
-                        break;
-                    }
-                    cursor = parent;
-                }
+                if (appDir == null || !isMounted(Environment.getExternalStorageState(appDir))) continue;
+                addExternalStorageRoot(roots, ExternalDrives.volumeRoot(appDir));
             }
         }
 
-        File[] entries = new File("/storage").listFiles();
-        if (entries != null) {
-            for (File entry : entries) {
-                String name = entry.getName();
-                if (!entry.isDirectory() || name.equals("emulated") || name.equals("self")) continue;
-                String path = normalizeFilePath(entry.getAbsolutePath());
-                if (!path.equals(primaryPath) && entry.exists()) roots.put(path, entry);
-            }
-        }
-
-        result.addAll(roots.values());
+        ArrayList<File> result = new ArrayList<>(roots.values());
         result.sort((a, b) -> a.getName().compareToIgnoreCase(b.getName()));
         return result;
     }
 
+    private static boolean isMounted(String state) {
+        return Environment.MEDIA_MOUNTED.equals(state) || Environment.MEDIA_MOUNTED_READ_ONLY.equals(state);
+    }
+
+    private void addExternalStorageRoot(java.util.Map<String, File> roots, File directory) {
+        if (directory == null || samePath(directory, Environment.getExternalStorageDirectory())) return;
+        File available = ExternalDrives.readableDirectory(directory);
+        if (available == null || available.list() == null) return;
+        File volume = ExternalDrives.volumeRoot(available);
+        String key = volume != null ? volume.getName().toLowerCase(Locale.ROOT) : normalizeFilePath(available.getAbsolutePath());
+        roots.putIfAbsent(key, available);
+    }
+
     private void discoverExternalStorage() {
-        discoveredExternalStorageRoots = getExternalStorageRoots();
+        List<File> found = getExternalStorageRoots();
+        discoveredExternalStorageRoots = found.isEmpty() ? null : found;
         if (currentDir == null) {
             showLocations();
-        } else {
+        } else if (!found.isEmpty()) {
             populateDriveOptions();
             if (driveOptionsPanel != null) driveOptionsPanel.setVisibility(View.VISIBLE);
             View arrow = getView() != null ? getView().findViewById(R.id.IVDriveArrow) : null;
             if (arrow != null) arrow.setRotation(180f);
         }
-        if (discoveredExternalStorageRoots.isEmpty()) {
+        if (found.isEmpty()) {
             Toast.makeText(getContext(), UiStrings.get(R.string.l_fm_no_external_storage_found), Toast.LENGTH_SHORT).show();
         }
     }
@@ -456,21 +432,58 @@ public class FileManagerFragment extends Fragment {
         return requireContext().getSharedPreferences("file_manager_locations", Context.MODE_PRIVATE);
     }
 
-    private boolean isFavoriteFolder(File folder) {
-        return folder != null && normalizeFilePath(folder.getAbsolutePath())
-                .equals(locationPreferences().getString(FAVORITE_PATH, ""));
+    private void chooseFavoriteFolder() {
+        if (choosingFavorite) return;
+        try {
+            choosingFavorite = true;
+            favoritePicker.launch(null);
+        } catch (ActivityNotFoundException e) {
+            choosingFavorite = false;
+            Toast.makeText(requireContext(), UiStrings.get(R.string.l_fm_folder_picker_unavailable), Toast.LENGTH_SHORT).show();
+        }
     }
 
-    private void toggleFavoriteFolder(File folder) {
-        if (isFavoriteFolder(folder)) {
-            removeFavoriteFolder();
-        } else if (folder.isDirectory() && folder.canRead() && isWithinRoot(folder, currentDriveRoot)) {
-            locationPreferences().edit()
-                    .putString(FAVORITE_PATH, normalizeFilePath(folder.getAbsolutePath()))
-                    .putString(FAVORITE_ROOT, normalizeFilePath(currentDriveRoot.getAbsolutePath()))
-                    .apply();
-            Toast.makeText(requireContext(), UiStrings.get(R.string.l_fm_favorite_folder_saved), Toast.LENGTH_SHORT).show();
+    private void onFavoriteChosen(@Nullable Uri uri) {
+        choosingFavorite = false;
+        if (uri != null) {
+            File folder = resolveFavoriteTree(uri);
+            if (folder == null) {
+                Toast.makeText(requireContext(), UiStrings.get(R.string.l_fm_folder_is_not_accessible), Toast.LENGTH_SHORT).show();
+            } else {
+                locationPreferences().edit()
+                        .putString(FAVORITE_PATH, normalizeFilePath(folder.getAbsolutePath()))
+                        .putString(FAVORITE_ROOT, normalizeFilePath(inferDriveRoot(folder).getAbsolutePath()))
+                        .apply();
+                if (getView() != null) showLocations();
+            }
         }
+        refreshOrientation();
+    }
+
+    // The local file manager needs a filesystem path. A document ID is not a path for other providers.
+    private File resolveFavoriteTree(Uri uri) {
+        if (!"com.android.externalstorage.documents".equals(uri.getAuthority())) return null;
+        String id;
+        try {
+            id = DocumentsContract.getTreeDocumentId(uri);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        int separator = id.indexOf(':');
+        if (separator <= 0) return null;
+        String volume = id.substring(0, separator);
+        String relative = id.substring(separator + 1);
+        File root;
+        if ("primary".equalsIgnoreCase(volume)) {
+            root = Environment.getExternalStorageDirectory();
+        } else {
+            if (!volume.matches("[A-Za-z0-9-]+")) return null;
+            root = new File("/storage", volume);
+        }
+        root = ExternalDrives.readableDirectory(root);
+        if (root == null) return null;
+        File folder = new File(root, relative);
+        return isWithinRoot(folder, root) ? ExternalDrives.readableDirectory(folder) : null;
     }
 
     private void removeFavoriteFolder() {
@@ -531,7 +544,8 @@ public class FileManagerFragment extends Fragment {
             String name = folder.getName().isEmpty() ? path : folder.getName();
             favorite = new FileManagerLocations.Location(name, path, () -> openFavoriteFolder(folder, root));
         }
-        locations.showHome(isLandscape(), drives, favorite, external, scanLocation(), this::leaveFileManager, () -> {
+        locations.showHome(isLandscape(), drives, favorite, external, scanLocation(), this::leaveFileManager,
+                this::chooseFavoriteFolder, () -> {
             removeFavoriteFolder();
             showLocations();
         });
@@ -547,10 +561,7 @@ public class FileManagerFragment extends Fragment {
         driveOptionsPanel.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(isLandscape() ? 128 : 220)));
         rows.addView(createDriveOptionRow(UiStrings.get(R.string.l_fm_locations), null, false, this::showLocations));
-        if (currentDir != null) {
-            File folder = currentDir;
-            rows.addView(createDriveOptionRow(UiStrings.get(favoriteActionLabel(folder)), null, false, () -> toggleFavoriteFolder(folder)));
-        }
+        rows.addView(createDriveOptionRow(UiStrings.get(R.string.l_fm_set_favorite_folder), null, false, this::chooseFavoriteFolder));
 
         // Same letters as a new container's drives: D: = Download, F: = the whole internal storage.
         File fRoot = Environment.getExternalStorageDirectory();
@@ -587,10 +598,6 @@ public class FileManagerFragment extends Fragment {
                 this::discoverExternalStorage));
     }
 
-    private int favoriteActionLabel(File folder) {
-        return isFavoriteFolder(folder) ? R.string.l_fm_remove_favorite_folder : R.string.l_fm_set_favorite_folder;
-    }
-
     private void openDrive(File directory, File driveRoot) {
         if (directory == null || !directory.exists() || !directory.isDirectory() || !directory.canRead()) {
             Toast.makeText(getContext(), UiStrings.get(R.string.l_fm_storage_is_not_accessible), Toast.LENGTH_SHORT).show();
@@ -617,15 +624,8 @@ public class FileManagerFragment extends Fragment {
             return new File(path.substring(0, driveCIndex + "/.wine/drive_c".length()));
         }
 
-        if (path.startsWith("/storage/")) {
-            String rest = path.substring("/storage/".length());
-            int slash = rest.indexOf('/');
-            String volume = slash >= 0 ? rest.substring(0, slash) : rest;
-            if (!volume.isEmpty() && !volume.equals("emulated") && !volume.equals("self")) {
-                File external = new File("/storage/" + volume);
-                if (external.exists()) return external;
-            }
-        }
+        File external = ExternalDrives.volumeRoot(new File(path));
+        if (external != null && external.isDirectory()) return external;
 
         File imageFs = new File(requireContext().getFilesDir(), "imagefs");
         String imageFsPath = normalizeFilePath(imageFs.getAbsolutePath());
@@ -823,7 +823,7 @@ public class FileManagerFragment extends Fragment {
         } else if (path.equals(primary) || path.startsWith(primary + File.separator)) {
             tvDriveName.setText(UiStrings.get(R.string.l_fm_drive_f));
             ivDriveIcon.setImageResource(R.drawable.ic_internal_storage);
-        } else if (path.startsWith("/storage/") && !path.startsWith("/storage/emulated")) {
+        } else if (ExternalDrives.volumeRoot(new File(path)) != null) {
             tvDriveName.setText(UiStrings.get(R.string.l_fm_external_storage));
             ivDriveIcon.setImageResource(R.drawable.ic_internal_storage);
         } else {
@@ -1338,9 +1338,6 @@ public class FileManagerFragment extends Fragment {
                     () -> performContainerAction(false, container -> runFileDirectly(file, container))));
             actions.add(new FileAction(R.string.l_fm_add_this_game,
                     () -> performContainerAction(true, container -> createShortcutDirectly(file, container))));
-        }
-        if (file.isDirectory() && isWithinRoot(file, currentDriveRoot)) {
-            actions.add(new FileAction(favoriteActionLabel(file), () -> toggleFavoriteFolder(file)));
         }
         actions.add(new FileAction(R.string.l_fm_copy, () -> copyToClipboard(file, false)));
         actions.add(new FileAction(R.string.l_fm_cut_move, () -> copyToClipboard(file, true)));

@@ -518,16 +518,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (bottomNavigation != null) bottomNavigation.setVisibility(visible && !landscape ? View.VISIBLE : View.GONE);
     }
 
-    /** Tabs whose page starts with its own big title: no top bar over them (portrait). */
-    private static boolean hasOwnTitle(Fragment f) {
-        return f instanceof com.winlator.cmod.store.StoresFragment || f instanceof com.winlator.cmod.bench.BenchFragment;
+    /** Screens that use the full content area in portrait. */
+    private static boolean hidesMainToolbar(Fragment f) {
+        return f instanceof com.winlator.cmod.store.StoresFragment
+                || f instanceof com.winlator.cmod.bench.BenchFragment || f instanceof FileManagerFragment;
     }
 
     public void setMainToolbarVisible(boolean visible) {
-        // Stores and Benchmark have no top bar (their own title stands in for it). The tab left behind
-        // hands the bar back when its screen is disposed, which can come after Stores hid it.
+        // The previous screen can try to restore the bar when its composition is disposed.
         if (visible && getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                && hasOwnTitle(getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer))) {
+                && hidesMainToolbar(getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer))) {
             visible = false;
         }
         if (mainToolbar != null) mainToolbar.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -574,7 +574,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             // title, no jump): back after an editor had hidden it, none on Stores. Portrait only;
             // landscape screens hide it themselves.
             if (mainToolbar != null && getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-                mainToolbar.setVisibility(hasOwnTitle(fragment) ? View.GONE : View.VISIBLE);
+                mainToolbar.setVisibility(hidesMainToolbar(fragment) ? View.GONE : View.VISIBLE);
             }
             fragmentManager.beginTransaction()
                     .setReorderingAllowed(true)

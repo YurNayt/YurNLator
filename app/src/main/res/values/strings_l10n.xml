@@ -1264,10 +1264,9 @@
     <string name="l_fm_locations">Drives and favorite folder</string>
     <string name="l_fm_device_storage">Device storage</string>
     <string name="l_fm_favorite_folder">Favorite folder</string>
-    <string name="l_fm_favorite_folder_hint">Open a folder and pin it from its menu</string>
-    <string name="l_fm_set_favorite_folder">Pin as favorite folder</string>
+    <string name="l_fm_set_favorite_folder">Choose favorite folder</string>
     <string name="l_fm_remove_favorite_folder">Remove favorite folder</string>
-    <string name="l_fm_favorite_folder_saved">Favorite folder saved</string>
+    <string name="l_fm_folder_picker_unavailable">System folder picker unavailable</string>
     <string name="l_sts_ach_server_only">Steam: %1$d achievement(s) earned, but this game gives them through its own servers only</string>
     <string name="l_sts_ach_refused">Steam didn\'t accept %1$d achievement(s)</string>
     <string name="l_sts_ach_checking">Checking earned achievements and sending them to Steam…</string>
