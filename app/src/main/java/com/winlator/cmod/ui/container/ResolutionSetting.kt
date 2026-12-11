@@ -2,8 +2,7 @@ package com.winlator.cmod.ui.container
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -134,34 +132,44 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
     }
 
     val scroll = rememberScrollState()
+    val aspectScroll = rememberScrollState()
     MotionSheet(
         onDismissRequest = { open = false },
         fillWindowWidth = landscape,
         showCloseButtonInBottomSheet = true,
-        swipeDismissAtTop = { !scroll.canScrollBackward },
+        swipeDismissAtTop = { !scroll.canScrollBackward && (!landscape || !aspectScroll.canScrollBackward) },
         header = {
             Text(uiStr(R.string.l_lbl_screen_size), Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.titleLarge)
         }
     ) { _ ->
-        val body = Modifier.weight(1f, fill = false).fillMaxWidth()
-            .imePadding().verticalScroll(scroll).padding(
-                start = 16.dp, top = if (landscape) 4.dp else 16.dp, end = 16.dp, bottom = 16.dp
-            )
         if (landscape) {
-            Row(body, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AspectOptions(mode, displayAspect, vertical = true, modifier = Modifier.weight(1f), onSelect = onAspect)
-                Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ResolutionFields(width, height, onWidth, onHeight)
-                    if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = true) { setHeight(it.toString()) }
-                    Button(onClick = apply, enabled = valid, modifier = Modifier.align(Alignment.End)) {
+            Row(
+                Modifier.weight(1f).fillMaxWidth().imePadding()
+                    .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AspectOptions(mode, displayAspect, modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalScroll = aspectScroll, onSelect = onAspect)
+                Column(Modifier.weight(3f).fillMaxHeight()) {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ResolutionFields(width, height, onWidth, onHeight)
+                        if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = true) { setHeight(it.toString()) }
+                    }
+                    Button(onClick = apply, enabled = valid, modifier = Modifier.align(Alignment.End).padding(top = 16.dp)) {
                         Text(uiStr(R.string.l_qm_apply))
                     }
                 }
             }
         } else {
-            Column(body, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                AspectOptions(mode, displayAspect, vertical = false, modifier = Modifier.fillMaxWidth(), onSelect = onAspect)
+            Column(
+                Modifier.weight(1f, fill = false).fillMaxWidth().imePadding().verticalScroll(scroll).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AspectOptions(mode, displayAspect, modifier = Modifier.fillMaxWidth(), onSelect = onAspect)
                 ResolutionFields(width, height, onWidth, onHeight)
                 if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = false) { setHeight(it.toString()) }
                 Button(onClick = apply, enabled = valid, modifier = Modifier.fillMaxWidth()) {
@@ -194,8 +202,13 @@ private fun PixelField(value: String, onChange: (String) -> Unit, label: String,
 }
 
 @Composable
-private fun AspectOptions(selected: Aspect, displayAspect: Double, vertical: Boolean, modifier: Modifier,
-                          onSelect: (Aspect) -> Unit) {
+private fun AspectOptions(
+    selected: Aspect,
+    displayAspect: Double,
+    modifier: Modifier,
+    verticalScroll: ScrollState? = null,
+    onSelect: (Aspect) -> Unit
+) {
     val options = listOf(
         Aspect.DISPLAY to uiStr(R.string.yurn_display_aspect),
         Aspect.WIDE to "16:9",
@@ -203,11 +216,15 @@ private fun AspectOptions(selected: Aspect, displayAspect: Double, vertical: Boo
         Aspect.CUSTOM to uiStr(R.string.yurn_resolution_manual)
     )
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-        if (vertical) {
-            Column(Modifier.selectableGroup().padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                for ((option, label) in options) {
-                    AspectTile(label, option.ratio(displayAspect), selected == option, Modifier.fillMaxWidth(), labelInside = true) {
-                        onSelect(option)
+        if (verticalScroll != null) {
+            BoxWithConstraints(Modifier.fillMaxHeight().padding(3.dp)) {
+                Column(
+                    Modifier.fillMaxWidth().selectableGroup().verticalScroll(verticalScroll).heightIn(min = maxHeight),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    for ((option, label) in options) {
+                        AspectTile(label, option.ratio(displayAspect), displayAspect, selected == option,
+                            Modifier.fillMaxWidth().padding(vertical = 1.dp), compact = true) { onSelect(option) }
                     }
                 }
             }
@@ -217,8 +234,8 @@ private fun AspectOptions(selected: Aspect, displayAspect: Double, vertical: Boo
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 for ((option, label) in options) {
-                    AspectTile(label, option.ratio(displayAspect), selected == option, Modifier.weight(1f).fillMaxHeight(),
-                        labelInside = false) { onSelect(option) }
+                    AspectTile(label, option.ratio(displayAspect), displayAspect, selected == option,
+                        Modifier.weight(1f).fillMaxHeight(), compact = false) { onSelect(option) }
                 }
             }
         }
@@ -270,8 +287,15 @@ private fun PresetTile(height: Int, selected: Boolean, modifier: Modifier, onCli
 }
 
 @Composable
-private fun AspectTile(label: String, ratio: Double?, selected: Boolean, modifier: Modifier, labelInside: Boolean,
-                       onClick: () -> Unit) {
+private fun AspectTile(
+    label: String,
+    ratio: Double?,
+    displayAspect: Double,
+    selected: Boolean,
+    modifier: Modifier,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val foreground = if (selected) colors.primary else colors.onSurfaceVariant
     Surface(
@@ -280,47 +304,44 @@ private fun AspectTile(label: String, ratio: Double?, selected: Boolean, modifie
         color = if (selected) colors.primaryContainer else colors.surfaceVariant,
         border = if (selected) BorderStroke(1.dp, colors.primary) else null
     ) {
-        if (labelInside) {
-            AspectPreview(label, ratio, foreground)
-            return@Surface
-        }
-        Column(
-            Modifier.heightIn(min = 70.dp).padding(horizontal = 3.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
-        ) {
-            Canvas(Modifier.size(56.dp, 29.dp)) {
-                val stroke = 1.5.dp.toPx()
-                val innerHeight = size.height - 4 * stroke
-                val innerWidth = ((ratio ?: 2.0) * innerHeight).toFloat().coerceAtMost(size.width - 4 * stroke)
-                drawRoundRect(foreground, topLeft = Offset(stroke, stroke),
-                    size = Size(size.width - 2 * stroke, size.height - 2 * stroke),
-                    cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(stroke))
-                drawRoundRect(foreground.copy(alpha = 0.4f),
-                    topLeft = Offset((size.width - innerWidth) / 2, (size.height - innerHeight) / 2),
-                    size = Size(innerWidth, innerHeight), cornerRadius = CornerRadius(2.dp.toPx()))
-            }
-            Text(label, color = foreground, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
-        }
+        PhoneAspectPreview(label, ratio, displayAspect, foreground, compact)
     }
 }
 
 @Composable
-private fun AspectPreview(label: String, ratio: Double?, foreground: Color) {
-    val shape = RoundedCornerShape(6.dp)
-    val previewRatio = (ratio ?: 2.0).toFloat()
+private fun PhoneAspectPreview(label: String, ratio: Double?, displayAspect: Double, foreground: Color, compact: Boolean) {
+    val phoneRatio = displayAspect.coerceAtLeast(1.0).toFloat()
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 3.dp),
+        Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 66.dp).padding(horizontal = 3.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.width((42f * previewRatio).dp).aspectRatio(previewRatio)
-                .background(foreground.copy(alpha = 0.08f), shape)
-                .border(1.5.dp, foreground, shape)
-                .padding(horizontal = 3.dp, vertical = 2.dp),
+            Modifier.width((if (compact) 40f * phoneRatio else 82f).dp).aspectRatio(phoneRatio),
             contentAlignment = Alignment.Center
         ) {
-            Text(label, color = foreground, textAlign = TextAlign.Center,
+            Canvas(Modifier.matchParentSize()) {
+                val stroke = 1.5.dp.toPx()
+                if (size.width < 8 * stroke || size.height < 6 * stroke) return@Canvas
+                val radius = CornerRadius(6.dp.toPx())
+                drawRoundRect(foreground, topLeft = Offset(stroke, stroke),
+                    size = Size(size.width - 2 * stroke, size.height - 2 * stroke),
+                    cornerRadius = radius, style = Stroke(stroke))
+
+                val screenInset = 3.5.dp.toPx()
+                val screenWidth = (size.width - 2 * screenInset).coerceAtLeast(0f)
+                val screenHeight = (size.height - 2 * screenInset).coerceAtLeast(0f)
+                val contentRatio = ratio?.toFloat()
+                val activeWidth = contentRatio?.let { minOf(screenWidth, screenHeight * it) } ?: screenWidth
+                val activeHeight = contentRatio?.let { minOf(screenHeight, screenWidth / it) } ?: screenHeight
+                drawRoundRect(foreground.copy(alpha = 0.08f),
+                    topLeft = Offset(screenInset, screenInset),
+                    size = Size(screenWidth, screenHeight), cornerRadius = CornerRadius(4.dp.toPx()))
+                drawRoundRect(foreground.copy(alpha = 0.16f),
+                    topLeft = Offset((size.width - activeWidth) / 2, (size.height - activeHeight) / 2),
+                    size = Size(activeWidth, activeHeight), cornerRadius = CornerRadius(3.dp.toPx()))
+                drawCircle(foreground, radius = 0.75.dp.toPx(), center = Offset(2.5.dp.toPx(), size.height / 2))
+            }
+            Text(label, Modifier.padding(horizontal = 6.dp), color = foreground, textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
