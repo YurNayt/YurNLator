@@ -586,9 +586,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             librarySearchFullscreen = true;
             keepLibraryStatusBarHidden();
-        } else if (!active) {
-            androidx.core.view.WindowInsetsControllerCompat controller = ViewCompat.getWindowInsetsController(decor);
-            if (controller != null) controller.hide(WindowInsetsCompat.Type.ime());
         }
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(decor);
         if (BuildConfig.DEV_FEATURES) {
@@ -617,6 +614,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 librarySearchLoggedIme = imeVisible;
                 logLibrarySearchWindow(imeVisible ? "ime-shown" : "ime-hidden", insets);
             }
+        }
+        if (librarySearchActive && libraryHandlesIme && !insets.isVisible(WindowInsetsCompat.Type.ime())) {
+            Fragment current = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
+            if (current instanceof ShortcutsFragment) ((ShortcutsFragment) current).onLibrarySearchImeHidden();
         }
         if (!librarySearchActive && !isImeVisible(insets)) {
             if (librarySearchFullscreen || librarySearchLoggedIme != null) {

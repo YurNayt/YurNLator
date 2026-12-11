@@ -102,6 +102,8 @@ class LibraryComposeController internal constructor(
     fun setGridView(value: Boolean) { grid.value = value }
     fun openSearch() = search.open()
     fun closeSearch(): Boolean = search.close()
+    fun onSearchImeHidden() = search.onImeHidden()
+    fun disposeSearch() = search.dispose()
 
     fun closeMenu(): Boolean {
         if (menuItemId.value == null) return false
@@ -190,7 +192,7 @@ object LibraryComposeHost {
 
         val items = mutableStateOf<List<LibraryItem>>(emptyList())
         val grid = mutableStateOf(initialGridView)
-        val search = LibrarySearchState { active -> activity?.setLibrarySearchActive(active) }
+        val search = LibrarySearchState(activity)
         val menuItemId = mutableStateOf<String?>(null)
         val selectedShortcutPath = mutableStateOf(
             context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)

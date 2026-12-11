@@ -347,11 +347,12 @@ public class ShortcutsFragment extends Fragment {
 
             @Override
             public boolean onMenuItemActionCollapse(@NonNull MenuItem collapsed) {
+                // Keep the focused editor attached until the search controller permits collapse.
+                if (closeActiveSearch()) return false;
                 if (tintedToolbar != null) {
                     tintedToolbar.setCollapseIcon(originalCollapseIcon);
                     tintedToolbar = null;
                 }
-                closeActiveSearch();
                 searchView.setQuery("", false);
                 searchView.clearFocus();
                 return true;
@@ -389,6 +390,10 @@ public class ShortcutsFragment extends Fragment {
         return libraryController != null && libraryController.closeSearch();
     }
 
+    void onLibrarySearchImeHidden() {
+        if (libraryController != null) libraryController.onSearchImeHidden();
+    }
+
     @Override
     public void onPause() {
         closeActiveSearch();
@@ -397,8 +402,11 @@ public class ShortcutsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (libraryController != null) {
+            libraryController.setOnSearchClosed(null);
+            libraryController.disposeSearch();
+        }
         if (toolbarSearchItem != null && toolbarSearchItem.isActionViewExpanded()) toolbarSearchItem.collapseActionView();
-        if (libraryController != null) libraryController.setOnSearchClosed(null);
         toolbarSearchItem = null;
         viewMenuItem = null;
         libraryController = null;

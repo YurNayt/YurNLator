@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.library
 
+import android.os.Handler
+import android.os.Looper
 import android.view.ViewTreeObserver
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -35,33 +38,65 @@ import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.WinlatorThemeType
 
-internal class LibrarySearchState(private val onActiveChanged: (Boolean) -> Unit) {
+private const val SEARCH_CLOSE_TIMEOUT_MS = 300L
+
+internal class LibrarySearchState(private val activity: MainActivity?) {
     var active by mutableStateOf(false)
         private set
     var text by mutableStateOf("")
-    private var keyboardWasVisible = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val finishClosing = Runnable { finishClose() }
+    private var closing = false
+    var clearFieldFocus: (() -> Unit)? = null
     var onClosed: Runnable? = null
 
     fun open() {
         if (active) return
-        onActiveChanged(true)
+        activity?.setLibrarySearchActive(true)
         active = true
     }
 
     fun close(): Boolean {
         if (!active) return false
-        active = false
-        text = ""
-        keyboardWasVisible = false
-        onActiveChanged(false)
-        onClosed?.run()
+        if (closing) return true
+
+        val decor = activity?.window?.decorView
+        val ime = WindowInsetsCompat.Type.ime()
+        val imeVisible = decor?.let { ViewCompat.getRootWindowInsets(it)?.isVisible(ime) } == true
+        if (imeVisible) {
+            closing = true
+            handler.postDelayed(finishClosing, SEARCH_CLOSE_TIMEOUT_MS)
+        }
+        hideKeyboard()
+        if (!imeVisible) finishClose()
         return true
     }
 
-    fun onKeyboardVisibilityChanged(visible: Boolean) {
+    fun onImeHidden() {
+        // Finish outside the insets dispatch because closing also updates the window.
+        if (closing) handler.post(finishClosing)
+    }
+
+    fun dispose() {
         if (!active) return
-        if (!visible && keyboardWasVisible) close()
-        else keyboardWasVisible = visible
+        if (!closing) hideKeyboard()
+        finishClose()
+    }
+
+    private fun finishClose() {
+        handler.removeCallbacks(finishClosing)
+        if (!active) return
+        closing = false
+        active = false
+        text = ""
+        clearFieldFocus?.invoke()
+        activity?.setLibrarySearchActive(false)
+        onClosed?.run()
+    }
+
+    private fun hideKeyboard() {
+        val window = activity?.window ?: return
+        WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
     }
 }
 
@@ -70,7 +105,6 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
     DisposableEffect(activity, search) {
         val window = activity.window
         val decor = window.decorView
-        // Read window visibility directly so Back handled by the keyboard still closes search.
         var statusBarIntruded = false
         val observer = ViewTreeObserver.OnPreDrawListener {
             if (decor.hasWindowFocus()) {
@@ -84,7 +118,6 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
                         WindowCompat.getInsetsController(window, decor).hide(statusBars)
                     }
                     statusBarIntruded = topInsetAppeared
-                    search.onKeyboardVisibilityChanged(imeVisible)
                 }
             }
             true
@@ -92,7 +125,7 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
         decor.viewTreeObserver.addOnPreDrawListener(observer)
         onDispose {
             if (decor.viewTreeObserver.isAlive) decor.viewTreeObserver.removeOnPreDrawListener(observer)
-            search.close()
+            search.dispose()
         }
     }
 }
@@ -100,7 +133,12 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
 @Composable
 internal fun LibrarySearchField(search: LibrarySearchState, modifier: Modifier) {
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    DisposableEffect(search, focusManager) {
+        search.clearFieldFocus = { focusManager.clearFocus(force = true) }
+        onDispose { search.clearFieldFocus = null }
+    }
     LaunchedEffect(focusRequester) {
         focusRequester.requestFocus()
         keyboard?.show()
