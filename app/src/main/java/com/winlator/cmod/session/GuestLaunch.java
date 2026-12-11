@@ -56,6 +56,9 @@ public final class GuestLaunch {
         if (componentCommand == null) Rdr2LaunchFix.allowBuiltinVulkan(container, shortcut, fixMessages::add);
         String replacementExe = Rdr2LaunchFix.prepare(context, container,
                 componentCommand == null ? shortcut : null, overrides, fixMessages::add);
+        if (componentCommand == null) {
+            Rdr2LaunchFix.keepBuiltinVulkanForLaunch(container, shortcut, overrides, replacementExe, fixMessages::add);
+        }
         String startCommand = componentCommand != null ? componentCommand
                 : LaunchEnv.startCommand(shortcut, overrides, replacementExe);
         String guestExecutable = LaunchEnv.guestExecutable(screen, startCommand);

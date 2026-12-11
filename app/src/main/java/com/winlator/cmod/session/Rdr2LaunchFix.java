@@ -43,6 +43,28 @@ final class Rdr2LaunchFix {
 
     private Rdr2LaunchFix() {}
 
+    /** wineboot can overwrite the AppDefaults rule on a fresh prefix before RDR2 starts. */
+    static void keepBuiltinVulkanForLaunch(Container container, Shortcut shortcut, EnvVars overrides,
+                                           String replacementExe, Consumer<String> log) {
+        if (shortcut == null) return;
+        String executable = ShortcutCommand.parse(shortcut.path).executable.replace('\\', '/');
+        String name = executable.substring(executable.lastIndexOf('/') + 1);
+        if (!GAME.equalsIgnoreCase(name) && !LAUNCHER.equalsIgnoreCase(replacementExe)) return;
+        boolean usesBuiltin = ProgramDllOverrides.read(shortcut).stream().anyMatch(entry ->
+                GAME.equalsIgnoreCase(entry.getExe())
+                        && ("vulkan-1".equalsIgnoreCase(entry.getDll()) || "*vulkan-1".equalsIgnoreCase(entry.getDll()))
+                        && "builtin".equalsIgnoreCase(entry.getMode()));
+        if (!usesBuiltin) return;
+
+        EnvVars env = new EnvVars();
+        LaunchEnv.user(env, container, shortcut);
+        env.putAll(overrides);
+        String existing = env.get("WINEDLLOVERRIDES").trim();
+        if (hasEnvironmentOverride(existing, "vulkan-1")) return;
+        overrides.put("WINEDLLOVERRIDES", (existing.isEmpty() ? "" : existing + ";") + "vulkan-1=b");
+        log.accept("RDR2: using Wine's vulkan-1 for this launch, including first prefix initialization");
+    }
+
     /** Native-only Vulkan in an old prefix can prevent RDR2's imports from loading at all. */
     static void allowBuiltinVulkan(Container container, Shortcut shortcut, Consumer<String> log) {
         if (shortcut != null) {
@@ -106,7 +128,7 @@ final class Rdr2LaunchFix {
             EnvVars env = new EnvVars();
             LaunchEnv.user(env, container, shortcut);
             env.putAll(overrides);
-            if (hasEnvironmentOverride(env.get("WINEDLLOVERRIDES"))) {
+            if (hasEnvironmentOverride(env.get("WINEDLLOVERRIDES"), "dcomp")) {
                 log.accept("RDR2: compatibility hook skipped because WINEDLLOVERRIDES sets dcomp");
                 return null;
             }
@@ -200,13 +222,15 @@ final class Rdr2LaunchFix {
         Files.delete(marker);
     }
 
-    private static boolean hasEnvironmentOverride(String value) {
+    private static boolean hasEnvironmentOverride(String value, String dll) {
         if (value == null) return false;
         for (String group : value.split(";")) {
             for (String name : group.split("=", 2)[0].split(",")) {
                 String module = name.trim().replace('/', '\\');
                 String base = module.substring(module.lastIndexOf('\\') + 1);
-                if (base.equals("*") || base.matches("(?i)\\*?dcomp(?:\\.dll)?")) return true;
+                String normalized = base.startsWith("*") ? base.substring(1) : base;
+                if (base.equals("*") || normalized.equalsIgnoreCase(dll)
+                        || normalized.equalsIgnoreCase(dll + ".dll")) return true;
             }
         }
         return false;
