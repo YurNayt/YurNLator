@@ -17,7 +17,10 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.preference.PreferenceManager;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
@@ -25,6 +28,7 @@ import java.util.function.Predicate;
 /** Controls the Android system bars for the emulator interface. */
 public final class AppWindowMode {
     public static final String FULLSCREEN = "app_fullscreen";
+    private static final Set<View> pendingStatusBarHides = Collections.newSetFromMap(new WeakHashMap<>());
 
     private AppWindowMode() {}
 
@@ -33,6 +37,10 @@ public final class AppWindowMode {
     }
 
     public static void applyEdgeToEdge(Window window) {
+        applyEdgeToEdge(window, false);
+    }
+
+    public static void applyEdgeToEdge(Window window, boolean deferStatusBarHide) {
         WindowCompat.setDecorFitsSystemWindows(window, false);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             WindowManager.LayoutParams attributes = window.getAttributes();
@@ -41,10 +49,14 @@ public final class AppWindowMode {
                     : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             window.setAttributes(attributes);
         }
-        apply(window.getContext(), window);
+        apply(window.getContext(), window, deferStatusBarHide);
     }
 
     public static void apply(Context context, Window window) {
+        apply(context, window, false);
+    }
+
+    private static void apply(Context context, Window window, boolean deferStatusBarHide) {
         boolean fullscreen = isFullscreen(context);
         window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN
                 | WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
@@ -60,14 +72,15 @@ public final class AppWindowMode {
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         if (fullscreen) {
-            hideStatusBar(window);
+            if (deferStatusBarHide) reapplyStatusBarHiding(window);
+            else hideStatusBar(window);
             controller.hide(WindowInsetsCompat.Type.navigationBars());
         } else {
             controller.show(WindowInsetsCompat.Type.navigationBars());
         }
     }
 
-    public static void hideStatusBar(Window window) {
+    private static void hideStatusBar(Window window) {
         if (!isFullscreen(window.getContext())) return;
         WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.statusBars());
     }
@@ -75,8 +88,10 @@ public final class AppWindowMode {
     public static void reapplyStatusBarHiding(Window window) {
         if (!isFullscreen(window.getContext())) return;
         View decor = window.getDecorView();
-        // Let the window and IME finish their flag changes before reasserting status-bar visibility.
+        // Search, focus and IME callbacks can all request the same change in one frame.
+        if (!decor.isAttachedToWindow() || !pendingStatusBarHides.add(decor)) return;
         decor.postOnAnimation(() -> {
+            pendingStatusBarHides.remove(decor);
             if (decor.isAttachedToWindow() && decor.hasWindowFocus()) hideStatusBar(window);
         });
     }

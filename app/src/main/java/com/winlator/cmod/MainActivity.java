@@ -90,7 +90,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private boolean syncingBottomNavigation;
     private boolean bottomNavigationRequestedVisible = true;
     private boolean librarySearchActive;
-    private boolean librarySearchFullscreen;
+    private boolean librarySearchWindowClosing;
     private boolean libraryHandlesIme;
     private Boolean librarySearchLoggedIme;
     private final MutableStateFlow<Integer> librarySystemBottomInset = StateFlowKt.MutableStateFlow(0);
@@ -137,7 +137,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         super.onCreate(savedInstanceState);
         // Last crash (also from the game screen), once, with Share / Copy for testers.
         getWindow().getDecorView().post(() -> com.winlator.cmod.core.CrashReports.checkOnLaunch(this));
-        updateSystemBars();
+        updateSystemBars(false);
 
         if (!sharedPreferences.getBoolean(OnboardingActivity.PREF_ONBOARDING_COMPLETE, false)) {
             startActivity(new Intent(this, OnboardingActivity.class));
@@ -577,33 +577,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         onNavigationItemSelected(destination);
     }
 
-    public void updateSystemBars() {
-        if (librarySearchFullscreen && AppWindowMode.isFullscreen(this)) {
-            keepLibraryStatusBarHidden();
-        } else {
-            AppWindowMode.applyEdgeToEdge(getWindow());
-        }
+    private void updateSystemBars(boolean deferStatusBarHide) {
+        AppWindowMode.applyEdgeToEdge(getWindow(), deferStatusBarHide);
         View content = findViewById(R.id.MainWindowContent);
         if (content != null) ViewCompat.requestApplyInsets(content);
-    }
-
-    private void keepLibraryStatusBarHidden() {
-        // The app still targets API 28. Keep the legacy fullscreen flag in sync
-        // with the insets request while the IME is active on newer Android versions.
-        if ((getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) == 0) {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        }
-        AppWindowMode.hideStatusBar(getWindow());
     }
 
     public void setLibrarySearchActive(boolean active) {
         if (librarySearchActive == active) return;
         librarySearchActive = active;
+        librarySearchWindowClosing = !active;
         View decor = getWindow().getDecorView();
-        if (active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && AppWindowMode.isFullscreen(this)) {
-            librarySearchFullscreen = true;
-            keepLibraryStatusBarHidden();
-        }
+        if (active) AppWindowMode.reapplyStatusBarHiding(getWindow());
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(decor);
         if (BuildConfig.DEV_FEATURES) {
             if (active) librarySearchLoggedIme = insets == null ? null : isImeVisible(insets);
@@ -638,28 +623,23 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             Fragment current = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
             if (current instanceof ShortcutsFragment) ((ShortcutsFragment) current).onLibrarySearchImeHidden();
         }
-        if (!librarySearchActive && !isImeVisible(insets)) {
-            if (librarySearchFullscreen || librarySearchLoggedIme != null) {
-                getWindow().getDecorView().post(this::finishLibrarySearchWindow);
-            }
+        if (librarySearchWindowClosing && !isImeVisible(insets)) {
+            getWindow().getDecorView().post(this::finishLibrarySearchWindow);
         }
         return libraryHandlesIme;
     }
 
     private void finishLibrarySearchWindow() {
-        if (librarySearchActive) return;
+        if (!librarySearchWindowClosing) return;
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
         if (isImeVisible(insets)) return;
+        librarySearchWindowClosing = false;
         if (BuildConfig.DEV_FEATURES && Boolean.TRUE.equals(librarySearchLoggedIme)) {
             logLibrarySearchWindow("ime-hidden", insets);
         }
         librarySearchLoggedIme = null;
-        if (librarySearchFullscreen) {
-            librarySearchFullscreen = false;
-            updateSystemBars();
-            if (BuildConfig.DEV_FEATURES) logLibrarySearchWindow("fullscreen-restored", insets);
-        }
-        if (isPortraitLibrary()) AppWindowMode.reapplyStatusBarHiding(getWindow());
+        AppWindowMode.reapplyStatusBarHiding(getWindow());
+        if (BuildConfig.DEV_FEATURES) logLibrarySearchWindow("exit-settled", insets);
     }
 
     private void logLibrarySearchWindow(String event, WindowInsetsCompat insets) {
@@ -700,10 +680,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) {
-            updateSystemBars();
-            if (isPortraitLibrary()) AppWindowMode.reapplyStatusBarHiding(getWindow());
-        }
+        if (hasFocus) updateSystemBars(isPortraitLibrary());
     }
 
     public void setDetailMode(boolean detail) {

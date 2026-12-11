@@ -2,7 +2,6 @@ package com.winlator.cmod.ui.library
 
 import android.os.Handler
 import android.os.Looper
-import android.view.ViewTreeObserver
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -34,7 +33,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.AppWindowMode
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.WinlatorThemeType
@@ -102,32 +100,9 @@ internal class LibrarySearchState(private val activity: MainActivity?) {
 }
 
 @Composable
-internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchState) {
-    DisposableEffect(activity, search) {
-        val window = activity.window
-        val decor = window.decorView
-        var statusBarIntruded = false
-        val observer = ViewTreeObserver.OnPreDrawListener {
-            if (decor.hasWindowFocus()) {
-                ViewCompat.getRootWindowInsets(decor)?.let { insets ->
-                    val ime = WindowInsetsCompat.Type.ime()
-                    val imeVisible = insets.isVisible(ime) || insets.getInsets(ime).bottom > 0
-                    val statusBars = WindowInsetsCompat.Type.statusBars()
-                    val topInsetAppeared = imeVisible && insets.isVisible(statusBars) &&
-                        insets.getInsets(statusBars).top > 0
-                    if (topInsetAppeared && !statusBarIntruded) {
-                        AppWindowMode.hideStatusBar(window)
-                    }
-                    statusBarIntruded = topInsetAppeared
-                }
-            }
-            true
-        }
-        decor.viewTreeObserver.addOnPreDrawListener(observer)
-        onDispose {
-            if (decor.viewTreeObserver.isAlive) decor.viewTreeObserver.removeOnPreDrawListener(observer)
-            search.dispose()
-        }
+internal fun LibrarySearchWindow(search: LibrarySearchState) {
+    DisposableEffect(search) {
+        onDispose { search.dispose() }
     }
 }
 

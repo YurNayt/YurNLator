@@ -211,7 +211,7 @@ object LibraryComposeHost {
             setContent {
                 WinZTheme {
                     BackHandler(enabled = search.active) { search.close() }
-                    if (activity != null && search.active) LibrarySearchWindow(activity, search)
+                    if (activity != null && search.active) LibrarySearchWindow(search)
                     val appliedBottomPx = activity?.librarySystemBottomInset?.collectAsState()?.value ?: 0
                     val appliedBottom = with(LocalDensity.current) { appliedBottomPx.toDp() }
                     Box(
