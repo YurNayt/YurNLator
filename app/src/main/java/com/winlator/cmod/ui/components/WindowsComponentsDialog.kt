@@ -174,7 +174,7 @@ object WindowsComponentsDialog {
                 }
             }
             if (landscape) {
-                LandscapeSheetPane(paneBounds, 132.dp, sheetContent)
+                LandscapeSheetPane(paneBounds, 132.dp, content = sheetContent)
             } else Box(Modifier.fillMaxSize().imePadding()) { sheetContent() }
         }
     }

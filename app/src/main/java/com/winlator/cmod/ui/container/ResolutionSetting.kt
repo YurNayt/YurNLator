@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,11 +49,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.components.MotionSheet
+import com.winlator.cmod.ui.components.StableInputSheet
 import com.winlator.cmod.ui.components.selectionTileBorder
 import com.winlator.cmod.ui.settings.SettingChoiceRow
 import com.winlator.cmod.ui.settings.normalizeResolution
-import com.winlator.cmod.ui.settings.rememberEditorLandscape
 import com.winlator.cmod.ui.uiStr
 import kotlin.math.roundToInt
 
@@ -67,6 +66,9 @@ private fun Aspect.ratio(displayAspect: Double): Double? = when (this) {
     Aspect.CLASSIC -> 4.0 / 3
     Aspect.CUSTOM -> null
 }
+
+private fun Aspect.previewRatio(displayAspect: Double): Double? =
+    if (this == Aspect.DISPLAY) null else ratio(displayAspect)
 
 private fun Aspect.widthAt(height: Int, displayAspect: Double): Int? =
     ratio(displayAspect)?.let { ((height * it / 2).roundToInt() * 2).coerceAtLeast(2) }
@@ -110,7 +112,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         }
     }
 
-    val landscape = rememberEditorLandscape()
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val onAspect: (Aspect) -> Unit = { aspect ->
         mode = aspect
         if (aspect != Aspect.CUSTOM) setHeight(heightPx?.takeIf { it in validPixels }?.toString() ?: "720")
@@ -133,10 +135,11 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
 
     val scroll = rememberScrollState()
     val aspectScroll = rememberScrollState()
-    MotionSheet(
+    StableInputSheet(
         onDismissRequest = { open = false },
-        fillWindowWidth = landscape,
-        showCloseButtonInBottomSheet = true,
+        landscape = landscape,
+        minimumHeight = 180.dp,
+        landscapeBottomPadding = 0.dp,
         swipeDismissAtTop = { !scroll.canScrollBackward && (!landscape || !aspectScroll.canScrollBackward) },
         header = {
             Text(uiStr(R.string.l_lbl_screen_size), Modifier.padding(horizontal = 16.dp),
@@ -145,7 +148,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
     ) { _ ->
         if (landscape) {
             Row(
-                Modifier.weight(1f).fillMaxWidth().imePadding()
+                Modifier.weight(1f).fillMaxWidth()
                     .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -166,7 +169,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
             }
         } else {
             Column(
-                Modifier.weight(1f, fill = false).fillMaxWidth().imePadding().verticalScroll(scroll).padding(16.dp),
+                Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 AspectOptions(mode, displayAspect, modifier = Modifier.fillMaxWidth(), onSelect = onAspect)
@@ -223,7 +226,7 @@ private fun AspectOptions(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     for ((option, label) in options) {
-                        AspectTile(label, option.ratio(displayAspect), displayAspect, selected == option,
+                        AspectTile(label, option.previewRatio(displayAspect), displayAspect, selected == option,
                             Modifier.fillMaxWidth().padding(vertical = 1.dp), compact = true) { onSelect(option) }
                     }
                 }
@@ -234,7 +237,7 @@ private fun AspectOptions(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 for ((option, label) in options) {
-                    AspectTile(label, option.ratio(displayAspect), displayAspect, selected == option,
+                    AspectTile(label, option.previewRatio(displayAspect), displayAspect, selected == option,
                         Modifier.weight(1f).fillMaxHeight(), compact = false) { onSelect(option) }
                 }
             }
@@ -339,7 +342,6 @@ private fun PhoneAspectPreview(label: String, ratio: Double?, displayAspect: Dou
                 drawRoundRect(foreground.copy(alpha = 0.16f),
                     topLeft = Offset((size.width - activeWidth) / 2, (size.height - activeHeight) / 2),
                     size = Size(activeWidth, activeHeight), cornerRadius = CornerRadius(3.dp.toPx()))
-                drawCircle(foreground, radius = 0.75.dp.toPx(), center = Offset(2.5.dp.toPx(), size.height / 2))
             }
             Text(label, Modifier.padding(horizontal = 6.dp), color = foreground, textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,

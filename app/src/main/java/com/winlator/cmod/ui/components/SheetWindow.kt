@@ -90,28 +90,51 @@ internal fun LandscapeInputSheet(
     showCloseButton: Boolean = true,
     content: @Composable ColumnScope.(MotionSheetScope) -> Unit
 ) {
+    StableInputSheet(onDismissRequest, landscape = true, minimumHeight = minimumHeight,
+        header = header, showCloseButton = showCloseButton, content = content)
+}
+
+/** A single window owns the keyboard inset. Editor bounds are captured when the sheet opens. */
+@Composable
+internal fun StableInputSheet(
+    onDismissRequest: () -> Unit,
+    landscape: Boolean,
+    minimumHeight: Dp,
+    header: (@Composable () -> Unit)? = null,
+    showCloseButton: Boolean = true,
+    landscapeBottomPadding: Dp = 8.dp,
+    swipeDismissAtTop: (() -> Boolean)? = null,
+    content: @Composable ColumnScope.(MotionSheetScope) -> Unit
+) {
     val context = LocalContext.current
     val currentBounds = LocalSettingsPaneBounds.current
-    val anchor = remember(context) { currentBounds?.takeIf { it.width > 0 && it.height > 0 } }
+    val anchor = remember(context, landscape) { currentBounds?.takeIf { it.width > 0 && it.height > 0 } }
+    val latestAnchor = rememberUpdatedState(anchor)
+    val latestLandscape = rememberUpdatedState(landscape)
     val latestHeader = rememberUpdatedState(header)
     val latestContent = rememberUpdatedState(content)
     val latestDismiss = rememberUpdatedState(onDismissRequest)
+    val latestSwipe = rememberUpdatedState(swipeDismissAtTop)
 
     DisposableEffect(context) {
         val dialog = ComponentDialog(context)
         dialog.setOnDismissListener { latestDismiss.value() }
         dialog.showEdgeToEdge(transparentBackground = true) {
-            LandscapeSheetPane(anchor, minimumHeight) {
-                val sheetHeader = latestHeader.value
+            val side = latestLandscape.value
+            val sheet: @Composable () -> Unit = {
                 MotionSheetContent(
                     onDismissRequest = dialog::dismiss,
-                    side = true,
-                    header = sheetHeader,
-                    showCloseButtonInSideSheet = showCloseButton
+                    side = side,
+                    header = latestHeader.value,
+                    showCloseButtonInBottomSheet = showCloseButton,
+                    showCloseButtonInSideSheet = showCloseButton,
+                    swipeDismissAtTop = latestSwipe.value
                 ) { scope ->
                     latestContent.value(this, scope)
                 }
             }
+            if (side) LandscapeSheetPane(latestAnchor.value, minimumHeight, landscapeBottomPadding, sheet)
+            else Box(Modifier.fillMaxSize().imePadding()) { sheet() }
         }
         onDispose {
             dialog.setOnDismissListener(null)
@@ -121,7 +144,9 @@ internal fun LandscapeInputSheet(
 }
 
 @Composable
-internal fun LandscapeSheetPane(paneBounds: Rect?, minimumHeight: Dp, content: @Composable () -> Unit) {
+internal fun LandscapeSheetPane(
+    paneBounds: Rect?, minimumHeight: Dp, bottomPadding: Dp = 8.dp, content: @Composable () -> Unit
+) {
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val density = LocalDensity.current
         val width = with(density) {
@@ -133,7 +158,7 @@ internal fun LandscapeSheetPane(paneBounds: Rect?, minimumHeight: Dp, content: @
         val topLimit = (maxHeight - minimumHeight).coerceAtLeast(0.dp)
         Box(
             Modifier.align(Alignment.TopEnd).width(width).fillMaxHeight()
-                .padding(top = top.coerceIn(0.dp, topLimit), bottom = 8.dp)
+                .padding(top = top.coerceIn(0.dp, topLimit), bottom = bottomPadding)
         ) { content() }
     }
 }
