@@ -1,6 +1,6 @@
 package com.winlator.cmod.ui.container
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +44,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -147,6 +152,10 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         }
     ) { _ ->
         if (landscape) {
+            // Read the IME inset from the sheet window, where the focused field lives.
+            val ime = WindowInsets.ime
+            val density = LocalDensity.current
+            val keyboardOpen by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
             Row(
                 Modifier.weight(1f).fillMaxWidth()
                     .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
@@ -162,8 +171,10 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
                         ResolutionFields(width, height, onWidth, onHeight)
                         if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = true) { setHeight(it.toString()) }
                     }
-                    Button(onClick = apply, enabled = valid, modifier = Modifier.align(Alignment.End).padding(top = 16.dp)) {
-                        Text(uiStr(R.string.l_qm_apply))
+                    if (!keyboardOpen) {
+                        Button(onClick = apply, enabled = valid, modifier = Modifier.align(Alignment.End).padding(top = 16.dp)) {
+                            Text(uiStr(R.string.l_qm_apply))
+                        }
                     }
                 }
             }
@@ -304,26 +315,37 @@ private fun AspectTile(
     Surface(
         selected = selected, onClick = onClick, modifier = modifier,
         shape = RoundedCornerShape(10.dp),
-        color = if (selected) colors.primaryContainer else colors.surfaceVariant,
-        border = if (selected) BorderStroke(1.dp, colors.primary) else null
+        color = Color.Transparent
     ) {
-        PhoneAspectPreview(label, ratio, displayAspect, foreground, compact)
+        PhoneAspectPreview(label, ratio, displayAspect, foreground, compact, selected)
     }
 }
 
 @Composable
-private fun PhoneAspectPreview(label: String, ratio: Double?, displayAspect: Double, foreground: Color, compact: Boolean) {
+private fun PhoneAspectPreview(
+    label: String,
+    ratio: Double?,
+    displayAspect: Double,
+    foreground: Color,
+    compact: Boolean,
+    selected: Boolean
+) {
     val phoneRatio = displayAspect.coerceAtLeast(1.0).toFloat()
+    val scale by animateFloatAsState(if (selected) 1.08f else 1f, label = "aspect preview")
     Box(
         Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 66.dp).padding(horizontal = 3.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.width((if (compact) 40f * phoneRatio else 82f).dp).aspectRatio(phoneRatio),
+            Modifier.width((if (compact) 40f * phoneRatio else 82f).dp).aspectRatio(phoneRatio)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
             contentAlignment = Alignment.Center
         ) {
             Canvas(Modifier.matchParentSize()) {
-                val stroke = 1.5.dp.toPx()
+                val stroke = if (selected) 2.dp.toPx() else 1.5.dp.toPx()
                 if (size.width < 8 * stroke || size.height < 6 * stroke) return@Canvas
                 val radius = CornerRadius(6.dp.toPx())
                 drawRoundRect(foreground, topLeft = Offset(stroke, stroke),
@@ -339,7 +361,7 @@ private fun PhoneAspectPreview(label: String, ratio: Double?, displayAspect: Dou
                 drawRoundRect(foreground.copy(alpha = 0.08f),
                     topLeft = Offset(screenInset, screenInset),
                     size = Size(screenWidth, screenHeight), cornerRadius = CornerRadius(4.dp.toPx()))
-                drawRoundRect(foreground.copy(alpha = 0.16f),
+                drawRoundRect(foreground.copy(alpha = if (selected) 0.26f else 0.16f),
                     topLeft = Offset((size.width - activeWidth) / 2, (size.height - activeHeight) / 2),
                     size = Size(activeWidth, activeHeight), cornerRadius = CornerRadius(3.dp.toPx()))
             }
