@@ -812,7 +812,12 @@ public class FileManagerFragment extends Fragment {
         searchStatus.setPadding(dp(4), dp(2), dp(4), dp(4));
         searchPanel.addView(searchStatus);
         LinearLayout header = (LinearLayout) browserHeader;
-        header.addView(searchPanel, 1);
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        searchParams.topMargin = dp(10);
+        // The drive selector has its own row in landscape.
+        int driveRow = header.indexOfChild(llDriveSelect);
+        header.addView(searchPanel, driveRow >= 0 ? driveRow + 1 : 1, searchParams);
 
         searchField.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}

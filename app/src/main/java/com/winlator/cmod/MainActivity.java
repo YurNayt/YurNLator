@@ -45,6 +45,7 @@ import androidx.fragment.app.FragmentManager;
 import com.winlator.cmod.ui.Motion;
 import com.winlator.cmod.ui.MotionKind;
 import com.winlator.cmod.ui.AppWindowMode;
+import com.winlator.cmod.ui.MainWindowViewport;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.navigation.NavigationView;
@@ -556,6 +557,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         librarySearchActive = active;
         View decor = getWindow().getDecorView();
         if (active && beforeLibrarySearchInputMode == null) {
+            MainWindowViewport viewport = findViewById(R.id.MainWindowContent);
+            if (viewport != null) viewport.lockForLibrarySearch();
             beforeLibrarySearchInputMode = getWindow().getAttributes().softInputMode;
             int adjustment = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                     ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
@@ -587,6 +590,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             getWindow().setSoftInputMode(beforeLibrarySearchInputMode);
         }
         beforeLibrarySearchInputMode = null;
+        MainWindowViewport viewport = findViewById(R.id.MainWindowContent);
+        if (viewport != null) viewport.unlockLibrarySearch();
     }
 
     private static boolean isImeVisible(WindowInsetsCompat insets) {

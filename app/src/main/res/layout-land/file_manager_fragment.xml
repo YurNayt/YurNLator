@@ -16,7 +16,7 @@
             android:layout_height="match_parent"
             android:orientation="vertical"
             android:paddingStart="14dp"
-            android:paddingTop="8dp"
+            android:paddingTop="2dp"
             android:paddingEnd="14dp"
             android:paddingBottom="12dp">
 
@@ -51,11 +51,11 @@
 
                 <ImageButton
                     android:id="@+id/BTFileSearch"
-                    android:layout_width="66dp"
-                    android:layout_height="66dp"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:background="?selectableItemBackgroundBorderless"
                     android:contentDescription="@string/l_fm_search"
-                    android:padding="21dp"
+                    android:padding="12dp"
                     android:src="@drawable/ui_ic_search"
                     app:tint="?android:attr/textColorPrimary" />
             </LinearLayout>

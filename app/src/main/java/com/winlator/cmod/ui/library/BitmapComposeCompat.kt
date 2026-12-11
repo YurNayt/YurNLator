@@ -127,7 +127,7 @@ internal fun LibraryRoot(
     val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val activity = LocalContext.current as? MainActivity
     val query = search.text.trim()
-    // Keep the header in the same position in both landscape presentations.
+    // Keep the text field and its focus when the query switches between results and the empty state.
     val landscapeHeader = remember(search, cb) {
         movableContentOf { isGrid: Boolean, onArtwork: Boolean ->
             LibraryLandscapeHeader(isGrid, onArtwork, search, cb::onGridViewChanged)
@@ -278,11 +278,15 @@ private fun LibraryLandscapeHeader(
     onGridViewChanged: (Boolean) -> Unit
 ) {
     val foreground = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(uiStr(R.string.l_lib_library), Modifier.weight(1f), color = foreground,
-            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
-        IconButton(onClick = search::open) {
-            Icon(Icons.Outlined.Search, uiStr(R.string.l_sc_search), tint = foreground)
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (search.active) {
+            LibrarySearchField(search, Modifier.weight(1f))
+        } else {
+            Text(uiStr(R.string.l_lib_library), Modifier.weight(1f), color = foreground,
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
+            IconButton(onClick = search::open) {
+                Icon(Icons.Outlined.Search, uiStr(R.string.l_sc_search), tint = foreground)
+            }
         }
         LibraryTopIcon(if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView, false) {
             onGridViewChanged(!grid)

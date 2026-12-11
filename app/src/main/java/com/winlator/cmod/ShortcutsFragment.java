@@ -11,8 +11,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
@@ -24,6 +27,8 @@ import android.view.MenuItem;
 import android.view.SubMenu;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -31,6 +36,9 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.content.res.AppCompatResources;
+import androidx.appcompat.widget.SearchView;
+import androidx.appcompat.widget.Toolbar;
 import androidx.documentfile.provider.DocumentFile;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -53,6 +61,8 @@ import com.winlator.cmod.ui.library.LibraryComposeController;
 import com.winlator.cmod.ui.library.LibraryComposeHost;
 import com.winlator.cmod.ui.library.LibraryItem;
 import com.winlator.cmod.ui.theme.ThemeColors;
+import com.winlator.cmod.ui.theme.WinlatorThemeManager;
+import com.winlator.cmod.ui.theme.WinlatorThemeType;
 
 import retrofit2.Callback;
 
@@ -238,13 +248,8 @@ public class ShortcutsFragment extends Fragment {
 
         MenuItem searchItem = menu.add(0, MENU_SEARCH, 1, UiStrings.get(R.string.l_sc_search));
         searchItem.setIcon(R.drawable.ui_ic_search);
-        if (searchItem.getIcon() != null) searchItem.getIcon().mutate().setTint(ThemeColors.onSurface(requireContext()));
-        searchItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-        searchItem.setOnMenuItemClickListener(clicked -> {
-            if (libraryController == null) return false;
-            libraryController.openSearch();
-            return true;
-        });
+        searchItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS | MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW);
+        installToolbarSearch(searchItem);
 
         // Adding games is the floating + button at the bottom of the library (as on the containers tab).
 
@@ -281,7 +286,100 @@ public class ShortcutsFragment extends Fragment {
         return super.onOptionsItemSelected(item);
     }
 
+    private MenuItem toolbarSearchItem;
     private MenuItem viewMenuItem;
+
+    private void installToolbarSearch(MenuItem item) {
+        SearchView searchView = new SearchView(requireContext());
+        searchView.setQueryHint(UiStrings.get(R.string.l_sc_search_games));
+        searchView.setImeOptions(searchView.getImeOptions()
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+            @Override
+            public boolean onQueryTextSubmit(String query) {
+                return onQueryTextChange(query);
+            }
+
+            @Override
+            public boolean onQueryTextChange(String query) {
+                if (libraryController != null) libraryController.setSearchText(query);
+                return true;
+            }
+        });
+        item.setActionView(searchView);
+        toolbarSearchItem = item;
+        if (libraryController != null) {
+            // Defer the collapse when the close originated inside the toolbar's own listener.
+            libraryController.setOnSearchClosed(() -> searchView.post(() -> {
+                if (toolbarSearchItem == item && libraryController != null
+                        && !libraryController.isSearchActive() && item.isActionViewExpanded()) {
+                    item.collapseActionView();
+                }
+            }));
+        }
+        item.setOnActionExpandListener(new MenuItem.OnActionExpandListener() {
+            private Toolbar tintedToolbar;
+            private Drawable originalCollapseIcon;
+
+            @Override
+            public boolean onMenuItemActionExpand(@NonNull MenuItem expanded) {
+                if (libraryController == null) return false;
+                libraryController.openSearch();
+                if (WinlatorThemeManager.INSTANCE.currentTheme(requireContext()) == WinlatorThemeType.WHITE) {
+                    tintLightSearch(searchView);
+                    Toolbar toolbar = requireActivity().findViewById(R.id.Toolbar);
+                    if (toolbar != null) {
+                        Drawable originalIcon = toolbar.getCollapseIcon();
+                        Drawable.ConstantState state = originalIcon == null ? null : originalIcon.getConstantState();
+                        Drawable blackIcon = state == null ? AppCompatResources.getDrawable(requireContext(), R.drawable.ui_ic_back)
+                                : state.newDrawable(getResources());
+                        if (blackIcon != null) {
+                            tintedToolbar = toolbar;
+                            originalCollapseIcon = originalIcon;
+                            blackIcon.mutate().setTint(Color.BLACK);
+                            toolbar.setCollapseIcon(blackIcon);
+                        }
+                    }
+                }
+                return true;
+            }
+
+            @Override
+            public boolean onMenuItemActionCollapse(@NonNull MenuItem collapsed) {
+                if (tintedToolbar != null) {
+                    tintedToolbar.setCollapseIcon(originalCollapseIcon);
+                    tintedToolbar = null;
+                }
+                closeActiveSearch();
+                searchView.setQuery("", false);
+                searchView.clearFocus();
+                return true;
+            }
+        });
+    }
+
+    private static void tintLightSearch(SearchView searchView) {
+        EditText text = searchView.findViewById(androidx.appcompat.R.id.search_src_text);
+        if (text != null) {
+            text.setTextColor(Color.BLACK);
+            text.setHintTextColor(0xFF424242);
+        }
+        int[] icons = { androidx.appcompat.R.id.search_button, androidx.appcompat.R.id.search_mag_icon,
+                androidx.appcompat.R.id.search_close_btn, androidx.appcompat.R.id.search_go_btn,
+                androidx.appcompat.R.id.search_voice_btn };
+        for (int id : icons) {
+            ImageView icon = searchView.findViewById(id);
+            if (icon != null) icon.setColorFilter(Color.BLACK);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration config) {
+        super.onConfigurationChanged(config);
+        if (config.orientation == Configuration.ORIENTATION_LANDSCAPE
+                && toolbarSearchItem != null && toolbarSearchItem.isActionViewExpanded()) closeActiveSearch();
+    }
 
     boolean handleLibraryBack() {
         return libraryController != null && (libraryController.closeMenu() || libraryController.closeSearch());
@@ -299,7 +397,9 @@ public class ShortcutsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
-        closeActiveSearch();
+        if (toolbarSearchItem != null && toolbarSearchItem.isActionViewExpanded()) toolbarSearchItem.collapseActionView();
+        if (libraryController != null) libraryController.setOnSearchClosed(null);
+        toolbarSearchItem = null;
         viewMenuItem = null;
         libraryController = null;
         super.onDestroyView();
