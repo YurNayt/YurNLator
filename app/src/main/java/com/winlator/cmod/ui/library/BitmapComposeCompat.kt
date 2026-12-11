@@ -6,6 +6,9 @@ import com.winlator.cmod.ui.components.MotionSheet
 import com.winlator.cmod.ui.uiStr
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -17,14 +20,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -93,6 +99,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
@@ -104,6 +111,7 @@ import java.io.File
 internal fun Bitmap.asImageBitmap(): ImageBitmap = this.composeAsImageBitmap()
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun LibraryRoot(
     items: List<LibraryItem>,
     grid: Boolean,
@@ -125,6 +133,9 @@ internal fun LibraryRoot(
     }
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val portraitImeVisible = configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT &&
+        WindowInsets.isImeVisible
+    val bottomNavigationInset = if (portraitImeVisible) 0.dp else bottomNavigationContentInset()
     val activity = LocalContext.current as? MainActivity
     val query = search.text.trim()
     // Keep the text field and its focus when the query switches between results and the empty state.
@@ -245,7 +256,7 @@ internal fun LibraryRoot(
                 columns = GridCells.Adaptive(if (grid) 172.dp else 360.dp),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 112.dp + bottomNavigationContentInset()),
+                contentPadding = PaddingValues(bottom = 112.dp + bottomNavigationInset),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -256,15 +267,26 @@ internal fun LibraryRoot(
         }
     }
     // Adding games is a floating button, as on the containers tab (both orientations).
-    AddGamesFab(activity, Modifier.align(Alignment.BottomEnd))
+    if (landscape) {
+        AddGamesFab(activity, Modifier.align(Alignment.BottomEnd))
+    } else {
+        AnimatedVisibility(
+            visible = !portraitImeVisible,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            AddGamesFab(activity, Modifier, bottomNavigationInset)
+        }
+    }
     }
 }
 
 @Composable
-private fun AddGamesFab(activity: MainActivity?, modifier: Modifier) {
+private fun AddGamesFab(activity: MainActivity?, modifier: Modifier, bottomInset: Dp = bottomNavigationContentInset()) {
     FloatingActionButton(
         onClick = { activity?.navigateToMainDestination(R.id.main_menu_file_manager) },
-        modifier = modifier.padding(bottom = bottomNavigationContentInset()).padding(18.dp),
+        modifier = modifier.padding(bottom = bottomInset).padding(18.dp),
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary
     ) { Icon(Icons.Outlined.Add, uiStr(R.string.l_lib_add_games)) }

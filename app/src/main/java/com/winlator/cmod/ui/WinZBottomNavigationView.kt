@@ -170,7 +170,7 @@ class WinZBottomNavigationView @JvmOverloads constructor(
             current is StoresFragment ||
             current is FileManagerFragment ||
             current is com.winlator.cmod.bench.BenchFragment
-        if (topLevel && visibility != View.VISIBLE) visibility = View.VISIBLE
+        if (topLevel && visibility != View.VISIBLE) activity.setBottomNavigationVisible(true)
     }
 
     companion object {

@@ -78,7 +78,7 @@ fun KeepLandscapeChromeHidden(activity: MainActivity?, restoreChromeOnPortrait: 
                 activity?.resources?.configuration?.orientation != Configuration.ORIENTATION_LANDSCAPE
             ) {
                 toolbar?.visibility = View.VISIBLE
-                bottomNavigation?.visibility = View.VISIBLE
+                activity?.setBottomNavigationVisible(true)
                 // The side menu stays closed: every item of it is in the bottom bar / Settings.
                 drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
             }

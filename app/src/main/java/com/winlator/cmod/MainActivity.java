@@ -88,6 +88,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private ContainerManager containerManager;
     private boolean isDarkMode;
     private boolean syncingBottomNavigation;
+    private boolean bottomNavigationRequestedVisible = true;
     private boolean librarySearchActive;
     private boolean librarySearchFullscreen;
     private boolean libraryHandlesIme;
@@ -532,8 +533,23 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     public void setBottomNavigationVisible(boolean visible) {
+        bottomNavigationRequestedVisible = visible;
+        WindowInsetsCompat insets = isPortraitLibrary()
+                ? ViewCompat.getRootWindowInsets(getWindow().getDecorView()) : null;
+        applyBottomNavigationVisibility(insets != null && insets.isVisible(WindowInsetsCompat.Type.ime()));
+    }
+
+    private boolean isPortraitLibrary() {
+        return libraryHandlesIme && getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_PORTRAIT;
+    }
+
+    private void applyBottomNavigationVisibility(boolean hideForLibraryIme) {
         boolean landscape = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        if (bottomNavigation != null) bottomNavigation.setVisibility(visible && !landscape ? View.VISIBLE : View.GONE);
+        if (bottomNavigation != null) {
+            boolean visible = bottomNavigationRequestedVisible && !landscape && !hideForLibraryIme;
+            bottomNavigation.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
     }
 
     /** Screens that use the full content area in portrait. */
@@ -608,14 +624,16 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private boolean passLibraryImeInsets(WindowInsetsCompat insets) {
+        boolean imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
+        if (isPortraitLibrary()) applyBottomNavigationVisibility(imeVisible);
         if (BuildConfig.DEV_FEATURES && (librarySearchActive || librarySearchLoggedIme != null)) {
-            boolean imeVisible = isImeVisible(insets);
-            if (librarySearchLoggedIme == null || librarySearchLoggedIme != imeVisible) {
-                librarySearchLoggedIme = imeVisible;
-                logLibrarySearchWindow(imeVisible ? "ime-shown" : "ime-hidden", insets);
+            boolean loggedImeVisible = isImeVisible(insets);
+            if (librarySearchLoggedIme == null || librarySearchLoggedIme != loggedImeVisible) {
+                librarySearchLoggedIme = loggedImeVisible;
+                logLibrarySearchWindow(loggedImeVisible ? "ime-shown" : "ime-hidden", insets);
             }
         }
-        if (librarySearchActive && libraryHandlesIme && !insets.isVisible(WindowInsetsCompat.Type.ime())) {
+        if (librarySearchActive && libraryHandlesIme && !imeVisible) {
             Fragment current = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
             if (current instanceof ShortcutsFragment) ((ShortcutsFragment) current).onLibrarySearchImeHidden();
         }
