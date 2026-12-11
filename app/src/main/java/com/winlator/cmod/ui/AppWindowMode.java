@@ -16,7 +16,6 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.preference.PreferenceManager;
 
-import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 /** Controls the Android system bars for the emulator interface. */
@@ -73,12 +72,11 @@ public final class AppWindowMode {
     }
 
     public static void installContentInsets(View content, boolean extendIntoLandscapeCutout, boolean handleIme) {
-        installContentInsets(content, extendIntoLandscapeCutout, handleIme, insets -> false, inset -> {});
+        installContentInsets(content, extendIntoLandscapeCutout, handleIme, insets -> false);
     }
 
     public static void installContentInsets(View content, boolean extendIntoLandscapeCutout, boolean handleIme,
-                                             Predicate<WindowInsetsCompat> suppressImePadding,
-                                             IntConsumer onStableTopInset) {
+                                             Predicate<WindowInsetsCompat> suppressImePadding) {
         ViewCompat.setOnApplyWindowInsetsListener(content, new OnApplyWindowInsetsListener() {
             private Insets lastImeInsets = Insets.NONE;
 
@@ -89,8 +87,6 @@ public final class AppWindowMode {
                 Insets navigation = isFullscreen(view.getContext()) ? Insets.NONE
                         : insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars());
                 Insets cutout = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
-                int statusTop = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top;
-                onStableTopInset.accept(Math.max(statusTop, cutout.top));
                 if (extendIntoLandscapeCutout
                         && view.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     cutout = Insets.of(0, cutout.top, 0, cutout.bottom);

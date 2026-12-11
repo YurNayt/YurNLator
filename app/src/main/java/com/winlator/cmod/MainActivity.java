@@ -85,7 +85,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private boolean isDarkMode;
     private boolean syncingBottomNavigation;
     private boolean librarySearchActive;
-    private int libraryTopInset;
     private Integer beforeLibrarySearchInputMode;
     private int librarySearchInputMode;
     private boolean orientationLocked;
@@ -151,8 +150,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
 
         setContentView(R.layout.main_activity);
-        AppWindowMode.installContentInsets(findViewById(R.id.MainWindowContent), true, true,
-                this::suppressLibrarySearchImePadding, this::onStableTopInset);
+        AppWindowMode.installContentInsets(findViewById(R.id.MainWindowContent), true, true, this::suppressLibrarySearchImePadding);
 
         drawerLayout = findViewById(R.id.DrawerLayout);
         navigationView = findViewById(R.id.NavigationView);
@@ -493,7 +491,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         FragmentManager fragments = getSupportFragmentManager();
         Fragment current = fragments.findFragmentById(R.id.FLFragmentContainer);
         Fragment overlay = fragments.findFragmentById(R.id.FLOverlayContainer);
-        applyLibraryTopInset(current);
         boolean onArtwork = landscape && ((current instanceof GameDetailFragment && current.isAdded())
                 || (overlay instanceof GameDetailFragment && overlay.isAdded())
                 || (libraryArtworkBehindRail && current instanceof ShortcutsFragment && overlay == null));
@@ -551,23 +548,23 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     public void updateSystemBars() {
-        AppWindowMode.applyEdgeToEdge(getWindow());
+        if (beforeLibrarySearchInputMode != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            keepLibraryStatusBarHidden();
+        } else {
+            AppWindowMode.applyEdgeToEdge(getWindow());
+        }
         View content = findViewById(R.id.MainWindowContent);
         if (content != null) ViewCompat.requestApplyInsets(content);
     }
 
-    private void onStableTopInset(int inset) {
-        // Keep the space reserved before search starts, including during the keyboard animation.
-        if (beforeLibrarySearchInputMode == null) libraryTopInset = inset;
-        applyLibraryTopInset(getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer));
-    }
-
-    private void applyLibraryTopInset(Fragment screen) {
-        View column = findViewById(R.id.MainScreenColumn);
-        int top = screen instanceof ShortcutsFragment ? libraryTopInset : 0;
-        if (column != null && column.getPaddingTop() != top) {
-            column.setPadding(column.getPaddingLeft(), top, column.getPaddingRight(), column.getPaddingBottom());
+    private void keepLibraryStatusBarHidden() {
+        // The app still targets API 28. Keep the legacy fullscreen flag in sync
+        // with the insets request while the IME is active on newer Android versions.
+        if ((getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) == 0) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         }
+        androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+                .hide(WindowInsetsCompat.Type.statusBars());
     }
 
     public void setLibrarySearchActive(boolean active) {
@@ -583,6 +580,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             librarySearchInputMode = (beforeLibrarySearchInputMode & ~WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
                     | adjustment;
             getWindow().setSoftInputMode(librarySearchInputMode);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) keepLibraryStatusBarHidden();
         } else if (!active && beforeLibrarySearchInputMode != null) {
             androidx.core.view.WindowInsetsControllerCompat controller = ViewCompat.getWindowInsetsController(decor);
             if (controller != null) controller.hide(WindowInsetsCompat.Type.ime());
@@ -607,6 +605,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             getWindow().setSoftInputMode(beforeLibrarySearchInputMode);
         }
         beforeLibrarySearchInputMode = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) updateSystemBars();
         MainWindowViewport viewport = findViewById(R.id.MainWindowContent);
         if (viewport != null) viewport.unlockLibrarySearch();
     }
@@ -619,7 +618,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && !librarySearchActive) updateSystemBars();
+        if (hasFocus) updateSystemBars();
     }
 
     public void setDetailMode(boolean detail) {
