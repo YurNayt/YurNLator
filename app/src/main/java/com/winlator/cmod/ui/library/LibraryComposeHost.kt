@@ -103,6 +103,19 @@ class LibraryComposeController internal constructor(
     }
     fun setOnSearchClosed(listener: Runnable?) { search.onClosed = listener }
 
+    internal val selectedItemId: String?
+        get() {
+            val current = items.value.firstOrNull { it.shortcutPath == selectedShortcutPath.value }
+            if (current != null && current.recordId == null) return current.id
+            return selectedRecordId.value ?: current?.id
+        }
+
+    internal fun selectCarouselItem(itemId: String) {
+        val item = items.value.firstOrNull { it.id == itemId } ?: return
+        if (item.recordId != null) setSelectedRecordId(item.recordId)
+        else selectedShortcutPath.value = item.shortcutPath
+    }
+
     fun setSelectedShortcutPath(value: String?) {
         selectedShortcutPath.value = value
         val selected = value?.let { path -> items.value.firstOrNull { it.shortcutPath == path } }
@@ -189,8 +202,9 @@ object LibraryComposeHost {
                         items.value,
                         grid.value,
                         search,
-                        selectedShortcutPath,
+                        controller.selectedItemId,
                         callbacks,
+                        onCarouselSelection = controller::selectCarouselItem,
                         onMenuOpen = { menuItemId.value = it.id }
                     )
                     menuItemId.value?.let { itemId ->

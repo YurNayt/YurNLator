@@ -69,7 +69,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
@@ -109,8 +108,9 @@ internal fun LibraryRoot(
     items: List<LibraryItem>,
     grid: Boolean,
     search: LibrarySearchState,
-    selectedShortcutPath: MutableState<String?>,
+    selectedItemId: String?,
     cb: LibraryCallbacks,
+    onCarouselSelection: (String) -> Unit,
     onMenuOpen: (LibraryItem) -> Unit
 ) {
     var filterName by rememberSaveable { mutableStateOf(LibraryFilter.All.name) }
@@ -167,8 +167,9 @@ internal fun LibraryRoot(
         Box(Modifier.fillMaxSize()) {
             LandscapePagerCore(
                 items = visible,
-                selectedShortcutPath = selectedShortcutPath,
+                selectedItemId = selectedItemId,
                 callbacks = cb,
+                onSelection = onCarouselSelection,
                 railInset = railInset,
                 header = {
                     landscapeHeader(grid, true)

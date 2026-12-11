@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,12 +36,13 @@ internal fun LibraryRootWithoutEmptyDescription(
     items: List<LibraryItem>,
     grid: Boolean,
     search: LibrarySearchState,
-    selectedShortcutPath: MutableState<String?>,
+    selectedItemId: String?,
     callbacks: LibraryCallbacks,
+    onCarouselSelection: (String) -> Unit,
     onMenuOpen: (LibraryItem) -> Unit
 ) {
     if (items.isNotEmpty() || search.active) {
-        LibraryRoot(items, grid, search, selectedShortcutPath, callbacks, onMenuOpen)
+        LibraryRoot(items, grid, search, selectedItemId, callbacks, onCarouselSelection, onMenuOpen)
         return
     }
 

@@ -32,9 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -58,17 +56,16 @@ import kotlin.math.absoluteValue
 @Composable
 internal fun LandscapePagerCore(
     items: List<LibraryItem>,
-    selectedShortcutPath: MutableState<String?>,
+    selectedItemId: String?,
     callbacks: LibraryCallbacks,
+    onSelection: (String) -> Unit,
     railInset: Dp,
     header: @Composable () -> Unit,
     footerActions: @Composable (LibraryItem) -> Unit
 ) {
-    val initialPage = remember(items, selectedShortcutPath.value) {
-        items.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
-            .takeIf { it >= 0 } ?: 0
-    }
-    val pager = rememberPagerState(initialPage = initialPage, pageCount = { items.size })
+    val visibleIds = items.map { it.id }
+    val selectedPage = selectedItemId?.let(visibleIds::indexOf) ?: -1
+    val pager = rememberPagerState(initialPage = selectedPage.coerceAtLeast(0), pageCount = { items.size })
     val item = items[pager.currentPage.coerceIn(items.indices)]
     val environmentLabel = libraryEnvironmentLabel(item)
     val activity = LocalContext.current as? MainActivity
@@ -86,18 +83,14 @@ internal fun LandscapePagerCore(
         }
     }
 
-    val visibleIds = items.map { it.id }
-    val latestItems by rememberUpdatedState(items)
-    LaunchedEffect(visibleIds, selectedShortcutPath.value) {
-        val selectedPage = items.indexOfFirst { it.shortcutPath == selectedShortcutPath.value }
+    val latestOnSelection by rememberUpdatedState(onSelection)
+    LaunchedEffect(pager, visibleIds, selectedItemId) {
+        // Restore the selection before observing swipes, so a programmatic move is not saved.
         if (selectedPage >= 0 && pager.currentPage != selectedPage) pager.scrollToPage(selectedPage)
-    }
-
-    LaunchedEffect(pager, visibleIds) {
         snapshotFlow { pager.settledPage }
             .drop(1)
             .collect { page ->
-                latestItems.getOrNull(page)?.let { selectedShortcutPath.value = it.shortcutPath }
+                visibleIds.getOrNull(page)?.let(latestOnSelection)
             }
     }
 
