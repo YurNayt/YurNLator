@@ -2,6 +2,8 @@ package com.winlator.cmod.ui.container
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,11 +42,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.MotionSheet
@@ -140,7 +145,9 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         }
     ) { _ ->
         val body = Modifier.weight(1f, fill = false).fillMaxWidth()
-            .imePadding().verticalScroll(scroll).padding(16.dp)
+            .imePadding().verticalScroll(scroll).padding(
+                start = 16.dp, top = if (landscape) 4.dp else 16.dp, end = 16.dp, bottom = 16.dp
+            )
         if (landscape) {
             Row(body, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AspectOptions(mode, displayAspect, vertical = true, modifier = Modifier.weight(1f), onSelect = onAspect)
@@ -199,7 +206,7 @@ private fun AspectOptions(selected: Aspect, displayAspect: Double, vertical: Boo
         if (vertical) {
             Column(Modifier.selectableGroup().padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 for ((option, label) in options) {
-                    AspectTile(label, option.ratio(displayAspect), selected == option, Modifier.fillMaxWidth(), compact = true) {
+                    AspectTile(label, option.ratio(displayAspect), selected == option, Modifier.fillMaxWidth(), labelInside = true) {
                         onSelect(option)
                     }
                 }
@@ -211,7 +218,7 @@ private fun AspectOptions(selected: Aspect, displayAspect: Double, vertical: Boo
             ) {
                 for ((option, label) in options) {
                     AspectTile(label, option.ratio(displayAspect), selected == option, Modifier.weight(1f).fillMaxHeight(),
-                        compact = false) { onSelect(option) }
+                        labelInside = false) { onSelect(option) }
                 }
             }
         }
@@ -263,7 +270,7 @@ private fun PresetTile(height: Int, selected: Boolean, modifier: Modifier, onCli
 }
 
 @Composable
-private fun AspectTile(label: String, ratio: Double?, selected: Boolean, modifier: Modifier, compact: Boolean,
+private fun AspectTile(label: String, ratio: Double?, selected: Boolean, modifier: Modifier, labelInside: Boolean,
                        onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val foreground = if (selected) colors.primary else colors.onSurfaceVariant
@@ -273,13 +280,16 @@ private fun AspectTile(label: String, ratio: Double?, selected: Boolean, modifie
         color = if (selected) colors.primaryContainer else colors.surfaceVariant,
         border = if (selected) BorderStroke(1.dp, colors.primary) else null
     ) {
+        if (labelInside) {
+            AspectPreview(label, ratio, foreground)
+            return@Surface
+        }
         Column(
-            Modifier.heightIn(min = if (compact) 54.dp else 70.dp)
-                .padding(horizontal = 3.dp, vertical = if (compact) 3.dp else 6.dp),
+            Modifier.heightIn(min = 70.dp).padding(horizontal = 3.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
         ) {
-            Canvas(Modifier.size(if (compact) 64.dp else 56.dp, 29.dp)) {
+            Canvas(Modifier.size(56.dp, 29.dp)) {
                 val stroke = 1.5.dp.toPx()
                 val innerHeight = size.height - 4 * stroke
                 val innerWidth = ((ratio ?: 2.0) * innerHeight).toFloat().coerceAtMost(size.width - 4 * stroke)
@@ -291,6 +301,28 @@ private fun AspectTile(label: String, ratio: Double?, selected: Boolean, modifie
                     size = Size(innerWidth, innerHeight), cornerRadius = CornerRadius(2.dp.toPx()))
             }
             Text(label, color = foreground, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun AspectPreview(label: String, ratio: Double?, foreground: Color) {
+    val shape = RoundedCornerShape(6.dp)
+    val previewRatio = (ratio ?: 2.0).toFloat()
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.width((42f * previewRatio).dp).aspectRatio(previewRatio)
+                .background(foreground.copy(alpha = 0.08f), shape)
+                .border(1.5.dp, foreground, shape)
+                .padding(horizontal = 3.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(label, color = foreground, textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
