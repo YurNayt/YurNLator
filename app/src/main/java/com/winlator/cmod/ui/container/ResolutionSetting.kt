@@ -145,8 +145,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
             Row(body, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AspectOptions(mode, displayAspect, vertical = true, modifier = Modifier.weight(1f), onSelect = onAspect)
                 Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PixelField(width, onWidth, uiStr(R.string.width), Modifier.fillMaxWidth())
-                    PixelField(height, onHeight, uiStr(R.string.height), Modifier.fillMaxWidth())
+                    ResolutionFields(width, height, onWidth, onHeight)
                     if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = true) { setHeight(it.toString()) }
                     Button(onClick = apply, enabled = valid, modifier = Modifier.align(Alignment.End)) {
                         Text(uiStr(R.string.l_qm_apply))
@@ -156,21 +155,26 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         } else {
             Column(body, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AspectOptions(mode, displayAspect, vertical = false, modifier = Modifier.fillMaxWidth(), onSelect = onAspect)
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PixelField(width, onWidth, uiStr(R.string.width), Modifier.weight(1f))
-                    Text("×", style = MaterialTheme.typography.titleMedium)
-                    PixelField(height, onHeight, uiStr(R.string.height), Modifier.weight(1f))
-                }
+                ResolutionFields(width, height, onWidth, onHeight)
                 if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = false) { setHeight(it.toString()) }
                 Button(onClick = apply, enabled = valid, modifier = Modifier.fillMaxWidth()) {
                     Text(uiStr(R.string.l_qm_apply))
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ResolutionFields(width: String, height: String, onWidth: (String) -> Unit, onHeight: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PixelField(width, onWidth, uiStr(R.string.width), Modifier.weight(1f))
+        Text("×", style = MaterialTheme.typography.titleMedium)
+        PixelField(height, onHeight, uiStr(R.string.height), Modifier.weight(1f))
     }
 }
 
@@ -193,7 +197,7 @@ private fun AspectOptions(selected: Aspect, displayAspect: Double, vertical: Boo
     )
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
         if (vertical) {
-            Column(Modifier.selectableGroup().padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.selectableGroup().padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 for ((option, label) in options) {
                     AspectTile(label, option.ratio(displayAspect), selected == option, Modifier.fillMaxWidth(), compact = true) {
                         onSelect(option)
@@ -202,8 +206,8 @@ private fun AspectOptions(selected: Aspect, displayAspect: Double, vertical: Boo
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup().padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup().padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 for ((option, label) in options) {
                     AspectTile(label, option.ratio(displayAspect), selected == option, Modifier.weight(1f).fillMaxHeight(),
@@ -263,43 +267,30 @@ private fun AspectTile(label: String, ratio: Double?, selected: Boolean, modifie
                        onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val foreground = if (selected) colors.primary else colors.onSurfaceVariant
-    val graphic: @Composable () -> Unit = {
-        Canvas(Modifier.size(if (compact) 28.dp else 40.dp, if (compact) 17.dp else 23.dp)) {
-            val stroke = 1.5.dp.toPx()
-            val innerHeight = size.height - 4 * stroke
-            val innerWidth = ((ratio ?: 2.0) * innerHeight).toFloat().coerceAtMost(size.width - 4 * stroke)
-            drawRoundRect(foreground, topLeft = Offset(stroke, stroke),
-                size = Size(size.width - 2 * stroke, size.height - 2 * stroke),
-                cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(stroke))
-            drawRoundRect(foreground.copy(alpha = 0.4f),
-                topLeft = Offset((size.width - innerWidth) / 2, (size.height - innerHeight) / 2),
-                size = Size(innerWidth, innerHeight), cornerRadius = CornerRadius(2.dp.toPx()))
-        }
-    }
     Surface(
         selected = selected, onClick = onClick, modifier = modifier,
         shape = RoundedCornerShape(10.dp),
         color = if (selected) colors.primaryContainer else colors.surfaceVariant,
         border = if (selected) BorderStroke(1.dp, colors.primary) else null
     ) {
-        if (compact) {
-            Row(
-                Modifier.heightIn(min = 42.dp).padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                graphic()
-                Text(label, color = foreground, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+        Column(
+            Modifier.heightIn(min = if (compact) 54.dp else 70.dp)
+                .padding(horizontal = 3.dp, vertical = if (compact) 3.dp else 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+        ) {
+            Canvas(Modifier.size(if (compact) 64.dp else 56.dp, 29.dp)) {
+                val stroke = 1.5.dp.toPx()
+                val innerHeight = size.height - 4 * stroke
+                val innerWidth = ((ratio ?: 2.0) * innerHeight).toFloat().coerceAtMost(size.width - 4 * stroke)
+                drawRoundRect(foreground, topLeft = Offset(stroke, stroke),
+                    size = Size(size.width - 2 * stroke, size.height - 2 * stroke),
+                    cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(stroke))
+                drawRoundRect(foreground.copy(alpha = 0.4f),
+                    topLeft = Offset((size.width - innerWidth) / 2, (size.height - innerHeight) / 2),
+                    size = Size(innerWidth, innerHeight), cornerRadius = CornerRadius(2.dp.toPx()))
             }
-        } else {
-            Column(
-                Modifier.heightIn(min = 70.dp).padding(horizontal = 4.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
-            ) {
-                graphic()
-                Text(label, color = foreground, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
-            }
+            Text(label, color = foreground, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
