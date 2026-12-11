@@ -1260,6 +1260,14 @@
     <string name="l_lib_no_games_yet">Пока нет игр</string>
     <string name="l_lib_add_games_hint">Добавьте игру кнопкой +</string>
     <string name="l_fm_close">Закрыть файловый менеджер</string>
+    <string name="l_fm_parent_folder">На папку выше</string>
+    <string name="l_fm_locations">Диски и избранная папка</string>
+    <string name="l_fm_device_storage">Хранилище устройства</string>
+    <string name="l_fm_favorite_folder">Избранная папка</string>
+    <string name="l_fm_favorite_folder_hint">Откройте папку и закрепите её через меню</string>
+    <string name="l_fm_set_favorite_folder">Закрепить как избранную папку</string>
+    <string name="l_fm_remove_favorite_folder">Снять закрепление папки</string>
+    <string name="l_fm_favorite_folder_saved">Избранная папка сохранена</string>
     <string name="l_sts_ach_server_only">Steam: получено достижений: %1$d, но эта игра выдаёт их только через свои серверы</string>
     <string name="l_sts_ach_refused">Steam не принял достижения: %1$d</string>
     <string name="l_sts_ach_checking">Проверка полученных достижений и передача в Steam…</string>
