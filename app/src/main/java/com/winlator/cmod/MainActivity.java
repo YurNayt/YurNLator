@@ -85,6 +85,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private boolean isDarkMode;
     private boolean syncingBottomNavigation;
     private boolean librarySearchActive;
+    private int libraryTopInset;
     private Integer beforeLibrarySearchInputMode;
     private int librarySearchInputMode;
     private boolean orientationLocked;
@@ -150,7 +151,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
 
         setContentView(R.layout.main_activity);
-        AppWindowMode.installContentInsets(findViewById(R.id.MainWindowContent), true, true, this::suppressLibrarySearchImePadding);
+        AppWindowMode.installContentInsets(findViewById(R.id.MainWindowContent), true, true,
+                this::suppressLibrarySearchImePadding, this::onStableTopInset);
 
         drawerLayout = findViewById(R.id.DrawerLayout);
         navigationView = findViewById(R.id.NavigationView);
@@ -491,6 +493,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         FragmentManager fragments = getSupportFragmentManager();
         Fragment current = fragments.findFragmentById(R.id.FLFragmentContainer);
         Fragment overlay = fragments.findFragmentById(R.id.FLOverlayContainer);
+        applyLibraryTopInset(current);
         boolean onArtwork = landscape && ((current instanceof GameDetailFragment && current.isAdded())
                 || (overlay instanceof GameDetailFragment && overlay.isAdded())
                 || (libraryArtworkBehindRail && current instanceof ShortcutsFragment && overlay == null));
@@ -551,6 +554,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         AppWindowMode.applyEdgeToEdge(getWindow());
         View content = findViewById(R.id.MainWindowContent);
         if (content != null) ViewCompat.requestApplyInsets(content);
+    }
+
+    private void onStableTopInset(int inset) {
+        // Keep the space reserved before search starts, including during the keyboard animation.
+        if (beforeLibrarySearchInputMode == null) libraryTopInset = inset;
+        applyLibraryTopInset(getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer));
+    }
+
+    private void applyLibraryTopInset(Fragment screen) {
+        View column = findViewById(R.id.MainScreenColumn);
+        int top = screen instanceof ShortcutsFragment ? libraryTopInset : 0;
+        if (column != null && column.getPaddingTop() != top) {
+            column.setPadding(column.getPaddingLeft(), top, column.getPaddingRight(), column.getPaddingBottom());
+        }
     }
 
     public void setLibrarySearchActive(boolean active) {

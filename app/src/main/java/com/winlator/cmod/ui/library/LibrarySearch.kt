@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,7 +32,6 @@ import androidx.core.view.WindowInsetsCompat
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.uiStr
-import com.winlator.cmod.ui.MainWindowViewport
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.WinlatorThemeType
 
@@ -41,7 +39,6 @@ internal class LibrarySearchState(private val onActiveChanged: (Boolean) -> Unit
     var active by mutableStateOf(false)
         private set
     var text by mutableStateOf("")
-    var headerInsetPx by mutableIntStateOf(0)
     private var keyboardWasVisible = false
     var onClosed: Runnable? = null
 
@@ -73,8 +70,6 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
     DisposableEffect(activity, search) {
         val window = activity.window
         val decor = window.decorView
-        val viewport = activity.findViewById<MainWindowViewport>(R.id.MainWindowContent)
-        viewport?.setSearchHeaderInsetListener { search.headerInsetPx = it }
         // MainWindowContent consumes the IME inset before Compose. Read it on the decor,
         // so Back intercepted by the keyboard still closes this same search session.
         var statusBarIntruded = false
@@ -98,8 +93,6 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
         decor.viewTreeObserver.addOnPreDrawListener(observer)
         onDispose {
             if (decor.viewTreeObserver.isAlive) decor.viewTreeObserver.removeOnPreDrawListener(observer)
-            viewport?.setSearchHeaderInsetListener(null)
-            search.headerInsetPx = 0
             search.close()
         }
     }

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -91,13 +90,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.zIndex
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.selectionTileBorder
@@ -106,8 +102,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 internal fun Bitmap.asImageBitmap(): ImageBitmap = this.composeAsImageBitmap()
-
-internal val LibraryLandscapeHeaderTop = 12.dp
 
 @Composable
 internal fun LibraryRoot(
@@ -198,7 +192,7 @@ internal fun LibraryRoot(
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     // Landscape: header and chips in the same place as over the artwork (26 dp in, 12 dp down), so
     // switching between the two views doesn't move them.
-    Column(Modifier.fillMaxSize().then(if (landscape) Modifier.padding(start = 26.dp, end = 26.dp, top = LibraryLandscapeHeaderTop) else Modifier.padding(horizontal = 14.dp))) {
+    Column(Modifier.fillMaxSize().then(if (landscape) Modifier.padding(start = 26.dp, end = 26.dp, top = 12.dp) else Modifier.padding(horizontal = 14.dp))) {
         if (landscape) {
             landscapeHeader(grid, false)
             Spacer(Modifier.height(7.dp))
@@ -284,15 +278,7 @@ private fun LibraryLandscapeHeader(
     onGridViewChanged: (Boolean) -> Unit
 ) {
     val foreground = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground
-    val headerOffset = if (search.active) {
-        with(LocalDensity.current) { (search.headerInsetPx - LibraryLandscapeHeaderTop.roundToPx()).coerceAtLeast(0) }
-    } else 0
-    Row(
-        Modifier.fillMaxWidth().height(56.dp)
-            .zIndex(if (headerOffset > 0) 1f else 0f)
-            .offset { IntOffset(0, headerOffset) },
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         if (search.active) {
             LibrarySearchField(search, Modifier.weight(1f))
         } else {
