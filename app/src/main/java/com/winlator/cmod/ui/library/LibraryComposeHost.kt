@@ -65,17 +65,21 @@ class LibraryComposeController internal constructor(
         val snapshot = value.toList()
         val currentPath = selectedShortcutPath.value
         val previous = items.value.firstOrNull { it.shortcutPath == currentPath }
-        val stableId = previous?.recordId ?: selectedRecordId.value
+        val stableId = selectedRecordId.value ?: previous?.recordId
         items.value = snapshot
         menuItemId.value?.let { itemId ->
             if (snapshot.none { it.id == itemId }) closeMenu()
         }
         if (previous != null && previous.recordId == null) {
             selectedShortcutPath.value = snapshot.firstOrNull { it.id == previous.id }?.shortcutPath
+        } else if (stableId != null) {
+            val selected = snapshot.firstOrNull { it.recordId == stableId }
+            if (selected != null) setSelectedRecordId(stableId)
+            else selectedShortcutPath.value = null
         } else {
-            val selected = stableId?.let { id -> snapshot.firstOrNull { it.recordId == id } }
-                ?: snapshot.firstOrNull { it.recordId != null && it.shortcutPath == currentPath }
-            if (selected != null) setSelectedShortcutPath(selected.shortcutPath)
+            // Older versions saved only the .desktop path. Migrate it once to a record ID.
+            val selected = snapshot.firstOrNull { it.recordId != null && it.shortcutPath == currentPath }
+            if (selected != null) setSelectedRecordId(selected.recordId)
             else if (snapshot.any { it.recordId == null && it.shortcutPath == currentPath }) selectedShortcutPath.value = null
         }
         val generation = metadataGeneration.incrementAndGet()
