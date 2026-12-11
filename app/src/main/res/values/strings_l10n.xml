@@ -1261,7 +1261,6 @@
     <string name="l_lib_add_games_hint">Add a game with the + button</string>
     <string name="l_fm_close">Close the file manager</string>
     <string name="l_fm_parent_folder">Go up one folder</string>
-    <string name="l_fm_locations">Drives and favorite folder</string>
     <string name="l_fm_device_storage">Device storage</string>
     <string name="l_fm_favorite_folder">Favorite folder</string>
     <string name="l_fm_set_favorite_folder">Choose favorite folder</string>

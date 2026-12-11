@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui;
 
 import android.content.Context;
+import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
@@ -8,6 +9,7 @@ import android.widget.FrameLayout;
 /** Holds the library's viewport in place when the system moves or resizes it for the keyboard. */
 public final class MainWindowViewport extends FrameLayout {
     private final int[] location = new int[2];
+    private final Rect visibleFrame = new Rect();
     private final ViewTreeObserver.OnPreDrawListener positionListener = this::restoreTop;
     private int lockedWidth;
     private int lockedHeight;
@@ -41,7 +43,14 @@ public final class MainWindowViewport extends FrameLayout {
     private boolean restoreTop() {
         if (lockedHeight > 0) {
             getLocationOnScreen(location);
-            int correction = lockedTop - location[1];
+            int currentTop = location[1];
+            // Some keyboards make the OS reserve a strip at the top. Content outside
+            // that frame is clipped by the window, even if its layout position is restored.
+            getRootView().getLocationOnScreen(location);
+            getWindowVisibleDisplayFrame(visibleFrame);
+            int safeTop = Math.max(lockedTop, location[1]);
+            if (!visibleFrame.isEmpty()) safeTop = Math.max(safeTop, visibleFrame.top);
+            int correction = safeTop - currentTop;
             if (correction != 0) setTranslationY(getTranslationY() + correction);
         }
         return true;

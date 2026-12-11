@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -124,27 +125,29 @@ class FileManagerLocations(context: Context) {
                                     style = MaterialTheme.typography.titleLarge)
                             }
                         }
-                        drives.withIndex().chunked(if (landscape) 4 else 2).forEach { group ->
+                        drives.withIndex().chunked(2).forEach { group ->
                             item {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    for ((index, drive) in group) {
-                                        Surface(
-                                            onClick = drive.open::run,
-                                            modifier = Modifier.weight(1f).aspectRatio(1f),
-                                            shape = MaterialTheme.shapes.large,
-                                            color = MaterialTheme.colorScheme.surface,
-                                            border = MaterialTheme.colorScheme.selectionTileBorder(false)
-                                        ) {
-                                            Box(Modifier.padding(10.dp), contentAlignment = Alignment.Center) {
-                                                Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                    Icon(icons[index], null, Modifier.size(26.dp),
-                                                        tint = MaterialTheme.colorScheme.primary)
-                                                    Text(drive.title, style = MaterialTheme.typography.titleSmall,
-                                                        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                    Text(drive.detail, style = MaterialTheme.typography.bodySmall,
-                                                        textAlign = TextAlign.Center,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Row(Modifier.widthIn(max = 360.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        for ((index, drive) in group) {
+                                            Surface(
+                                                onClick = drive.open::run,
+                                                modifier = Modifier.weight(1f).aspectRatio(1f),
+                                                shape = MaterialTheme.shapes.large,
+                                                color = MaterialTheme.colorScheme.surface,
+                                                border = MaterialTheme.colorScheme.selectionTileBorder(false)
+                                            ) {
+                                                Box(Modifier.padding(10.dp), contentAlignment = Alignment.Center) {
+                                                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                        Icon(icons[index], null, Modifier.size(26.dp),
+                                                            tint = MaterialTheme.colorScheme.primary)
+                                                        Text(drive.title, style = MaterialTheme.typography.titleSmall,
+                                                            textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                        Text(drive.detail, style = MaterialTheme.typography.bodySmall,
+                                                            textAlign = TextAlign.Center,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
                                                 }
                                             }
                                         }

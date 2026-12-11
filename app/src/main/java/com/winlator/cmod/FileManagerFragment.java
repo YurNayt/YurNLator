@@ -655,7 +655,6 @@ public class FileManagerFragment extends Fragment {
                 discoveredExternalStorageRoots == null ? UiStrings.get(R.string.l_fm_find_sd_card_or_usb_storage) : UiStrings.get(R.string.l_fm_scan_again),
                 false,
                 this::discoverExternalStorage));
-        rows.addView(createDriveOptionRow(UiStrings.get(R.string.l_fm_locations), null, false, this::showLocations));
     }
 
     private void openDrive(File directory, File driveRoot) {
@@ -814,10 +813,11 @@ public class FileManagerFragment extends Fragment {
         LinearLayout header = (LinearLayout) browserHeader;
         LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        searchParams.topMargin = dp(10);
-        // The drive selector has its own row in landscape.
-        int driveRow = header.indexOfChild(llDriveSelect);
-        header.addView(searchPanel, driveRow >= 0 ? driveRow + 1 : 1, searchParams);
+        boolean landscape = isLandscape();
+        searchParams.topMargin = dp(landscape ? 2 : 10);
+        searchParams.bottomMargin = dp(landscape ? 10 : 0);
+        // Put the input above the other controls on short landscape screens.
+        header.addView(searchPanel, landscape ? 0 : 1, searchParams);
 
         searchField.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
