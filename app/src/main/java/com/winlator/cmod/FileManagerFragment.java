@@ -798,9 +798,9 @@ public class FileManagerFragment extends Fragment {
         searchField.setSingleLine(true);
         searchField.setTextColor(foreground);
         searchField.setHintTextColor(WinlatorLegacyTheme.onSurfaceVariant(context));
-        GradientDrawable field = roundedBackground(surface, 12);
-        field.setStroke(dp(1), WinlatorLegacyTheme.outlineVariant(context));
-        searchField.setBackground(field);
+        GradientDrawable fieldBackground = roundedBackground(surface, 12);
+        fieldBackground.setStroke(dp(1), WinlatorLegacyTheme.outlineVariant(context));
+        searchField.setBackground(fieldBackground);
         searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
         searchField.setMinHeight(dp(44));
         searchField.setHint(R.string.l_fm_search_hint);
