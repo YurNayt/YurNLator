@@ -73,6 +73,16 @@
                         android:src="@android:drawable/arrow_down_float"
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/BTFileSearch"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/l_fm_search"
+                    android:padding="11dp"
+                    android:src="@drawable/ui_ic_search"
+                    app:tint="?android:attr/textColorPrimary" />
             </LinearLayout>
 
             <LinearLayout

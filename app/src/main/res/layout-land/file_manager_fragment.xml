@@ -20,6 +20,11 @@
             android:paddingEnd="14dp"
             android:paddingBottom="12dp">
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
             <ImageButton
                 android:id="@+id/BTUpDir"
                 android:layout_width="46dp"
@@ -29,6 +34,22 @@
                 android:padding="11dp"
                 android:src="@drawable/icon_back"
                 app:tint="?android:attr/textColorPrimary" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageButton
+                    android:id="@+id/BTFileSearch"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/l_fm_search"
+                    android:padding="11dp"
+                    android:src="@drawable/ui_ic_search"
+                    app:tint="?android:attr/textColorPrimary" />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/LLDriveSelect"

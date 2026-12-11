@@ -21,6 +21,8 @@ import android.os.StatFs;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.provider.DocumentsContract;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -28,6 +30,8 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -51,6 +55,7 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
 import com.winlator.cmod.core.ExternalDrives;
+import com.winlator.cmod.core.FileManagerSearch;
 import com.winlator.cmod.core.ExeIconExtractor;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.StringUtils;
@@ -74,6 +79,9 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 
 public class FileManagerFragment extends Fragment {
@@ -82,6 +90,7 @@ public class FileManagerFragment extends Fragment {
     private static final String STATE_CHOOSING_FAVORITE = "choosing_favorite";
     private static final String FAVORITE_PATH = "favorite_path";
     private static final String FAVORITE_ROOT = "favorite_root";
+    private static final int SEARCH_LIMIT = 250;
 
     private RecyclerView recyclerView;
     private TextView tvCurrentPath;
@@ -99,9 +108,18 @@ public class FileManagerFragment extends Fragment {
     private File currentDriveRoot;
     private View browserHeader;
     private View browserDivider;
+    private View storageCard;
     private View upButton;
     private FileManagerLocations locations;
-    private FileAdapter adapter;
+    private List<File> directoryEntries = Collections.emptyList();
+    private LinearLayout searchPanel;
+    private EditText searchField;
+    private TextView searchStatus;
+    private final Handler searchHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService searchExecutor = Executors.newSingleThreadExecutor();
+    private final Runnable searchRequest = this::runFileSearch;
+    private Future<?> runningSearch;
+    private int searchRevision;
     private ContainerManager containerManager;
     private FloatingActionButton fabPaste;
     private File clipboardFile = null;
@@ -144,6 +162,7 @@ public class FileManagerFragment extends Fragment {
 
         browserHeader = view.findViewById(R.id.FileManagerHeader);
         browserDivider = view.findViewById(R.id.FileManagerDivider);
+        storageCard = view.findViewById(R.id.FileManagerStorageCard);
         locations = new FileManagerLocations(requireContext());
         LinearLayout content = view.findViewById(R.id.FileManagerContent);
         content.addView(locations.getHomeView(), new LinearLayout.LayoutParams(
@@ -154,10 +173,11 @@ public class FileManagerFragment extends Fragment {
         if (upButton != null) {
             upButton.setOnClickListener(v -> {
                 collapseDriveOptions();
-                if (!goToParent()) leaveFileManager();
+                if (!closeFileSearch(true) && !goToParent()) leaveFileManager();
             });
         }
         installBreadcrumbs(view);
+        installFileSearch(view);
         if (llDriveSelect != null) llDriveSelect.setOnClickListener(v -> toggleDriveOptions());
 
         fabPaste = view.findViewById(R.id.fabPaste);
@@ -215,6 +235,21 @@ public class FileManagerFragment extends Fragment {
     public void onPause() {
         clearToolbarActions();
         super.onPause();
+    }
+
+    @Override
+    public void onDestroyView() {
+        cancelFileSearch();
+        searchPanel = null;
+        searchField = null;
+        searchStatus = null;
+        super.onDestroyView();
+    }
+
+    @Override
+    public void onDestroy() {
+        searchExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     @Override
@@ -511,6 +546,7 @@ public class FileManagerFragment extends Fragment {
 
     private void showLocations() {
         collapseDriveOptions();
+        closeFileSearch(false);
         currentDir = null;
         currentDriveRoot = null;
         browserHeader.setVisibility(View.GONE);
@@ -534,21 +570,26 @@ public class FileManagerFragment extends Fragment {
                 external.add(location(R.string.l_fm_external_storage, root.getAbsolutePath(), () -> openDrive(root, root)));
             }
         }
-        SharedPreferences prefs = locationPreferences();
-        String path = prefs.getString(FAVORITE_PATH, null);
-        String rootPath = prefs.getString(FAVORITE_ROOT, null);
-        FileManagerLocations.Location favorite = null;
-        if (path != null && rootPath != null) {
-            File folder = new File(path);
-            File root = new File(rootPath);
-            String name = folder.getName().isEmpty() ? path : folder.getName();
-            favorite = new FileManagerLocations.Location(name, path, () -> openFavoriteFolder(folder, root));
-        }
-        locations.showHome(isLandscape(), drives, favorite, external, scanLocation(), this::leaveFileManager,
+        locations.showHome(isLandscape(), drives, favoriteLocation(), external, scanLocation(), this::leaveFileManager,
+                () -> {
+                    openDrive(storage, storage);
+                    if (currentDir != null) openFileSearch();
+                },
                 this::chooseFavoriteFolder, () -> {
             removeFavoriteFolder();
             showLocations();
         });
+    }
+
+    private FileManagerLocations.Location favoriteLocation() {
+        SharedPreferences prefs = locationPreferences();
+        String path = prefs.getString(FAVORITE_PATH, null);
+        String rootPath = prefs.getString(FAVORITE_ROOT, null);
+        if (path == null || rootPath == null) return null;
+        File folder = new File(path);
+        File root = new File(rootPath);
+        String name = folder.getName().isEmpty() ? path : folder.getName();
+        return new FileManagerLocations.Location(name, path, () -> openFavoriteFolder(folder, root));
     }
 
     private void populateDriveOptions() {
@@ -560,18 +601,21 @@ public class FileManagerFragment extends Fragment {
         scroll.addView(rows);
         driveOptionsPanel.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(isLandscape() ? 128 : 220)));
-        rows.addView(createDriveOptionRow(UiStrings.get(R.string.l_fm_locations), null, false, this::showLocations));
-        rows.addView(createDriveOptionRow(UiStrings.get(R.string.l_fm_set_favorite_folder), null, false, this::chooseFavoriteFolder));
+        FileManagerLocations.Location favorite = favoriteLocation();
+        if (favorite != null) {
+            rows.addView(createDriveOptionRow(UiStrings.get(R.string.l_fm_favorite_folder), favorite.getTitle(),
+                    samePath(currentDir, new File(favorite.getDetail())), favorite.getOpen()));
+        }
 
         // Same letters as a new container's drives: D: = Download, F: = the whole internal storage.
         File fRoot = Environment.getExternalStorageDirectory();
         File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
         File dRoot = downloads.exists() ? downloads : fRoot;
         rows.addView(createDriveOptionRow(
-                UiStrings.get(R.string.l_fm_drive_d), UiStrings.get(R.string.l_fm_downloads), samePath(currentDriveRoot, dRoot), () -> openDrive(dRoot, dRoot)));
-        rows.addView(createDriveOptionRow(
                 UiStrings.get(R.string.l_fm_drive_f), UiStrings.get(R.string.l_fm_internal_storage), samePath(currentDriveRoot, fRoot) && !samePath(dRoot, fRoot),
                 () -> openDrive(fRoot, fRoot)));
+        rows.addView(createDriveOptionRow(
+                UiStrings.get(R.string.l_fm_drive_d), UiStrings.get(R.string.l_fm_downloads), samePath(currentDriveRoot, dRoot), () -> openDrive(dRoot, dRoot)));
 
         boolean inDriveC = currentDir != null && normalizeFilePath(currentDir.getAbsolutePath()).contains("/.wine/drive_c");
         rows.addView(createDriveOptionRow(
@@ -596,6 +640,7 @@ public class FileManagerFragment extends Fragment {
                 discoveredExternalStorageRoots == null ? UiStrings.get(R.string.l_fm_find_sd_card_or_usb_storage) : UiStrings.get(R.string.l_fm_scan_again),
                 false,
                 this::discoverExternalStorage));
+        rows.addView(createDriveOptionRow(UiStrings.get(R.string.l_fm_locations), null, false, this::showLocations));
     }
 
     private void openDrive(File directory, File driveRoot) {
@@ -693,7 +738,7 @@ public class FileManagerFragment extends Fragment {
             collapseDriveOptions();
             return true;
         }
-        return goToParent();
+        return closeFileSearch(true) || goToParent();
     }
 
     private boolean goToParent() {
@@ -719,6 +764,123 @@ public class FileManagerFragment extends Fragment {
         crumbsRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         crumbsScroll.addView(crumbsRow, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.addView(crumbsScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void installFileSearch(View view) {
+        View searchButton = view.findViewById(R.id.BTFileSearch);
+        searchButton.setOnClickListener(v -> {
+            if (!closeFileSearch(true)) openFileSearch();
+        });
+
+        Context context = requireContext();
+        searchPanel = new LinearLayout(context);
+        searchPanel.setOrientation(LinearLayout.VERTICAL);
+        searchPanel.setVisibility(View.GONE);
+        searchField = new EditText(context);
+        searchField.setSingleLine(true);
+        searchField.setHint(R.string.l_fm_search_hint);
+        searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH
+                | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        searchPanel.addView(searchField, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        searchStatus = new TextView(context);
+        searchStatus.setTextColor(WinlatorLegacyTheme.onSurfaceVariant(context));
+        searchStatus.setPadding(dp(4), dp(2), dp(4), dp(4));
+        searchPanel.addView(searchStatus);
+        LinearLayout header = (LinearLayout) browserHeader;
+        header.addView(searchPanel, 1);
+
+        searchField.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { queueFileSearch(); }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        searchField.setOnEditorActionListener((field, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH) return false;
+            InputMethodManager keyboard = context.getSystemService(InputMethodManager.class);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(field.getWindowToken(), 0);
+            return true;
+        });
+    }
+
+    private void openFileSearch() {
+        if (currentDir == null || searchPanel == null) return;
+        collapseDriveOptions();
+        searchPanel.setVisibility(View.VISIBLE);
+        storageCard.setVisibility(View.GONE);
+        searchStatus.setVisibility(View.GONE);
+        EditText field = searchField;
+        field.requestFocus();
+        field.post(() -> {
+            if (searchField != field || searchPanel.getVisibility() != View.VISIBLE) return;
+            InputMethodManager keyboard = field.getContext().getSystemService(InputMethodManager.class);
+            if (keyboard != null) keyboard.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT);
+        });
+    }
+
+    private boolean closeFileSearch(boolean restoreList) {
+        if (searchPanel == null || searchPanel.getVisibility() != View.VISIBLE) return false;
+        cancelFileSearch();
+        searchPanel.setVisibility(View.GONE);
+        storageCard.setVisibility(View.VISIBLE);
+        InputMethodManager keyboard = searchField.getContext().getSystemService(InputMethodManager.class);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(searchField.getWindowToken(), 0);
+        searchField.clearFocus();
+        searchField.setText("");
+        if (restoreList) showFileEntries(directoryEntries, null);
+        return true;
+    }
+
+    private void cancelFileSearch() {
+        searchRevision++;
+        searchHandler.removeCallbacks(searchRequest);
+        if (runningSearch != null) {
+            runningSearch.cancel(true);
+            runningSearch = null;
+        }
+    }
+
+    private void queueFileSearch() {
+        if (searchPanel == null || searchPanel.getVisibility() != View.VISIBLE || currentDir == null) return;
+        cancelFileSearch();
+        if (searchField.getText().toString().trim().isEmpty()) {
+            searchStatus.setVisibility(View.GONE);
+            showFileEntries(directoryEntries, null);
+        } else {
+            showFileEntries(Collections.emptyList(), currentDir);
+            searchStatus.setText(R.string.l_fm_searching);
+            searchStatus.setVisibility(View.VISIBLE);
+            searchHandler.postDelayed(searchRequest, 250);
+        }
+    }
+
+    private void runFileSearch() {
+        if (searchPanel == null || searchPanel.getVisibility() != View.VISIBLE || currentDir == null) return;
+        File directory = currentDir;
+        String query = searchField.getText().toString();
+        int revision = searchRevision;
+        runningSearch = searchExecutor.submit(() -> {
+            try {
+                List<File> matches = FileManagerSearch.find(directory, query, SEARCH_LIMIT + 1);
+                sortFileEntries(matches);
+                searchHandler.post(() -> {
+                    if (revision != searchRevision || searchStatus == null) return;
+                    boolean limited = matches.size() > SEARCH_LIMIT;
+                    List<File> results = limited ? matches.subList(0, SEARCH_LIMIT) : matches;
+                    showFileEntries(results, directory);
+                    searchStatus.setText(results.isEmpty() ? UiStrings.get(R.string.l_fm_search_empty)
+                            : UiStrings.get(limited ? R.string.l_fm_search_limited : R.string.l_fm_search_count, results.size()));
+                });
+            } catch (IOException | SecurityException error) {
+                searchHandler.post(() -> {
+                    if (revision == searchRevision && searchStatus != null) searchStatus.setText(R.string.l_fm_search_failed);
+                });
+            }
+        });
+    }
+
+    private void showFileEntries(List<File> files, @Nullable File searchDirectory) {
+        recyclerView.setAdapter(new FileAdapter(files, searchDirectory));
     }
 
     /** "D: › Games › Foo": every folder from the drive's root, tap to go there. */
@@ -769,6 +931,7 @@ public class FileManagerFragment extends Fragment {
             return;
         }
 
+        if (!samePath(dir, currentDir)) closeFileSearch(false);
         currentDir = dir;
         if (currentDriveRoot == null) currentDriveRoot = inferDriveRoot(dir);
         locations.getHomeView().setVisibility(View.GONE);
@@ -791,7 +954,15 @@ public class FileManagerFragment extends Fragment {
             for (File f : files) if (seen.add(f.getName())) fileList.add(f);
         }
 
-        Collections.sort(fileList, (f1, f2) -> {
+        sortFileEntries(fileList);
+        directoryEntries = fileList;
+        if (searchPanel.getVisibility() == View.VISIBLE) queueFileSearch();
+        else showFileEntries(fileList, null);
+        if (fabPaste != null) fabPaste.setVisibility(clipboardFile != null ? View.VISIBLE : View.GONE);
+    }
+
+    private static void sortFileEntries(List<File> files) {
+        Collections.sort(files, (f1, f2) -> {
             if (f1.isDirectory() && !f2.isDirectory()) return -1;
             if (!f1.isDirectory() && f2.isDirectory()) return 1;
             if (!f1.isDirectory() && !f2.isDirectory()) {
@@ -802,10 +973,6 @@ public class FileManagerFragment extends Fragment {
             }
             return f1.getName().compareToIgnoreCase(f2.getName());
         });
-
-        adapter = new FileAdapter(fileList);
-        recyclerView.setAdapter(adapter);
-        if (fabPaste != null) fabPaste.setVisibility(clipboardFile != null ? View.VISIBLE : View.GONE);
     }
 
     private void updateDriveButtonLabel(File dir) {
@@ -1310,7 +1477,7 @@ public class FileManagerFragment extends Fragment {
         builder.show();
     }
 
-    private boolean isExecutable(File f) {
+    private static boolean isExecutable(File f) {
         String name = f.getName().toLowerCase(Locale.ENGLISH);
         return name.endsWith(".exe") || name.endsWith(".msi") || name.endsWith(".bat");
     }
@@ -1496,9 +1663,11 @@ public class FileManagerFragment extends Fragment {
 
     private class FileAdapter extends RecyclerView.Adapter<FileAdapter.ViewHolder> {
         private final List<File> files;
+        private final File searchDirectory;
 
-        FileAdapter(List<File> files) {
+        FileAdapter(List<File> files, @Nullable File searchDirectory) {
             this.files = files;
+            this.searchDirectory = searchDirectory;
         }
 
         @NonNull
@@ -1528,12 +1697,19 @@ public class FileManagerFragment extends Fragment {
             bindTypeIcon(file, holder);
             if (holder.chevron != null) holder.chevron.setVisibility(file.isDirectory() ? View.VISIBLE : View.GONE);
             if (file.isDirectory()) {
-                holder.tvDetails.setText(folderDetails(file));
+                holder.tvDetails.setText(searchDirectory == null ? folderDetails(file) : searchResultLocation(file));
                 clickTarget.setOnClickListener(v -> loadDirectory(file));
             } else {
-                holder.tvDetails.setText(fileDetails(file));
+                holder.tvDetails.setText(searchDirectory == null ? fileDetails(file) : searchResultLocation(file));
                 clickTarget.setOnClickListener(v -> showFileOptions(file, holder.itemView));
             }
+        }
+
+        private String searchResultLocation(File file) {
+            String root = normalizeFilePath(searchDirectory.getAbsolutePath());
+            String parent = file.getParent();
+            if (parent == null || root.equals(parent)) return searchDirectory.getName();
+            return parent.startsWith(root + File.separator) ? parent.substring(root.length() + 1) : parent;
         }
 
         @Override

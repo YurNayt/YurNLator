@@ -1267,6 +1267,13 @@
     <string name="l_fm_set_favorite_folder">Выбрать избранную папку</string>
     <string name="l_fm_remove_favorite_folder">Снять закрепление папки</string>
     <string name="l_fm_folder_picker_unavailable">Системный выбор папки недоступен</string>
+    <string name="l_fm_search">Поиск файлов</string>
+    <string name="l_fm_search_hint">Поиск в папке и подпапках</string>
+    <string name="l_fm_searching">Поиск…</string>
+    <string name="l_fm_search_empty">Подходящих файлов и папок нет</string>
+    <string name="l_fm_search_count">Найдено: %1$d</string>
+    <string name="l_fm_search_limited">Первые %1$d результатов. Уточните запрос.</string>
+    <string name="l_fm_search_failed">Не удалось выполнить поиск в этой папке</string>
     <string name="l_sts_ach_server_only">Steam: получено достижений: %1$d, но эта игра выдаёт их только через свои серверы</string>
     <string name="l_sts_ach_refused">Steam не принял достижения: %1$d</string>
     <string name="l_sts_ach_checking">Проверка полученных достижений и передача в Steam…</string>

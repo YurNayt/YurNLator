@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Storage
@@ -103,6 +104,7 @@ class FileManagerLocations(context: Context) {
         external: List<Location>,
         scan: Location,
         onClose: Runnable,
+        onSearch: Runnable,
         onChooseFavorite: Runnable,
         onRemoveFavorite: Runnable
     ) {
@@ -116,8 +118,15 @@ class FileManagerLocations(context: Context) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
-                            IconButton(onClick = onClose::run) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_fm_close))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = onClose::run) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_fm_close))
+                                }
+                                Text(uiStr(R.string.l_set_file_manager), Modifier.weight(1f),
+                                    style = MaterialTheme.typography.titleLarge)
+                                IconButton(onClick = onSearch::run) {
+                                    Icon(Icons.Outlined.Search, uiStr(R.string.l_fm_search))
+                                }
                             }
                         }
                         drives.withIndex().chunked(if (landscape) 4 else 2).forEach { group ->

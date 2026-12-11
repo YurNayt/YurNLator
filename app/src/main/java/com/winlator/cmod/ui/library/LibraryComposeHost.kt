@@ -182,7 +182,7 @@ object LibraryComposeHost {
 
         val items = mutableStateOf<List<LibraryItem>>(emptyList())
         val grid = mutableStateOf(initialGridView)
-        val search = LibrarySearchState()
+        val search = LibrarySearchState { active -> activity?.setLibrarySearchActive(active) }
         val menuItemId = mutableStateOf<String?>(null)
         val selectedShortcutPath = mutableStateOf(
             context.getSharedPreferences("library_compose_state", Context.MODE_PRIVATE)

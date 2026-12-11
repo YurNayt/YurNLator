@@ -1,9 +1,6 @@
 package com.winlator.cmod.ui.library
 
-import android.content.res.Configuration
-import android.os.Build
 import android.view.ViewTreeObserver
-import android.view.WindowManager
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -39,20 +35,25 @@ import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.WinlatorThemeType
 
-internal class LibrarySearchState {
+internal class LibrarySearchState(private val onActiveChanged: (Boolean) -> Unit) {
     var active by mutableStateOf(false)
         private set
     var text by mutableStateOf("")
     private var keyboardWasVisible = false
     var onClosed: Runnable? = null
 
-    fun open() { active = true }
+    fun open() {
+        if (active) return
+        onActiveChanged(true)
+        active = true
+    }
 
     fun close(): Boolean {
         if (!active) return false
         active = false
         text = ""
         keyboardWasVisible = false
+        onActiveChanged(false)
         onClosed?.run()
         return true
     }
@@ -66,19 +67,9 @@ internal class LibrarySearchState {
 
 @Composable
 internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchState) {
-    val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
-    DisposableEffect(activity, search, portrait) {
+    DisposableEffect(activity, search) {
         val window = activity.window
         val decor = window.decorView
-        val previousMode = window.attributes.softInputMode
-        // The root already applies the IME's bottom inset. On modern Android keep the
-        // portrait window in place while the keyboard opens instead of resizing it as well.
-        val adjustment = if (portrait && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        val searchMode = (previousMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
-        if (previousMode != searchMode) window.setSoftInputMode(searchMode)
-        activity.updateSystemBars()
-
         // MainWindowContent consumes the IME inset before Compose. Read it on the decor,
         // so Back intercepted by the keyboard still closes this same search session.
         var statusBarIntruded = false
@@ -88,10 +79,9 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
                     val ime = WindowInsetsCompat.Type.ime()
                     val imeVisible = insets.isVisible(ime) || insets.getInsets(ime).bottom > 0
                     val statusBars = WindowInsetsCompat.Type.statusBars()
-                    val topInsetAppeared = portrait && imeVisible && insets.isVisible(statusBars) &&
+                    val topInsetAppeared = imeVisible && insets.isVisible(statusBars) &&
                         insets.getInsets(statusBars).top > 0
                     if (topInsetAppeared && !statusBarIntruded) {
-                        WindowCompat.setDecorFitsSystemWindows(window, false)
                         WindowCompat.getInsetsController(window, decor).hide(statusBars)
                     }
                     statusBarIntruded = topInsetAppeared
@@ -103,10 +93,7 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
         decor.viewTreeObserver.addOnPreDrawListener(observer)
         onDispose {
             if (decor.viewTreeObserver.isAlive) decor.viewTreeObserver.removeOnPreDrawListener(observer)
-            ViewCompat.getWindowInsetsController(decor)?.hide(WindowInsetsCompat.Type.ime())
-            if (previousMode != searchMode && window.attributes.softInputMode == searchMode) {
-                window.setSoftInputMode(previousMode)
-            }
+            search.close()
         }
     }
 }

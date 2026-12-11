@@ -16,6 +16,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.preference.PreferenceManager;
 
+import java.util.function.Predicate;
+
 /** Controls the Android system bars for the emulator interface. */
 public final class AppWindowMode {
     public static final String FULLSCREEN = "app_fullscreen";
@@ -70,6 +72,11 @@ public final class AppWindowMode {
     }
 
     public static void installContentInsets(View content, boolean extendIntoLandscapeCutout, boolean handleIme) {
+        installContentInsets(content, extendIntoLandscapeCutout, handleIme, insets -> false);
+    }
+
+    public static void installContentInsets(View content, boolean extendIntoLandscapeCutout, boolean handleIme,
+                                             Predicate<WindowInsetsCompat> suppressImePadding) {
         ViewCompat.setOnApplyWindowInsetsListener(content, new OnApplyWindowInsetsListener() {
             private Insets lastImeInsets = Insets.NONE;
 
@@ -84,7 +91,8 @@ public final class AppWindowMode {
                         && view.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     cutout = Insets.of(0, cutout.top, 0, cutout.bottom);
                 }
-                Insets padding = Insets.max(lastImeInsets, Insets.max(navigation, cutout));
+                Insets imePadding = handleIme && suppressImePadding.test(insets) ? Insets.NONE : lastImeInsets;
+                Insets padding = Insets.max(imePadding, Insets.max(navigation, cutout));
                 if (view.getPaddingLeft() != padding.left || view.getPaddingTop() != 0
                         || view.getPaddingRight() != padding.right || view.getPaddingBottom() != padding.bottom) {
                     view.setPadding(padding.left, 0, padding.right, padding.bottom);

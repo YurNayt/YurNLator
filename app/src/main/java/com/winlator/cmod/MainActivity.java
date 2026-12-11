@@ -22,6 +22,7 @@ import android.text.style.ForegroundColorSpan;
 import android.util.Log;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ProgressBar;
@@ -37,6 +38,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.GravityCompat;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
@@ -81,6 +83,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private ContainerManager containerManager;
     private boolean isDarkMode;
     private boolean syncingBottomNavigation;
+    private boolean librarySearchActive;
+    private Integer beforeLibrarySearchInputMode;
+    private int librarySearchInputMode;
     private boolean orientationLocked;
     private String orientationMode = ORIENTATION_MODE_AUTO;
     /** The tab shown (Library / Containers / Settings / Benchmark). */
@@ -144,7 +149,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
 
         setContentView(R.layout.main_activity);
-        AppWindowMode.installContentInsets(findViewById(R.id.MainWindowContent), true);
+        AppWindowMode.installContentInsets(findViewById(R.id.MainWindowContent), true, true, this::suppressLibrarySearchImePadding);
 
         drawerLayout = findViewById(R.id.DrawerLayout);
         navigationView = findViewById(R.id.NavigationView);
@@ -545,6 +550,48 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         AppWindowMode.applyEdgeToEdge(getWindow());
         View content = findViewById(R.id.MainWindowContent);
         if (content != null) ViewCompat.requestApplyInsets(content);
+    }
+
+    public void setLibrarySearchActive(boolean active) {
+        librarySearchActive = active;
+        View decor = getWindow().getDecorView();
+        if (active && beforeLibrarySearchInputMode == null) {
+            beforeLibrarySearchInputMode = getWindow().getAttributes().softInputMode;
+            int adjustment = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                    : WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+            librarySearchInputMode = (beforeLibrarySearchInputMode & ~WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
+                    | adjustment;
+            getWindow().setSoftInputMode(librarySearchInputMode);
+        } else if (!active && beforeLibrarySearchInputMode != null) {
+            androidx.core.view.WindowInsetsControllerCompat controller = ViewCompat.getWindowInsetsController(decor);
+            if (controller != null) controller.hide(WindowInsetsCompat.Type.ime());
+            restoreInputModeWhenSearchImeCloses();
+        }
+        View content = findViewById(R.id.MainWindowContent);
+        if (content != null) ViewCompat.requestApplyInsets(content);
+    }
+
+    private boolean suppressLibrarySearchImePadding(WindowInsetsCompat insets) {
+        if (beforeLibrarySearchInputMode == null) return false;
+        if (!librarySearchActive && !isImeVisible(insets)) {
+            getWindow().getDecorView().post(this::restoreInputModeWhenSearchImeCloses);
+        }
+        return true;
+    }
+
+    private void restoreInputModeWhenSearchImeCloses() {
+        if (librarySearchActive || beforeLibrarySearchInputMode == null
+                || isImeVisible(ViewCompat.getRootWindowInsets(getWindow().getDecorView()))) return;
+        if (getWindow().getAttributes().softInputMode == librarySearchInputMode) {
+            getWindow().setSoftInputMode(beforeLibrarySearchInputMode);
+        }
+        beforeLibrarySearchInputMode = null;
+    }
+
+    private static boolean isImeVisible(WindowInsetsCompat insets) {
+        int ime = WindowInsetsCompat.Type.ime();
+        return insets != null && (insets.isVisible(ime) || insets.getInsets(ime).bottom > 0);
     }
 
     @Override

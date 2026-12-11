@@ -1267,6 +1267,13 @@
     <string name="l_fm_set_favorite_folder">Choose favorite folder</string>
     <string name="l_fm_remove_favorite_folder">Remove favorite folder</string>
     <string name="l_fm_folder_picker_unavailable">System folder picker unavailable</string>
+    <string name="l_fm_search">Search files</string>
+    <string name="l_fm_search_hint">Search this folder and subfolders</string>
+    <string name="l_fm_searching">Searching…</string>
+    <string name="l_fm_search_empty">No matching files or folders</string>
+    <string name="l_fm_search_count">Results: %1$d</string>
+    <string name="l_fm_search_limited">First %1$d results. Refine your search to see more.</string>
+    <string name="l_fm_search_failed">Could not search this folder</string>
     <string name="l_sts_ach_server_only">Steam: %1$d achievement(s) earned, but this game gives them through its own servers only</string>
     <string name="l_sts_ach_refused">Steam didn\'t accept %1$d achievement(s)</string>
     <string name="l_sts_ach_checking">Checking earned achievements and sending them to Steam…</string>
