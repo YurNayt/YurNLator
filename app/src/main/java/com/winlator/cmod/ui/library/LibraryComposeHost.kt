@@ -5,10 +5,18 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.winlator.cmod.MainActivity
@@ -202,15 +210,23 @@ object LibraryComposeHost {
                 WinZTheme {
                     BackHandler(enabled = search.active) { search.close() }
                     if (activity != null && search.active) LibrarySearchWindow(activity, search)
-                    LibraryRootWithoutEmptyDescription(
-                        items.value,
-                        grid.value,
-                        search,
-                        controller.selectedItemId,
-                        callbacks,
-                        onCarouselSelection = controller::selectCarouselItem,
-                        onMenuOpen = { menuItemId.value = it.id }
-                    )
+                    val appliedBottomPx = activity?.librarySystemBottomInset?.collectAsState()?.value ?: 0
+                    val appliedBottom = with(LocalDensity.current) { appliedBottomPx.toDp() }
+                    Box(
+                        Modifier.fillMaxSize()
+                            .consumeWindowInsets(PaddingValues(bottom = appliedBottom))
+                            .imePadding()
+                    ) {
+                        LibraryRootWithoutEmptyDescription(
+                            items.value,
+                            grid.value,
+                            search,
+                            controller.selectedItemId,
+                            callbacks,
+                            onCarouselSelection = controller::selectCarouselItem,
+                            onMenuOpen = { menuItemId.value = it.id }
+                        )
+                    }
                     menuItemId.value?.let { itemId ->
                         items.value.firstOrNull { it.id == itemId }?.let { item ->
                             LibraryItemMenuCompat(item, callbacks) { controller.closeMenu() }

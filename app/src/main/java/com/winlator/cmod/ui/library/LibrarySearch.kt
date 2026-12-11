@@ -70,8 +70,7 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
     DisposableEffect(activity, search) {
         val window = activity.window
         val decor = window.decorView
-        // MainWindowContent consumes the IME inset before Compose. Read it on the decor,
-        // so Back intercepted by the keyboard still closes this same search session.
+        // Read window visibility directly so Back handled by the keyboard still closes search.
         var statusBarIntruded = false
         val observer = ViewTreeObserver.OnPreDrawListener {
             if (decor.hasWindowFocus()) {

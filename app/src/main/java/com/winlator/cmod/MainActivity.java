@@ -37,6 +37,7 @@ import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.GravityCompat;
+import androidx.core.view.OneShotPreDrawListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
@@ -45,7 +46,6 @@ import androidx.fragment.app.FragmentManager;
 import com.winlator.cmod.ui.Motion;
 import com.winlator.cmod.ui.MotionKind;
 import com.winlator.cmod.ui.AppWindowMode;
-import com.winlator.cmod.ui.MainWindowViewport;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.navigation.NavigationView;
@@ -62,6 +62,10 @@ import com.winlator.cmod.xenvironment.ImageFsInstaller;
 
 import java.io.File;
 import java.util.List;
+
+import kotlinx.coroutines.flow.MutableStateFlow;
+import kotlinx.coroutines.flow.StateFlow;
+import kotlinx.coroutines.flow.StateFlowKt;
 
 public class MainActivity extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
     public static final @IntRange(from = 1, to = 19) byte CONTAINER_PATTERN_COMPRESSION_LEVEL = 9;
@@ -85,8 +89,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     private boolean isDarkMode;
     private boolean syncingBottomNavigation;
     private boolean librarySearchActive;
-    private Integer beforeLibrarySearchInputMode;
-    private int librarySearchInputMode;
+    private boolean librarySearchFullscreen;
+    private boolean libraryHandlesIme;
+    private Boolean librarySearchLoggedIme;
+    private final MutableStateFlow<Integer> librarySystemBottomInset = StateFlowKt.MutableStateFlow(0);
     private boolean orientationLocked;
     private String orientationMode = ORIENTATION_MODE_AUTO;
     /** The tab shown (Library / Containers / Settings / Benchmark). */
@@ -150,7 +156,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
 
         setContentView(R.layout.main_activity);
-        AppWindowMode.installContentInsets(findViewById(R.id.MainWindowContent), true, true, this::suppressLibrarySearchImePadding);
+        AppWindowMode.installContentInsets(findViewById(R.id.MainWindowContent), true, true,
+                this::passLibraryImeInsets, librarySystemBottomInset::setValue);
 
         drawerLayout = findViewById(R.id.DrawerLayout);
         navigationView = findViewById(R.id.NavigationView);
@@ -491,6 +498,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         FragmentManager fragments = getSupportFragmentManager();
         Fragment current = fragments.findFragmentById(R.id.FLFragmentContainer);
         Fragment overlay = fragments.findFragmentById(R.id.FLOverlayContainer);
+        boolean passIme = current instanceof ShortcutsFragment && overlay == null;
+        if (libraryHandlesIme != passIme) {
+            libraryHandlesIme = passIme;
+            ViewCompat.requestApplyInsets(findViewById(R.id.MainWindowContent));
+        }
         boolean onArtwork = landscape && ((current instanceof GameDetailFragment && current.isAdded())
                 || (overlay instanceof GameDetailFragment && overlay.isAdded())
                 || (libraryArtworkBehindRail && current instanceof ShortcutsFragment && overlay == null));
@@ -548,7 +560,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     public void updateSystemBars() {
-        if (beforeLibrarySearchInputMode != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (librarySearchFullscreen) {
             keepLibraryStatusBarHidden();
         } else {
             AppWindowMode.applyEdgeToEdge(getWindow());
@@ -568,46 +580,95 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     public void setLibrarySearchActive(boolean active) {
+        if (librarySearchActive == active) return;
         librarySearchActive = active;
         View decor = getWindow().getDecorView();
-        if (active && beforeLibrarySearchInputMode == null) {
-            MainWindowViewport viewport = findViewById(R.id.MainWindowContent);
-            if (viewport != null) viewport.lockForLibrarySearch();
-            beforeLibrarySearchInputMode = getWindow().getAttributes().softInputMode;
-            int adjustment = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                    ? WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
-                    : WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
-            librarySearchInputMode = (beforeLibrarySearchInputMode & ~WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST)
-                    | adjustment;
-            getWindow().setSoftInputMode(librarySearchInputMode);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) keepLibraryStatusBarHidden();
-        } else if (!active && beforeLibrarySearchInputMode != null) {
+        if (active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            librarySearchFullscreen = true;
+            keepLibraryStatusBarHidden();
+        } else if (!active) {
             androidx.core.view.WindowInsetsControllerCompat controller = ViewCompat.getWindowInsetsController(decor);
             if (controller != null) controller.hide(WindowInsetsCompat.Type.ime());
-            restoreInputModeWhenSearchImeCloses();
         }
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(decor);
+        if (BuildConfig.DEV_FEATURES) {
+            if (active) librarySearchLoggedIme = insets == null ? null : isImeVisible(insets);
+            String event = active ? "enter" : "exit";
+            logLibrarySearchWindow(event, insets);
+            OneShotPreDrawListener.add(decor, () -> {
+                if (librarySearchActive == active) {
+                    logLibrarySearchWindow(event + "-frame", ViewCompat.getRootWindowInsets(decor));
+                }
+            });
+        }
+        if (!active) finishLibrarySearchWindow();
         View content = findViewById(R.id.MainWindowContent);
         if (content != null) ViewCompat.requestApplyInsets(content);
     }
 
-    private boolean suppressLibrarySearchImePadding(WindowInsetsCompat insets) {
-        if (beforeLibrarySearchInputMode == null) return false;
-        if (!librarySearchActive && !isImeVisible(insets)) {
-            getWindow().getDecorView().post(this::restoreInputModeWhenSearchImeCloses);
-        }
-        return true;
+    public StateFlow<Integer> getLibrarySystemBottomInset() {
+        return librarySystemBottomInset;
     }
 
-    private void restoreInputModeWhenSearchImeCloses() {
-        if (librarySearchActive || beforeLibrarySearchInputMode == null
-                || isImeVisible(ViewCompat.getRootWindowInsets(getWindow().getDecorView()))) return;
-        if (getWindow().getAttributes().softInputMode == librarySearchInputMode) {
-            getWindow().setSoftInputMode(beforeLibrarySearchInputMode);
+    private boolean passLibraryImeInsets(WindowInsetsCompat insets) {
+        if (BuildConfig.DEV_FEATURES && (librarySearchActive || librarySearchLoggedIme != null)) {
+            boolean imeVisible = isImeVisible(insets);
+            if (librarySearchLoggedIme == null || librarySearchLoggedIme != imeVisible) {
+                librarySearchLoggedIme = imeVisible;
+                logLibrarySearchWindow(imeVisible ? "ime-shown" : "ime-hidden", insets);
+            }
         }
-        beforeLibrarySearchInputMode = null;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) updateSystemBars();
-        MainWindowViewport viewport = findViewById(R.id.MainWindowContent);
-        if (viewport != null) viewport.unlockLibrarySearch();
+        if (!librarySearchActive && !isImeVisible(insets)) {
+            if (librarySearchFullscreen || librarySearchLoggedIme != null) {
+                getWindow().getDecorView().post(this::finishLibrarySearchWindow);
+            }
+        }
+        return libraryHandlesIme;
+    }
+
+    private void finishLibrarySearchWindow() {
+        if (librarySearchActive) return;
+        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
+        if (isImeVisible(insets)) return;
+        if (BuildConfig.DEV_FEATURES && Boolean.TRUE.equals(librarySearchLoggedIme)) {
+            logLibrarySearchWindow("ime-hidden", insets);
+        }
+        librarySearchLoggedIme = null;
+        if (librarySearchFullscreen) {
+            librarySearchFullscreen = false;
+            updateSystemBars();
+            if (BuildConfig.DEV_FEATURES) logLibrarySearchWindow("fullscreen-restored", insets);
+        }
+    }
+
+    private void logLibrarySearchWindow(String event, WindowInsetsCompat insets) {
+        int status = WindowInsetsCompat.Type.statusBars();
+        int ime = WindowInsetsCompat.Type.ime();
+        int cutout = WindowInsetsCompat.Type.displayCutout();
+        Fragment current = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
+        View libraryRoot = current instanceof ShortcutsFragment ? current.getView() : null;
+        WindowManager.LayoutParams attrs = getWindow().getAttributes();
+        String geometry = insets == null ? "insets=unavailable"
+                : "statusBars=" + insets.getInsets(status)
+                + ", statusBarsVisible=" + insets.isVisible(status)
+                + ", statusBarsIgnoringVisibility=" + insets.getInsetsIgnoringVisibility(status)
+                + ", ime=" + insets.getInsets(ime) + ", imeVisible=" + isImeVisible(insets)
+                + ", cutout=" + insets.getInsets(cutout)
+                + ", cutoutIgnoringVisibility=" + insets.getInsetsIgnoringVisibility(cutout);
+        Log.d("LibrarySearchWindow", event + " searchActive=" + librarySearchActive + " " + geometry
+                + ", libraryRoot=" + describeLibrarySearchView(libraryRoot)
+                + ", MainWindowViewport=" + describeLibrarySearchView(findViewById(R.id.MainWindowContent))
+                + ", flags=0x" + Integer.toHexString(attrs.flags)
+                + ", FLAG_FULLSCREEN=" + ((attrs.flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0)
+                + ", softInputMode=0x" + Integer.toHexString(attrs.softInputMode));
+    }
+
+    private static String describeLibrarySearchView(View view) {
+        if (view == null) return "unavailable";
+        int[] location = new int[2];
+        view.getLocationOnScreen(location);
+        return "[top=" + view.getTop() + ", translationY=" + view.getTranslationY()
+                + ", screenY=" + location[1] + ", height=" + view.getHeight() + "]";
     }
 
     private static boolean isImeVisible(WindowInsetsCompat insets) {

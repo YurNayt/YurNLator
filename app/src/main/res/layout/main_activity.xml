@@ -8,7 +8,7 @@
     android:fitsSystemWindows="false">
 
     <!-- The screens fill the window. Portrait navigation floats above their content. -->
-    <com.winlator.cmod.ui.MainWindowViewport
+    <FrameLayout
         android:id="@+id/MainWindowContent"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -71,7 +71,7 @@
             app:itemTextAppearanceActive="@style/BottomNavLabel"
             app:itemTextAppearanceInactive="@style/BottomNavLabel"
             app:menu="@menu/enhanced_bottom_navigation" />
-    </com.winlator.cmod.ui.MainWindowViewport>
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="310dp"

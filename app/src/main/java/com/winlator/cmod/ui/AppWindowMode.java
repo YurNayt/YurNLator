@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.preference.PreferenceManager;
 
+import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
 /** Controls the Android system bars for the emulator interface. */
@@ -72,11 +73,12 @@ public final class AppWindowMode {
     }
 
     public static void installContentInsets(View content, boolean extendIntoLandscapeCutout, boolean handleIme) {
-        installContentInsets(content, extendIntoLandscapeCutout, handleIme, insets -> false);
+        installContentInsets(content, extendIntoLandscapeCutout, handleIme, insets -> false, bottom -> {});
     }
 
     public static void installContentInsets(View content, boolean extendIntoLandscapeCutout, boolean handleIme,
-                                             Predicate<WindowInsetsCompat> suppressImePadding) {
+                                             Predicate<WindowInsetsCompat> passImeToContent,
+                                             IntConsumer onAppliedSystemBottom) {
         ViewCompat.setOnApplyWindowInsetsListener(content, new OnApplyWindowInsetsListener() {
             private Insets lastImeInsets = Insets.NONE;
 
@@ -91,18 +93,20 @@ public final class AppWindowMode {
                         && view.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     cutout = Insets.of(0, cutout.top, 0, cutout.bottom);
                 }
-                Insets imePadding = handleIme && suppressImePadding.test(insets) ? Insets.NONE : lastImeInsets;
-                Insets padding = Insets.max(imePadding, Insets.max(navigation, cutout));
+                boolean handleImeHere = handleIme && !passImeToContent.test(insets);
+                Insets systemPadding = Insets.max(navigation, cutout);
+                Insets padding = handleImeHere ? Insets.max(lastImeInsets, systemPadding) : systemPadding;
                 if (view.getPaddingLeft() != padding.left || view.getPaddingTop() != 0
                         || view.getPaddingRight() != padding.right || view.getPaddingBottom() != padding.bottom) {
                     view.setPadding(padding.left, 0, padding.right, padding.bottom);
                 }
+                onAppliedSystemBottom.accept(systemPadding.bottom);
 
                 int handled = WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars()
                         | WindowInsetsCompat.Type.displayCutout();
                 return new WindowInsetsCompat.Builder(insets)
                         .setDisplayCutout(null)
-                        .setInsets(handleIme ? handled | WindowInsetsCompat.Type.ime() : handled, Insets.NONE)
+                        .setInsets(handleImeHere ? handled | WindowInsetsCompat.Type.ime() : handled, Insets.NONE)
                         .setInsetsIgnoringVisibility(handled, Insets.NONE)
                         .build();
             }
