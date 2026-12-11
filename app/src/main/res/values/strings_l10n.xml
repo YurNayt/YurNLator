@@ -1288,4 +1288,7 @@
     <string name="yurn_crash_memory">Android closed the app because it ran out of memory</string>
     <string name="yurn_crash_show_report">Show report</string>
     <string name="yurn_crash_hide_report">Hide report</string>
+    <string name="yurn_resolution_manual">Manual</string>
+    <string name="yurn_resolution_custom_height">Custom height</string>
+    <string name="yurn_backup_failed">Could not back up saves.</string>
 </resources>

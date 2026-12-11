@@ -540,6 +540,43 @@ private fun WallpaperPreview() {
 }
 
 @Composable
+internal fun SettingChoiceRow(label: String, selected: String, supportingText: String? = null, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        color = Color.Transparent
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(settingFieldLabel(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    settingDisplayLabel(selected),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                SettingHint(SettingHints.of(label))
+                if (supportingText != null) {
+                    Text(
+                        supportingText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            GlossaryHelpIcon(label)
+            // Kept away from the arrow: taps meant for the list often hit "?".
+            Spacer(Modifier.width(26.dp))
+            Icon(Icons.Outlined.KeyboardArrowDown, null)
+        }
+    }
+}
+
+@Composable
 internal fun SettingChoice(
     label: String,
     selected: String,
@@ -554,41 +591,7 @@ internal fun SettingChoice(
     val displaySelected = settingChoiceSelected(label, selected)
     val displayEntries = settingChoiceEntries(label, entries)
     Column(Modifier.fillMaxWidth()) {
-        Box(Modifier.fillMaxWidth()) {
-            Surface(
-                onClick = { expanded = !inline || !expanded },
-                modifier = Modifier.fillMaxWidth(),
-                color = Color.Transparent
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(displayLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            settingDisplayLabel(displaySelected),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        SettingHint(SettingHints.of(label))
-                        if (supportingText != null) {
-                            Text(
-                                supportingText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    GlossaryHelpIcon(label)
-                    // Kept away from the arrow: taps meant for the list often hit "?".
-                    Spacer(Modifier.width(26.dp))
-                    Icon(Icons.Outlined.KeyboardArrowDown, null)
-                }
-            }
-        }
+        SettingChoiceRow(label, displaySelected, supportingText) { expanded = !inline || !expanded }
         if (inline) {
             AnimatedVisibility(visible = expanded) {
                 ChoiceList(

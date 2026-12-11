@@ -1288,4 +1288,7 @@
     <string name="yurn_crash_memory">Android закрыл приложение из-за нехватки памяти</string>
     <string name="yurn_crash_show_report">Показать отчёт</string>
     <string name="yurn_crash_hide_report">Скрыть отчёт</string>
+    <string name="yurn_resolution_manual">Вручную</string>
+    <string name="yurn_resolution_custom_height">Своя высота</string>
+    <string name="yurn_backup_failed">Не удалось сохранить резервную копию.</string>
 </resources>

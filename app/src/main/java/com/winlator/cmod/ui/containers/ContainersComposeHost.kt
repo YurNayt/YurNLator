@@ -297,21 +297,12 @@ private fun ContainerCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (container.configurationValid) {
-                    if (compact) {
-                        IconButton(onClick = { callbacks.onEdit(container.id) }) { Icon(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) }
-                        IconButton(onClick = { callbacks.onDuplicate(container.id) }) { Icon(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate)) }
-                    } else {
-                        ContainerAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit), Modifier.weight(1f)) { callbacks.onEdit(container.id) }
-                        ContainerAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate), Modifier.weight(1f)) { callbacks.onDuplicate(container.id) }
-                    }
+                    ContainerIconAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) { callbacks.onEdit(container.id) }
+                    ContainerIconAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate)) { callbacks.onDuplicate(container.id) }
                 }
-                if (compact) IconButton(onClick = { callbacks.onRemove(container.id) }) {
-                    Icon(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove))
-                } else ContainerAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove), Modifier.weight(1f)) {
-                    callbacks.onRemove(container.id)
-                }
-                if (container.configurationValid) IconButton(onClick = { callbacks.onInfo(container.id) }) {
-                    Icon(Icons.Outlined.Info, uiStr(R.string.l_ctr_container_info))
+                ContainerIconAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove)) { callbacks.onRemove(container.id) }
+                if (container.configurationValid) {
+                    ContainerIconAction(Icons.Outlined.Info, uiStr(R.string.l_ctr_container_info)) { callbacks.onInfo(container.id) }
                 }
             }
         }
@@ -319,29 +310,12 @@ private fun ContainerCard(
 }
 
 @Composable
-private fun ContainerAction(
+private fun ContainerIconAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    // Weighted, so a long label (Russian) shrinks with "…" instead of pushing the info button out.
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(9.dp),
-        color = androidx.compose.ui.graphics.Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, null, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        }
+    IconButton(onClick = onClick) {
+        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
