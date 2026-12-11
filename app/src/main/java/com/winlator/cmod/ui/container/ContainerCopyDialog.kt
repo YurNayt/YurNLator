@@ -34,12 +34,10 @@ internal fun ContainerCopyDialog(
     name: String,
     nameTaken: Boolean,
     copySaves: Boolean,
-    copyWindowsComponents: Boolean,
     copyExtraComponents: Boolean,
     copyShortcuts: Boolean,
     onNameChanged: (String) -> Unit,
     onCopySavesChanged: (Boolean) -> Unit,
-    onCopyWindowsComponentsChanged: (Boolean) -> Unit,
     onCopyExtraComponentsChanged: (Boolean) -> Unit,
     componentPreview: Result<ContainerComponentCopy.Plan>?,
     deselectedComponents: Set<String>,
@@ -70,10 +68,6 @@ internal fun ContainerCopyDialog(
                     }
                 }
                 CopyOption(uiStr(R.string.l_cc_saves), copySaves, onCopySavesChanged)
-                CopyOption(
-                    uiStr(R.string.l_lib_windows_components), copyWindowsComponents, onCopyWindowsComponentsChanged,
-                    description = uiStr(R.string.l_cc_components_on_first_launch)
-                )
                 CopyOption(uiStr(R.string.l_cc_extra_components), copyExtraComponents, onCopyExtraComponentsChanged,
                     description = uiStr(R.string.l_cc_extra_components_description))
                 if (copyExtraComponents) {

@@ -459,7 +459,6 @@
     <string name="l_cc_create">Create</string>
     <string name="l_cc_edit_settings">Edit settings</string>
     <string name="l_cc_saves">Saved games</string>
-    <string name="l_cc_components_on_first_launch">Selected components install on the first launch.</string>
     <string name="l_cc_extra_components">Additional Windows components</string>
     <string name="l_cc_extra_components_description">Reinstall selected supported packages into the clean prefix.</string>
     <string name="l_cc_components_checking">Checking installed components…</string>

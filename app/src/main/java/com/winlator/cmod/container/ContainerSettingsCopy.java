@@ -27,14 +27,9 @@ public final class ContainerSettingsCopy {
 
     private ContainerSettingsCopy() {}
 
-    public static JSONObject prepareForCopy(JSONObject source, JSONObject edited, String newName,
-                                            boolean copyWindowsComponents) throws JSONException {
-        JSONObject data = edited == null ? prepare(source, newName) : mergeEdited(source, edited, newName);
-        if (!copyWindowsComponents) {
-            data.remove("dxcomponents");
-            data.put("wincomponents", Container.DEFAULT_WINCOMPONENTS);
-        }
-        return data;
+    public static JSONObject prepareForCopy(JSONObject source, JSONObject edited, String newName)
+            throws JSONException {
+        return edited == null ? prepare(source, newName) : mergeEdited(source, edited, newName);
     }
 
     /** Keeps user-configured fields and extras, but assigns a fresh identity and prefix state. */

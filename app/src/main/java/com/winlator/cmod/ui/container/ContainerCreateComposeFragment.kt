@@ -104,7 +104,6 @@ class ContainerCreateComposeFragment : Fragment() {
                 }
                 var copyDraft by rememberSaveable(copyFromId) { mutableStateOf<String?>(null) }
                 var copySaves by rememberSaveable(copyFromId) { mutableStateOf(false) }
-                var copyWindowsComponents by rememberSaveable(copyFromId) { mutableStateOf(true) }
                 var copyExtraComponents by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var deselectedComponents by rememberSaveable(copyFromId) { mutableStateOf(arrayListOf<String>()) }
                 var copyShortcuts by rememberSaveable(copyFromId) { mutableStateOf(false) }
@@ -176,7 +175,7 @@ class ContainerCreateComposeFragment : Fragment() {
                     } else null
                     copyName = name
                     copyDraft = draft
-                    val attempt = copyCoordinator.start(copyFromId, name, draft, copySaves, copyWindowsComponents, plan, packages)
+                    val attempt = copyCoordinator.start(copyFromId, name, draft, copySaves, plan, packages)
                     showCopyDialog = true
                     when (attempt.disposition) {
                         ContainerCopyCoordinator.StartDisposition.STARTED -> operationId = attempt.operationId
@@ -216,8 +215,6 @@ class ContainerCreateComposeFragment : Fragment() {
                         nameTaken = nameTaken,
                         copySaves = copySaves,
                         onCopySavesChanged = { copySaves = it },
-                        copyWindowsComponents = copyWindowsComponents,
-                        onCopyWindowsComponentsChanged = { copyWindowsComponents = it },
                         copyExtraComponents = copyExtraComponents,
                         onCopyExtraComponentsChanged = { copyExtraComponents = it },
                         componentPreview = componentPreview,

@@ -51,7 +51,7 @@ class ContainerCopyCoordinator(context: Context) {
     val operations: StateFlow<List<Operation>> = mutableOperations.asStateFlow()
 
     fun start(sourceContainerId: Int, requestedName: String, editedSettings: String?,
-              copySaves: Boolean, copyWindowsComponents: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?,
+              copySaves: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?,
               componentPlan: ContainerComponentCopy.Plan?): StartAttempt {
         val name = requestedName.trim()
         if (name.isEmpty()) return StartAttempt(StartDisposition.INVALID_NAME, null)
@@ -66,7 +66,7 @@ class ContainerCopyCoordinator(context: Context) {
             )
             appendOperation(operation)
             val job = scope.launch(start = CoroutineStart.LAZY) {
-                runCopy(operation, editedSettings, copySaves, copyWindowsComponents, shortcutPlan, componentPlan)
+                runCopy(operation, editedSettings, copySaves, shortcutPlan, componentPlan)
             }
             jobs[operation.operationId] = job
             job.invokeOnCompletion { cause ->
@@ -110,7 +110,7 @@ class ContainerCopyCoordinator(context: Context) {
     }
 
     private suspend fun runCopy(operation: Operation, editedSettings: String?,
-                                copySaves: Boolean, copyWindowsComponents: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?,
+                                copySaves: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?,
                                 componentPlan: ContainerComponentCopy.Plan?) {
         try {
             val prepared = withContext(Dispatchers.IO) {
@@ -122,7 +122,7 @@ class ContainerCopyCoordinator(context: Context) {
                 val sourceSettings = JSONObject(sourceJson)
                 if (!sourceSettings.has("wineVersion")) sourceSettings.put("wineVersion", source.wineVersion)
                 val data = ContainerSettingsCopy.prepareForCopy(
-                    sourceSettings, editedSettings?.let { JSONObject(it) }, operation.name, copyWindowsComponents
+                    sourceSettings, editedSettings?.let { JSONObject(it) }, operation.name
                 )
                 val contents = ContentsManager(appContext).apply { syncContents() }
                 Triple(manager, data, contents)

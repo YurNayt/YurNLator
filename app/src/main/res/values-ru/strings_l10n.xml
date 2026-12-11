@@ -459,7 +459,6 @@
     <string name="l_cc_create">Создать</string>
     <string name="l_cc_edit_settings">Редактировать настройки</string>
     <string name="l_cc_saves">Сохранения</string>
-    <string name="l_cc_components_on_first_launch">Выбранные компоненты установятся при первом запуске.</string>
     <string name="l_cc_extra_components">Дополнительные компоненты Windows</string>
     <string name="l_cc_extra_components_description">Переустановить выбранные поддерживаемые пакеты в чистый префикс.</string>
     <string name="l_cc_components_checking">Проверяем установленные компоненты…</string>
