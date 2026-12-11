@@ -6,6 +6,7 @@ import android.util.Log;
 
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.StringUtils;
+import com.winlator.cmod.session.ProgramDllOverrides;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -388,6 +389,7 @@ public class Shortcut {
             File targetDirectory = newShortcutFile.getParentFile();
             if (targetDirectory == null || !targetDirectory.isDirectory()) return false;
 
+            String dllRules = ProgramDllOverrides.forClone(this);
             ArrayList<String> lines = FileUtils.readLines(this.file);
             StringBuilder updatedContent = new StringBuilder();
             boolean containerIdFound = false;
@@ -442,6 +444,9 @@ public class Shortcut {
                         currentExtraDataSectionIndex = lineIndex;
                     }
                     updatedContent.append(line).append('\n');
+                    if (section.equals("Extra Data") && lineIndex == lastExtraDataSectionIndex && dllRules != null) {
+                        updatedContent.append(ProgramDllOverrides.KEY).append('=').append(dllRules).append('\n');
+                    }
                     if (section.equals("Extra Data") && !copyMarkerWritten) {
                         updatedContent.append(CREATED_AS_COPY).append("=1\n");
                         copyMarkerWritten = true;
@@ -465,7 +470,8 @@ public class Shortcut {
                             updatedContent.append("uuid=").append(newUuid).append('\n');
                             uuidWritten = true;
                         }
-                    } else if (key.equals("customCoverArtPath") || key.equals(CREATED_AS_COPY)) {
+                    } else if (key.equals("customCoverArtPath") || key.equals(CREATED_AS_COPY)
+                            || key.equals(ProgramDllOverrides.KEY) || key.equals(ProgramDllOverrides.APPLIED)) {
                         continue;
                     } else if (key.equals(WINE_VERSION)) {
                         String value = line.substring(separator + 1);
@@ -505,6 +511,9 @@ public class Shortcut {
                         .append("uuid=").append(newUuid).append('\n')
                         .append(CREATED_AS_COPY).append("=1\n")
                         .append(WINE_VERSION).append('=').append(container.getWineVersion()).append('\n');
+                if (dllRules != null) {
+                    updatedContent.append(ProgramDllOverrides.KEY).append('=').append(dllRules).append('\n');
+                }
                 recordIdWritten = true;
                 uuidWritten = true;
                 wineVersionWritten = true;

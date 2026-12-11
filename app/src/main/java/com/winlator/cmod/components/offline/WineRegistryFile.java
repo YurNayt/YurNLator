@@ -272,6 +272,20 @@ public final class WineRegistryFile {
         return out;
     }
 
+    /** Named string values from one resolved key, without changing the file. */
+    public Map<String, String> stringValues(String key) {
+        Map<String, String> values = new java.util.LinkedHashMap<>();
+        Section s = section(key);
+        if (s == null) return values;
+        for (String line : s.body) {
+            String name = valueName(line);
+            if (name == null || name.isEmpty()) continue;
+            String value = stringOf(line);
+            if (value != null) values.put(name, value);
+        }
+        return values;
+    }
+
     /** Every key in the file, as written. */
     public List<String> keys() {
         List<String> out = new ArrayList<>();
