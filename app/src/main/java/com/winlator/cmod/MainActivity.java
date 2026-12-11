@@ -597,7 +597,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) updateSystemBars();
+        if (hasFocus && !librarySearchActive) updateSystemBars();
     }
 
     public void setDetailMode(boolean detail) {

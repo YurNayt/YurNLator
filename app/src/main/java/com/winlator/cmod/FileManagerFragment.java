@@ -36,6 +36,7 @@ import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -164,10 +165,11 @@ public class FileManagerFragment extends Fragment {
         browserDivider = view.findViewById(R.id.FileManagerDivider);
         storageCard = view.findViewById(R.id.FileManagerStorageCard);
         locations = new FileManagerLocations(requireContext());
-        LinearLayout content = view.findViewById(R.id.FileManagerContent);
-        content.addView(locations.getHomeView(), new LinearLayout.LayoutParams(
-                (LinearLayout.LayoutParams) recyclerView.getLayoutParams()));
-        ((FrameLayout) view).addView(locations.getPickerView(), new FrameLayout.LayoutParams(0, 0));
+        FrameLayout root = (FrameLayout) view;
+        // The landscape file pane is weighted. Keep Compose's scrollable home outside that measure pass.
+        root.addView(locations.getHomeView(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(locations.getPickerView(), new FrameLayout.LayoutParams(0, 0));
 
         upButton = view.findViewById(R.id.BTUpDir);
         if (upButton != null) {
@@ -356,6 +358,10 @@ public class FileManagerFragment extends Fragment {
     }
 
     private View createDriveOptionRow(String titleText, String subtitleText, boolean selected, Runnable action) {
+        return createDriveOptionRow(titleText, subtitleText, selected, 0, action);
+    }
+
+    private View createDriveOptionRow(String titleText, String subtitleText, boolean selected, int iconRes, Runnable action) {
         LinearLayout row = new LinearLayout(requireContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -365,6 +371,15 @@ public class FileManagerFragment extends Fragment {
         row.setFocusable(true);
         if (selected) {
             row.setBackground(roundedBackground(WinlatorLegacyTheme.surfaceVariant(requireContext()), 11));
+        }
+
+        if (iconRes != 0) {
+            ImageView icon = new ImageView(requireContext());
+            icon.setImageResource(iconRes);
+            icon.setImageTintList(ColorStateList.valueOf(WinlatorLegacyTheme.onSurface(requireContext())));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+            iconParams.setMarginEnd(dp(10));
+            row.addView(icon, iconParams);
         }
 
         LinearLayout labels = new LinearLayout(requireContext());
@@ -571,10 +586,6 @@ public class FileManagerFragment extends Fragment {
             }
         }
         locations.showHome(isLandscape(), drives, favoriteLocation(), external, scanLocation(), this::leaveFileManager,
-                () -> {
-                    openDrive(storage, storage);
-                    if (currentDir != null) openFileSearch();
-                },
                 this::chooseFavoriteFolder, () -> {
             removeFavoriteFolder();
             showLocations();
@@ -604,7 +615,7 @@ public class FileManagerFragment extends Fragment {
         FileManagerLocations.Location favorite = favoriteLocation();
         if (favorite != null) {
             rows.addView(createDriveOptionRow(UiStrings.get(R.string.l_fm_favorite_folder), favorite.getTitle(),
-                    samePath(currentDir, new File(favorite.getDetail())), favorite.getOpen()));
+                    samePath(currentDir, new File(favorite.getDetail())), R.drawable.ui_ic_favorite, favorite.getOpen()));
         }
 
         // Same letters as a new container's drives: D: = Download, F: = the whole internal storage.
@@ -767,17 +778,31 @@ public class FileManagerFragment extends Fragment {
     }
 
     private void installFileSearch(View view) {
-        View searchButton = view.findViewById(R.id.BTFileSearch);
+        ImageButton searchButton = view.findViewById(R.id.BTFileSearch);
+        Context context = requireContext();
+        int foreground = WinlatorLegacyTheme.onSurface(context);
+        int surface = WinlatorLegacyTheme.surface(context);
+        GradientDrawable button = roundedBackground(surface, 12);
+        button.setStroke(dp(1), WinlatorLegacyTheme.onSurfaceVariant(context));
+        searchButton.setBackground(new android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(withAlpha(foreground, 34)), button, null));
+        searchButton.setImageTintList(ColorStateList.valueOf(foreground));
         searchButton.setOnClickListener(v -> {
             if (!closeFileSearch(true)) openFileSearch();
         });
 
-        Context context = requireContext();
         searchPanel = new LinearLayout(context);
         searchPanel.setOrientation(LinearLayout.VERTICAL);
         searchPanel.setVisibility(View.GONE);
         searchField = new EditText(context);
         searchField.setSingleLine(true);
+        searchField.setTextColor(foreground);
+        searchField.setHintTextColor(WinlatorLegacyTheme.onSurfaceVariant(context));
+        GradientDrawable field = roundedBackground(surface, 12);
+        field.setStroke(dp(1), WinlatorLegacyTheme.outlineVariant(context));
+        searchField.setBackground(field);
+        searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
+        searchField.setMinHeight(dp(44));
         searchField.setHint(R.string.l_fm_search_hint);
         searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH
                 | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);

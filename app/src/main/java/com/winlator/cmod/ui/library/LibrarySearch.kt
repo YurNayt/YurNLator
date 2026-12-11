@@ -1,46 +1,39 @@
 package com.winlator.cmod.ui.library
 
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.PopupWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.uiStr
-import com.winlator.cmod.ui.theme.WinlatorThemeManager
-import com.winlator.cmod.ui.theme.WinlatorThemeType
+import com.winlator.cmod.ui.UiStrings
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme
+import kotlin.math.roundToInt
 
 internal class LibrarySearchState(private val onActiveChanged: (Boolean) -> Unit) {
     var active by mutableStateOf(false)
         private set
     var text by mutableStateOf("")
-    private var keyboardWasVisible = false
-    var onClosed: Runnable? = null
 
     fun open() {
         if (active) return
@@ -52,97 +45,106 @@ internal class LibrarySearchState(private val onActiveChanged: (Boolean) -> Unit
         if (!active) return false
         active = false
         text = ""
-        keyboardWasVisible = false
         onActiveChanged(false)
-        onClosed?.run()
         return true
-    }
-
-    fun onKeyboardVisibilityChanged(visible: Boolean) {
-        if (!active) return
-        if (!visible && keyboardWasVisible) close()
-        else keyboardWasVisible = visible
     }
 }
 
+/** Gives the keyboard a window of its own while keeping the existing library and its scroll state in place. */
 @Composable
 internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchState) {
-    DisposableEffect(activity, search) {
-        val window = activity.window
-        val decor = window.decorView
-        // MainWindowContent consumes the IME inset before Compose. Read it on the decor,
-        // so Back intercepted by the keyboard still closes this same search session.
-        var statusBarIntruded = false
+    val configuration = LocalConfiguration.current
+    val availableWidth = configuration.screenWidthDp
+    val orientation = configuration.orientation
+    DisposableEffect(activity, search, availableWidth, orientation) {
+        val decor = activity.window.decorView
+        fun dp(value: Int) = (value * activity.resources.displayMetrics.density).roundToInt()
+        val foreground = WinlatorLegacyTheme.onSurface(activity)
+        val secondary = WinlatorLegacyTheme.onSurfaceVariant(activity)
+        val input = EditText(activity).apply {
+            setSingleLine(true)
+            setText(search.text)
+            setSelection(length())
+            hint = UiStrings.get(R.string.l_sc_search_games)
+            setTextColor(foreground)
+            setHintTextColor(secondary)
+            background = null
+            setPadding(dp(6), 0, dp(6), 0)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        }
+        fun icon(drawable: Int, description: CharSequence, action: () -> Unit) = ImageButton(activity).apply {
+            setImageResource(drawable)
+            setColorFilter(foreground)
+            contentDescription = description
+            background = null
+            setOnClickListener { action() }
+        }
+        val close = icon(R.drawable.ui_ic_back, UiStrings.get(R.string.l_lib_back)) { search.close() }
+        val clear = icon(android.R.drawable.ic_menu_close_clear_cancel,
+            activity.getText(androidx.appcompat.R.string.abc_searchview_description_clear)) { input.setText("") }
+        val row = LinearLayout(activity).apply {
+            this.orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(WinlatorLegacyTheme.surface(activity))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), secondary)
+            }
+            addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(input, LinearLayout.LayoutParams(0, dp(52), 1f))
+            addView(clear, LinearLayout.LayoutParams(dp(48), dp(48)))
+        }
+
+        val popup = PopupWindow(row, dp((availableWidth - 24).coerceIn(1, 520)),
+            ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            elevation = dp(8).toFloat()
+            inputMethodMode = PopupWindow.INPUT_METHOD_NEEDED
+            val adjustment = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+            else WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            softInputMode = adjustment or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setTouchModal(false)
+            setOnDismissListener { search.close() }
+        }
+
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                search.text = s?.toString().orEmpty()
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        }
+        input.addTextChangedListener(watcher)
+        input.setOnEditorActionListener { _, action, _ -> action == EditorInfo.IME_ACTION_SEARCH }
+        val keyboard = activity.getSystemService(InputMethodManager::class.java)
+        var keyboardWasVisible = false
         val observer = ViewTreeObserver.OnPreDrawListener {
-            if (decor.hasWindowFocus()) {
-                ViewCompat.getRootWindowInsets(decor)?.let { insets ->
+            if (row.hasWindowFocus()) {
+                ViewCompat.getRootWindowInsets(row)?.let { insets ->
                     val ime = WindowInsetsCompat.Type.ime()
-                    val imeVisible = insets.isVisible(ime) || insets.getInsets(ime).bottom > 0
-                    val statusBars = WindowInsetsCompat.Type.statusBars()
-                    val topInsetAppeared = imeVisible && insets.isVisible(statusBars) &&
-                        insets.getInsets(statusBars).top > 0
-                    if (topInsetAppeared && !statusBarIntruded) {
-                        WindowCompat.getInsetsController(window, decor).hide(statusBars)
-                    }
-                    statusBarIntruded = topInsetAppeared
-                    search.onKeyboardVisibilityChanged(imeVisible)
+                    val visible = insets.isVisible(ime) || insets.getInsets(ime).bottom > 0
+                    if (!visible && keyboardWasVisible) search.close()
+                    keyboardWasVisible = visible
                 }
             }
             true
         }
-        decor.viewTreeObserver.addOnPreDrawListener(observer)
+        input.requestFocus()
+        popup.showAtLocation(decor, Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0, dp(6))
+        row.viewTreeObserver.addOnPreDrawListener(observer)
+        input.post {
+            if (popup.isShowing) keyboard?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+        }
+
         onDispose {
-            if (decor.viewTreeObserver.isAlive) decor.viewTreeObserver.removeOnPreDrawListener(observer)
-            search.close()
+            input.removeTextChangedListener(watcher)
+            if (row.viewTreeObserver.isAlive) row.viewTreeObserver.removeOnPreDrawListener(observer)
+            popup.setOnDismissListener(null)
+            if (popup.isShowing) {
+                keyboard?.hideSoftInputFromWindow(input.windowToken, 0)
+                popup.dismiss()
+            }
         }
     }
-}
-
-@Composable
-internal fun LibrarySearchField(search: LibrarySearchState, modifier: Modifier) {
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(focusRequester) {
-        focusRequester.requestFocus()
-        keyboard?.show()
-    }
-
-    val colors = MaterialTheme.colorScheme
-    val white = WinlatorThemeManager.currentTheme() == WinlatorThemeType.WHITE
-    val foreground = if (white) Color.Black else colors.onSurface
-    val hint = if (white) Color(0xFF424242) else colors.onSurfaceVariant
-    OutlinedTextField(
-        value = search.text,
-        onValueChange = { search.text = it },
-        modifier = modifier.focusRequester(focusRequester),
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        // Filtering is live. Keep the query active when the IME's Search key is pressed.
-        keyboardActions = KeyboardActions(onSearch = { }),
-        placeholder = { Text(uiStr(R.string.l_sc_search_games)) },
-        leadingIcon = {
-            IconButton(onClick = { search.close() }) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_lib_back))
-            }
-        },
-        trailingIcon = {
-            if (search.text.isNotEmpty()) {
-                IconButton(onClick = { search.text = "" }) {
-                    Icon(Icons.Outlined.Close, stringResource(androidx.appcompat.R.string.abc_searchview_description_clear))
-                }
-            }
-        },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = colors.surface,
-            unfocusedContainerColor = colors.surface,
-            focusedTextColor = foreground,
-            unfocusedTextColor = foreground,
-            focusedPlaceholderColor = hint,
-            unfocusedPlaceholderColor = hint,
-            focusedLeadingIconColor = foreground,
-            unfocusedLeadingIconColor = foreground,
-            focusedTrailingIconColor = foreground,
-            unfocusedTrailingIconColor = foreground,
-        )
-    )
 }

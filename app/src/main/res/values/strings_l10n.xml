@@ -1268,7 +1268,7 @@
     <string name="l_fm_remove_favorite_folder">Remove favorite folder</string>
     <string name="l_fm_folder_picker_unavailable">System folder picker unavailable</string>
     <string name="l_fm_search">Search files</string>
-    <string name="l_fm_search_hint">Search this folder and subfolders</string>
+    <string name="l_fm_search_hint">Search files in this folder</string>
     <string name="l_fm_searching">Searching…</string>
     <string name="l_fm_search_empty">No matching files or folders</string>
     <string name="l_fm_search_count">Results: %1$d</string>

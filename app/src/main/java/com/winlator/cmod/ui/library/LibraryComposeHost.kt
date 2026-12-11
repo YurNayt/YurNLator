@@ -101,12 +101,6 @@ class LibraryComposeController internal constructor(
         return true
     }
 
-    fun isSearchActive(): Boolean = search.active
-    fun setSearchText(text: String) {
-        if (search.active) search.text = text
-    }
-    fun setOnSearchClosed(listener: Runnable?) { search.onClosed = listener }
-
     internal val selectedItemId: String?
         get() {
             val current = items.value.firstOrNull { it.shortcutPath == selectedShortcutPath.value }
