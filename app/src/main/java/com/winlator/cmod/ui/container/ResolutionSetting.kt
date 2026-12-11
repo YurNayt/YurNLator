@@ -4,9 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,13 +17,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -33,20 +36,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.MotionSheet
+import com.winlator.cmod.ui.components.selectionTileBorder
 import com.winlator.cmod.ui.settings.SettingChoiceRow
 import com.winlator.cmod.ui.settings.normalizeResolution
+import com.winlator.cmod.ui.settings.rememberEditorLandscape
 import com.winlator.cmod.ui.uiStr
 import kotlin.math.roundToInt
 
@@ -91,7 +95,6 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
     var width by rememberSaveable(value) { mutableStateOf(initialWidth) }
     var height by rememberSaveable(value) { mutableStateOf(initialHeight) }
     var mode by rememberSaveable(value) { mutableStateOf(existingAspect) }
-    var customHeight by rememberSaveable(value) { mutableStateOf(initialHeight.toIntOrNull() !in presetHeights) }
     val widthPx = width.toIntOrNull()
     val heightPx = height.toIntOrNull()
     val valid = widthPx != null && widthPx in validPixels && heightPx != null && heightPx in validPixels
@@ -104,10 +107,31 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         }
     }
 
-    val heightFocus = remember { FocusRequester() }
+    val landscape = rememberEditorLandscape()
+    val onAspect: (Aspect) -> Unit = { aspect ->
+        mode = aspect
+        if (aspect != Aspect.CUSTOM) setHeight(heightPx?.takeIf { it in validPixels }?.toString() ?: "720")
+    }
+    val onWidth: (String) -> Unit = { input ->
+        width = input.filter(Char::isDigit).take(5)
+        val edited = width.toIntOrNull()
+        if (mode != Aspect.CUSTOM && edited != null &&
+            (heightPx == null || edited != mode.widthAt(heightPx, displayAspect))) {
+            mode = Aspect.CUSTOM
+        }
+    }
+    val onHeight: (String) -> Unit = { setHeight(it.filter(Char::isDigit).take(5)) }
+    val apply: () -> Unit = {
+        if (valid) {
+            onApply("${widthPx}x${heightPx}")
+            open = false
+        }
+    }
+
     val scroll = rememberScrollState()
     MotionSheet(
         onDismissRequest = { open = false },
+        fillWindowWidth = landscape,
         showCloseButtonInBottomSheet = true,
         swipeDismissAtTop = { !scroll.canScrollBackward },
         header = {
@@ -115,120 +139,167 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
                 style = MaterialTheme.typography.titleLarge)
         }
     ) { _ ->
-        Column(
-            Modifier.weight(1f, fill = false).fillMaxWidth().imePadding().verticalScroll(scroll).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        val body = Modifier.weight(1f, fill = false).fillMaxWidth()
+            .imePadding().verticalScroll(scroll).padding(16.dp)
+        if (landscape) {
+            Row(body, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AspectOptions(mode, displayAspect, vertical = true, modifier = Modifier.weight(1f), onSelect = onAspect)
+                Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PixelField(width, onWidth, uiStr(R.string.width), Modifier.fillMaxWidth())
+                    PixelField(height, onHeight, uiStr(R.string.height), Modifier.fillMaxWidth())
+                    if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = true) { setHeight(it.toString()) }
+                    Button(onClick = apply, enabled = valid, modifier = Modifier.align(Alignment.End)) {
+                        Text(uiStr(R.string.l_qm_apply))
+                    }
+                }
+            }
+        } else {
+            Column(body, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AspectOptions(mode, displayAspect, vertical = false, modifier = Modifier.fillMaxWidth(), onSelect = onAspect)
                 Row(
-                    Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup().padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    for ((option, label) in listOf(
-                        Aspect.DISPLAY to uiStr(R.string.yurn_display_aspect),
-                        Aspect.WIDE to "16:9",
-                        Aspect.CLASSIC to "4:3",
-                        Aspect.CUSTOM to uiStr(R.string.yurn_resolution_manual)
-                    )) {
-                        AspectTile(
-                            label, option.ratio(displayAspect), mode == option,
-                            Modifier.weight(1f).fillMaxHeight()
-                        ) {
-                            mode = option
-                            if (option != Aspect.CUSTOM) {
-                                setHeight(heightPx?.takeIf { it in validPixels }?.toString() ?: "720")
-                                customHeight = height.toIntOrNull() !in presetHeights
-                            }
-                        }
-                    }
+                    PixelField(width, onWidth, uiStr(R.string.width), Modifier.weight(1f))
+                    Text("×", style = MaterialTheme.typography.titleMedium)
+                    PixelField(height, onHeight, uiStr(R.string.height), Modifier.weight(1f))
+                }
+                if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = false) { setHeight(it.toString()) }
+                Button(onClick = apply, enabled = valid, modifier = Modifier.fillMaxWidth()) {
+                    Text(uiStr(R.string.l_qm_apply))
                 }
             }
-
-            val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    width, onValueChange = { input ->
-                        width = input.filter(Char::isDigit).take(5)
-                        val edited = width.toIntOrNull()
-                        if (mode != Aspect.CUSTOM && edited != null &&
-                            (heightPx == null || edited != mode.widthAt(heightPx, displayAspect))) {
-                            mode = Aspect.CUSTOM
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = { Text(uiStr(R.string.width)) }, singleLine = true, keyboardOptions = keyboard
-                )
-                Text("×", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
-                    height, onValueChange = { input ->
-                        setHeight(input.filter(Char::isDigit).take(5))
-                        customHeight = true
-                    },
-                    modifier = Modifier.weight(1f).focusRequester(heightFocus),
-                    label = { Text(uiStr(R.string.height)) }, singleLine = true, keyboardOptions = keyboard
-                )
-            }
-
-            if (mode != Aspect.CUSTOM) {
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        for (preset in presetHeights) {
-                            FilterChip(selected = !customHeight && heightPx == preset, onClick = {
-                                setHeight(preset.toString())
-                                customHeight = false
-                            }, label = { Text("${preset}p") })
-                        }
-                        FilterChip(selected = customHeight, onClick = {
-                            customHeight = true
-                            heightFocus.requestFocus()
-                        }, label = { Text(uiStr(R.string.yurn_resolution_custom_height)) })
-                    }
-                }
-            }
-            Button(onClick = {
-                if (valid) {
-                    onApply("${widthPx}x${heightPx}")
-                    open = false
-                }
-            }, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text(uiStr(R.string.l_qm_apply)) }
         }
     }
 }
 
 @Composable
-private fun AspectTile(label: String, ratio: Double?, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun PixelField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier) {
+    OutlinedTextField(
+        value, onValueChange = onChange, modifier = modifier, label = { Text(label) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+    )
+}
+
+@Composable
+private fun AspectOptions(selected: Aspect, displayAspect: Double, vertical: Boolean, modifier: Modifier,
+                          onSelect: (Aspect) -> Unit) {
+    val options = listOf(
+        Aspect.DISPLAY to uiStr(R.string.yurn_display_aspect),
+        Aspect.WIDE to "16:9",
+        Aspect.CLASSIC to "4:3",
+        Aspect.CUSTOM to uiStr(R.string.yurn_resolution_manual)
+    )
+    Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        if (vertical) {
+            Column(Modifier.selectableGroup().padding(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for ((option, label) in options) {
+                    AspectTile(label, option.ratio(displayAspect), selected == option, Modifier.fillMaxWidth(), compact = true) {
+                        onSelect(option)
+                    }
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup().padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                for ((option, label) in options) {
+                    AspectTile(label, option.ratio(displayAspect), selected == option, Modifier.weight(1f).fillMaxHeight(),
+                        compact = false) { onSelect(option) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetOptions(height: Int?, grid: Boolean, onSelect: (Int) -> Unit) {
+    if (grid) {
+        BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
+            val columns = (maxWidth.value / 70f).toInt().coerceIn(2, 5)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (presets in presetHeights.chunked(columns)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (preset in presets) {
+                            PresetTile(preset, height == preset, Modifier.weight(1f)) { onSelect(preset) }
+                        }
+                        repeat(columns - presets.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            for (preset in presetHeights) {
+                PresetTile(preset, height == preset, Modifier.width(64.dp)) { onSelect(preset) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetTile(height: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        selected = selected, onClick = onClick, modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) colors.secondaryContainer else colors.surface,
+        border = colors.selectionTileBorder(selected)
+    ) {
+        Box(Modifier.heightIn(min = 40.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            Text("${height}p", style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurface, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun AspectTile(label: String, ratio: Double?, selected: Boolean, modifier: Modifier, compact: Boolean,
+                       onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val foreground = if (selected) colors.primary else colors.onSurfaceVariant
+    val graphic: @Composable () -> Unit = {
+        Canvas(Modifier.size(if (compact) 28.dp else 40.dp, if (compact) 17.dp else 23.dp)) {
+            val stroke = 1.5.dp.toPx()
+            val innerHeight = size.height - 4 * stroke
+            val innerWidth = ((ratio ?: 2.0) * innerHeight).toFloat().coerceAtMost(size.width - 4 * stroke)
+            drawRoundRect(foreground, topLeft = Offset(stroke, stroke),
+                size = Size(size.width - 2 * stroke, size.height - 2 * stroke),
+                cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(stroke))
+            drawRoundRect(foreground.copy(alpha = 0.4f),
+                topLeft = Offset((size.width - innerWidth) / 2, (size.height - innerHeight) / 2),
+                size = Size(innerWidth, innerHeight), cornerRadius = CornerRadius(2.dp.toPx()))
+        }
+    }
     Surface(
         selected = selected, onClick = onClick, modifier = modifier,
         shape = RoundedCornerShape(10.dp),
         color = if (selected) colors.primaryContainer else colors.surfaceVariant,
         border = if (selected) BorderStroke(1.dp, colors.primary) else null
     ) {
-        Column(
-            Modifier.heightIn(min = 70.dp).padding(horizontal = 4.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
-        ) {
-            Canvas(Modifier.size(40.dp, 23.dp)) {
-                val stroke = 1.5.dp.toPx()
-                val innerHeight = size.height - 4 * stroke
-                val innerWidth = ((ratio ?: 2.0) * innerHeight).toFloat().coerceAtMost(size.width - 4 * stroke)
-                drawRoundRect(foreground, topLeft = Offset(stroke, stroke),
-                    size = Size(size.width - 2 * stroke, size.height - 2 * stroke),
-                    cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(stroke))
-                drawRoundRect(foreground.copy(alpha = 0.4f),
-                    topLeft = Offset((size.width - innerWidth) / 2, (size.height - innerHeight) / 2),
-                    size = Size(innerWidth, innerHeight), cornerRadius = CornerRadius(2.dp.toPx()))
+        if (compact) {
+            Row(
+                Modifier.heightIn(min = 42.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                graphic()
+                Text(label, color = foreground, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
             }
-            Text(label, color = foreground, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+        } else {
+            Column(
+                Modifier.heightIn(min = 70.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
+            ) {
+                graphic()
+                Text(label, color = foreground, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }
