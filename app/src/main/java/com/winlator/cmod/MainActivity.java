@@ -157,8 +157,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
 
         setContentView(R.layout.main_activity);
-        AppWindowMode.installContentInsets(findViewById(R.id.MainWindowContent), true, true,
+        View windowContent = findViewById(R.id.MainWindowContent);
+        AppWindowMode.installContentInsets(windowContent, true, true,
                 this::passLibraryImeInsets, librarySystemBottomInset::setValue);
+        AppWindowMode.installStatusBarRestoreAfterImeAnimation(getWindow(), windowContent, this::isPortraitLibrary);
 
         drawerLayout = findViewById(R.id.DrawerLayout);
         navigationView = findViewById(R.id.NavigationView);
@@ -576,7 +578,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     public void updateSystemBars() {
-        if (librarySearchFullscreen) {
+        if (librarySearchFullscreen && AppWindowMode.isFullscreen(this)) {
             keepLibraryStatusBarHidden();
         } else {
             AppWindowMode.applyEdgeToEdge(getWindow());
@@ -591,15 +593,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if ((getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) == 0) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         }
-        androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
-                .hide(WindowInsetsCompat.Type.statusBars());
+        AppWindowMode.hideStatusBar(getWindow());
     }
 
     public void setLibrarySearchActive(boolean active) {
         if (librarySearchActive == active) return;
         librarySearchActive = active;
         View decor = getWindow().getDecorView();
-        if (active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && AppWindowMode.isFullscreen(this)) {
             librarySearchFullscreen = true;
             keepLibraryStatusBarHidden();
         }
@@ -658,6 +659,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             updateSystemBars();
             if (BuildConfig.DEV_FEATURES) logLibrarySearchWindow("fullscreen-restored", insets);
         }
+        if (isPortraitLibrary()) AppWindowMode.reapplyStatusBarHiding(getWindow());
     }
 
     private void logLibrarySearchWindow(String event, WindowInsetsCompat insets) {
@@ -698,7 +700,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) updateSystemBars();
+        if (hasFocus) {
+            updateSystemBars();
+            if (isPortraitLibrary()) AppWindowMode.reapplyStatusBarHiding(getWindow());
+        }
     }
 
     public void setDetailMode(boolean detail) {

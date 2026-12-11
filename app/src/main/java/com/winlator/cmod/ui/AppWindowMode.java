@@ -12,10 +12,13 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsAnimationCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.preference.PreferenceManager;
 
+import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 
@@ -56,12 +59,45 @@ public final class AppWindowMode {
 
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        controller.hide(WindowInsetsCompat.Type.statusBars());
         if (fullscreen) {
+            hideStatusBar(window);
             controller.hide(WindowInsetsCompat.Type.navigationBars());
         } else {
             controller.show(WindowInsetsCompat.Type.navigationBars());
         }
+    }
+
+    public static void hideStatusBar(Window window) {
+        if (!isFullscreen(window.getContext())) return;
+        WindowCompat.getInsetsController(window, window.getDecorView()).hide(WindowInsetsCompat.Type.statusBars());
+    }
+
+    public static void reapplyStatusBarHiding(Window window) {
+        if (!isFullscreen(window.getContext())) return;
+        View decor = window.getDecorView();
+        // Let the window and IME finish their flag changes before reasserting status-bar visibility.
+        decor.postOnAnimation(() -> {
+            if (decor.isAttachedToWindow() && decor.hasWindowFocus()) hideStatusBar(window);
+        });
+    }
+
+    public static void installStatusBarRestoreAfterImeAnimation(Window window, View content, BooleanSupplier shouldRestore) {
+        ViewCompat.setWindowInsetsAnimationCallback(content,
+                new WindowInsetsAnimationCompat.Callback(WindowInsetsAnimationCompat.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                    @Override
+                    public WindowInsetsCompat onProgress(WindowInsetsCompat insets,
+                                                         List<WindowInsetsAnimationCompat> runningAnimations) {
+                        return insets;
+                    }
+
+                    @Override
+                    public void onEnd(WindowInsetsAnimationCompat animation) {
+                        int ime = WindowInsetsCompat.Type.ime();
+                        if ((animation.getTypeMask() & ime) == 0 || !shouldRestore.getAsBoolean()) return;
+                        WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(window.getDecorView());
+                        if (insets != null && !insets.isVisible(ime)) reapplyStatusBarHiding(window);
+                    }
+                });
     }
 
     public static void installContentInsets(View content) {

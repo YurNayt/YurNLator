@@ -34,6 +34,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.AppWindowMode
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.WinlatorThemeType
@@ -115,7 +116,7 @@ internal fun LibrarySearchWindow(activity: MainActivity, search: LibrarySearchSt
                     val topInsetAppeared = imeVisible && insets.isVisible(statusBars) &&
                         insets.getInsets(statusBars).top > 0
                     if (topInsetAppeared && !statusBarIntruded) {
-                        WindowCompat.getInsetsController(window, decor).hide(statusBars)
+                        AppWindowMode.hideStatusBar(window)
                     }
                     statusBarIntruded = topInsetAppeared
                 }
