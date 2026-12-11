@@ -217,9 +217,10 @@ public class ContainerManager {
                                                                       ContentsManager contentsManager,
                                                                       int savesFromId,
                                                                       ContainerShortcutCopy.Plan shortcutPlan,
+                                                                      ContainerComponentCopy.Plan componentPlan,
                                                                       Callback<ContainerCreationResult> callback) {
         final Handler handler = new Handler(Looper.getMainLooper());
-        final ContainerCreationHandle handle = new ContainerCreationHandle(savesFromId, shortcutPlan);
+        final ContainerCreationHandle handle = new ContainerCreationHandle(savesFromId, shortcutPlan, componentPlan);
         Thread worker = new Thread(() -> {
             Container created = null;
             ContainerCreationStatus status;
@@ -242,12 +243,17 @@ public class ContainerManager {
 
     public enum ContainerCreationStatus {
         CREATED, CREATED_WITHOUT_SAVES, NAME_TAKEN, SOURCE_ACTIVE, NO_SPACE,
-        SAVES_FAILED, SHORTCUTS_FAILED, SHORTCUT_PLAN_CHANGED, FAILED, CANCELLED
+        SAVES_FAILED, SHORTCUTS_FAILED, COMPONENTS_FAILED, SHORTCUT_PLAN_CHANGED, FAILED, CANCELLED
     }
 
     private boolean copyStagedData(Container staged, ContainerCreationHandle handle) {
-        int sourceId = handle.shortcutPlan != null ? handle.shortcutPlan.getSourceId() : handle.savesFromId;
+        int sourceId = handle.shortcutPlan != null ? handle.shortcutPlan.getSourceId()
+                : handle.componentPlan != null ? handle.componentPlan.getSourceId() : handle.savesFromId;
         if (sourceId == 0) return true;
+        if (handle.savesFromId != 0 && handle.savesFromId != sourceId
+                || handle.shortcutPlan != null && handle.shortcutPlan.getSourceId() != sourceId
+                || handle.componentPlan != null && !handle.componentPlan.getNames().isEmpty()
+                        && handle.componentPlan.getSourceId() != sourceId) return false;
         Container source = getContainerById(sourceId);
         if (source == null || !source.getConfigFile().isFile()) return false;
         synchronized (CONTAINER_MUTATION_LOCK) {
@@ -275,6 +281,11 @@ public class ContainerManager {
                     case COPIED:
                         break;
                 }
+                handle.failureStatus = ContainerCreationStatus.FAILED;
+            }
+            if (handle.componentPlan != null && !handle.componentPlan.getNames().isEmpty()) {
+                handle.failureStatus = ContainerCreationStatus.COMPONENTS_FAILED;
+                ContainerComponentCopy.install(context, source, staged, handle.componentPlan);
                 handle.failureStatus = ContainerCreationStatus.FAILED;
             }
             return true;
@@ -316,6 +327,7 @@ public class ContainerManager {
     public static final class ContainerCreationHandle {
         private final int savesFromId;
         private final ContainerShortcutCopy.Plan shortcutPlan;
+        private final ContainerComponentCopy.Plan componentPlan;
         private List<String> skippedShortcuts = java.util.Collections.emptyList();
         private Thread worker;
         private boolean cancelled;
@@ -324,9 +336,11 @@ public class ContainerManager {
         private ContainerCreationStatus successStatus = ContainerCreationStatus.CREATED;
         private ContainerCreationStatus failureStatus = ContainerCreationStatus.FAILED;
 
-        private ContainerCreationHandle(int savesFromId, ContainerShortcutCopy.Plan shortcutPlan) {
+        private ContainerCreationHandle(int savesFromId, ContainerShortcutCopy.Plan shortcutPlan,
+                                        ContainerComponentCopy.Plan componentPlan) {
             this.savesFromId = savesFromId;
             this.shortcutPlan = shortcutPlan;
+            this.componentPlan = componentPlan;
         }
 
         private synchronized void start(Thread thread) {

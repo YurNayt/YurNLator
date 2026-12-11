@@ -460,6 +460,13 @@
     <string name="l_cc_edit_settings">Edit settings</string>
     <string name="l_cc_saves">Saved games</string>
     <string name="l_cc_components_on_first_launch">Selected components install on the first launch.</string>
+    <string name="l_cc_extra_components">Additional Windows components</string>
+    <string name="l_cc_extra_components_description">Reinstall selected supported packages into the clean prefix.</string>
+    <string name="l_cc_components_checking">Checking installed components…</string>
+    <string name="l_cc_components_preview_failed">Could not check installed components.</string>
+    <string name="l_cc_components_none">No supported installed components found.</string>
+    <string name="l_cc_components_unsupported">Not copied because reinstall is not supported yet: %1$s</string>
+    <string name="l_cc_components_failed">Could not reinstall the selected Windows components. Container creation was stopped.</string>
     <string name="l_cc_continue_in_background">Continue in background</string>
     <string name="l_cc_no_saves">Container %1$s was created. No saves were found.</string>
     <string name="l_cc_source_active">Close the source container or wait for the other copy to finish, then try again.</string>

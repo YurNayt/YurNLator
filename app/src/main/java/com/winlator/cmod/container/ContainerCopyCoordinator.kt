@@ -25,7 +25,7 @@ import kotlin.coroutines.resume
 class ContainerCopyCoordinator(context: Context) {
     enum class Status {
         RUNNING, SUCCEEDED, SUCCEEDED_WITHOUT_SAVES, NAME_TAKEN, SOURCE_ACTIVE, NO_SPACE,
-        SAVES_FAILED, SHORTCUTS_FAILED, SHORTCUT_PLAN_CHANGED, FAILED, CANCELLED
+        SAVES_FAILED, SHORTCUTS_FAILED, COMPONENTS_FAILED, SHORTCUT_PLAN_CHANGED, FAILED, CANCELLED
     }
     enum class StartDisposition { STARTED, NAME_TAKEN, INVALID_NAME }
 
@@ -51,7 +51,8 @@ class ContainerCopyCoordinator(context: Context) {
     val operations: StateFlow<List<Operation>> = mutableOperations.asStateFlow()
 
     fun start(sourceContainerId: Int, requestedName: String, editedSettings: String?,
-              copySaves: Boolean, copyWindowsComponents: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?): StartAttempt {
+              copySaves: Boolean, copyWindowsComponents: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?,
+              componentPlan: ContainerComponentCopy.Plan?): StartAttempt {
         val name = requestedName.trim()
         if (name.isEmpty()) return StartAttempt(StartDisposition.INVALID_NAME, null)
         val key = name.lowercase(Locale.ROOT)
@@ -65,7 +66,7 @@ class ContainerCopyCoordinator(context: Context) {
             )
             appendOperation(operation)
             val job = scope.launch(start = CoroutineStart.LAZY) {
-                runCopy(operation, editedSettings, copySaves, copyWindowsComponents, shortcutPlan)
+                runCopy(operation, editedSettings, copySaves, copyWindowsComponents, shortcutPlan, componentPlan)
             }
             jobs[operation.operationId] = job
             job.invokeOnCompletion { cause ->
@@ -109,7 +110,8 @@ class ContainerCopyCoordinator(context: Context) {
     }
 
     private suspend fun runCopy(operation: Operation, editedSettings: String?,
-                                copySaves: Boolean, copyWindowsComponents: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?) {
+                                copySaves: Boolean, copyWindowsComponents: Boolean, shortcutPlan: ContainerShortcutCopy.Plan?,
+                                componentPlan: ContainerComponentCopy.Plan?) {
         try {
             val prepared = withContext(Dispatchers.IO) {
                 val manager = ContainerManager(appContext)
@@ -126,7 +128,8 @@ class ContainerCopyCoordinator(context: Context) {
                 Triple(manager, data, contents)
             }
             val savesFromId = if (copySaves) operation.sourceContainerId else 0
-            val result = awaitCreation(operation.operationId, prepared.first, prepared.second, prepared.third, savesFromId, shortcutPlan)
+            val result = awaitCreation(operation.operationId, prepared.first, prepared.second, prepared.third,
+                savesFromId, shortcutPlan, componentPlan)
             val status = when (result.status) {
                 ContainerManager.ContainerCreationStatus.CREATED -> Status.SUCCEEDED
                 ContainerManager.ContainerCreationStatus.CREATED_WITHOUT_SAVES -> Status.SUCCEEDED_WITHOUT_SAVES
@@ -135,6 +138,7 @@ class ContainerCopyCoordinator(context: Context) {
                 ContainerManager.ContainerCreationStatus.NO_SPACE -> Status.NO_SPACE
                 ContainerManager.ContainerCreationStatus.SAVES_FAILED -> Status.SAVES_FAILED
                 ContainerManager.ContainerCreationStatus.SHORTCUTS_FAILED -> Status.SHORTCUTS_FAILED
+                ContainerManager.ContainerCreationStatus.COMPONENTS_FAILED -> Status.COMPONENTS_FAILED
                 ContainerManager.ContainerCreationStatus.SHORTCUT_PLAN_CHANGED -> Status.SHORTCUT_PLAN_CHANGED
                 ContainerManager.ContainerCreationStatus.CANCELLED -> Status.CANCELLED
                 else -> Status.FAILED
@@ -154,11 +158,12 @@ class ContainerCopyCoordinator(context: Context) {
         data: JSONObject,
         contents: ContentsManager,
         savesFromId: Int,
-        shortcutPlan: ContainerShortcutCopy.Plan?
+        shortcutPlan: ContainerShortcutCopy.Plan?,
+        componentPlan: ContainerComponentCopy.Plan?
     ): ContainerManager.ContainerCreationResult = suspendCancellableCoroutine { continuation ->
         val handle = synchronized(lock) {
             if (!continuation.isActive) return@suspendCancellableCoroutine
-            manager.createContainerFromSettingsAsync(data, contents, savesFromId, shortcutPlan) { result ->
+            manager.createContainerFromSettingsAsync(data, contents, savesFromId, shortcutPlan, componentPlan) { result ->
                 if (continuation.isActive) continuation.resume(result)
             }.also {
                 handles[operationId] = it

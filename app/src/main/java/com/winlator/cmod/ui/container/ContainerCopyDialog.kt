@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.container.ContainerShortcutCopy
+import com.winlator.cmod.container.ContainerComponentCopy
 import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.ui.uiStr
 
@@ -34,10 +35,16 @@ internal fun ContainerCopyDialog(
     nameTaken: Boolean,
     copySaves: Boolean,
     copyWindowsComponents: Boolean,
+    copyExtraComponents: Boolean,
     copyShortcuts: Boolean,
     onNameChanged: (String) -> Unit,
     onCopySavesChanged: (Boolean) -> Unit,
     onCopyWindowsComponentsChanged: (Boolean) -> Unit,
+    onCopyExtraComponentsChanged: (Boolean) -> Unit,
+    componentPreview: Result<ContainerComponentCopy.Plan>?,
+    deselectedComponents: Set<String>,
+    onComponentSelectionChanged: (Set<String>) -> Unit,
+    onRefreshComponents: () -> Unit,
     onCopyShortcutsChanged: (Boolean) -> Unit,
     shortcutPreview: Result<ContainerShortcutCopy.Plan>?,
     deselectedShortcuts: Set<String>,
@@ -67,6 +74,11 @@ internal fun ContainerCopyDialog(
                     uiStr(R.string.l_lib_windows_components), copyWindowsComponents, onCopyWindowsComponentsChanged,
                     description = uiStr(R.string.l_cc_components_on_first_launch)
                 )
+                CopyOption(uiStr(R.string.l_cc_extra_components), copyExtraComponents, onCopyExtraComponentsChanged,
+                    description = uiStr(R.string.l_cc_extra_components_description))
+                if (copyExtraComponents) {
+                    ComponentCopyPreview(componentPreview, deselectedComponents, onComponentSelectionChanged, onRefreshComponents)
+                }
                 CopyOption(uiStr(R.string.l_cc_game_shortcuts), copyShortcuts, onCopyShortcutsChanged)
                 if (copyShortcuts) {
                     ShortcutCopyPreview(shortcutPreview, deselectedShortcuts, onShortcutSelectionChanged, onRefreshShortcuts)
@@ -86,7 +98,8 @@ internal fun ContainerCopyDialog(
         },
         confirmButton = {
             TextButton(onClick = onCreate, enabled = name.isNotBlank() && !nameTaken &&
-                    (!copyShortcuts || shortcutPreview?.isSuccess == true)) {
+                    (!copyShortcuts || shortcutPreview?.isSuccess == true) &&
+                    (!copyExtraComponents || componentPreview?.isSuccess == true)) {
                 Text(uiStr(R.string.l_cc_create))
             }
         },
@@ -94,6 +107,34 @@ internal fun ContainerCopyDialog(
             TextButton(onClick = onCancel) { Text(uiStr(R.string.l_qm_cancel)) }
         }
     )
+}
+
+@Composable
+private fun ComponentCopyPreview(
+    preview: Result<ContainerComponentCopy.Plan>?,
+    deselected: Set<String>,
+    onSelectionChanged: (Set<String>) -> Unit,
+    onRefresh: () -> Unit
+) {
+    val plan = preview?.getOrNull()
+    if (plan == null) {
+        Text(uiStr(if (preview == null) R.string.l_cc_components_checking else R.string.l_cc_components_preview_failed))
+        if (preview != null) TextButton(onClick = onRefresh) { Text(uiStr(R.string.l_cc_shortcuts_refresh)) }
+        return
+    }
+    if (plan.names.isEmpty()) {
+        Text(uiStr(R.string.l_cc_components_none), style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    for (name in plan.names) {
+        CopyOption(name, name !in deselected, onCheckedChange = { checked ->
+            onSelectionChanged(if (checked) deselected - name else deselected + name)
+        })
+    }
+    if (plan.unsupported.isNotEmpty()) {
+        Text(uiStr(R.string.l_cc_components_unsupported, plan.unsupported.joinToString()),
+            style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable

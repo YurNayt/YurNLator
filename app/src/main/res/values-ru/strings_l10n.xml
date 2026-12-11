@@ -460,6 +460,13 @@
     <string name="l_cc_edit_settings">Редактировать настройки</string>
     <string name="l_cc_saves">Сохранения</string>
     <string name="l_cc_components_on_first_launch">Выбранные компоненты установятся при первом запуске.</string>
+    <string name="l_cc_extra_components">Дополнительные компоненты Windows</string>
+    <string name="l_cc_extra_components_description">Переустановить выбранные поддерживаемые пакеты в чистый префикс.</string>
+    <string name="l_cc_components_checking">Проверяем установленные компоненты…</string>
+    <string name="l_cc_components_preview_failed">Не удалось проверить установленные компоненты.</string>
+    <string name="l_cc_components_none">Поддерживаемые установленные компоненты не найдены.</string>
+    <string name="l_cc_components_unsupported">Не перенесены: повторная установка пока не поддерживается: %1$s</string>
+    <string name="l_cc_components_failed">Не удалось установить выбранные компоненты Windows. Создание контейнера прервано.</string>
     <string name="l_cc_continue_in_background">Продолжить в фоне</string>
     <string name="l_cc_no_saves">Контейнер «%1$s» создан. Сохранения не найдены.</string>
     <string name="l_cc_source_active">Закройте исходный контейнер или дождитесь завершения другого копирования, затем попробуйте снова.</string>

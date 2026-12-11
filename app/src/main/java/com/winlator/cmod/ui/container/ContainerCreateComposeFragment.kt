@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.winlator.cmod.YurnApp
 import com.winlator.cmod.container.ContainerCopyCoordinator
+import com.winlator.cmod.container.ContainerComponentCopy
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.ContainerShortcutCopy
 import com.winlator.cmod.ui.uiStr
@@ -104,6 +105,8 @@ class ContainerCreateComposeFragment : Fragment() {
                 var copyDraft by rememberSaveable(copyFromId) { mutableStateOf<String?>(null) }
                 var copySaves by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var copyWindowsComponents by rememberSaveable(copyFromId) { mutableStateOf(true) }
+                var copyExtraComponents by rememberSaveable(copyFromId) { mutableStateOf(false) }
+                var deselectedComponents by rememberSaveable(copyFromId) { mutableStateOf(arrayListOf<String>()) }
                 var copyShortcuts by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var deselectedShortcuts by rememberSaveable(copyFromId) { mutableStateOf(arrayListOf<String>()) }
                 var operationId by rememberSaveable(copyFromId) { mutableStateOf<String?>(null) }
@@ -111,6 +114,16 @@ class ContainerCreateComposeFragment : Fragment() {
                 var nameConflict by rememberSaveable(copyFromId) { mutableStateOf(false) }
                 var nameCheckRevision by remember { mutableStateOf(0) }
                 var previewRevision by remember { mutableStateOf(0) }
+                var componentPreviewRevision by remember { mutableStateOf(0) }
+                val componentPreview by produceState<Result<ContainerComponentCopy.Plan>?>(null,
+                    copyExtraComponents, componentPreviewRevision) {
+                    value = null
+                    if (copyExtraComponents && copySource != null) {
+                        value = withContext(Dispatchers.IO) {
+                            runCatching { ContainerComponentCopy.preview(context, copySource) }
+                        }
+                    }
+                }
                 val shortcutPreview by produceState<Result<ContainerShortcutCopy.Plan>?>(null, copyShortcuts, previewRevision) {
                     value = null
                     if (copyShortcuts && copySource != null) {
@@ -157,9 +170,13 @@ class ContainerCreateComposeFragment : Fragment() {
                         preview.without(deselectedShortcuts.toSet())
                             .takeIf { it.entries.isNotEmpty() || it.skipped.isNotEmpty() }
                     } else null
+                    val packages = if (copyExtraComponents) {
+                        val preview = componentPreview?.getOrNull() ?: return
+                        preview.without(deselectedComponents.toSet()).takeIf { it.names.isNotEmpty() }
+                    } else null
                     copyName = name
                     copyDraft = draft
-                    val attempt = copyCoordinator.start(copyFromId, name, draft, copySaves, copyWindowsComponents, plan)
+                    val attempt = copyCoordinator.start(copyFromId, name, draft, copySaves, copyWindowsComponents, plan, packages)
                     showCopyDialog = true
                     when (attempt.disposition) {
                         ContainerCopyCoordinator.StartDisposition.STARTED -> operationId = attempt.operationId
@@ -201,12 +218,18 @@ class ContainerCreateComposeFragment : Fragment() {
                         onCopySavesChanged = { copySaves = it },
                         copyWindowsComponents = copyWindowsComponents,
                         onCopyWindowsComponentsChanged = { copyWindowsComponents = it },
+                        copyExtraComponents = copyExtraComponents,
+                        onCopyExtraComponentsChanged = { copyExtraComponents = it },
+                        componentPreview = componentPreview,
+                        deselectedComponents = deselectedComponents.toSet(),
+                        onComponentSelectionChanged = { deselectedComponents = ArrayList(it) },
                         copyShortcuts = copyShortcuts,
                         onCopyShortcutsChanged = { copyShortcuts = it },
                         shortcutPreview = shortcutPreview,
                         deselectedShortcuts = deselectedShortcuts.toSet(),
                         onShortcutSelectionChanged = { deselectedShortcuts = ArrayList(it) },
                         onRefreshShortcuts = { previewRevision++ },
+                        onRefreshComponents = { componentPreviewRevision++ },
                         onNameChanged = {
                             copyName = it
                             nameConflict = false

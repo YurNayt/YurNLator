@@ -29,6 +29,10 @@ object ComponentInstallRecords {
         if (name !in names) p.edit().putStringSet(key(containerId), names + name).apply()
     }
 
+    /** Read-only snapshot for previews and copy planning. Unlike [verified], this never changes source data. */
+    @JvmStatic fun recorded(context: Context, containerId: Int): Set<String> =
+        prefs(context).getStringSet(key(containerId), emptySet()).orEmpty().toSet()
+
     @JvmStatic fun copy(context: Context, fromId: Int, toId: Int) {
         val p = prefs(context)
         val names = p.getStringSet(key(fromId), emptySet()).orEmpty()

@@ -13,6 +13,7 @@ internal fun containerCopyResultMessage(operation: ContainerCopyCoordinator.Oper
         ContainerCopyCoordinator.Status.NO_SPACE -> uiStr(R.string.l_cc_saves_no_space)
         ContainerCopyCoordinator.Status.SAVES_FAILED -> uiStr(R.string.l_cc_saves_failed)
         ContainerCopyCoordinator.Status.SHORTCUTS_FAILED -> uiStr(R.string.l_cc_shortcuts_failed)
+        ContainerCopyCoordinator.Status.COMPONENTS_FAILED -> uiStr(R.string.l_cc_components_failed)
         ContainerCopyCoordinator.Status.SHORTCUT_PLAN_CHANGED -> uiStr(R.string.l_cc_shortcut_plan_changed)
         ContainerCopyCoordinator.Status.FAILED -> uiStr(R.string.l_cc_failed)
         ContainerCopyCoordinator.Status.CANCELLED -> uiStr(R.string.l_cc_cancelled)
