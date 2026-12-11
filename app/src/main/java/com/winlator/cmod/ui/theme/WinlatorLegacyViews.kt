@@ -84,6 +84,7 @@ class ThemedFileManagerLayout @JvmOverloads constructor(
         findViewById<View>(R.id.FileManagerPathCard)?.background = outlinedCard(context, primary, surface, outline, 14f)
         findViewById<View>(R.id.DriveOptionsPanel)?.background = outlinedCard(context, primary, surface, outline, 14f)
         findViewById<View>(R.id.FileManagerStorageCard)?.background = outlinedCard(context, primary, surface, outline, 14f)
+        findViewById<TextView>(R.id.TVFileManagerTitle)?.setTextColor(onBg)
         findViewById<TextView>(R.id.TVDriveName)?.setTextColor(onBg)
         findViewById<TextView>(R.id.TVDriveStorageLabel)?.setTextColor(muted)
         findViewById<TextView>(R.id.TVDriveStorage)?.setTextColor(onBg)
@@ -100,6 +101,10 @@ class ThemedFileManagerLayout @JvmOverloads constructor(
             button.background = ripple(primary, Color.TRANSPARENT)
         }
         findViewById<View>(R.id.LLDriveSelect)?.background = outlinedCard(context, primary, surface, outline, 14f)
+        findViewById<ImageButton>(R.id.BTFileSearch)?.let { button ->
+            button.background = outlinedCard(context, primary, surface, outline, 14f)
+            button.imageTintList = ColorStateList.valueOf(onBg)
+        }
 
         findViewById<FloatingActionButton>(R.id.fabPaste)?.let { fab ->
             fab.backgroundTintList = ColorStateList.valueOf(primary)

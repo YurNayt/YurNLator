@@ -23,30 +23,39 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-            <ImageButton
-                android:id="@+id/BTUpDir"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
-                android:background="?selectableItemBackgroundBorderless"
-                android:contentDescription="Up Directory"
-                android:padding="11dp"
-                android:src="@drawable/icon_back"
-                app:tint="?android:attr/textColorPrimary" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
-
                 <ImageButton
-                    android:id="@+id/BTFileSearch"
+                    android:id="@+id/BTUpDir"
                     android:layout_width="46dp"
                     android:layout_height="46dp"
                     android:background="?selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/l_fm_search"
+                    android:contentDescription="Up Directory"
                     android:padding="11dp"
+                    android:src="@drawable/icon_back"
+                    app:tint="?android:attr/textColorPrimary" />
+
+                <TextView
+                    android:id="@+id/TVFileManagerTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginEnd="10dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/l_fm_files"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <ImageButton
+                    android:id="@+id/BTFileSearch"
+                    android:layout_width="66dp"
+                    android:layout_height="66dp"
+                    android:background="?selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/l_fm_search"
+                    android:padding="21dp"
                     android:src="@drawable/ui_ic_search"
                     app:tint="?android:attr/textColorPrimary" />
             </LinearLayout>
@@ -55,7 +64,7 @@
                 android:id="@+id/LLDriveSelect"
                 android:layout_width="match_parent"
                 android:layout_height="66dp"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="10dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -84,7 +93,8 @@
                     android:id="@+id/IVDriveArrow"
                     android:layout_width="18dp"
                     android:layout_height="18dp"
-                    android:src="@android:drawable/arrow_down_float"
+                    android:rotation="90"
+                    android:src="@drawable/ui_ic_chevron"
                     app:tint="?android:attr/textColorSecondary" />
             </LinearLayout>
 

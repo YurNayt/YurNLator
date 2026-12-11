@@ -70,17 +70,19 @@
                         android:id="@+id/IVDriveArrow"
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:src="@android:drawable/arrow_down_float"
+                        android:rotation="90"
+                        android:src="@drawable/ui_ic_chevron"
                         app:tint="?android:attr/textColorSecondary" />
                 </LinearLayout>
 
                 <ImageButton
                     android:id="@+id/BTFileSearch"
-                    android:layout_width="46dp"
-                    android:layout_height="46dp"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:layout_marginStart="10dp"
                     android:background="?selectableItemBackgroundBorderless"
                     android:contentDescription="@string/l_fm_search"
-                    android:padding="11dp"
+                    android:padding="17dp"
                     android:src="@drawable/ui_ic_search"
                     app:tint="?android:attr/textColorPrimary" />
             </LinearLayout>

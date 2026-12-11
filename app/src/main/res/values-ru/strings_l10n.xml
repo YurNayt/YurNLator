@@ -1268,6 +1268,7 @@
     <string name="l_fm_remove_favorite_folder">Снять закрепление папки</string>
     <string name="l_fm_folder_picker_unavailable">Системный выбор папки недоступен</string>
     <string name="l_fm_search">Поиск файлов</string>
+    <string name="l_fm_files">Файлы</string>
     <string name="l_fm_search_hint">Поиск файлов в папке</string>
     <string name="l_fm_searching">Поиск…</string>
     <string name="l_fm_search_empty">Подходящих файлов и папок нет</string>

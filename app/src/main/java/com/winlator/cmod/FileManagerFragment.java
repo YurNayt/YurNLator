@@ -36,7 +36,6 @@ import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -92,6 +91,8 @@ public class FileManagerFragment extends Fragment {
     private static final String FAVORITE_PATH = "favorite_path";
     private static final String FAVORITE_ROOT = "favorite_root";
     private static final int SEARCH_LIMIT = 250;
+    private static final float DRIVE_ARROW_COLLAPSED = 90f;
+    private static final float DRIVE_ARROW_EXPANDED = 270f;
 
     private RecyclerView recyclerView;
     private TextView tvCurrentPath;
@@ -348,13 +349,13 @@ public class FileManagerFragment extends Fragment {
         if (opening) populateDriveOptions();
         driveOptionsPanel.setVisibility(opening ? View.VISIBLE : View.GONE);
         View arrow = getView() != null ? getView().findViewById(R.id.IVDriveArrow) : null;
-        if (arrow != null) arrow.animate().rotation(opening ? 180f : 0f).setDuration(120).start();
+        if (arrow != null) arrow.animate().rotation(opening ? DRIVE_ARROW_EXPANDED : DRIVE_ARROW_COLLAPSED).setDuration(120).start();
     }
 
     private void collapseDriveOptions() {
         if (driveOptionsPanel != null) driveOptionsPanel.setVisibility(View.GONE);
         View arrow = getView() != null ? getView().findViewById(R.id.IVDriveArrow) : null;
-        if (arrow != null) arrow.animate().rotation(0f).setDuration(100).start();
+        if (arrow != null) arrow.animate().rotation(DRIVE_ARROW_COLLAPSED).setDuration(100).start();
     }
 
     private View createDriveOptionRow(String titleText, String subtitleText, boolean selected, Runnable action) {
@@ -467,7 +468,10 @@ public class FileManagerFragment extends Fragment {
             populateDriveOptions();
             if (driveOptionsPanel != null) driveOptionsPanel.setVisibility(View.VISIBLE);
             View arrow = getView() != null ? getView().findViewById(R.id.IVDriveArrow) : null;
-            if (arrow != null) arrow.setRotation(180f);
+            if (arrow != null) {
+                arrow.animate().cancel();
+                arrow.setRotation(DRIVE_ARROW_EXPANDED);
+            }
         }
         if (found.isEmpty()) {
             Toast.makeText(getContext(), UiStrings.get(R.string.l_fm_no_external_storage_found), Toast.LENGTH_SHORT).show();
@@ -778,15 +782,10 @@ public class FileManagerFragment extends Fragment {
     }
 
     private void installFileSearch(View view) {
-        ImageButton searchButton = view.findViewById(R.id.BTFileSearch);
+        View searchButton = view.findViewById(R.id.BTFileSearch);
         Context context = requireContext();
         int foreground = WinlatorLegacyTheme.onSurface(context);
         int surface = WinlatorLegacyTheme.surface(context);
-        GradientDrawable button = roundedBackground(surface, 12);
-        button.setStroke(dp(1), WinlatorLegacyTheme.onSurfaceVariant(context));
-        searchButton.setBackground(new android.graphics.drawable.RippleDrawable(
-                ColorStateList.valueOf(withAlpha(foreground, 34)), button, null));
-        searchButton.setImageTintList(ColorStateList.valueOf(foreground));
         searchButton.setOnClickListener(v -> {
             if (!closeFileSearch(true)) openFileSearch();
         });
