@@ -278,6 +278,7 @@ internal fun Fsr4NpuSettingsCards(
             label = "Game Hook / GPU Spoof",
             selectedId = normMode,
             entries = fsr4HookModeEntries.mapValues { uiStr(it.value) },
+            inline = true,
             inlineOptionBorder = border,
             onSelectedId = { onModeChanged(Fsr4NpuManager.normalizeMode(it)) }
         )

@@ -45,6 +45,25 @@ public final class RootThermalManager {
     public static final String EXTRA_CPU_TARGET  = "rootThermalCpuTarget";
     public static final String EXTRA_BATT_TARGET = "rootThermalBattTarget";
 
+    public static final int CPU_TARGET_SLIDER_MIN_C = 80;
+    public static final int CPU_TARGET_SLIDER_MAX_C = 110;
+    public static final int BATT_TARGET_SLIDER_MIN_C = 38;
+    public static final int BATT_TARGET_SLIDER_MAX_C = 45;
+
+    private static final int MIN_LEGACY_CPU_TARGET_C = 78;
+    private static final int MAX_EFFECTIVE_CPU_TARGET_C = 98;
+    private static final int MAX_EFFECTIVE_BATT_TARGET_C = 44;
+
+    public static int effectiveManualCpuTarget(int requested) {
+        if (requested < MIN_LEGACY_CPU_TARGET_C || requested > CPU_TARGET_SLIDER_MAX_C) return 0;
+        return Math.min(requested, MAX_EFFECTIVE_CPU_TARGET_C);
+    }
+
+    public static int effectiveManualBattTarget(int requested) {
+        if (requested < BATT_TARGET_SLIDER_MIN_C || requested > BATT_TARGET_SLIDER_MAX_C) return 0;
+        return Math.min(requested, MAX_EFFECTIVE_BATT_TARGET_C);
+    }
+
     public static final class Config {
         public final String mode; // off, balanced, max, cool
         public final boolean antiSticky;

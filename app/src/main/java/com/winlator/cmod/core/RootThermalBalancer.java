@@ -1036,9 +1036,10 @@ public final class RootThermalBalancer {
         }
 
         // ---- 2. Compute Effective Targets ----
+        int manualCpuTargetC = RootThermalManager.effectiveManualCpuTarget(cfg.manualCpuTargetC);
         int cpuTargetC;
-        if (cfg.manualCpuTargetC >= 78 && cfg.manualCpuTargetC <= 98) {
-            cpuTargetC = cfg.manualCpuTargetC;
+        if (manualCpuTargetC > 0) {
+            cpuTargetC = manualCpuTargetC;
         } else if (RootThermalManager.MODE_MAX.equals(cfg.mode) && learnedCpuCliffC == 0) {
             cpuTargetC = 97;
         } else {
@@ -1054,9 +1055,8 @@ public final class RootThermalBalancer {
                     ? Math.max(85, Math.min(cfg.defaultGpuTargetC(), learnedGpuCliffC - 2))
                     : cfg.defaultGpuTargetC();
         }
-        float battTargetC = (cfg.manualBattTargetC >= 38 && cfg.manualBattTargetC <= 44)
-                ? (float) cfg.manualBattTargetC
-                : cfg.defaultBattTargetC();
+        int manualBattTargetC = RootThermalManager.effectiveManualBattTarget(cfg.manualBattTargetC);
+        float battTargetC = manualBattTargetC > 0 ? manualBattTargetC : cfg.defaultBattTargetC();
         if (learnedBattCliffC >= 40.0f && cfg.manualBattTargetC == 0) {
             battTargetC = Math.min(battTargetC, Math.max(39.5f, learnedBattCliffC - 1.5f));
         }

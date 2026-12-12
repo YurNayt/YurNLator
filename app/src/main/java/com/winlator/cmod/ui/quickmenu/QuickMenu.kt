@@ -706,10 +706,10 @@ private fun NeuralScaleRootCard(perf: com.winlator.cmod.session.PerfSession, ope
             Label(uiStr(R.string.l_neuralscale_cpu_target))
             val cpuTargets = listOf(0) + (78..98)
             Chips(cpuTargets.map { it to if (it == 0) uiStr(R.string.l_neuralscale_auto_target) else "$it °C" },
-                config.manualCpuTargetC) { update(cpuTarget = it) }
+                com.winlator.cmod.core.RootThermalManager.effectiveManualCpuTarget(config.manualCpuTargetC)) { update(cpuTarget = it) }
             Label(uiStr(R.string.l_neuralscale_battery_target))
             Chips((listOf(0) + (38..44)).map { it to if (it == 0) uiStr(R.string.l_neuralscale_auto_target) else "$it °C" },
-                config.manualBattTargetC) { update(batteryTarget = it) }
+                com.winlator.cmod.core.RootThermalManager.effectiveManualBattTarget(config.manualBattTargetC)) { update(batteryTarget = it) }
             status?.let { sample ->
                 Text(sample.stateLabel, style = MaterialTheme.typography.bodySmall)
                 if (sample.active) {
