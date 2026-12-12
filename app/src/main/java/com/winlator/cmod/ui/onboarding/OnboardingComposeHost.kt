@@ -25,7 +25,7 @@ import com.winlator.cmod.core.WineInfo
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.AppWindowMode
-import com.winlator.cmod.ui.settings.cleanContainerEnvironment
+import com.winlator.cmod.ui.settings.newContainerEnvironment
 import com.winlator.cmod.ui.theme.WinZTheme
 import org.json.JSONObject
 
@@ -200,7 +200,7 @@ private fun prepareInitialContainer(
         val data = JSONObject().apply {
             put("name", "Container-${manager.nextContainerId}")
             put("screenSize", Container.DEFAULT_SCREEN_SIZE)
-            put("envVars", cleanContainerEnvironment(GpuProfileManager.defaultEnvVars(activity)))
+            put("envVars", newContainerEnvironment(GpuProfileManager.defaultEnvVars(activity)))
             put("graphicsDriver", Container.DEFAULT_GRAPHICS_DRIVER)
             put("graphicsDriverConfig", graphicsConfig)
             put("rendererNative", false)

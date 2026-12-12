@@ -37,9 +37,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -70,37 +68,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.ui.settings.AddEnvironmentVariableDialog
 import com.winlator.cmod.ui.settings.CpuSelectorRow
+import com.winlator.cmod.ui.settings.EditableEnvVariable
+import com.winlator.cmod.ui.settings.EnvValueKind
+import com.winlator.cmod.ui.settings.MultiEnvironmentChoice
+import com.winlator.cmod.ui.settings.environmentVariableSpec
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.winhandler.WinHandler
 
 private data class AdvancedEnvEntry(val name: String, val value: String)
-private enum class AdvancedEnvKind { CHECKBOX, SELECT, MULTI, TEXT, NUMBER }
-private data class AdvancedEnvSpec(val kind: AdvancedEnvKind, val options: List<String> = emptyList())
-
-private val advancedEnvSpecs = mapOf(
-    "ZINK_DESCRIPTORS" to AdvancedEnvSpec(AdvancedEnvKind.SELECT, listOf("auto", "lazy", "cached", "notemplates")),
-    "ZINK_DEBUG" to AdvancedEnvSpec(AdvancedEnvKind.MULTI, listOf("nir", "spirv", "tgsi", "validation", "sync", "compact", "noreorder")),
-    "MESA_SHADER_CACHE_DISABLE" to AdvancedEnvSpec(AdvancedEnvKind.CHECKBOX, listOf("false", "true")),
-    "mesa_glthread" to AdvancedEnvSpec(AdvancedEnvKind.CHECKBOX, listOf("false", "true")),
-    "WINEESYNC" to AdvancedEnvSpec(AdvancedEnvKind.CHECKBOX, listOf("0", "1")),
-    "TU_DEBUG" to AdvancedEnvSpec(AdvancedEnvKind.MULTI, listOf("forcecb", "nocb", "deck_emu", "startup", "nir", "nobin", "sysmem", "gmem", "forcebin", "layout", "noubwc", "nomultipos", "nolrz", "nolrzfc", "perf", "perfc", "flushall", "syncdraw", "push_consts_per_stage", "rast_order", "unaligned_store", "log_skip_gmem_ops", "dynamic", "bos", "3d_load", "fdm", "noconform", "rd")),
-    "DXVK_HUD" to AdvancedEnvSpec(AdvancedEnvKind.MULTI, listOf("scale=0.5", "scale=0.7", "opacity=0.5", "opacity=0.7", "devinfo", "fps", "frametimes", "submissions", "drawcalls", "pipelines", "descriptors", "memory", "gpuload", "version", "api", "cs", "compiler", "samplers")),
-    "MESA_EXTENSION_MAX_YEAR" to AdvancedEnvSpec(AdvancedEnvKind.TEXT),
-    "VKD3D_SHADER_MODEL" to AdvancedEnvSpec(AdvancedEnvKind.TEXT),
-    "WRAPPER_BLIT" to AdvancedEnvSpec(AdvancedEnvKind.TEXT),
-    "FD_DEV_FEATURES" to AdvancedEnvSpec(AdvancedEnvKind.TEXT),
-    "IR3_SHADER_DEBUG" to AdvancedEnvSpec(AdvancedEnvKind.MULTI, listOf("nouboopt", "nopreamble", "noearlypreamble", "nofp16", "nocache", "spillall", "fullsync", "fullnop", "nodescprefetch", "expandrpt", "noaliastex", "noaliasrt")),
-    "WRAPPER_MAX_IMAGE_COUNT" to AdvancedEnvSpec(AdvancedEnvKind.TEXT),
-    "MESA_GL_VERSION_OVERRIDE" to AdvancedEnvSpec(AdvancedEnvKind.TEXT),
-    "PULSE_LATENCY_MSEC" to AdvancedEnvSpec(AdvancedEnvKind.NUMBER),
-    "WINE_DO_NOT_CREATE_DXGI_DEVICE_MANAGER" to AdvancedEnvSpec(AdvancedEnvKind.CHECKBOX, listOf("0", "1")),
-    "WINE_NEW_MEDIASOURCE" to AdvancedEnvSpec(AdvancedEnvKind.CHECKBOX, listOf("0", "1")),
-    "GALLIUM_HUD" to AdvancedEnvSpec(AdvancedEnvKind.MULTI, listOf("simple", "fps", "frametime")),
-    "WINE_LARGE_ADDRESS_AWARE" to AdvancedEnvSpec(AdvancedEnvKind.CHECKBOX, listOf("0", "1")),
-    "WINEDLLOVERRIDES" to AdvancedEnvSpec(AdvancedEnvKind.TEXT)
-)
-
 private val componentRows = listOf(
     "direct3d" to "Direct3D",
     "directsound" to "DirectSound",
@@ -298,24 +275,12 @@ private fun AdvancedEnvironmentPage(rows: MutableList<AdvancedEnvEntry>) {
         }
     }
     if (addOpen) {
-        var name by remember { mutableStateOf("") }
-        var value by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { addOpen = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    val clean = name.trim().replace(" ", "")
-                    if (clean.isNotEmpty() && rows.none { it.name == clean }) rows.add(AdvancedEnvEntry(clean, value.trim()))
-                    addOpen = false
-                }) { Text(L10nDict.t("Add")) }
-            },
-            dismissButton = { TextButton(onClick = { addOpen = false }) { Text(L10nDict.t("Cancel")) } },
-            title = { Text(L10nDict.t("Add environment variable")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text(L10nDict.t("Name")) }, singleLine = true)
-                    OutlinedTextField(value, { value = it }, label = { Text(L10nDict.t("Value")) }, singleLine = true)
-                }
+        AddEnvironmentVariableDialog(
+            existing = rows.map { it.name }.toSet(),
+            onDismiss = { addOpen = false },
+            onAdd = { name, value ->
+                rows.add(AdvancedEnvEntry(name, value))
+                addOpen = false
             }
         )
     }
@@ -323,7 +288,7 @@ private fun AdvancedEnvironmentPage(rows: MutableList<AdvancedEnvEntry>) {
 
 @Composable
 private fun AdvancedEnvRow(item: AdvancedEnvEntry, onValue: (String) -> Unit, onRemove: () -> Unit) {
-    val spec = advancedEnvSpecs[item.name] ?: AdvancedEnvSpec(AdvancedEnvKind.TEXT)
+    val spec = environmentVariableSpec(EditableEnvVariable(item.name, item.value))
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -335,18 +300,18 @@ private fun AdvancedEnvRow(item: AdvancedEnvEntry, onValue: (String) -> Unit, on
                 overflow = TextOverflow.Ellipsis
             )
             IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, "Remove") }
-            if (spec.kind == AdvancedEnvKind.CHECKBOX) {
+            if (spec.kind == EnvValueKind.CHECKBOX) {
                 val off = spec.options.getOrElse(0) { "0" }
                 val on = spec.options.getOrElse(1) { "1" }
                 Switch(checked = item.value == on, onCheckedChange = { onValue(if (it) on else off) })
             }
         }
-        if (spec.kind != AdvancedEnvKind.CHECKBOX) {
+        if (spec.kind != EnvValueKind.CHECKBOX) {
             Spacer(Modifier.size(5.dp))
             when (spec.kind) {
-                AdvancedEnvKind.SELECT -> AdvancedChoice(item.name, item.value, spec.options) { onValue(it) }
-                AdvancedEnvKind.MULTI -> AdvancedMultiChoice(item.value, spec.options, onValue)
-                AdvancedEnvKind.NUMBER -> OutlinedTextField(
+                EnvValueKind.SELECT -> AdvancedChoice(item.name, item.value, spec.options) { onValue(it) }
+                EnvValueKind.MULTI -> AdvancedMultiChoice(item.value, spec.options, onValue)
+                EnvValueKind.NUMBER -> OutlinedTextField(
                     value = item.value,
                     onValueChange = { onValue(it.filter(Char::isDigit)) },
                     modifier = Modifier.fillMaxWidth(),
@@ -471,32 +436,7 @@ private fun AdvancedMultiChoice(selected: String, entries: List<String>, onSelec
             Icon(Icons.Outlined.KeyboardArrowDown, null)
         }
     }
-    if (open) {
-        val draft = remember(selected, open) {
-            mutableStateListOf<String>().apply { addAll(selected.split(',').map { it.trim() }.filter { it.isNotEmpty() }) }
-        }
-        AlertDialog(
-            onDismissRequest = { open = false },
-            confirmButton = { TextButton(onClick = { onSelected(draft.joinToString(",")); open = false }) { Text(L10nDict.t("Done")) } },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(L10nDict.t("Cancel")) } },
-            text = {
-                LazyColumn(Modifier.heightIn(max = 430.dp)) {
-                    items(entries) { option ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = option in draft,
-                                onCheckedChange = { enabled -> if (enabled) { if (option !in draft) draft.add(option) } else draft.remove(option) }
-                            )
-                            Text(option, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        )
-    }
+    if (open) MultiEnvironmentChoice(entries, selected, onSelected) { open = false }
 }
 
 private fun parseAdvancedEnv(raw: String): List<AdvancedEnvEntry> {

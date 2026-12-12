@@ -33,16 +33,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -68,10 +72,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 enum class EnvValueKind { CHECKBOX, SELECT, MULTI, TEXT, NUMBER }
@@ -85,6 +93,7 @@ data class EnvVariableSpec(
 data class EditableEnvVariable(val name: String, val value: String)
 
 private const val VKD3D_SHADER_MODEL = "VKD3D_SHADER_MODEL"
+private val vkd3dLogLevels = listOf("none", "err", "info", "fixme", "warn", "trace")
 
 val knownEnvironmentVariables = listOf(
     EnvVariableSpec("ZINK_DESCRIPTORS", EnvValueKind.SELECT, listOf("auto", "lazy", "cached", "notemplates")),
@@ -109,10 +118,30 @@ val knownEnvironmentVariables = listOf(
     EnvVariableSpec("WINE_NEW_MEDIASOURCE", EnvValueKind.CHECKBOX, listOf("0", "1")),
     EnvVariableSpec("GALLIUM_HUD", EnvValueKind.MULTI, listOf("simple", "fps", "frametime")),
     EnvVariableSpec("WINE_LARGE_ADDRESS_AWARE", EnvValueKind.CHECKBOX, listOf("0", "1")),
-    EnvVariableSpec("WINEDLLOVERRIDES", EnvValueKind.TEXT)
-)
+    EnvVariableSpec("WINEDLLOVERRIDES", EnvValueKind.TEXT),
+    EnvVariableSpec("DXVK_FRAME_RATE", EnvValueKind.NUMBER),
+    EnvVariableSpec("DXVK_LOG_LEVEL", EnvValueKind.SELECT, listOf("none", "error", "warn", "info", "debug")),
+    EnvVariableSpec("DXVK_LOG_PATH", EnvValueKind.TEXT),
+    EnvVariableSpec("DXVK_CONFIG_FILE", EnvValueKind.TEXT),
+    EnvVariableSpec("DXVK_SHADER_CACHE", EnvValueKind.CHECKBOX, listOf("0", "1")),
+    EnvVariableSpec("DXVK_SHADER_CACHE_PATH", EnvValueKind.TEXT),
+    EnvVariableSpec("VKD3D_DEBUG", EnvValueKind.SELECT, vkd3dLogLevels),
+    EnvVariableSpec("VKD3D_SHADER_DEBUG", EnvValueKind.SELECT, vkd3dLogLevels),
+    EnvVariableSpec("VKD3D_LOG_FILE", EnvValueKind.TEXT),
+    EnvVariableSpec("VKD3D_CONFIG", EnvValueKind.TEXT),
+    EnvVariableSpec("VKD3D_VULKAN_DEVICE", EnvValueKind.NUMBER),
+    EnvVariableSpec("MESA_VK_WSI_PRESENT_MODE", EnvValueKind.SELECT, listOf("fifo", "relaxed", "mailbox", "immediate")),
+    EnvVariableSpec("MESA_VK_VERSION_OVERRIDE", EnvValueKind.TEXT),
+    EnvVariableSpec("LIBGL_ALWAYS_SOFTWARE", EnvValueKind.CHECKBOX, listOf("false", "true")),
+    EnvVariableSpec("MESA_GLSL_VERSION_OVERRIDE", EnvValueKind.NUMBER),
+    EnvVariableSpec("WINE_FAST_YIELD", EnvValueKind.CHECKBOX, listOf("0", "1")),
+    EnvVariableSpec("WINE_USE_DMO", EnvValueKind.CHECKBOX, listOf("0", "1")),
+    EnvVariableSpec("WINENTSYNC", EnvValueKind.CHECKBOX, listOf("0", "1")),
+    EnvVariableSpec("PROTON_USE_NTSYNC", EnvValueKind.CHECKBOX, listOf("0", "1")),
+    EnvVariableSpec("WINEDEBUG", EnvValueKind.TEXT)
+).sortedBy { it.name.lowercase() }
 
-private fun environmentVariableSpec(row: EditableEnvVariable): EnvVariableSpec =
+internal fun environmentVariableSpec(row: EditableEnvVariable): EnvVariableSpec =
     knownEnvironmentVariables.firstOrNull { it.name == row.name }
         ?: when (row.value.lowercase()) {
             "0", "1" -> EnvVariableSpec(row.name, EnvValueKind.CHECKBOX, listOf("0", "1"))
@@ -301,42 +330,57 @@ private fun EnvironmentVariableSwitch(name: String, value: String, options: List
 }
 
 @Composable
-private fun MultiEnvironmentChoice(options: List<String>, value: String, onChanged: (String) -> Unit, onDismiss: () -> Unit) {
-    val selected = remember(value) {
-        mutableStateListOf<String>().apply {
-            addAll(value.split(',').map(String::trim).filter(String::isNotEmpty))
-        }
-    }
+internal fun MultiEnvironmentChoice(options: List<String>, value: String, onChanged: (String) -> Unit, onDismiss: () -> Unit) {
+    var draft by rememberSaveable(value) { mutableStateOf(value) }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = {
-                onChanged(selected.joinToString(","))
+                onChanged(draft)
                 onDismiss()
             }) { Text(uiStr(R.string.l_ed_done)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.l_qm_cancel)) } },
         title = { Text(uiStr(R.string.l_env_select_values)) },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                items(options) { option ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = option in selected,
-                            onCheckedChange = { enabled ->
-                                if (enabled) { if (option !in selected) selected.add(option) }
-                                else selected.remove(option)
-                            }
-                        )
-                        Text(option, modifier = Modifier.weight(1f))
-                    }
+        text = { EnvironmentMultiOptions(options, draft, 420.dp) { draft = it } }
+    )
+}
+
+@Composable
+private fun EnvironmentMultiOptions(
+    options: List<String>,
+    value: String,
+    maxHeight: Dp,
+    onChanged: (String) -> Unit
+) {
+    val selected = remember(value) { value.split(',').map(String::trim).filter(String::isNotEmpty) }
+    val listState = rememberLazyListState()
+    LazyColumn(
+        Modifier.heightIn(max = maxHeight).then(sequentialScrollChild(listState)),
+        state = listState
+    ) {
+        items(options, key = { it }) { option ->
+            val toggle: (Boolean) -> Unit = { checked ->
+                val assignment = option.substringBefore('=').takeIf { '=' in option }
+                val next = if (checked) {
+                    selected.filterNot { it == option || assignment != null && it.startsWith("$assignment=") } + option
+                } else {
+                    selected.filterNot { it == option }
                 }
+                onChanged(next.joinToString(","))
+            }
+            Row(
+                Modifier.fillMaxWidth()
+                    .toggleable(value = option in selected, role = Role.Checkbox, onValueChange = toggle)
+                    .padding(horizontal = 10.dp, vertical = 3.dp).heightIn(min = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(checked = option in selected, onCheckedChange = null)
+                Text(option, modifier = Modifier.weight(1f))
             }
         }
-    )
+    }
 }
 
 /**
@@ -346,7 +390,7 @@ private fun MultiEnvironmentChoice(options: List<String>, value: String, onChang
  * (it used to: the dialog started on the first known variable, often one the container had).
  */
 @Composable
-private fun AddEnvironmentVariableDialog(
+internal fun AddEnvironmentVariableDialog(
     existing: Set<String>,
     onDismiss: () -> Unit,
     onAdd: (String, String) -> Unit
@@ -358,20 +402,16 @@ private fun AddEnvironmentVariableDialog(
     val cleanName = name.trim().replace(" ", "").substringBefore('=')
     val duplicate = cleanName.isNotEmpty() && cleanName in existing
     val spec = knownEnvironmentVariables.firstOrNull { it.name == cleanName }
-    val shaderModels = spec?.takeIf { it.name == VKD3D_SHADER_MODEL }?.options
+    var valueOptionsOpen by rememberSaveable(cleanName) { mutableStateOf(true) }
     val suggestions = knownEnvironmentVariables
         .filter { it.name != FexDiskCache.VARIABLE && it.name !in existing && it.name.contains(cleanName, ignoreCase = true) }
     val canAdd = cleanName.isNotEmpty() && !duplicate &&
-        (shaderModels == null || value in shaderModels)
-    val optionsHint = spec?.takeUnless { it.kind == EnvValueKind.CHECKBOX || it.name == VKD3D_SHADER_MODEL }
-        ?.options?.takeIf { it.isNotEmpty() }
-        ?.let { uiStr(R.string.env_add_options, it.joinToString(", ")) }
+        (spec?.kind != EnvValueKind.SELECT || value in spec.options)
 
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val suggestionHeight = remember(landscape) {
-        if (landscape) minOf(140.dp, configuration.screenHeightDp.dp / 3f) else 220.dp
-    }
+    val suggestionHeight = if (landscape) minOf(140.dp, configuration.screenHeightDp.dp / 3f) else 220.dp
+    val multiHeight = if (landscape) suggestionHeight else 176.dp
     val title = uiStr(R.string.l_lbl_add_environment_variable)
     val confirm: @Composable () -> Unit = {
         TextButton(
@@ -383,7 +423,6 @@ private fun AddEnvironmentVariableDialog(
                         val (off, on) = spec.options
                         if (typed.equals(on, ignoreCase = true)) on else off
                     }
-                    EnvValueKind.SELECT -> typed.ifEmpty { spec.options.firstOrNull().orEmpty() }
                     else -> typed
                 }
                 onAdd(cleanName, initial)
@@ -394,6 +433,7 @@ private fun AddEnvironmentVariableDialog(
         TextButton(onClick = onDismiss) { Text(uiStr(R.string.l_qm_cancel)) }
     }
     val form: @Composable () -> Unit = {
+        val focusManager = LocalFocusManager.current
         val arrowTurn by animateFloatAsState(
             if (suggestionsOpen) 180f else 0f,
             if (suggestionsOpen) Motion.tween(MotionKind.VAR_LIST) else Motion.exitTween(MotionKind.VAR_LIST),
@@ -401,7 +441,10 @@ private fun AddEnvironmentVariableDialog(
         )
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it },
+            onValueChange = {
+                if (it.trim().replace(" ", "").substringBefore('=') != cleanName) value = ""
+                name = it
+            },
             label = { Text(uiStr(R.string.env_add_name)) },
             singleLine = true,
             isError = duplicate,
@@ -445,9 +488,11 @@ private fun AddEnvironmentVariableDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    if (name != s.name) value = ""
                                     name = s.name
-                                    value = ""
                                     suggestionsOpen = false
+                                    valueOptionsOpen = true
+                                    focusManager.clearFocus()
                                 }
                                 .padding(horizontal = 14.dp, vertical = 11.dp)
                         )
@@ -456,29 +501,55 @@ private fun AddEnvironmentVariableDialog(
             }
         }
         Spacer(Modifier.height(6.dp))
-        when {
-            spec?.kind == EnvValueKind.CHECKBOX -> Row(
+        when (spec?.kind) {
+            EnvValueKind.CHECKBOX -> Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(uiStr(R.string.l_lbl_value), Modifier.weight(1f))
                 EnvironmentVariableSwitch(cleanName, value, spec.options) { value = it }
             }
-            shaderModels != null -> SettingChoice(
-                label = "Value",
-                selected = value.takeIf { it in shaderModels } ?: uiStr(R.string.l_ed_choose),
-                entries = shaderModels,
-                inline = true
-            ) { value = it }
-            else -> OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                label = { Text(uiStr(R.string.l_lbl_value)) },
-                singleLine = true,
-                supportingText = if (optionsHint != null) ({ Text(optionsHint) }) else null,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            EnvValueKind.SELECT, EnvValueKind.MULTI -> {
+                val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                val choicesVisible = valueOptionsOpen && !keyboardVisible && (!suggestionsOpen || suggestions.isEmpty())
+                SettingChoiceRow(
+                    "Value",
+                    value.ifBlank { uiStr(R.string.l_ed_choose) },
+                    expanded = choicesVisible
+                ) {
+                    if (choicesVisible) valueOptionsOpen = false else {
+                        suggestionsOpen = false
+                        valueOptionsOpen = true
+                        focusManager.clearFocus()
+                    }
+                }
+                if (spec.kind == EnvValueKind.MULTI) {
+                    AnimatedVisibility(
+                        visible = choicesVisible,
+                        enter = expandVertically(Motion.expand(), expandFrom = Alignment.Top),
+                        exit = shrinkVertically(Motion.exitTween(MotionKind.EXPAND), shrinkTowards = Alignment.Top)
+                    ) {
+                        EnvironmentMultiOptions(spec.options, value, multiHeight) { value = it }
+                    }
+                } else {
+                    InlineChoiceOptions(choicesVisible, spec.options.map { ChoiceOption(it) }, value) {
+                        value = it.value
+                        valueOptionsOpen = false
+                    }
+                }
+            }
+            else -> {
+                val numeric = spec?.kind == EnvValueKind.NUMBER
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = if (numeric) it.filter(Char::isDigit) else it },
+                    label = { Text(uiStr(R.string.l_lbl_value)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 

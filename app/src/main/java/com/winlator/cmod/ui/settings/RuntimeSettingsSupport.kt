@@ -2,6 +2,8 @@ package com.winlator.cmod.ui.settings
 
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.L10nDict
+import com.winlator.cmod.ui.Motion
+import com.winlator.cmod.ui.MotionKind
 import com.winlator.cmod.ui.components.Glossary
 import com.winlator.cmod.ui.components.GlossaryHelpIcon
 import com.winlator.cmod.core.ProtonVersions
@@ -27,6 +29,10 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -635,7 +641,12 @@ internal fun InlineChoiceOptions(
     border: BorderStroke? = null,
     onPick: (ChoiceOption) -> Unit
 ) {
-    AnimatedVisibility(visible = expanded) {
+    AnimatedVisibility(
+        visible = expanded,
+        enter = expandVertically(Motion.expand(), expandFrom = Alignment.Top) + fadeIn(Motion.expand()),
+        exit = shrinkVertically(Motion.exitTween(MotionKind.EXPAND), shrinkTowards = Alignment.Top) +
+            fadeOut(Motion.exitTween(MotionKind.EXPAND))
+    ) {
         if (options.size <= 4) {
             Column(
                 Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),

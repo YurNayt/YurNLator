@@ -410,6 +410,7 @@ private class ShortcutEditorStateV2(
             shortcut.putExtra("autoMesaGlVersionOverride", "0")
         }
         envVars = raw
+        dxvkHud = !envValue(raw, "DXVK_HUD").isNullOrBlank()
         shortcut.putExtra("envVars", raw.ifBlank { null })
         save()
     }

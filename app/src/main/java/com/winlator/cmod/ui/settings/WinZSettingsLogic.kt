@@ -20,10 +20,8 @@ internal fun envPut(raw: String, key: String, value: String?): String {
     return items.joinToString(" ")
 }
 
-internal fun cleanContainerEnvironment(raw: String, keepTurnipDebug: Boolean = false): String {
-    val cleaned = envPut(raw, "DXVK_HUD", null)
-    return if (keepTurnipDebug) cleaned else envPut(cleaned, "TU_DEBUG", null)
-}
+internal fun newContainerEnvironment(raw: String): String =
+    envPut(envPut(raw, "DXVK_HUD", null), "TU_DEBUG", null)
 
 internal val turnipRenderingModes = listOf("None", "Sysmem", "Gmem", "Autotuner Profiled")
 

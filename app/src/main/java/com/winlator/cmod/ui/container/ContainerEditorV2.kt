@@ -127,7 +127,7 @@ import com.winlator.cmod.ui.settings.SettingsCard
 import com.winlator.cmod.ui.settings.SettingsCatalog
 import com.winlator.cmod.ui.settings.SettingsDivider
 import com.winlator.cmod.ui.settings.WineRuntimeOption
-import com.winlator.cmod.ui.settings.cleanContainerEnvironment
+import com.winlator.cmod.ui.settings.newContainerEnvironment
 import com.winlator.cmod.ui.settings.envPut
 import com.winlator.cmod.ui.settings.envValue
 import com.winlator.cmod.ui.settings.fexDiskCacheDefault
@@ -305,7 +305,7 @@ private class ContainerEditorStateV2(
     var openGlDefaultInitialized by mutableStateOf(
         if (editing == null && source != null) true else (source?.getExtra("openGlDefaultInitialized", "0") ?: "0") == "1"
     )
-    private val initialEnvVars = cleanContainerEnvironment(source?.envVars ?: GpuProfileManager.defaultEnvVars(context), keepTurnipDebug = source != null)
+    private val initialEnvVars = source?.envVars ?: newContainerEnvironment(GpuProfileManager.defaultEnvVars(context))
     private val shouldAddMesaGlOverride = graphicsDriver.equals("freedreno", true) &&
         envValue(initialEnvVars, "MESA_GL_VERSION_OVERRIDE").isNullOrBlank()
     var autoMesaGlVersionOverride by mutableStateOf(
@@ -353,11 +353,10 @@ private class ContainerEditorStateV2(
     }
 
     fun setEnvironment(value: String) {
-        val cleaned = cleanContainerEnvironment(value, keepTurnipDebug = true)
-        if (autoMesaGlVersionOverride && envValue(cleaned, "MESA_GL_VERSION_OVERRIDE") != "3.3") {
+        if (autoMesaGlVersionOverride && envValue(value, "MESA_GL_VERSION_OVERRIDE") != "3.3") {
             autoMesaGlVersionOverride = false
         }
-        envVars = cleaned
+        envVars = value
     }
 
     fun wrapperValue(key: String, value: String) {
@@ -556,7 +555,7 @@ internal fun ContainerEditorV2(
     fun saveExisting(container: Container) {
         container.setName(state.name.trim().ifBlank { container.name })
         container.setScreenSize(normalizeResolution(state.screen))
-        container.setEnvVars(cleanContainerEnvironment(state.envVars, keepTurnipDebug = true))
+        container.setEnvVars(state.envVars)
         container.setCPUList(state.cpu64.indices.filter { state.cpu64[it] }.joinToString(","))
         container.setCPUListWoW64(state.cpu32.indices.filter { state.cpu32[it] }.joinToString(","))
         container.setSyncCpuTopology(state.syncCpu)
@@ -640,7 +639,7 @@ internal fun ContainerEditorV2(
     fun editorSettings(): JSONObject = JSONObject().apply {
         put("name", state.name.trim().ifBlank { "Container-${manager.nextContainerId}" })
         put("screenSize", normalizeResolution(state.screen))
-        put("envVars", cleanContainerEnvironment(state.envVars, keepTurnipDebug = true))
+        put("envVars", state.envVars)
         put("cpuList", state.cpu64.indices.filter { state.cpu64[it] }.joinToString(","))
         put("cpuListWoW64", state.cpu32.indices.filter { state.cpu32[it] }.joinToString(","))
         put("syncCpuTopology", state.syncCpu)
@@ -1316,7 +1315,7 @@ private fun ContainerCategoryV2(
                 SettingSyncChoice(s.envVars) { s.setEnvironment(it) }
             }
             EnvironmentVariablesEditor(
-                cleanContainerEnvironment(s.envVars, keepTurnipDebug = true),
+                s.envVars,
                 onChanged = s::setEnvironment,
                 fexDiskCacheDefault = fexDiskCacheDefault(context, s.fexVersion.takeIf { arm64 }, s.fexPreset)
             )
