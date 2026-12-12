@@ -1321,6 +1321,7 @@
     <string name="yurn_crash_show_report">Show report</string>
     <string name="yurn_crash_hide_report">Hide report</string>
     <string name="yurn_resolution_manual">Manual</string>
+    <string name="yurn_resolution_original">Original</string>
     <string name="yurn_resolution_preview">Preview</string>
     <string name="yurn_resolution_preview_custom">Custom</string>
     <string name="yurn_resolution_megapixels">%1$.2f MP</string>

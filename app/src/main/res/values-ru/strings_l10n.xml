@@ -1321,6 +1321,7 @@
     <string name="yurn_crash_show_report">Показать отчёт</string>
     <string name="yurn_crash_hide_report">Скрыть отчёт</string>
     <string name="yurn_resolution_manual">Вручную</string>
+    <string name="yurn_resolution_original">Оригинальное</string>
     <string name="yurn_resolution_preview">Предпросмотр</string>
     <string name="yurn_resolution_preview_custom">Пользовательское</string>
     <string name="yurn_resolution_megapixels">%1$.2f Мп</string>

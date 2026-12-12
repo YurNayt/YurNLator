@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui.container
 
+import android.graphics.Point
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
@@ -49,11 +52,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.StableInputSheet
@@ -78,24 +83,52 @@ private fun Aspect.previewRatio(displayAspect: Double): Double? =
     if (this == Aspect.DISPLAY) null else ratio(displayAspect)
 
 private fun Aspect.widthAt(height: Int, displayAspect: Double): Int? =
-    ratio(displayAspect)?.let { ((height * it / 2).roundToInt() * 2).coerceAtLeast(2) }
+    ratio(displayAspect)?.let { ratio ->
+        if (this == Aspect.DISPLAY) (height * ratio).roundToInt().coerceAtLeast(1)
+        else ((height * ratio / 2).roundToInt() * 2).coerceAtLeast(2)
+    }
+
+@Composable
+@Suppress("DEPRECATION")
+private fun landscapeDisplaySize(): IntSize {
+    val context = LocalContext.current
+    val resources = context.resources
+    val windowManager = context.getSystemService(WindowManager::class.java)
+    // The full display bounds include the space occupied by system bars in the settings window.
+    val size = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && windowManager != null) {
+        windowManager.maximumWindowMetrics.bounds.let { IntSize(it.width(), it.height()) }
+    } else {
+        val real = Point()
+        (LocalView.current.display ?: windowManager?.defaultDisplay)?.getRealSize(real)
+        IntSize(real.x, real.y)
+    }
+    val complete = if (size.width > 0 && size.height > 0) size
+        else resources.displayMetrics.let { IntSize(it.widthPixels, it.heightPixels) }
+    return IntSize(
+        maxOf(complete.width, complete.height).coerceAtLeast(1),
+        minOf(complete.width, complete.height).coerceAtLeast(1)
+    )
+}
 
 @Composable
 internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     val resources = LocalContext.current.resources
     val entries = remember(resources) { resources.getStringArray(R.array.screen_size_entries) }
-    val metrics = resources.displayMetrics
-    val displayAspect = maxOf(metrics.widthPixels, metrics.heightPixels).toDouble() /
-        minOf(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1)
+    val displaySize = landscapeDisplaySize()
+    val displayAspect = displaySize.width.toDouble() / displaySize.height
     val pixels = normalizeResolution(value)
     val initialWidth = pixels.substringBefore('x')
     val initialHeight = pixels.substringAfter('x', "")
-    val existingAspect = initialHeight.toIntOrNull()?.takeIf { it in validPixels }?.let { height ->
-        listOf(Aspect.WIDE, Aspect.CLASSIC, Aspect.DISPLAY).firstOrNull {
-            it.widthAt(height, displayAspect) == initialWidth.toIntOrNull()
-        }
-    } ?: Aspect.CUSTOM
+    val existingAspect = if (pixels == "${displaySize.width}x${displaySize.height}") {
+        Aspect.DISPLAY
+    } else {
+        initialHeight.toIntOrNull()?.takeIf { it in validPixels }?.let { height ->
+            listOf(Aspect.WIDE, Aspect.CLASSIC, Aspect.DISPLAY).firstOrNull {
+                it.widthAt(height, displayAspect) == initialWidth.toIntOrNull()
+            }
+        } ?: Aspect.CUSTOM
+    }
     val shownValue = entries.firstOrNull { normalizeResolution(it) == pixels } ?: when (existingAspect) {
         Aspect.WIDE -> "$pixels (16:9)"
         Aspect.CLASSIC -> "$pixels (4:3)"
@@ -145,6 +178,24 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         }
     }
 
+    val presets = if (mode == Aspect.CUSTOM) emptyList() else buildList {
+        val originalWidth = displaySize.width
+        val originalHeight = displaySize.height
+        if (mode == Aspect.DISPLAY && originalWidth in validPixels && originalHeight in validPixels) {
+            add(ResolutionPreset(uiStr(R.string.yurn_resolution_original), originalWidth, originalHeight, original = true))
+        }
+        for (presetHeight in presetHeights) {
+            val presetWidth = mode.widthAt(presetHeight, displayAspect) ?: continue
+            if (presetWidth !in validPixels) continue
+            if (mode == Aspect.DISPLAY && presetWidth == originalWidth && presetHeight == originalHeight) continue
+            add(ResolutionPreset("${presetHeight}p", presetWidth, presetHeight))
+        }
+    }
+    val selectPreset: (ResolutionPreset) -> Unit = { preset ->
+        width = preset.width.toString()
+        height = preset.height.toString()
+    }
+
     val scroll = rememberScrollState()
     val aspectScroll = rememberScrollState()
     StableInputSheet(
@@ -178,7 +229,8 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
                 onAspect = onAspect,
                 onWidth = onWidth,
                 onHeight = onHeight,
-                onPreset = { setHeight(it.toString()) },
+                presets = presets,
+                onPreset = selectPreset,
                 onApply = apply
             )
         } else if (sideBySide) {
@@ -195,7 +247,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ResolutionFields(width, height, onWidth, onHeight)
-                        if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = true) { setHeight(it.toString()) }
+                        if (presets.isNotEmpty()) PresetOptions(presets, widthPx, heightPx, grid = true, onSelect = selectPreset)
                     }
                     if (!keyboardOpen) {
                         Button(onClick = apply, enabled = valid, modifier = Modifier.align(Alignment.End).padding(top = 16.dp)) {
@@ -211,7 +263,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
             ) {
                 AspectOptions(mode, displayAspect, modifier = Modifier.fillMaxWidth(), onSelect = onAspect)
                 ResolutionFields(width, height, onWidth, onHeight)
-                if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = false) { setHeight(it.toString()) }
+                if (presets.isNotEmpty()) PresetOptions(presets, widthPx, heightPx, grid = false, onSelect = selectPreset)
                 if (!landscape || !keyboardOpen) {
                     Button(onClick = apply, enabled = valid, modifier = Modifier.fillMaxWidth()) {
                         Text(uiStr(R.string.l_qm_apply))
@@ -236,15 +288,16 @@ private fun ColumnScope.WideResolutionPanel(
     onAspect: (Aspect) -> Unit,
     onWidth: (String) -> Unit,
     onHeight: (String) -> Unit,
-    onPreset: (Int) -> Unit,
+    presets: List<ResolutionPreset>,
+    onPreset: (ResolutionPreset) -> Unit,
     onApply: () -> Unit
 ) {
     val previewWidth = width.toIntOrNull()?.takeIf { valid }
     val previewHeight = height.toIntOrNull()?.takeIf { valid }
     val controls: @Composable () -> Unit = {
         ResolutionFields(width, height, onWidth, onHeight)
-        if (mode != Aspect.CUSTOM) {
-            WideResolutionPresets(mode, displayAspect, height.toIntOrNull(), onPreset)
+        if (presets.isNotEmpty()) {
+            PresetOptions(presets, previewWidth, previewHeight, grid = true, showDimensions = true, onSelect = onPreset)
         }
     }
     Column(
@@ -258,7 +311,7 @@ private fun ColumnScope.WideResolutionPanel(
                         mode, displayAspect,
                         modifier = Modifier.width(aspectColumnWidth).fillMaxHeight(),
                         verticalScroll = aspectScroll,
-                        verticalPreviewHeight = 56.dp,
+                        verticalPreviewHeight = 70.dp,
                         onSelect = onAspect
                     )
                     Column(
@@ -322,27 +375,6 @@ private fun ColumnScope.WideResolutionPanel(
         if (!keyboardOpen) {
             Button(onClick = onApply, enabled = valid, modifier = Modifier.align(Alignment.End).padding(top = 12.dp)) {
                 Text(uiStr(R.string.l_qm_apply))
-            }
-        }
-    }
-}
-
-@Composable
-private fun WideResolutionPresets(mode: Aspect, displayAspect: Double, height: Int?, onSelect: (Int) -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-        val columns = if (maxWidth >= 390.dp) 5 else 4
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (presets in presetHeights.chunked(columns)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (preset in presets) {
-                        val totalWidth = mode.widthAt(preset, displayAspect)
-                        PresetTile(
-                            preset, height == preset, Modifier.weight(1f).height(54.dp),
-                            dimensions = totalWidth?.let { "${it}×${preset}" }
-                        ) { onSelect(preset) }
-                    }
-                    repeat(columns - presets.size) { Spacer(Modifier.weight(1f)) }
-                }
             }
         }
     }
@@ -462,7 +494,7 @@ private fun AspectOptions(
     onSelect: (Aspect) -> Unit
 ) {
     val options = aspectLabels()
-    Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Box(modifier) {
         if (verticalScroll != null) {
             BoxWithConstraints(Modifier.fillMaxHeight().padding(3.dp)) {
                 Column(
@@ -492,18 +524,41 @@ private fun AspectOptions(
     }
 }
 
+private data class ResolutionPreset(
+    val label: String,
+    val width: Int,
+    val height: Int,
+    val original: Boolean = false
+)
+
 @Composable
-private fun PresetOptions(height: Int?, grid: Boolean, onSelect: (Int) -> Unit) {
+private fun PresetOptions(
+    presets: List<ResolutionPreset>,
+    width: Int?,
+    height: Int?,
+    grid: Boolean,
+    showDimensions: Boolean = false,
+    onSelect: (ResolutionPreset) -> Unit
+) {
     if (grid) {
         BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-            val columns = (maxWidth.value / 70f).toInt().coerceIn(2, 5)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (presets in presetHeights.chunked(columns)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (preset in presets) {
-                            PresetTile(preset, height == preset, Modifier.weight(1f)) { onSelect(preset) }
+            val columns = if (showDimensions) {
+                if (maxWidth >= 390.dp) 5 else 4
+            } else {
+                (maxWidth.value / 70f).toInt().coerceIn(2, 5)
+            }
+            val gap = if (showDimensions) 8.dp else 6.dp
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                for (row in presets.chunked(columns)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        for (preset in row) {
+                            PresetTile(
+                                preset, width == preset.width && height == preset.height,
+                                Modifier.weight(1f).then(if (showDimensions) Modifier.height(54.dp) else Modifier),
+                                showDimensions
+                            ) { onSelect(preset) }
                         }
-                        repeat(columns - presets.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -513,8 +568,11 @@ private fun PresetOptions(height: Int?, grid: Boolean, onSelect: (Int) -> Unit) 
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            for (preset in presetHeights) {
-                PresetTile(preset, height == preset, Modifier.width(64.dp)) { onSelect(preset) }
+            for (preset in presets) {
+                val tileWidth = if (preset.original) 112.dp else 64.dp
+                PresetTile(preset, width == preset.width && height == preset.height, Modifier.width(tileWidth)) {
+                    onSelect(preset)
+                }
             }
         }
     }
@@ -522,7 +580,11 @@ private fun PresetOptions(height: Int?, grid: Boolean, onSelect: (Int) -> Unit) 
 
 @Composable
 private fun PresetTile(
-    height: Int, selected: Boolean, modifier: Modifier, dimensions: String? = null, onClick: () -> Unit
+    preset: ResolutionPreset,
+    selected: Boolean,
+    modifier: Modifier,
+    showDimensions: Boolean = false,
+    onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -533,10 +595,18 @@ private fun PresetTile(
     ) {
         Box(Modifier.heightIn(min = 40.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${height}p", style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurface, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-                if (dimensions != null) {
-                    Text(dimensions, style = MaterialTheme.typography.labelSmall,
+                Text(
+                    preset.label,
+                    style = if (preset.original) MaterialTheme.typography.labelSmall
+                        else MaterialTheme.typography.labelLarge,
+                    color = colors.onSurface,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (showDimensions) {
+                    Text("${preset.width}×${preset.height}", style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
