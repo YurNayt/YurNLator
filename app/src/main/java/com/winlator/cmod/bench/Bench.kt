@@ -57,20 +57,30 @@ data class Combo(
      */
     val freq: String = "",
     val freqLabel: String = "",
+    val sceneRepeats: Int = 0,
+    val fexPreset: String = "",
+    val boxPreset: String = "",
+    val presetLabel: String = "",
 ) {
     val dx12: Boolean get() = api == API12
     /** DXVK for DX11 runs, VKD3D for DX12 runs: the translation layer the run compares. */
     val layer: String get() = if (dx12) "VKD3D $vkd3d" else "DXVK $dxvk"
     val label: String get() = "$driverLabel · " + (if (wrapperLabel.isNotEmpty()) "$wrapperLabel · " else "") +
         "$layer · ${if (emulator == "FEXCore") "FEX" else "Box64"} $emulatorVersion" +
-        (if (freqLabel.isNotEmpty()) " · $freqLabel" else "")
+        (if (freqLabel.isNotEmpty()) " · $freqLabel" else "") +
+        (if (presetLabel.isNotEmpty()) " · $presetLabel" else "") +
+        (if (sceneRepeats > 0) " · ×$sceneRepeats" else "")
     /** Same bundle (for averaging repeated runs). */
     val key: String get() = listOf(api, driverId, if (dx12) vkd3d else dxvk, emulator, emulatorVersion).joinToString("|") +
-        (if (wrapper.isNotEmpty()) "|w=$wrapper" else "") + (if (freq.isNotEmpty()) "|f=$freq" else "")
+        (if (wrapper.isNotEmpty()) "|w=$wrapper" else "") + (if (freq.isNotEmpty()) "|f=$freq" else "") +
+        (if (sceneRepeats > 0) "|reps=$sceneRepeats" else "") +
+        (if (fexPreset.isNotEmpty()) "|fex=$fexPreset" else "") +
+        (if (boxPreset.isNotEmpty()) "|box=$boxPreset" else "")
 
     fun toJson(): JSONObject = JSONObject().put("driver", driverId).put("driverLabel", driverLabel).put("dxvk", dxvk)
         .put("emulator", emulator).put("emulatorVersion", emulatorVersion).put("api", api).put("vkd3d", vkd3d)
         .put("wrapper", wrapper).put("wrapperLabel", wrapperLabel).put("freq", freq).put("freqLabel", freqLabel)
+        .put("sceneRepeats", sceneRepeats).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("presetLabel", presetLabel)
 
     companion object {
         const val API11 = "d3d11"
@@ -78,7 +88,9 @@ data class Combo(
         const val FREQ_SYSTEM = "-"
         fun from(o: JSONObject) = Combo(o.optString("driver"), o.optString("driverLabel"), o.optString("dxvk"),
             o.optString("emulator"), o.optString("emulatorVersion"), o.optString("api").ifEmpty { API11 }, o.optString("vkd3d"),
-            o.optString("wrapper"), o.optString("wrapperLabel"), o.optString("freq"), o.optString("freqLabel"))
+            o.optString("wrapper"), o.optString("wrapperLabel"), o.optString("freq"), o.optString("freqLabel"),
+            o.optInt("sceneRepeats").takeIf { it in 1..24 } ?: 0, o.optString("fexPreset"),
+            o.optString("boxPreset"), o.optString("presetLabel"))
     }
 }
 
@@ -316,11 +328,13 @@ data class BenchState(
 data class Conflict(
     val proton: String, val driver: String, val dxvk: String, val emulator: String, val emulatorVersion: String,
     val reason: String, val date: Long, val api: String = Combo.API11, val vkd3d: String = "",
+    val sceneRepeats: Int = 0, val fexPreset: String = "", val boxPreset: String = "",
 ) {
     fun matches(proton: String, c: Combo): Boolean = this.proton == proton && api == c.api &&
         (driver.isEmpty() || driver == c.driverId) &&
         (if (c.dx12) vkd3d.isEmpty() || vkd3d == c.vkd3d else dxvk.isEmpty() || dxvk == c.dxvk) &&
-        (emulator.isEmpty() || (emulator == c.emulator && emulatorVersion == c.emulatorVersion))
+        (emulator.isEmpty() || (emulator == c.emulator && emulatorVersion == c.emulatorVersion &&
+            sceneRepeats == c.sceneRepeats && fexPreset == c.fexPreset && boxPreset == c.boxPreset))
 
     val label: String get() = listOfNotNull(
         if (api == Combo.API12) "DX12" else null,
@@ -332,11 +346,13 @@ data class Conflict(
     fun toJson(): JSONObject = JSONObject().put("proton", proton).put("driver", driver).put("dxvk", dxvk)
         .put("emulator", emulator).put("emulatorVersion", emulatorVersion).put("reason", reason).put("date", date)
         .put("api", api).put("vkd3d", vkd3d)
+        .put("sceneRepeats", sceneRepeats).put("fexPreset", fexPreset).put("boxPreset", boxPreset)
 
     companion object {
         fun from(o: JSONObject) = Conflict(o.optString("proton"), o.optString("driver"), o.optString("dxvk"),
             o.optString("emulator"), o.optString("emulatorVersion"), o.optString("reason"), o.optLong("date"),
-            o.optString("api").ifEmpty { Combo.API11 }, o.optString("vkd3d"))
+            o.optString("api").ifEmpty { Combo.API11 }, o.optString("vkd3d"),
+            o.optInt("sceneRepeats"), o.optString("fexPreset"), o.optString("boxPreset"))
     }
 }
 
@@ -390,7 +406,8 @@ object Bench {
         val dxvk = if (c.dx12) "" else c.dxvk
         val conflict = if (pair) Conflict(proton, c.driverId, dxvk, "", "", run.detail, now, c.api, c.vkd3d)
         else Conflict(proton, c.driverId, dxvk, c.emulator, c.emulatorVersion,
-            "${run.status}${run.phase.takeIf { it.isNotBlank() }?.let { " in $it" } ?: ""}: ${run.detail}", now, c.api, c.vkd3d)
+            "${run.status}${run.phase.takeIf { it.isNotBlank() }?.let { " in $it" } ?: ""}: ${run.detail}", now, c.api, c.vkd3d,
+            c.sceneRepeats, c.fexPreset, c.boxPreset)
         val list = conflicts(context)
         if (list.none { it.matches(proton, c) && it.emulator.isEmpty() == conflict.emulator.isEmpty() }) saveConflicts(context, list + conflict)
     }
@@ -433,13 +450,16 @@ object Bench {
                 if (combo.dx12) writeConfig(it, "vkd3dVersion", combo.vkd3d, ',') else it
             },
             "execArgs" to listOfNotNull(if (combo.dx12) "--dx12" else null, if (long) "--long" else null,
-                if (heat > 0) "--heat $heat" else null).joinToString(" "),
+                if (heat > 0) "--heat $heat" else null,
+                combo.sceneRepeats.takeIf { it > 0 }?.let { "--scene-repeats $it" }).joinToString(" "),
             // The same 16:9 screen on every device (tablets, 20:9 phones, a container set to another
             // size): the picture fills the display as a game would, and scores stay comparable.
             "screenSize" to "1920x1080",
             "emulator" to combo.emulator,
             if (combo.emulator == "FEXCore") "fexcoreVersion" to combo.emulatorVersion else "box64Version" to combo.emulatorVersion,
         )
+        if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
+        if (combo.boxPreset.isNotEmpty()) extras["box64Preset"] = combo.boxPreset
         putFreq(extras, combo)
         // The guest sees the active container's home as /home/xuser.
         val guestExe = "/home/xuser/.wine/drive_c/$BENCH_DIR/yurnbench.exe"
@@ -486,6 +506,8 @@ object Bench {
         extras["screenSize"] = "1920x1080"
         extras["execArgs"] = listOf(extras["execArgs"].orEmpty(), game.args).filter { it.isNotBlank() }.joinToString(" ")
         extras["hudMode"] = "2"
+        if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
+        if (combo.boxPreset.isNotEmpty()) extras["box64Preset"] = combo.boxPreset
         putFreq(extras, combo)
         val shortcut = File(dir(context), "run.desktop")
         FileUtils.writeString(shortcut, buildString {
@@ -569,6 +591,8 @@ object Bench {
                 if (combo.dx12) writeConfig(it, "vkd3dVersion", combo.vkd3d, ',') else it
             })
         }
+        if (combo.fexPreset.isNotEmpty()) set("fexcorePreset", combo.fexPreset)
+        if (combo.boxPreset.isNotEmpty()) set("box64Preset", combo.boxPreset)
         set("emulator", combo.emulator)
         set(if (combo.emulator == "FEXCore") "fexcoreVersion" else "box64Version", combo.emulatorVersion)
         if (combo.freq.isNotEmpty()) {
@@ -643,13 +667,17 @@ object Bench {
             return next.running && next.next < next.combos.size
         }
         val result = container?.let { runCatching { JSONObject(File(benchFolder(it), "result.json").readText()) }.getOrNull() }
+        val actualRepeats = result?.optJSONObject("gpu")?.optInt("reps") ?: 0
+        val wrongRepeats = result?.optBoolean("done") == true && combo.sceneRepeats > 0 && actualRepeats != combo.sceneRepeats
         val status = when {
+            wrongRepeats -> "failed"
             result != null && result.optBoolean("done") -> "ok"
             result != null -> "failed"
             outcome != null -> outcome.optString("status", "crash")
             else -> "crash"
         }
         val detail = when {
+            wrongRepeats -> "expected ${combo.sceneRepeats} scene repeats, benchmark reported $actualRepeats"
             result != null && result.optString("error").isNotBlank() -> result.optString("error")
             outcome != null -> outcome.optString("detail")
             else -> "the session ended without a result"
@@ -826,11 +854,11 @@ object Bench {
 
     fun clearHistory(context: Context) { historyFile(context).delete() }
 
-    /** A finished series: its best bundle per API goes to the history (newest first, 100 kept). */
+    /** A finished series: its best bundle per API and repeat count goes to the history. */
     private fun recordHistory(context: Context, s: BenchState) {
         val container = ContainerManager(context).getContainerById(s.containerId)
         val now = System.currentTimeMillis() / 1000
-        val entries = aggregate(s.results).filter { it.ok.isNotEmpty() }.groupBy { it.combo.api }.values.mapNotNull { list ->
+        val entries = aggregate(s.results).filter { it.ok.isNotEmpty() }.groupBy { it.combo.api to it.combo.sceneRepeats }.values.mapNotNull { list ->
             val best = list.first()
             val run = best.ok.maxByOrNull { it.score } ?: return@mapNotNull null
             HistoryEntry(now, best.combo.api, best.combo.label, best.score, best.spreadPercent, best.ok.size, s.long,
@@ -861,6 +889,8 @@ object Bench {
         c.setDXWrapperConfig(writeConfig(c.getDXWrapperConfig(), "version", combo.dxvk, ',').let {
             if (combo.dx12) writeConfig(it, "vkd3dVersion", combo.vkd3d, ',') else it
         })
+        if (combo.fexPreset.isNotEmpty()) c.setFEXCorePreset(combo.fexPreset)
+        if (combo.boxPreset.isNotEmpty()) c.setBox64Preset(combo.boxPreset)
         c.setEmulator(combo.emulator)
         if (combo.emulator == "FEXCore") c.setFEXCoreVersion(combo.emulatorVersion) else c.setBox64Version(combo.emulatorVersion)
         c.saveData()

@@ -28,7 +28,7 @@ static float *mixMapped[FRAMES];
 static ID3D12QueryHeap *tsHeap;
 static ID3D12Resource *tsReadback;
 static UINT64 tsFreq = 0;
-static int tsPending[FRAMES], tsReps[FRAMES];
+static int tsPending[FRAMES], tsReps[FRAMES], tsMeasured[FRAMES];
 
 static int fail12(const char *what, HRESULT hr) {
     snprintf(errorText, sizeof errorText, "%s 0x%08lx", what, (unsigned long)hr);
@@ -217,10 +217,10 @@ static void waitSlot(int slot) {
                 double ms = (double)(e - b) * 1000.0 / (double)tsFreq;
                 int r = tsReps[slot] > 0 ? tsReps[slot] : 1;
                 if (ms > 0 && ms < 2000) {
-                    if (gpuMeasure) {
+                    if (tsMeasured[slot]) {
                         gpuMsSum += ms / r; gpuMsCount++;
                         if (gpuSceneN < 30000) gpuSceneMs[gpuSceneN++] = (float)(ms / r);
-                    } else { calibSum += ms; calibCount++; }
+                    } else if (r == reps) { calibSum += ms; calibCount++; }
                 }
             }
         }
@@ -305,6 +305,7 @@ static int frame12(int mix, double t) {
     fenceValue++;
     ID3D12CommandQueue_Signal(queue, fence, fenceValue);
     frameFence[slot] = fenceValue;
+    tsMeasured[slot] = gpuMeasure;
     tsPending[slot] = timed;
     return 1;
 }
@@ -317,7 +318,7 @@ static Stats run12(int mix, double warm, double len) {
     phase = heating ? "heat" : mix ? "mix" : "gpu";
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
-    calibSum = 0; calibCount = 0; reps = 1;
+    calibSum = 0; calibCount = 0; reps = !mix && fixedReps ? fixedReps : 1;
     if (mix && !sim) {
         sim = (float *)malloc(sizeof(float) * 4 * MIX_PARTICLES);
         unsigned x = 999;
@@ -334,7 +335,7 @@ static Stats run12(int mix, double warm, double len) {
         double t = now();
         if (t - start > warm + len) break;
         gpuMeasure = t >= measureFrom;
-        if (!mix && !gpuMeasure && t >= nextTune && calibCount >= 3) {
+        if (!mix && !fixedReps && !gpuMeasure && t >= nextTune && calibCount >= 3) {
             double perFrame = calibSum / calibCount;
             int want = (int)(reps * 30.0 / (perFrame > 0.5 ? perFrame : 0.5) + 0.5);
             reps = want < 1 ? 1 : want > 24 ? 24 : want;

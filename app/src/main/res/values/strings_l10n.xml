@@ -1339,4 +1339,13 @@
     <string name="l_gpu_custom_name">Custom GPU name</string>
     <string name="l_cpu_translator">CPU Translator</string>
     <string name="l_cross86_experimental">Cross86 (experimental)</string>
+    <string name="l_bench_scene_repeats">Scene repeats per frame</string>
+    <string name="l_bench_scene_repeats_input">Repeats per frame</string>
+    <string name="l_bench_scene_repeats_auto">Auto</string>
+    <string name="l_bench_scene_repeats_hint">Enter 1–24 or a comma-separated list such as 1, 5, 20. Clear for automatic calibration.</string>
+    <string name="l_bench_translator_presets">CPU translator presets</string>
+    <string name="l_bench_container_preset">From container or shortcut</string>
+    <string name="l_bench_fex_preset">FEXCore preset</string>
+    <string name="l_bench_box_preset">Box64 preset</string>
+    <string name="l_bench_wow_preset">WOWBox64 preset</string>
 </resources>

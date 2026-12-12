@@ -1339,4 +1339,13 @@
     <string name="l_gpu_custom_name">Своё имя GPU</string>
     <string name="l_cpu_translator">Транслятор CPU</string>
     <string name="l_cross86_experimental">Cross86 (экспериментально)</string>
+    <string name="l_bench_scene_repeats">Повторы сцены на кадр</string>
+    <string name="l_bench_scene_repeats_input">Повторов на кадр</string>
+    <string name="l_bench_scene_repeats_auto">Авто</string>
+    <string name="l_bench_scene_repeats_hint">Введите число от 1 до 24 или список через запятую, например 1, 5, 20. Пустое поле включает автоподбор.</string>
+    <string name="l_bench_translator_presets">Пресеты трансляторов CPU</string>
+    <string name="l_bench_container_preset">Из контейнера или ярлыка</string>
+    <string name="l_bench_fex_preset">Пресет FEXCore</string>
+    <string name="l_bench_box_preset">Пресет Box64</string>
+    <string name="l_bench_wow_preset">Пресет WOWBox64</string>
 </resources>

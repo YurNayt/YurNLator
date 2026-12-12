@@ -11,7 +11,7 @@
  * Next to the exe it writes status.json (a heartbeat every 0.5 s: the app's watchdog treats a
  * heartbeat that stops as a crash or a hang) and result.json at the end, then exits.
  * Arguments: --dx12 (the Direct3D 12 path, bench12.c), --long (measured phases 2.5 times longer),
- * --heat N (N seconds of unmeasured CPU+GPU load first, so the phone is warm like in the later runs).
+ * --heat N (unmeasured CPU+GPU load first), --scene-repeats N (fixed GPU work per frame).
  * Build: tools/yurnbench/build.sh
  */
 #define COBJMACROS
@@ -100,6 +100,8 @@ static int gpuMeasure = 0;
 /* Scenes drawn per presented frame in the GPU phase, tuned in the warm-up so the GPU is busy all
  * the time (the governor then runs it at full clock and the driver, not the governor, decides). */
 static int reps = 1;
+static int fixedReps = 0;
+static int qMeasured[RING], qReps[RING];
 static double calibSum = 0;
 static int calibCount = 0;
 static float gpuSceneMs[30000];
@@ -143,17 +145,20 @@ static void collectQueries(int wait) {
         if (dj.Disjoint || dj.Frequency == 0 || e <= b) continue;
         double ms = (double)(e - b) * 1000.0 / (double)dj.Frequency;
         if (ms <= 0 || ms >= 2000) continue;
-        if (gpuMeasure) {
-            gpuMsSum += ms / reps; gpuMsCount++;
-            if (gpuSceneN < 30000) gpuSceneMs[gpuSceneN++] = (float)(ms / reps);
-        } else { calibSum += ms; calibCount++; }
+        if (qMeasured[i]) {
+            double sceneMs = ms / qReps[i];
+            gpuMsSum += sceneMs; gpuMsCount++;
+            if (gpuSceneN < 30000) gpuSceneMs[gpuSceneN++] = (float)sceneMs;
+        } else if (qReps[i] == reps) { calibSum += ms; calibCount++; }
     }
 }
 
 static int frameBegin(void) {
     int k = qFrame % RING;
     if (qPending[k]) collectQueries(0);
-    if (qPending[k] || !qDisjoint[k]) return -1;    /* still in flight: skip timing this frame */
+    if (qPending[k] || !qDisjoint[k] || !qBegin[k] || !qEnd[k]) return -1;
+    qMeasured[k] = gpuMeasure;
+    qReps[k] = reps;
     ID3D11DeviceContext_Begin(ctx, (ID3D11Asynchronous *)qDisjoint[k]);
     ID3D11DeviceContext_End(ctx, (ID3D11Asynchronous *)qBegin[k]);
     return k;
@@ -451,7 +456,7 @@ static Stats runGpu(double warm, double len) {
     phase = "gpu";
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
-    calibSum = 0; calibCount = 0; reps = 1;
+    calibSum = 0; calibCount = 0; reps = fixedReps ? fixedReps : 1;
     double nextTune = now() + 0.5;
     double start = now(), last = start, measureFrom = start + warm;
     int n = 0;
@@ -460,7 +465,7 @@ static Stats runGpu(double warm, double len) {
         double t = now();
         if (t - start > warm + len) break;
         gpuMeasure = t >= measureFrom;
-        if (!gpuMeasure && t >= nextTune && calibCount >= 3) {
+        if (!fixedReps && !gpuMeasure && t >= nextTune && calibCount >= 3) {
             /* Aim at ~30 ms of GPU work per presented frame: well past the display path's cap. */
             double perFrame = calibSum / calibCount;
             int want = (int)(reps * 30.0 / (perFrame > 0.5 ? perFrame : 0.5) + 0.5);
@@ -586,6 +591,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     if (cmd && strstr(cmd, "--long")) lenScale = 4.0;
     double heatSeconds = 0;
     if (cmd) { const char *h = strstr(cmd, "--heat "); if (h) heatSeconds = atof(h + 7); }
+    const char *repeatArg = cmd ? strstr(cmd, "--scene-repeats ") : NULL;
+    if (repeatArg) {
+        char *end;
+        long value = strtol(repeatArg + sizeof("--scene-repeats ") - 1, &end, 10);
+        if (value >= 1 && value <= 24 && (*end == '\0' || *end == ' ' || *end == '\t'))
+            fixedReps = (int)value;
+    }
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&t0);
     GetModuleFileNameA(NULL, dir, MAX_PATH);
