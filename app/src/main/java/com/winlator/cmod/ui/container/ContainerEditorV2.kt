@@ -24,7 +24,11 @@ import com.winlator.cmod.ui.settings.turnipRenderingMode
 import com.winlator.cmod.ui.settings.turnipRenderingModes
 import com.winlator.cmod.ui.settings.withTurnipRenderingMode
 import com.winlator.cmod.ui.settings.CodecsCard
-import com.winlator.cmod.ui.settings.AdrenoUpscalerCard
+import com.winlator.cmod.ui.settings.AdrenoUpscalerConfig
+import com.winlator.cmod.ui.settings.AdrenoUpscalerSetting
+import com.winlator.cmod.ui.settings.RootSchedulerConfig
+import com.winlator.cmod.ui.settings.RootSchedulerSetting
+import com.winlator.cmod.core.RootThermalManager
 import com.winlator.cmod.core.Fsr4NpuManager
 import com.winlator.cmod.ui.shortcut.ShortcutDriveLettersEditorV2
 import kotlinx.coroutines.withContext
@@ -177,6 +181,15 @@ private class ContainerEditorStateV2(
     )
     var drives by mutableStateOf(source?.let { ContainerSettingsCopy.availableDrives(it.drives) } ?: Container.DEFAULT_DRIVES)
     var screen by mutableStateOf(source?.screenSize ?: Container.DEFAULT_SCREEN_SIZE)
+    private val initialRootScheduler = RootSchedulerConfig.from(RootThermalManager.resolveConfig(context, source, null))
+    private val savedRootSchedulerExtras = initialRootScheduler.extras().keys
+        .mapNotNull { key -> source?.getExtra(key, null)?.let { key to it } }.toMap()
+    var rootScheduler by mutableStateOf(initialRootScheduler)
+    val rootSchedulerExtras: Map<String, String>
+        get() {
+            val initial = initialRootScheduler.extras()
+            return savedRootSchedulerExtras + rootScheduler.extras().filter { (key, value) -> initial[key] != value }
+        }
     var audio by mutableStateOf(source?.audioDriver ?: Container.DEFAULT_AUDIO_DRIVER)
     var oboeProfile by mutableStateOf(source?.getExtra("oboeProfile", "low") ?: "low")
     var oboeApi by mutableStateOf(source?.getExtra("oboeApi", "auto") ?: "auto")
@@ -365,7 +378,7 @@ private class ContainerEditorStateV2(
 
     fun fingerprint(): String = listOf(
         name, screen, audio, oboeProfile, oboeApi, oboeAdaptive, oboeExclusive, hudMode, showFps, showCpu, showGpu, showBatt, showRam, showRenderer, showGpuName, showCpuTemp, showBatteryTemp, showChargeState, showCpuClock, showGpuTemp, showGpuClock, showLows, locale, soundFont,
-        fullscreen, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp,
+        fullscreen, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp, rootScheduler, upscalerPower, upscalerNpuSync,
         renderer, rendererPresentMode, rendererDriver, rendererDriverFollowsVulkan, filterMode, upscalerMode, upscalerBackend, upscalerSharpness, useDisplayX, surfaceFormat, trueDisplayX, displayBackend,
         displayXPerformanceMode, displayXPresentAtRefreshRate, graphicsDriver, graphicsConfig,
         wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, boxPreset, exclusive, xinput, dinput, padApi, runAsAdmin,
@@ -568,6 +581,7 @@ internal fun ContainerEditorV2(
         container.setRendererDriverId(state.rendererDriver)
         container.putExtra("rendererDriverFollowsVulkan", if (state.rendererDriverFollowsVulkan) "1" else "0")
         container.setRendererFilterMode(state.filterMode)
+        state.rootSchedulerExtras.forEach { (key, value) -> container.putExtra(key, value) }
         container.putExtra("fsr4NpuPower", state.upscalerPower)
         container.putExtra("fsr4NpuSync", state.upscalerNpuSync)
         container.putExtra("fsr4NpuMode", state.upscalerMode)
@@ -712,7 +726,8 @@ internal fun ContainerEditorV2(
             .put(com.winlator.cmod.session.GamepadApi.KEY, state.padApi)
             .put(com.winlator.cmod.session.AdminRun.KEY, if (state.runAsAdmin) "1" else "0")
             .put("openGlDefaultInitialized", if (state.openGlDefaultInitialized) "1" else "0")
-            .put("autoMesaGlVersionOverride", if (state.autoMesaGlVersionOverride) "1" else "0"))
+            .put("autoMesaGlVersionOverride", if (state.autoMesaGlVersionOverride) "1" else "0")
+            .apply { state.rootSchedulerExtras.forEach { (key, value) -> put(key, value) } })
     }
 
     fun goBack() {
@@ -1026,6 +1041,7 @@ private fun ContainerCategoryV2(
                 // Loaded hidden with the games, so the quick menu can switch MangoHud on any time (a small cost).
                 SettingToggle("Keep MangoHud ready", s.mangoPreload) { s.mangoPreload = it }
             }
+            RootSchedulerSetting(context, s.rootScheduler) { s.rootScheduler = it }
             SettingsCard {
                 SettingChoice("Locale (LC_ALL)", localeDisplayValue(s.locale), localeEntries) {
                     s.locale = normalizeLocaleValue(it)
@@ -1129,19 +1145,16 @@ private fun ContainerCategoryV2(
                 }
                 BcnConfigurationSetting(context, s.graphicsConfig) { s.graphicsConfig = it }
             }
-            AdrenoUpscalerCard(
-                context = context,
-                mode = s.upscalerMode,
-                backend = s.upscalerBackend,
-                power = s.upscalerPower,
-                npuSync = s.upscalerNpuSync,
-                sharpness = s.upscalerSharpness,
-                onPower = { s.upscalerPower = it },
-                onNpuSync = { s.upscalerNpuSync = it },
-                onMode = { s.upscalerMode = it },
-                onBackend = { s.upscalerBackend = it },
-                onSharpness = { s.upscalerSharpness = it }
-            )
+            AdrenoUpscalerSetting(
+                context,
+                AdrenoUpscalerConfig(s.upscalerMode, s.upscalerBackend, s.upscalerPower, s.upscalerNpuSync, s.upscalerSharpness)
+            ) {
+                s.upscalerMode = it.mode
+                s.upscalerBackend = it.backend
+                s.upscalerPower = it.power
+                s.upscalerNpuSync = it.npuSync
+                s.upscalerSharpness = it.sharpness
+            }
             EditorAdvancedCard {
                 ColorOrderSetting(s.surfaceFormat) { s.surfaceFormat = it }
                 if (s.renderer != "DisplayX") {

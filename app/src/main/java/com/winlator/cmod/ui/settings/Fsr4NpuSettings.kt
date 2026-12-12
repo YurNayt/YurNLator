@@ -106,6 +106,9 @@ private fun combineFsr4Backend(version: String, target: String): String = when (
     else -> if (target == TARGET_NPU) Fsr4NpuManager.BACKEND_FSR4_1_LITE_NPU else Fsr4NpuManager.BACKEND_FSR4_1_LITE_GPU
 }
 
+internal fun upscalerChoiceLabel(mode: String, backend: String): String =
+    uiStr(primaryBackendEntries.getValue(toPrimaryId(Fsr4NpuManager.normalizeMode(mode), Fsr4NpuManager.normalizeEngine(backend))))
+
 /** Shared Multi-Backend Upscaler settings card (FSR 3.1 / XeSS 3.0 DP4a / FSR 4.0.2 & 4.1.2 GPU+NPU). */
 @Composable
 fun Fsr4NpuSettingsCard(
@@ -136,8 +139,6 @@ fun Fsr4NpuSettingsCard(
     val description = when {
         enabled && normBackend == Fsr4NpuManager.BACKEND_AUTO -> R.string.l_neuralscale_auto_help
         enabled && normBackend == Fsr4NpuManager.BACKEND_SGSR2_GPU -> R.string.l_neuralscale_sgsr2
-        !enabled ->
-            R.string.l_upscale_desc_off
         isXess3 ->
             R.string.l_upscale_desc_xess
         normBackend == Fsr4NpuManager.BACKEND_FSR3_GPU ->
@@ -155,23 +156,11 @@ fun Fsr4NpuSettingsCard(
     }
 
     SettingsCard {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Text(
-                uiStr(R.string.l_upscale_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                uiStr(description),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        SettingsDivider()
         SettingMappedChoice(
-            label = "Upscaler Backend",
+            label = uiStr(R.string.l_qm_upscaling),
             selectedId = primaryId,
             entries = primaryBackendEntries.mapValues { uiStr(it.value) },
+            inline = true,
             onSelectedId = { chosen ->
                 if (chosen == PRIMARY_OFF) {
                     onModeChanged(Fsr4NpuManager.MODE_OFF)
@@ -198,6 +187,12 @@ fun Fsr4NpuSettingsCard(
             }
         )
         if (enabled) {
+            Text(
+                uiStr(description),
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (isFsr4) {
                 val curVer = toFsr4Version(normBackend)
                 val curTarget = if (isNpu) TARGET_NPU else TARGET_GPU

@@ -23,7 +23,11 @@ import com.winlator.cmod.ui.settings.turnipRenderingMode
 import com.winlator.cmod.ui.settings.turnipRenderingModes
 import com.winlator.cmod.ui.settings.withTurnipRenderingMode
 import com.winlator.cmod.ui.settings.CodecsRows
-import com.winlator.cmod.ui.settings.AdrenoUpscalerCard
+import com.winlator.cmod.ui.settings.AdrenoUpscalerConfig
+import com.winlator.cmod.ui.settings.AdrenoUpscalerSetting
+import com.winlator.cmod.ui.settings.RootSchedulerConfig
+import com.winlator.cmod.ui.settings.RootSchedulerSetting
+import com.winlator.cmod.core.RootThermalManager
 import com.winlator.cmod.core.Fsr4NpuManager
 import com.winlator.cmod.ui.settings.PresetKind
 import com.winlator.cmod.ui.settings.SettingSyncChoice
@@ -195,6 +199,14 @@ private class ShortcutEditorStateV2(
 
     var nameInput by nameInput
     var screen by mutableStateOf(normalizeResolution(shortcut.getExtra("screenSize", container.getScreenSize())))
+    private fun readRootScheduler() = RootSchedulerConfig.from(
+        RootThermalManager.resolveConfig(container, this.shortcut),
+        RootThermalManager.normalizeMode(this.shortcut.getExtra(RootThermalManager.EXTRA_MODE), true)
+    )
+
+    var rootScheduler by mutableStateOf(readRootScheduler())
+        private set
+
     var renderer by mutableStateOf(if (shortcut.getUseDisplayX()) "DisplayX" else if (shortcut.getRendererNative()) "EGL" else "Vulkan")
     var presentMode by mutableStateOf(shortcut.getRendererPresentMode())
     /** "" = container default, "x11", "wayland". */
@@ -324,6 +336,33 @@ private class ShortcutEditorStateV2(
 
     fun extra(key: String, value: String?) {
         shortcut.putExtra(key, value)
+        save()
+    }
+
+    fun saveRootScheduler(config: RootSchedulerConfig) {
+        val existing = rootScheduler.extras()
+        if (config.mode == RootThermalManager.MODE_INHERIT) {
+            existing.keys.forEach { shortcut.putExtra(it, null) }
+        } else {
+            config.extras().forEach { (key, value) ->
+                if (existing[key] != value) shortcut.putExtra(key, value)
+            }
+        }
+        rootScheduler = readRootScheduler()
+        save()
+    }
+
+    fun saveUpscaler(config: AdrenoUpscalerConfig) {
+        if (upscalerMode != config.mode) shortcut.putExtra("fsr4NpuMode", config.mode)
+        if (upscalerBackend != config.backend) shortcut.putExtra("fsr4NpuEngine", config.backend)
+        if (upscalerPower != config.power) shortcut.putExtra("fsr4NpuPower", config.power)
+        if (upscalerNpuSync != config.npuSync) shortcut.putExtra("fsr4NpuSync", config.npuSync)
+        if (upscalerSharpness != config.sharpness) shortcut.putExtra("fsr4Sharpness", config.sharpness.toString())
+        upscalerMode = config.mode
+        upscalerBackend = config.backend
+        upscalerPower = config.power
+        upscalerNpuSync = config.npuSync
+        upscalerSharpness = config.sharpness
         save()
     }
 
@@ -887,6 +926,7 @@ private fun ShortcutCategoryV2(
                 SettingsDivider()
                 SettingToggle("DXVK HUD", s.dxvkHud) { s.updateDxvkHud(it) }
             }
+            RootSchedulerSetting(context, s.rootScheduler, allowInherit = true, onApply = s::saveRootScheduler)
             SettingsCard {
                 val locale = localeDisplayValue(s.lcAll)
                 SettingChoice("Locale (LC_ALL)", locale, localeEntries) {
@@ -993,18 +1033,10 @@ private fun ShortcutCategoryV2(
                 }
                 BcnConfigurationSetting(context, s.graphicsConfig, onApply = s::saveGraphicsConfig)
             }
-            AdrenoUpscalerCard(
-                context = context,
-                mode = s.upscalerMode,
-                backend = s.upscalerBackend,
-                power = s.upscalerPower,
-                npuSync = s.upscalerNpuSync,
-                sharpness = s.upscalerSharpness,
-                onPower = { s.upscalerPower = it; s.extra("fsr4NpuPower", it) },
-                onNpuSync = { s.upscalerNpuSync = it; s.extra("fsr4NpuSync", it) },
-                onMode = { s.upscalerMode = it; s.extra("fsr4NpuMode", it) },
-                onBackend = { s.upscalerBackend = it; s.extra("fsr4NpuEngine", it) },
-                onSharpness = { s.upscalerSharpness = it; s.extra("fsr4Sharpness", it.toString()) }
+            AdrenoUpscalerSetting(
+                context,
+                AdrenoUpscalerConfig(s.upscalerMode, s.upscalerBackend, s.upscalerPower, s.upscalerNpuSync, s.upscalerSharpness),
+                onApply = s::saveUpscaler
             )
             EditorAdvancedCard {
                 ColorOrderSetting(s.surfaceFormat, s::chooseColorOrder)
