@@ -34,6 +34,7 @@ data class LaunchConfig(
     val padApi: String,
     val cpuList: String,
     val cpuListWoW64: String,
+    val cpuListFromShortcut: Boolean,
     val syncCpuTopology: Boolean,
     val box64Preset: String,
     val fexcorePreset: String,
@@ -117,6 +118,7 @@ data class LaunchConfig(
                 xinputDisabled = s("disableXinput", "false").let { it == "1" || it.equals("true", ignoreCase = true) },
                 cpuList = cpus,
                 cpuListWoW64 = wow64Cpus,
+                cpuListFromShortcut = shortcut != null,
                 syncCpuTopology = shortcut?.getExtra("syncCpuTopology", if (container.isSyncCpuTopology()) "1" else "")
                     ?.equals("1") ?: container.isSyncCpuTopology(),
                 box64Preset = s("box64Preset", container.getBox64Preset()),
