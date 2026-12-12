@@ -1,6 +1,5 @@
 package com.winlator.cmod.ui.container
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,8 +48,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -85,18 +81,6 @@ private fun Aspect.widthAt(height: Int, displayAspect: Double): Int? =
 @Composable
 internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val configuration = LocalConfiguration.current
-    val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val inline = landscape && configuration.smallestScreenWidthDp >= 600
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val close: () -> Unit = {
-        if (inline) {
-            keyboard?.hide()
-            focusManager.clearFocus()
-        }
-        open = false
-    }
     val resources = LocalContext.current.resources
     val entries = remember(resources) { resources.getStringArray(R.array.screen_size_entries) }
     val metrics = resources.displayMetrics
@@ -115,10 +99,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         Aspect.CLASSIC -> "$pixels (4:3)"
         else -> pixels
     }
-    SettingChoiceRow("Screen Size", shownValue, expanded = inline && open) {
-        if (inline && open) close() else open = true
-    }
-    BackHandler(enabled = inline && open, onBack = close)
+    SettingChoiceRow("Screen Size", shownValue) { open = true }
     if (!open) return
 
     var width by rememberSaveable(value) { mutableStateOf(initialWidth) }
@@ -136,6 +117,9 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         }
     }
 
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val sideBySide = landscape && configuration.smallestScreenWidthDp < 600
     val onAspect: (Aspect) -> Unit = { aspect ->
         mode = aspect
         if (aspect != Aspect.CUSTOM) setHeight(heightPx?.takeIf { it in validPixels }?.toString() ?: "720")
@@ -152,48 +136,28 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
     val apply: () -> Unit = {
         if (valid) {
             onApply("${widthPx}x${heightPx}")
-            close()
+            open = false
         }
-    }
-
-    if (inline) {
-        Box(
-            Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Column(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                AspectOptions(mode, displayAspect, modifier = Modifier.fillMaxWidth(), onSelect = onAspect)
-                ResolutionFields(width, height, onWidth, onHeight)
-                if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = true) { setHeight(it.toString()) }
-                Button(onClick = apply, enabled = valid, modifier = Modifier.align(Alignment.End)) {
-                    Text(uiStr(R.string.l_qm_apply))
-                }
-            }
-        }
-        return
     }
 
     val scroll = rememberScrollState()
     val aspectScroll = rememberScrollState()
     StableInputSheet(
-        onDismissRequest = close,
+        onDismissRequest = { open = false },
         landscape = landscape,
         minimumHeight = 180.dp,
         landscapeBottomPadding = 0.dp,
-        swipeDismissAtTop = { !scroll.canScrollBackward && (!landscape || !aspectScroll.canScrollBackward) },
+        swipeDismissAtTop = { !scroll.canScrollBackward && (!sideBySide || !aspectScroll.canScrollBackward) },
         header = {
             Text(uiStr(R.string.l_lbl_screen_size), Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.titleLarge)
         }
     ) { _ ->
-        if (landscape) {
-            // Read the IME inset from the sheet window, where the focused field lives.
-            val ime = WindowInsets.ime
-            val density = LocalDensity.current
-            val keyboardOpen by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+        // Read the IME inset from the sheet window, where the focused field lives.
+        val ime = WindowInsets.ime
+        val density = LocalDensity.current
+        val keyboardOpen by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+        if (sideBySide) {
             Row(
                 Modifier.weight(1f).fillMaxWidth()
                     .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
@@ -224,8 +188,10 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
                 AspectOptions(mode, displayAspect, modifier = Modifier.fillMaxWidth(), onSelect = onAspect)
                 ResolutionFields(width, height, onWidth, onHeight)
                 if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = false) { setHeight(it.toString()) }
-                Button(onClick = apply, enabled = valid, modifier = Modifier.fillMaxWidth()) {
-                    Text(uiStr(R.string.l_qm_apply))
+                if (!landscape || !keyboardOpen) {
+                    Button(onClick = apply, enabled = valid, modifier = Modifier.fillMaxWidth()) {
+                        Text(uiStr(R.string.l_qm_apply))
+                    }
                 }
             }
         }

@@ -1114,13 +1114,13 @@ private fun ContainerCategoryV2(
                 ResolutionSetting(s.screen) { s.screen = it }
                 SettingsDivider()
                 SettingMappedChoice("Display backend", s.displayBackend,
-                    linkedMapOf("x11" to "X11", "wayland" to "Wayland (experimental)")) { s.displayBackend = it }
+                    linkedMapOf("x11" to "X11", "wayland" to "Wayland (experimental)"), inline = true) { s.displayBackend = it }
                 if (s.displayBackend == "wayland") Text(
                     uiStr(R.string.l_ed_needs_a_bannerlator_proton_layer_with),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
                 SettingsDivider()
-                SettingChoice("Renderer", s.renderer, listOf("Vulkan", "EGL")) {
+                SettingChoice("Renderer", s.renderer, listOf("Vulkan", "EGL"), inline = true) {
                     s.renderer = it
                     if (it == "EGL" && s.filterMode > 1) s.filterMode = 0
                 }
@@ -1144,7 +1144,7 @@ private fun ContainerCategoryV2(
                         "AMD FidelityFX Super Resolution",
                         "Lanczos 2 (16-tap)"
                     )
-                    SettingChoice("Texture Filter", filters.getOrElse(s.filterMode) { filters.first() }, filters) {
+                    SettingChoice("Texture Filter", filters.getOrElse(s.filterMode) { filters.first() }, filters, inline = filters.size <= 3) {
                         s.filterMode = filters.indexOf(it).coerceAtLeast(0)
                     }
                 }
@@ -1158,7 +1158,7 @@ private fun ContainerCategoryV2(
                 when (s.renderer) {
                     "Vulkan" -> {
                         SettingsDivider()
-                        SettingChoice("Vulkan Version", s.vulkanVersion, listOf("1.1", "1.2", "1.3")) {
+                        SettingChoice("Vulkan Version", s.vulkanVersion, listOf("1.1", "1.2", "1.3"), inline = true) {
                             s.vulkanVersion = it; s.graphics("vulkanVersion", it)
                         }
                     }
@@ -1192,7 +1192,7 @@ private fun ContainerCategoryV2(
                 }
                 if (s.renderer != "EGL") {
                     SettingsDivider()
-                    SettingChoice("Present Mode", s.rendererPresentMode, listOf("fifo", "mailbox")) {
+                    SettingChoice("Present Mode", s.rendererPresentMode, listOf("fifo", "mailbox"), inline = true) {
                         s.rendererPresentMode = it
                     }
                 }

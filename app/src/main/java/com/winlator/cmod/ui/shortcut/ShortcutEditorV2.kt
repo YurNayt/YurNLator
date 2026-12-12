@@ -956,7 +956,7 @@ private fun ShortcutCategoryV2(
                 }
                 SettingsDivider()
                 SettingMappedChoice("Display backend", s.displayBackend,
-                    linkedMapOf("" to "Container default", "x11" to "X11", "wayland" to "Wayland (experimental)")) {
+                    linkedMapOf("" to "Container default", "x11" to "X11", "wayland" to "Wayland (experimental)"), inline = true) {
                     s.displayBackend = it; s.extra("displayBackend", it)
                 }
                 if (s.displayBackend == "wayland") Text(
@@ -965,7 +965,7 @@ private fun ShortcutCategoryV2(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                 )
                 SettingsDivider()
-                SettingChoice("Renderer", s.renderer, listOf("Vulkan", "EGL", "DisplayX")) {
+                SettingChoice("Renderer", s.renderer, listOf("Vulkan", "EGL", "DisplayX"), inline = true) {
                     s.renderer = it
                     if (it == "EGL" && s.filterMode > 1) s.filterMode = 0
                     s.saveRenderer()
@@ -973,7 +973,7 @@ private fun ShortcutCategoryV2(
                 when (s.renderer) {
                     "Vulkan" -> {
                         SettingsDivider()
-                        SettingChoice("Vulkan Version", s.vulkanVersion, listOf("1.1", "1.2", "1.3")) {
+                        SettingChoice("Vulkan Version", s.vulkanVersion, listOf("1.1", "1.2", "1.3"), inline = true) {
                             s.vulkanVersion = it; s.graphics("vulkanVersion", it)
                         }
                     }
@@ -1028,7 +1028,7 @@ private fun ShortcutCategoryV2(
                 } else {
                     val filters = if (s.renderer == "EGL") listOf("Bilinear", "Nearest neighbor")
                     else listOf("Bilinear", "Nearest neighbor", "Snapdragon Super Resolution", "AMD FidelityFX Super Resolution", "Lanczos 2 (16-tap)")
-                    SettingChoice("Texture Filter", filters.getOrElse(s.filterMode) { filters.first() }, filters) {
+                    SettingChoice("Texture Filter", filters.getOrElse(s.filterMode) { filters.first() }, filters, inline = filters.size <= 3) {
                         s.filterMode = filters.indexOf(it).coerceAtLeast(0)
                         s.saveRenderer()
                     }
@@ -1064,7 +1064,7 @@ private fun ShortcutCategoryV2(
                 SettingChoice("Resource Type", s.resourceType, listOf("auto", "dmabuf", "ahb", "opaque")) { s.resourceType = it; s.graphics("resourceType", it) }
                 if (s.renderer == "Vulkan") {
                     SettingsDivider()
-                    SettingChoice("Present Mode", s.presentMode, listOf("fifo", "mailbox")) {
+                    SettingChoice("Present Mode", s.presentMode, listOf("fifo", "mailbox"), inline = true) {
                         s.presentMode = it
                         s.saveRenderer()
                     }

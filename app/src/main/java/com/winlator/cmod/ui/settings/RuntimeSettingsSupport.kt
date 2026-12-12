@@ -598,7 +598,9 @@ internal fun SettingChoice(
     val displaySelected = settingChoiceSelected(label, selected)
     val displayEntries = settingChoiceEntries(label, entries)
     Column(Modifier.fillMaxWidth()) {
-        SettingChoiceRow(label, displaySelected, supportingText) { expanded = !inline || !expanded }
+        SettingChoiceRow(label, displaySelected, supportingText, expanded = inline && expanded) {
+            expanded = !inline || !expanded
+        }
         if (inline) {
             AnimatedVisibility(visible = expanded) {
                 ChoiceList(
@@ -638,10 +640,11 @@ internal fun SettingMappedChoice(
     label: String,
     selectedId: String,
     entries: Map<String, String>,
+    inline: Boolean = false,
     onSelectedId: (String) -> Unit
 ) {
     val shown = entries[selectedId] ?: selectedId
-    SettingChoice(label, shown, entries.values.toList()) { selectedLabel ->
+    SettingChoice(label, shown, entries.values.toList(), inline = inline) { selectedLabel ->
         onSelectedId(entries.entries.firstOrNull { it.value == selectedLabel }?.key ?: selectedId)
     }
 }

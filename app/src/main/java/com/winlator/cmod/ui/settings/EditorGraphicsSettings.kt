@@ -73,7 +73,8 @@ internal fun ColorOrderSetting(format: String, onChange: (String) -> Unit) {
         "Color order",
         format,
         linkedMapOf("auto" to "Auto", "rgba8" to "RGBA", "bgra8" to "BGRA"),
-        onChange
+        inline = true,
+        onSelectedId = onChange
     )
 }
 
