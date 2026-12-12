@@ -1,0 +1,4 @@
+Cross86 by the cross86 contributors (MIT OR Apache-2.0).
+Source: https://github.com/asLody/cross86/tree/5d259ea177f4cb8fe476bccb00c5af1fa28ad091
+Artifact: https://github.com/asLody/cross86/actions/runs/48970023851
+Archive SHA-256: a810e4bfe264f11da5def6cedc3e7fb0a10f81ed42a6b65b0c715a9d278e72af

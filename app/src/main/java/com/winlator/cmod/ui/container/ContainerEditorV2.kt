@@ -12,6 +12,8 @@ import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.components.GlossaryButton
 import com.winlator.cmod.ui.components.CollapsibleHudMetricTiles
 import com.winlator.cmod.session.MediaDecoder
+import com.winlator.cmod.ui.settings.SettingArm64Translator
+import com.winlator.cmod.ui.settings.arm64TranslatorChoiceId
 import com.winlator.cmod.ui.settings.BcnConfigurationSetting
 import com.winlator.cmod.ui.settings.VulkanExtensionsUsageHint
 import com.winlator.cmod.ui.settings.ColorOrderSetting
@@ -28,6 +30,7 @@ import com.winlator.cmod.ui.settings.AdrenoUpscalerConfig
 import com.winlator.cmod.ui.settings.AdrenoUpscalerSetting
 import com.winlator.cmod.ui.settings.RootSchedulerConfig
 import com.winlator.cmod.ui.settings.RootSchedulerSetting
+import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.RootThermalManager
 import com.winlator.cmod.core.Fsr4NpuManager
 import com.winlator.cmod.ui.shortcut.ShortcutDriveLettersEditorV2
@@ -458,7 +461,7 @@ internal fun ContainerEditorV2(
     LaunchedEffect(arm64, editing?.id, copySource?.id) {
         if (editing == null && copySource == null) {
             if (arm64) {
-                if (state.emulator != "FEXCore" && state.emulator != "WOWBox64") state.emulator = "FEXCore"
+                if (state.emulator == "Box64") state.emulator = "FEXCore"
                 if (state.boxVersion == DefaultVersion.BOX64) state.boxVersion = DefaultVersion.WOWBOX64
             } else {
                 state.emulator = "Box64"
@@ -600,7 +603,8 @@ internal fun ContainerEditorV2(
         container.putExtra("oboeApi", state.oboeApi)
         container.putExtra("oboeAdaptive", if (state.oboeAdaptive) "1" else "0")
         container.putExtra("oboeExclusive", if (state.oboeExclusive) "1" else "0")
-        container.setEmulator(if (arm64) if (state.emulator == "FEXCore") "FEXCore" else "Box64" else "Box64")
+        val translator = arm64TranslatorChoiceId(state.emulator, state.runtime)
+        container.setEmulator(if (arm64 && translator != "WOWBox64") translator else "Box64")
         container.setWinComponents(serializeContainerComponentsV2(state.components))
         container.setShowFPS(state.hudMode != 0)
         container.setFullscreenStretched(state.fullscreen)
@@ -1264,8 +1268,11 @@ private fun ContainerCategoryV2(
                 }
             }
             SettingsCard {
+                val translator = arm64TranslatorChoiceId(s.emulator, s.runtime)
                 if (arm64) {
-                    SettingChoice("32-bit Emulator", s.emulator, listOf("FEXCore", "WOWBox64")) { s.emulator = it }
+                    SettingArm64Translator(s.runtime, translator) { s.emulator = it }
+                }
+                if (arm64 && !Cross86Runtime.selected(translator)) {
                     catalog?.let { c ->
                         SettingsDivider()
                         SettingInstallChoice("FEXCore Version", s.fexVersion, c.fex, installing, "FEXCore", { v ->
@@ -1275,7 +1282,7 @@ private fun ContainerCategoryV2(
                     SettingsDivider()
                     SettingPresetChoice("FEXCore Preset", PresetKind.FEXCORE, s.fexPreset, "container-${s.editing?.id ?: "new"}") { s.fexPreset = it }
                 }
-                if (!arm64 || s.emulator == "WOWBox64") {
+                if (!arm64 || translator == "WOWBox64") {
                     catalog?.let { c ->
                         val type = if (arm64) "WOWBox64" else "Box64"
                         val versions = if (arm64) c.wow else c.box

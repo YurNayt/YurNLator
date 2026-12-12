@@ -1337,4 +1337,6 @@
     <string name="l_video_memory_mb">%1$d МБ</string>
     <string name="l_video_memory_gb">%1$s ГБ</string>
     <string name="l_gpu_custom_name">Своё имя GPU</string>
+    <string name="l_cpu_translator">Транслятор CPU</string>
+    <string name="l_cross86_experimental">Cross86 (экспериментально)</string>
 </resources>

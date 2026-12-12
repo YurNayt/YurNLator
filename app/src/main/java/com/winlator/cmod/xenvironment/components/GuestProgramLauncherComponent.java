@@ -17,6 +17,7 @@ import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contents.ContentProfile;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.Callback;
+import com.winlator.cmod.core.Cross86Runtime;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.GPUInformation;
@@ -62,6 +63,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String fexcorePreset = FEXCorePreset.INTERMEDIATE;
     private Callback<Integer> terminationCallback;
     private static final Object lock = new Object();
+    private static Cross86Runtime activeCross86Runtime;
+    private Cross86Runtime cross86Runtime;
     private final ContentsManager contentsManager;
     private final ContentProfile wineProfile;
     private Container container;
@@ -274,13 +277,57 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     @Override
     public void start() {
         synchronized (lock) {
-            String fexcoreVersion = "";
-            if (wineInfo.isArm64EC())
-                fexcoreVersion = extractEmulatorsDlls();
-            else
-                extractBox64Files();
-            checkDependencies();
-            pid = execGuestProgram(fexcoreVersion);
+            String configured = shortcut == null ? container.getEmulator()
+                    : shortcut.getExtra("emulator", container.getEmulator());
+            String emulator = Cross86Runtime.effectiveEmulator(configured, wineInfo.identifier());
+            boolean useCross86 = wineInfo.isArm64EC() && Cross86Runtime.selected(emulator);
+            try {
+                if (activeCross86Runtime != null) restoreActiveCross86();
+                ImageFs imageFs = environment.getImageFs();
+                Cross86Runtime runtime = new Cross86Runtime(
+                        new File(imageFs.wineprefix).getCanonicalFile().toPath().resolve("drive_c/windows/system32"),
+                        new File(imageFs.getRootDir(), "usr/lib/wine/aarch64-unix").getCanonicalFile().toPath());
+                runtime.restore();
+
+                String fexcoreVersion = "";
+                if (useCross86) {
+                    runtime.install(environment.getContext());
+                    cross86Runtime = runtime;
+                    activeCross86Runtime = runtime;
+                } else if (wineInfo.isArm64EC()) {
+                    fexcoreVersion = extractEmulatorsDlls();
+                } else {
+                    extractBox64Files();
+                }
+                checkDependencies();
+                pid = execGuestProgram(fexcoreVersion, emulator);
+                if (useCross86 && pid < 0) throw new IOException("Unable to start Cross86 guest process");
+            } catch (IOException | RuntimeException e) {
+                if (cross86Runtime != null && activeCross86Runtime == cross86Runtime) {
+                    try {
+                        restoreActiveCross86();
+                    } catch (IOException restoreError) {
+                        e.addSuppressed(restoreError);
+                    }
+                }
+                throw new IllegalStateException("Unable to prepare guest translator", e);
+            }
+        }
+    }
+
+    private static void restoreActiveCross86() throws IOException {
+        activeCross86Runtime.restore();
+        activeCross86Runtime = null;
+    }
+
+    public void restoreCross86AfterShutdown() {
+        synchronized (lock) {
+            if (cross86Runtime == null || activeCross86Runtime != cross86Runtime) return;
+            try {
+                restoreActiveCross86();
+            } catch (IOException e) {
+                Log.e("GuestProgramLauncherComponent", "Unable to restore the previous translator", e);
+            }
         }
     }
 
@@ -462,7 +509,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String waylandRuntimeDir = null;
     public void setWaylandRuntimeDir(String dir) { this.waylandRuntimeDir = dir; }
 
-    private int execGuestProgram(String fexcoreVersion) {
+    private int execGuestProgram(String fexcoreVersion, String emulator) {
         Context context = environment.getContext();
         ImageFs imageFs = environment.getImageFs();
         File rootDir = imageFs.getRootDir();
@@ -482,7 +529,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         EnvVars execEnvVars = new EnvVars();
 
         addBox64EnvVars(execEnvVars, enableBox64Logs);
-        execEnvVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
+        if (!Cross86Runtime.selected(emulator))
+            execEnvVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
 
         String renderer = GPUInformation.getRenderer(null, null);
 
@@ -700,9 +748,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             }
         }
 
-        String emulator = container.getEmulator();
-        if (shortcut != null)
-            emulator = shortcut.getExtra("emulator", container.getEmulator());
+        if (Cross86Runtime.selected(emulator)) execEnvVars.put("HODLL", Cross86Runtime.WOW64_DLL);
 
         String command = "";
         String overriddenCommand = execEnvVars.get("GUEST_PROGRAM_LAUNCHER_COMMAND");
@@ -715,9 +761,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         else {
             if (wineInfo.isArm64EC()) {
                 command = winePath + "/" + guestExecutable;
-                if (emulator.toLowerCase().equals("fexcore"))
+                if ("FEXCore".equalsIgnoreCase(emulator))
                     execEnvVars.put("HODLL", "libwow64fex.dll");
-                else
+                else if (!Cross86Runtime.selected(emulator))
                     execEnvVars.put("HODLL", "wowbox64.dll");
             } else
                 command = imageFs.getBinDir() + "/box64 " + guestExecutable;

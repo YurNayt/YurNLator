@@ -10,6 +10,7 @@ import androidx.core.view.GravityCompat;
 import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.core.ProcessHelper;
+import com.winlator.cmod.xenvironment.components.GuestProgramLauncherComponent;
 
 /**
  * YurNLator base, part 14: the game screen's life: pause and resume (Wine's processes stop while
@@ -136,6 +137,10 @@ final class GameLifecycle {
                 android.util.Log.w("GameLifecycle", "stopping the session", e);
             }
             com.winlator.cmod.session.WineShutdown.terminateAll(() -> {
+                if (a.environment != null) {
+                    GuestProgramLauncherComponent launcher = a.environment.getComponent(GuestProgramLauncherComponent.class);
+                    if (launcher != null) launcher.restoreCross86AfterShutdown();
+                }
                 if (a.container != null)
                     com.winlator.cmod.components.ComponentExecInstaller.finish(a, a.container, a.getIntent());
                 // Wine is stopped, its files are written: copy the saves to Download/YurNLator/Saves.

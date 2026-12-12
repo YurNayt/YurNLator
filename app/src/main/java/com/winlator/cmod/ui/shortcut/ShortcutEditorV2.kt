@@ -11,6 +11,8 @@ import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.components.GlossaryButton
 import com.winlator.cmod.ui.components.CollapsibleHudMetricTiles
 import com.winlator.cmod.session.MediaDecoder
+import com.winlator.cmod.ui.settings.SettingArm64Translator
+import com.winlator.cmod.ui.settings.arm64TranslatorChoiceId
 import com.winlator.cmod.ui.settings.BcnConfigurationSetting
 import com.winlator.cmod.ui.settings.VulkanExtensionsUsageHint
 import com.winlator.cmod.ui.settings.ColorOrderSetting
@@ -27,6 +29,7 @@ import com.winlator.cmod.ui.settings.AdrenoUpscalerConfig
 import com.winlator.cmod.ui.settings.AdrenoUpscalerSetting
 import com.winlator.cmod.ui.settings.RootSchedulerConfig
 import com.winlator.cmod.ui.settings.RootSchedulerSetting
+import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.RootThermalManager
 import com.winlator.cmod.core.Fsr4NpuManager
 import com.winlator.cmod.ui.settings.PresetKind
@@ -261,7 +264,7 @@ private class ShortcutEditorStateV2(
     var ddrawWrapper by mutableStateOf(readConfig(wrapperConfig, "ddrawrapper", ',').ifBlank { "wined3d" })
 
     private val emulatorRaw = StringUtils.parseIdentifier(shortcut.getExtra("emulator", container.getEmulator()))
-    var emulator by mutableStateOf(if (!arm64) "Box64" else if (emulatorRaw.equals("FEXCore", true)) "FEXCore" else "WOWBox64")
+    var emulator by mutableStateOf(if (arm64) arm64TranslatorChoiceId(emulatorRaw, wineVersion) else "Box64")
     var fexVersion by mutableStateOf(shortcut.getExtra("fexcoreVersion", container.getFEXCoreVersion().orEmpty()))
     var boxVersion by mutableStateOf(shortcut.getExtra("box64Version", container.getBox64Version().orEmpty()))
     var fexPreset by mutableStateOf(shortcut.getExtra("fexcorePreset", container.getFEXCorePreset()))
@@ -587,6 +590,9 @@ internal fun ShortcutEditorV2(
             state.boxVersion = if (wine.isArm64EC) DefaultVersion.WOWBOX64 else DefaultVersion.BOX64
             state.shortcut.putExtra("emulator", state.emulator)
             state.shortcut.putExtra("box64Version", state.boxVersion)
+        } else if (Cross86Runtime.selected(state.emulator) && !Cross86Runtime.supported(id)) {
+            state.emulator = "FEXCore"
+            state.extra("emulator", state.emulator)
         }
         state.arm64 = wine.isArm64EC
         state.wineVersion = id
@@ -1135,9 +1141,12 @@ private fun ShortcutCategoryV2(
             }
             SettingsCard {
                 if (s.arm64) {
-                    SettingChoice("32-bit Emulator", s.emulator, listOf("FEXCore", "WOWBox64")) {
-                        s.emulator = it; s.extra("emulator", if (it == "FEXCore") "FEXCore" else "Box64")
+                    SettingArm64Translator(s.wineVersion, s.emulator) {
+                        s.emulator = it
+                        s.extra("emulator", if (it == "WOWBox64") "Box64" else it)
                     }
+                }
+                if (s.arm64 && !Cross86Runtime.selected(s.emulator)) {
                     catalog?.let { c ->
                         SettingsDivider()
                         SettingInstallChoice("FEXCore Version", s.fexVersion, c.fex, s.installing, "FEXCore",

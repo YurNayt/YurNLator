@@ -84,6 +84,7 @@ import androidx.preference.PreferenceManager
 import com.winlator.cmod.R
 import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentProfile
+import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.RemoteFetch
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.contents.DriverSources
@@ -684,6 +685,24 @@ internal fun SettingMappedChoice(
     SettingChoice(label, shown, entries.values.toList(), inline = inline, inlineOptionBorder = inlineOptionBorder) { selectedLabel ->
         onSelectedId(entries.entries.firstOrNull { it.value == selectedLabel }?.key ?: selectedId)
     }
+}
+
+internal fun arm64TranslatorChoiceId(emulator: String, wineVersion: String): String {
+    val effective = Cross86Runtime.effectiveEmulator(emulator, wineVersion)
+    return when {
+        Cross86Runtime.selected(effective) -> Cross86Runtime.EMULATOR
+        effective.equals("FEXCore", ignoreCase = true) -> "FEXCore"
+        else -> "WOWBox64"
+    }
+}
+
+@Composable
+internal fun SettingArm64Translator(wineVersion: String, emulator: String, onSelected: (String) -> Unit) {
+    val supported = Cross86Runtime.supported(wineVersion)
+    val entries = linkedMapOf("FEXCore" to "FEXCore", "WOWBox64" to "WOWBox64")
+    if (supported) entries[Cross86Runtime.EMULATOR] = uiStr(R.string.l_cross86_experimental)
+    val label = if (supported) uiStr(R.string.l_cpu_translator) else "32-bit Emulator"
+    SettingMappedChoice(label, arm64TranslatorChoiceId(emulator, wineVersion), entries, onSelectedId = onSelected)
 }
 
 @Composable

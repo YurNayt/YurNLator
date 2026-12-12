@@ -2,6 +2,8 @@ package com.winlator.cmod.ui.container
 
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.L10nDict
+import com.winlator.cmod.ui.settings.SettingArm64Translator
+import com.winlator.cmod.ui.settings.arm64TranslatorChoiceId
 import com.winlator.cmod.ui.settings.PresetKind
 import com.winlator.cmod.ui.settings.SettingPresetChoice
 import com.winlator.cmod.contents.DriverSources
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.box64.Box64PresetManager
 import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.GpuProfile
 import com.winlator.cmod.core.GpuProfileManager
@@ -115,7 +118,7 @@ internal fun ContainerRuntimePane(
     var videoMemory by remember { mutableStateOf(readConfig(wrapperConfig, "videoMemorySize", ',').ifBlank { "2048" }) }
 
     var emulator by remember {
-        mutableStateOf(if (!arm64) "Box64" else if (container.getEmulator().equals("FEXCore", true)) "FEXCore" else "WOWBox64")
+        mutableStateOf(if (arm64) arm64TranslatorChoiceId(container.emulator, container.wineVersion) else "Box64")
     }
     var fexVersion by remember { mutableStateOf(container.getFEXCoreVersion().orEmpty()) }
     var boxVersion by remember { mutableStateOf(container.getBox64Version().orEmpty()) }
@@ -294,9 +297,13 @@ internal fun ContainerRuntimePane(
                 Text(L10nDict.t("Runtime"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
                 SettingsDivider()
                 if (arm64) {
-                    SettingChoice("32-bit Emulator", emulator, listOf("FEXCore", "WOWBox64")) {
-                        emulator = it; container.setEmulator(if (it == "FEXCore") "FEXCore" else "Box64"); container.saveData()
+                    SettingArm64Translator(container.wineVersion, emulator) {
+                        emulator = it
+                        container.setEmulator(if (it == "WOWBox64") "Box64" else it)
+                        container.saveData()
                     }
+                }
+                if (arm64 && !Cross86Runtime.selected(emulator)) {
                     catalog?.let { c ->
                         SettingsDivider(); SettingInstallChoice("FEXCore Version", fexVersion, c.fex, installing, "FEXCore", { v -> installRuntime("FEXCore", v) { fexVersion = it; container.setFEXCoreVersion(it); container.saveData() } }) { fexVersion = it; container.setFEXCoreVersion(it); container.saveData() }
                     }
