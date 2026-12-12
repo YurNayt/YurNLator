@@ -13,7 +13,6 @@
     <string name="l_neuralscale_cpu_target">Целевая температура CPU</string>
     <string name="l_neuralscale_battery_target">Целевая температура батареи</string>
     <string name="l_neuralscale_auto_target">Авто</string>
-    <string name="l_neuralscale_applied_target">Применяемая цель: %1$d °C</string>
     <string name="l_dx_configuration">Конфигурация</string>
     <string name="l_dx_download_version">Загрузить новую версию</string>
     <string name="l_dx_no_downloads">Нет совместимых версий для загрузки</string>

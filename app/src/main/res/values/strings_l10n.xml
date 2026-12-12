@@ -13,7 +13,6 @@
     <string name="l_neuralscale_cpu_target">CPU temperature target</string>
     <string name="l_neuralscale_battery_target">Battery temperature target</string>
     <string name="l_neuralscale_auto_target">Auto</string>
-    <string name="l_neuralscale_applied_target">Effective target: %1$d °C</string>
     <string name="l_dx_configuration">Configuration</string>
     <string name="l_dx_download_version">Download a new version</string>
     <string name="l_dx_no_downloads">No compatible versions available to download</string>

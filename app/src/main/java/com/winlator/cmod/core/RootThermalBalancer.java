@@ -26,9 +26,6 @@ import java.util.concurrent.TimeUnit;
 public final class RootThermalBalancer {
     private static final String TAG = "RootThermalBalancer";
 
-    // Hard safety guardrails — NEVER bypassed (100% RAM-only; hardware thermal trips remain untouched)
-    private static final float HARD_BATT_LIMIT_C = 44.8f;
-    private static final int HARD_CPU_LIMIT_C = 99;
     private static final int HARD_GPU_LIMIT_C = 97;
 
     private static final String[] ALLOWED_WRITE_PREFIXES = {
@@ -1077,7 +1074,11 @@ public final class RootThermalBalancer {
         }
         boolean gpuInOvershootHold = nowCtrlMs < gpuOemOvershootHoldUntilMs;
 
-        boolean hardDanger = battTempC >= HARD_BATT_LIMIT_C || cpuHotTempC >= HARD_CPU_LIMIT_C || gpuTempC >= HARD_GPU_LIMIT_C;
+        int cpuEmergencyC = RootThermalManager.cpuEmergencyLimit(cfg.manualCpuTargetC);
+        float battEmergencyC = RootThermalManager.battEmergencyLimit(cfg.manualBattTargetC);
+        boolean batteryEmergency = battTempC >= battEmergencyC;
+        boolean cpuEmergency = cpuHotTempC >= cpuEmergencyC;
+        boolean hardDanger = batteryEmergency || cpuEmergency || gpuTempC >= HARD_GPU_LIMIT_C;
         boolean cpuOver = cpuHotTempC >= cpuTargetC;
         boolean gpuOver = gpuTempC >= gpuTargetC;
         boolean battOver = battTempC >= battTargetC;
@@ -1093,13 +1094,13 @@ public final class RootThermalBalancer {
         String stateLabel = gpuOemOvershoot ? "RELOCK GPU" : "OPTIMAL";
         if (hardDanger) {
             stateLabel = "SAFETY GUARD";
-            if (cpuHotTempC >= HARD_CPU_LIMIT_C || battTempC >= HARD_BATT_LIMIT_C) {
+            if (cpuEmergency || batteryEmergency) {
                 stepPrimeCap(-2);
-                if (perfTempC >= HARD_CPU_LIMIT_C) stepPerfCap(-1);
+                if (perfTempC >= cpuEmergencyC) stepPerfCap(-1);
                 cpuCooldownTicks = 0;
             }
             if ((gpuTempC >= HARD_GPU_LIMIT_C && (!gpuInOvershootHold || gpuTempC >= HARD_GPU_LIMIT_C + 2))
-                    || battTempC >= HARD_BATT_LIMIT_C) {
+                    || batteryEmergency) {
                 stepGpuCap(-2, true);
                 gpuCooldownTicks = 0;
                 lastGpuTrimMs = nowCtrlMs;

@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.quickmenu
 
 import com.winlator.cmod.core.Fsr4NpuManager
+import com.winlator.cmod.core.RootThermalManager
 
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -686,7 +687,7 @@ private fun NeuralScaleRootCard(perf: com.winlator.cmod.session.PerfSession, ope
         walt: Boolean = config.waltPrime, bypass: Boolean = config.bypassCharging,
         cpuTarget: Int = config.manualCpuTargetC, batteryTarget: Int = config.manualBattTargetC,
     ) {
-        config = com.winlator.cmod.core.RootThermalManager.Config(mode, antiSticky, walt, bypass, cpuTarget, batteryTarget)
+        config = RootThermalManager.Config(mode, antiSticky, walt, bypass, cpuTarget, batteryTarget)
         perf.setNeuralScaleConfig(config)
     }
 
@@ -704,12 +705,15 @@ private fun NeuralScaleRootCard(perf: com.winlator.cmod.session.PerfSession, ope
             SwitchRow(uiStr(R.string.l_neuralscale_walt), checked = config.waltPrime) { update(walt = it) }
             SwitchRow(uiStr(R.string.l_neuralscale_bypass), checked = config.bypassCharging) { update(bypass = it) }
             Label(uiStr(R.string.l_neuralscale_cpu_target))
-            val cpuTargets = listOf(0) + (78..98)
+            val cpuTargets = listOf(0) + (RootThermalManager.MIN_MANUAL_CPU_TARGET_C..
+                RootThermalManager.CPU_TARGET_SLIDER_MAX_C)
             Chips(cpuTargets.map { it to if (it == 0) uiStr(R.string.l_neuralscale_auto_target) else "$it °C" },
-                com.winlator.cmod.core.RootThermalManager.effectiveManualCpuTarget(config.manualCpuTargetC)) { update(cpuTarget = it) }
+                RootThermalManager.effectiveManualCpuTarget(config.manualCpuTargetC)) { update(cpuTarget = it) }
             Label(uiStr(R.string.l_neuralscale_battery_target))
-            Chips((listOf(0) + (38..44)).map { it to if (it == 0) uiStr(R.string.l_neuralscale_auto_target) else "$it °C" },
-                com.winlator.cmod.core.RootThermalManager.effectiveManualBattTarget(config.manualBattTargetC)) { update(batteryTarget = it) }
+            val batteryTargets = listOf(0) + (RootThermalManager.BATT_TARGET_SLIDER_MIN_C..
+                RootThermalManager.BATT_TARGET_SLIDER_MAX_C)
+            Chips(batteryTargets.map { it to if (it == 0) uiStr(R.string.l_neuralscale_auto_target) else "$it °C" },
+                RootThermalManager.effectiveManualBattTarget(config.manualBattTargetC)) { update(batteryTarget = it) }
             status?.let { sample ->
                 Text(sample.stateLabel, style = MaterialTheme.typography.bodySmall)
                 if (sample.active) {

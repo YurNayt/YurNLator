@@ -50,18 +50,25 @@ public final class RootThermalManager {
     public static final int BATT_TARGET_SLIDER_MIN_C = 38;
     public static final int BATT_TARGET_SLIDER_MAX_C = 45;
 
-    private static final int MIN_LEGACY_CPU_TARGET_C = 78;
-    private static final int MAX_EFFECTIVE_CPU_TARGET_C = 98;
-    private static final int MAX_EFFECTIVE_BATT_TARGET_C = 44;
+    public static final int MIN_MANUAL_CPU_TARGET_C = 78;
+    private static final int DEFAULT_CPU_EMERGENCY_C = 99;
+    private static final float DEFAULT_BATT_EMERGENCY_C = 44.8f;
 
     public static int effectiveManualCpuTarget(int requested) {
-        if (requested < MIN_LEGACY_CPU_TARGET_C || requested > CPU_TARGET_SLIDER_MAX_C) return 0;
-        return Math.min(requested, MAX_EFFECTIVE_CPU_TARGET_C);
+        return requested >= MIN_MANUAL_CPU_TARGET_C && requested <= CPU_TARGET_SLIDER_MAX_C ? requested : 0;
     }
 
     public static int effectiveManualBattTarget(int requested) {
-        if (requested < BATT_TARGET_SLIDER_MIN_C || requested > BATT_TARGET_SLIDER_MAX_C) return 0;
-        return Math.min(requested, MAX_EFFECTIVE_BATT_TARGET_C);
+        return requested >= BATT_TARGET_SLIDER_MIN_C && requested <= BATT_TARGET_SLIDER_MAX_C ? requested : 0;
+    }
+
+    // Keep the original emergency margins above the highest manual targets.
+    public static int cpuEmergencyLimit(int requested) {
+        return Math.max(DEFAULT_CPU_EMERGENCY_C, effectiveManualCpuTarget(requested) + 1);
+    }
+
+    public static float battEmergencyLimit(int requested) {
+        return Math.max(DEFAULT_BATT_EMERGENCY_C, effectiveManualBattTarget(requested) + 0.8f);
     }
 
     public static final class Config {
