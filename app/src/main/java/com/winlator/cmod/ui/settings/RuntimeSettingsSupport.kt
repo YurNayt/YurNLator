@@ -10,6 +10,7 @@ import com.winlator.cmod.contents.ContentCatalogs
 import com.winlator.cmod.contents.ContentFileImport
 import com.winlator.cmod.ui.components.ChoiceList
 import com.winlator.cmod.ui.components.ChoiceOption
+import com.winlator.cmod.ui.components.ChoiceRow
 import com.winlator.cmod.ui.components.ChoiceSheet
 import com.winlator.cmod.contents.DriverOrigins
 import androidx.compose.material.icons.outlined.VolumeUp
@@ -589,39 +590,31 @@ internal fun SettingChoice(
     selected: String,
     entries: List<String>,
     supportingText: String? = null,
-    inline: Boolean = false,
+    inline: Boolean? = null,
     inlineOptionBorder: BorderStroke? = null,
     onSelected: (String) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
     val displayLabel = settingFieldLabel(label)
     val displaySelected = settingChoiceSelected(label, selected)
-    val displayEntries = settingChoiceEntries(label, entries)
+    val displayEntries = settingChoiceEntries(label, entries).distinct()
+    val expandsInline = inline ?: (displayEntries.size in 1..4)
+    var expanded by remember(label, expandsInline) { mutableStateOf(false) }
+    val options = displayEntries.map { ChoiceOption(it, settingDisplayLabel(it)) }
     Column(Modifier.fillMaxWidth()) {
-        SettingChoiceRow(label, displaySelected, supportingText, expanded = inline && expanded) {
-            expanded = !inline || !expanded
+        SettingChoiceRow(label, displaySelected, supportingText, expanded = expandsInline && expanded) {
+            expanded = !expandsInline || !expanded
         }
-        if (inline) {
-            AnimatedVisibility(visible = expanded) {
-                ChoiceList(
-                    options = displayEntries.distinct().map { ChoiceOption(it, settingDisplayLabel(it)) },
-                    selected = displaySelected,
-                    onPick = {
-                        if (expanded) {
-                            onSelected(it.value)
-                            expanded = false
-                        }
-                    },
-                    modifier = Modifier.heightIn(max = 220.dp),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp),
-                    compactOptions = true,
-                    optionBorder = inlineOptionBorder
-                )
+        if (expandsInline) {
+            InlineChoiceOptions(expanded, options, displaySelected, inlineOptionBorder) {
+                if (expanded) {
+                    expanded = false
+                    onSelected(it.value)
+                }
             }
         } else if (expanded) {
             ChoiceSheet(
                 title = displayLabel,
-                options = displayEntries.distinct().map { ChoiceOption(it, settingDisplayLabel(it)) },
+                options = options,
                 selected = displaySelected,
                 onPick = { onSelected(it.value) },
                 onDismiss = { expanded = false },
@@ -635,11 +628,43 @@ internal fun SettingChoice(
 }
 
 @Composable
+internal fun InlineChoiceOptions(
+    expanded: Boolean,
+    options: List<ChoiceOption>,
+    selected: String,
+    border: BorderStroke? = null,
+    onPick: (ChoiceOption) -> Unit
+) {
+    AnimatedVisibility(visible = expanded) {
+        if (options.size <= 4) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                for (option in options) {
+                    ChoiceRow(option = option, selected = selected, onClick = { onPick(option) }, compact = true, border = border)
+                }
+            }
+        } else {
+            ChoiceList(
+                options = options,
+                selected = selected,
+                onPick = onPick,
+                modifier = Modifier.heightIn(max = 220.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                compactOptions = true,
+                optionBorder = border
+            )
+        }
+    }
+}
+
+@Composable
 internal fun SettingMappedChoice(
     label: String,
     selectedId: String,
     entries: Map<String, String>,
-    inline: Boolean = false,
+    inline: Boolean? = null,
     onSelectedId: (String) -> Unit
 ) {
     val shown = entries[selectedId] ?: selectedId

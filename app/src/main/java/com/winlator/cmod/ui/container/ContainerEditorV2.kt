@@ -1130,6 +1130,19 @@ private fun ContainerCategoryV2(
                 }
                 BcnConfigurationSetting(context, s.graphicsConfig) { s.graphicsConfig = it }
             }
+            AdrenoUpscalerCard(
+                context = context,
+                mode = s.upscalerMode,
+                backend = s.upscalerBackend,
+                power = s.upscalerPower,
+                npuSync = s.upscalerNpuSync,
+                sharpness = s.upscalerSharpness,
+                onPower = { s.upscalerPower = it },
+                onNpuSync = { s.upscalerNpuSync = it },
+                onMode = { s.upscalerMode = it },
+                onBackend = { s.upscalerBackend = it },
+                onSharpness = { s.upscalerSharpness = it }
+            )
             EditorAdvancedCard {
                 ColorOrderSetting(s.surfaceFormat) { s.surfaceFormat = it }
                 if (s.renderer != "DisplayX") {
@@ -1142,7 +1155,7 @@ private fun ContainerCategoryV2(
                         "AMD FidelityFX Super Resolution",
                         "Lanczos 2 (16-tap)"
                     )
-                    SettingChoice("Texture Filter", filters.getOrElse(s.filterMode) { filters.first() }, filters, inline = filters.size <= 3) {
+                    SettingChoice("Texture Filter", filters.getOrElse(s.filterMode) { filters.first() }, filters) {
                         s.filterMode = filters.indexOf(it).coerceAtLeast(0)
                     }
                 }
@@ -1209,19 +1222,6 @@ private fun ContainerCategoryV2(
                     SettingToggle("Present at refresh rate", s.displayXPresentAtRefreshRate) { s.displayXPresentAtRefreshRate = it }
                 }
             }
-            AdrenoUpscalerCard(
-                context = context,
-                mode = s.upscalerMode,
-                backend = s.upscalerBackend,
-                power = s.upscalerPower,
-                npuSync = s.upscalerNpuSync,
-                sharpness = s.upscalerSharpness,
-                onPower = { s.upscalerPower = it },
-                onNpuSync = { s.upscalerNpuSync = it },
-                onMode = { s.upscalerMode = it },
-                onBackend = { s.upscalerBackend = it },
-                onSharpness = { s.upscalerSharpness = it }
-            )
         }
 
         "Compatibility" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

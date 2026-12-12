@@ -1026,7 +1026,7 @@ private fun ShortcutCategoryV2(
                 } else {
                     val filters = if (s.renderer == "EGL") listOf("Bilinear", "Nearest neighbor")
                     else listOf("Bilinear", "Nearest neighbor", "Snapdragon Super Resolution", "AMD FidelityFX Super Resolution", "Lanczos 2 (16-tap)")
-                    SettingChoice("Texture Filter", filters.getOrElse(s.filterMode) { filters.first() }, filters, inline = filters.size <= 3) {
+                    SettingChoice("Texture Filter", filters.getOrElse(s.filterMode) { filters.first() }, filters) {
                         s.filterMode = filters.indexOf(it).coerceAtLeast(0)
                         s.saveRenderer()
                     }

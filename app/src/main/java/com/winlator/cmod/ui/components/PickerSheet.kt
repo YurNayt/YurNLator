@@ -381,14 +381,14 @@ internal fun ChoiceList(
 }
 
 @Composable
-private fun ChoiceRow(
+internal fun ChoiceRow(
     modifier: Modifier = Modifier,
     option: ChoiceOption,
     selected: String,
     onClick: () -> Unit,
     compact: Boolean,
-    captionStyle: TextStyle?,
-    border: BorderStroke?,
+    captionStyle: TextStyle? = null,
+    border: BorderStroke? = null,
     more: Int = 0,
     moreInstalled: Int = 0,
     expanded: Boolean = false,
