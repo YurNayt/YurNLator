@@ -119,9 +119,8 @@ class PerfSession(
         val sampler = NeuralScaleThermalSampler(activity, imageFs)
         thermalSampler = sampler
         thermalSampling = io.scheduleWithFixedDelay({
-            val auto = Fsr4NpuManager.readLiveEngine(imageFs, Fsr4NpuManager.resolveEngine(container, shortcut))
-                == Fsr4NpuManager.BACKEND_AUTO
-            sampler.publish(if (gameplayVisible && auto) frameLimit else 0)
+            val engine = Fsr4NpuManager.readLiveEngine(imageFs, Fsr4NpuManager.resolveEngine(container, shortcut))
+            sampler.publish(if (gameplayVisible && engine == Fsr4NpuManager.BACKEND_AUTO) frameLimit else 0)
         }, 0, 12, TimeUnit.SECONDS)
     }
 
