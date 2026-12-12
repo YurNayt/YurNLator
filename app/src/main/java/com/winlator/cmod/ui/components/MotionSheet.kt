@@ -193,7 +193,6 @@ internal fun MotionSheetContent(
     fillWindowWidth: Boolean = false,
     showCloseButtonInSideSheet: Boolean = true,
     swipeDismissAtTop: (() -> Boolean)? = null,
-    compactSide: Boolean = false,
     content: @Composable ColumnScope.(MotionSheetScope) -> Unit
 ) {
     var close by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -207,7 +206,6 @@ internal fun MotionSheetContent(
         fillWindowWidth = fillWindowWidth,
         showCloseButtonInSideSheet = showCloseButtonInSideSheet,
         swipeDismissAtTop = swipeDismissAtTop,
-        compactSide = compactSide,
         content = content
     )
 }
@@ -291,7 +289,6 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
                       fillWindowWidth: Boolean = false,
                       showCloseButtonInSideSheet: Boolean = true,
                       swipeDismissAtTop: (() -> Boolean)? = null,
-                      compactSide: Boolean = false,
                       content: @Composable ColumnScope.(MotionSheetScope) -> Unit) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -396,16 +393,6 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
     }
 
     val fraction = if (extentPx > 0) 1f - (offset / travel()).coerceIn(0f, 1f) else 0f
-    val sheetAlignment = when {
-        compactSide -> Alignment.Center
-        side -> Alignment.CenterEnd
-        else -> Alignment.BottomCenter
-    }
-    val sheetShape = when {
-        compactSide -> RoundedCornerShape(22.dp)
-        side -> RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
-        else -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    }
     Box(Modifier.fillMaxSize()) {
         // Dim, as Material's (32 % black), following the sheet.
         if (!side) Box(
@@ -416,11 +403,10 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
         )
         Surface(
             modifier = Modifier
-                .align(sheetAlignment)
-                .then(if (compactSide) Modifier.padding(horizontal = 12.dp) else Modifier)
-                .then(if ((side && !compactSide) || fillWindowWidth) Modifier else Modifier.widthIn(max = 640.dp))
+                .align(if (side) Alignment.CenterEnd else Alignment.BottomCenter)
+                .then(if (side || fillWindowWidth) Modifier else Modifier.widthIn(max = 640.dp))
                 .fillMaxWidth()
-                .then(if (side && !compactSide) Modifier.fillMaxHeight() else Modifier.heightIn(max = maxHeight))
+                .then(if (side) Modifier.fillMaxHeight() else Modifier.heightIn(max = maxHeight))
                 // The sheet's own size never depends on the system bars: they are hidden just after
                 // it appears, and a bottom padding that vanished mid-slide made it drop ~48 dp and
                 // look as if it stopped short and then moved on.
@@ -432,7 +418,8 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
                     alpha = if (large) fraction else 1f
                 }
                 .then(listDrag),
-            shape = sheetShape,
+            shape = if (side) RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
+                    else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             color = look.containerColor,
             tonalElevation = if (side) 0.dp else 1.dp,
             border = if (side) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null

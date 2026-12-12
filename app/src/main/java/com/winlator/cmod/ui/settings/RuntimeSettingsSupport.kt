@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -540,7 +541,13 @@ private fun WallpaperPreview() {
 }
 
 @Composable
-internal fun SettingChoiceRow(label: String, selected: String, supportingText: String? = null, onClick: () -> Unit) {
+internal fun SettingChoiceRow(
+    label: String,
+    selected: String,
+    supportingText: String? = null,
+    expanded: Boolean = false,
+    onClick: () -> Unit
+) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -571,7 +578,7 @@ internal fun SettingChoiceRow(label: String, selected: String, supportingText: S
             GlossaryHelpIcon(label)
             // Kept away from the arrow: taps meant for the list often hit "?".
             Spacer(Modifier.width(26.dp))
-            Icon(Icons.Outlined.KeyboardArrowDown, null)
+            Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null)
         }
     }
 }

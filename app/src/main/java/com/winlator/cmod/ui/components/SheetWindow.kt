@@ -104,7 +104,6 @@ internal fun StableInputSheet(
     showCloseButton: Boolean = true,
     landscapeBottomPadding: Dp = 8.dp,
     swipeDismissAtTop: (() -> Boolean)? = null,
-    compactLandscape: Boolean = false,
     content: @Composable ColumnScope.(MotionSheetScope) -> Unit
 ) {
     val context = LocalContext.current
@@ -112,7 +111,6 @@ internal fun StableInputSheet(
     val anchor = remember(context, landscape) { currentBounds?.takeIf { it.width > 0 && it.height > 0 } }
     val latestAnchor = rememberUpdatedState(anchor)
     val latestLandscape = rememberUpdatedState(landscape)
-    val latestCompactLandscape = rememberUpdatedState(compactLandscape)
     val latestHeader = rememberUpdatedState(header)
     val latestContent = rememberUpdatedState(content)
     val latestDismiss = rememberUpdatedState(onDismissRequest)
@@ -130,8 +128,7 @@ internal fun StableInputSheet(
                     header = latestHeader.value,
                     showCloseButtonInBottomSheet = showCloseButton,
                     showCloseButtonInSideSheet = showCloseButton,
-                    swipeDismissAtTop = latestSwipe.value,
-                    compactSide = side && latestCompactLandscape.value
+                    swipeDismissAtTop = latestSwipe.value
                 ) { scope ->
                     latestContent.value(this, scope)
                 }
