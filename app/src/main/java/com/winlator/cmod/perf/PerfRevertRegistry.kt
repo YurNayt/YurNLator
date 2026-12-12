@@ -1,6 +1,7 @@
 package com.winlator.cmod.perf
 
 import android.content.Context
+import android.util.AtomicFile
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +78,21 @@ object PerfRevertRegistry {
         return RootManager.writeNode(path, value)
     }
 
+    /** The balancer may only write after an exact original value has been saved to disk. */
+    @Synchronized
+    fun applyWriteWithSnapshot(path: String, value: String, original: String): Boolean {
+        if (!RootManager.isGranted || snapshotFile == null) return false
+        if (originals.isEmpty() && fileLooksDirty(snapshotFile!!)) return false
+        if (!originals.containsKey(path)) {
+            originals[path] = original
+            if (!persist()) {
+                originals.remove(path)
+                return false
+            }
+        }
+        return RootManager.writeNode(path, value)
+    }
+
     /**
      * Write [value] to a node whose read-back isn't a value it accepts (MediaTek's /proc/gpufreq
      * nodes print a status text): [restoreValue] is what puts it back. Recorded and persisted like
@@ -124,11 +140,7 @@ object PerfRevertRegistry {
         }
         Log.d(TAG, "reverting ${originals.size} node(s)")
         // Restore in reverse capture order so dependent knobs (e.g. min before max) unwind cleanly.
-        for ((path, value) in originals.entries.reversed()) {
-            RootManager.writeNode(path, value)
-        }
-        originals.clear()
-        clearPersisted()
+        revertNodes(originals.keys.toList())
     }
 
     /**
@@ -142,8 +154,8 @@ object PerfRevertRegistry {
         if (toRevert.isEmpty()) return
         // Reverse so co-dependent knobs (min before max) unwind cleanly, same as revertAll.
         for (path in toRevert.reversed()) {
-            originals[path]?.let { RootManager.writeNode(path, it) }
-            originals.remove(path)
+            val original = originals[path] ?: continue
+            if (RootManager.writeNode(path, original)) originals.remove(path)
         }
         if (originals.isEmpty()) clearPersisted() else persist()
     }
@@ -182,24 +194,31 @@ object PerfRevertRegistry {
             return
         }
         Log.d(TAG, "restore: reverting ${loaded.size} node(s) from persisted snapshot")
-        for ((path, value) in loaded.entries.reversed()) {
-            RootManager.writeNode(path, value)
-        }
         originals.clear()
-        clearPersisted()
+        originals.putAll(loaded)
+        revertNodes(loaded.keys)
     }
 
     // ── persistence ────────────────────────────────────────────────────────────────────────────
 
-    private fun persist() {
-        val file = snapshotFile ?: return
-        try {
+    private fun persist(): Boolean {
+        val file = snapshotFile ?: return false
+        val atomic = AtomicFile(file)
+        val output = try { atomic.startWrite() } catch (t: Throwable) {
+            Log.w(TAG, "persist failed", t)
+            return false
+        }
+        return try {
             val nodes = JSONObject()
             for ((k, v) in originals) nodes.put(k, v)
             val json = JSONObject().put(KEY_DIRTY, true).put(KEY_NODES, nodes)
-            file.writeText(json.toString())
+            output.write(json.toString().toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(output)
+            true
         } catch (t: Throwable) {
+            atomic.failWrite(output)
             Log.w(TAG, "persist failed", t)
+            false
         }
     }
 

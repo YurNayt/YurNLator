@@ -45,6 +45,8 @@ public final class Fsr4NpuManager {
     public static final String POWER_LOW      = "low";
 
     public static final String BACKEND_FSR3_GPU        = "fsr3_gpu";
+    public static final String BACKEND_AUTO = "auto";
+    public static final String BACKEND_SGSR2_GPU = "sgsr2_gpu";
     public static final String BACKEND_XESS3_GPU       = "xess3_gpu";
     public static final String BACKEND_FSR4_0_NPU      = "fsr4_0_npu";
     public static final String BACKEND_FSR4_1_LITE_NPU = "fsr4_1_lite_npu";
@@ -183,6 +185,10 @@ public final class Fsr4NpuManager {
         files.add("fsr3_prepare.spv");
         files.add("fsr3_accumulate.spv");
         files.add("fsr3_rcas.spv");
+        files.add("sgsr2_activate.spv");
+        files.add("sgsr2_convert.spv");
+        files.add("sgsr2_upscale.spv");
+        files.add("sgsr2_rcas.spv");
         files.add("adsp/libQnnHtpV81Skel.so");
         files.add("adsp/libQnnHtpV79Skel.so");
         // Genuine AMD FidelityFX SDK v2.4.0 FSR 4.1.2 Lite INT8 (Adreno Vulkan DP4a GPU + Hexagon HTP NPU)
@@ -265,6 +271,9 @@ public final class Fsr4NpuManager {
         if (raw == null) return BACKEND_FSR4_1_LITE_GPU;
         String s = raw.trim().toLowerCase();
         switch (s) {
+            case BACKEND_AUTO:
+            case BACKEND_SGSR2_GPU:
+                return s;
             case BACKEND_FSR3_GPU:
             case "fsr3":
             case "gpu":
@@ -304,11 +313,14 @@ public final class Fsr4NpuManager {
 
     public static boolean isFsr4Backend(String backend) {
         String b = normalizeEngine(backend);
-        return !BACKEND_FSR3_GPU.equals(b) && !BACKEND_XESS3_GPU.equals(b);
+        return !BACKEND_AUTO.equals(b) && !BACKEND_SGSR2_GPU.equals(b)
+                && !BACKEND_FSR3_GPU.equals(b) && !BACKEND_XESS3_GPU.equals(b);
     }
 
     public static String backendDefaultTag(String backend) {
         switch (normalizeEngine(backend)) {
+            case BACKEND_AUTO:            return "Auto";
+            case BACKEND_SGSR2_GPU:       return "SGSR2-Adreno";
             case BACKEND_FSR3_GPU:        return "FSR3.1-GPU";
             case BACKEND_XESS3_GPU:       return "XeSS3-DP4a";
             case BACKEND_FSR4_0_NPU:      return "FSR4.0-NPU";
@@ -322,6 +334,8 @@ public final class Fsr4NpuManager {
 
     public static String backendDisplayName(String backend) {
         switch (normalizeEngine(backend)) {
+            case BACKEND_AUTO:            return "Auto (NeuralScale)";
+            case BACKEND_SGSR2_GPU:       return "SGSR 2 (GPU)";
             case BACKEND_FSR3_GPU:        return "FSR 3.1 (GPU)";
             case BACKEND_XESS3_GPU:       return "XeSS 3.0 DP4a (GPU)";
             case BACKEND_FSR4_0_NPU:      return "FSR 4.0.2 INT8 (NPU)";
@@ -395,6 +409,10 @@ public final class Fsr4NpuManager {
 
     public static File getStatusFile(ImageFs imageFs) {
         return new File(imageFs.getTmpDir(), STATUS_FILE_NAME);
+    }
+
+    public static File getThermalFile(ImageFs imageFs) {
+        return new File(imageFs.getTmpDir(), "winlator_fsr4_thermal");
     }
 
     public static boolean hasNpuPackInstalled(Context context) {
@@ -641,7 +659,7 @@ public final class Fsr4NpuManager {
             npu = false;
             backendTag = "Off";
             reason = "disabled_by_user";
-        } else if (!isNpuBackend(engine)) {
+        } else if (!isNpuBackend(engine) && !BACKEND_AUTO.equals(engine)) {
             npu = false;
         }
 
@@ -694,6 +712,7 @@ public final class Fsr4NpuManager {
         fsr4PrivateDir.mkdirs();
 
         // Initialize live sidebar control file to ON with configured backend, sync mode, and RCAS sharpness
+        getThermalFile(imageFs).delete();
         writeLiveCtrl(imageFs, true, engine, npuSync, sharpnessPct);
 
         boolean wantDlss = usesNvidiaSpoof(mode);
@@ -736,6 +755,7 @@ public final class Fsr4NpuManager {
         envVars.put("WINLATOR_FSR4_SHARPNESS", String.format(java.util.Locale.ENGLISH, "%.2f", sharpnessPct / 100.0f));
         envVars.put("WINLATOR_FSR4_PRESET", MODE_ULTRAPERF.equals(mode) ? "ultraperf" : "auto");
         envVars.put("WINLATOR_FSR4_CTRL_FILE", getCtrlFile(imageFs).getAbsolutePath());
+        envVars.put("WINLATOR_FSR4_THERMAL_FILE", getThermalFile(imageFs).getAbsolutePath());
         envVars.put("WINLATOR_FSR4_STATUS_FILE", statusFile.getAbsolutePath());
 
         String nativeLibDir = context.getApplicationInfo().nativeLibraryDir;

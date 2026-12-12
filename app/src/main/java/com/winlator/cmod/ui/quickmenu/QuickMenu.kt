@@ -642,6 +642,8 @@ private fun PerformanceSection(bridge: QuickMenuBridge, opened: Int) {
 
         if (granted && com.winlator.cmod.BuildConfig.DEV_FEATURES) FreqEditorCard(perf, opened)
 
+        if (granted && perf.neuralScaleAvailable) NeuralScaleRootCard(perf, opened)
+
         Card {
             val wdOn by com.winlator.cmod.perf.TempWatchdog.enabled.collectAsState()
             val mode by com.winlator.cmod.perf.TempWatchdog.mode.collectAsState()
@@ -665,6 +667,57 @@ private fun PerfStat(label: String, value: String) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun NeuralScaleRootCard(perf: com.winlator.cmod.session.PerfSession, opened: Int) {
+    var config by remember(opened) { mutableStateOf(perf.neuralScaleConfig()) }
+    var status by remember(opened) { mutableStateOf(perf.neuralScaleStatus()) }
+    LaunchedEffect(opened) {
+        while (true) {
+            status = perf.neuralScaleStatus()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+
+    fun update(
+        mode: String = config.mode, antiSticky: Boolean = config.antiSticky,
+        walt: Boolean = config.waltPrime, bypass: Boolean = config.bypassCharging,
+        cpuTarget: Int = config.manualCpuTargetC, batteryTarget: Int = config.manualBattTargetC,
+    ) {
+        config = com.winlator.cmod.core.RootThermalManager.Config(mode, antiSticky, walt, bypass, cpuTarget, batteryTarget)
+        perf.setNeuralScaleConfig(config)
+    }
+
+    Card {
+        Label(uiStr(R.string.l_neuralscale_root))
+        Text(uiStr(R.string.l_neuralscale_root_help), style = MaterialTheme.typography.bodySmall)
+        Chips(listOf(
+            "off" to uiStr(R.string.l_qm_off),
+            "balanced" to uiStr(R.string.l_qm_balanced),
+            "max" to uiStr(R.string.l_qm_performance),
+            "cool" to uiStr(R.string.l_neuralscale_cool),
+        ), config.mode) { update(mode = it) }
+        if (config.isEnabled) {
+            SwitchRow(uiStr(R.string.l_neuralscale_unstick), checked = config.antiSticky) { update(antiSticky = it) }
+            SwitchRow(uiStr(R.string.l_neuralscale_walt), checked = config.waltPrime) { update(walt = it) }
+            SwitchRow(uiStr(R.string.l_neuralscale_bypass), checked = config.bypassCharging) { update(bypass = it) }
+            Label(uiStr(R.string.l_neuralscale_cpu_target))
+            val cpuTargets = listOf(0) + (78..98)
+            Chips(cpuTargets.map { it to if (it == 0) uiStr(R.string.l_neuralscale_auto_target) else "$it °C" },
+                config.manualCpuTargetC) { update(cpuTarget = it) }
+            Label(uiStr(R.string.l_neuralscale_battery_target))
+            Chips((listOf(0) + (38..44)).map { it to if (it == 0) uiStr(R.string.l_neuralscale_auto_target) else "$it °C" },
+                config.manualBattTargetC) { update(batteryTarget = it) }
+            status?.let { sample ->
+                Text(sample.stateLabel, style = MaterialTheme.typography.bodySmall)
+                if (sample.active) {
+                    Text("GPU ${sample.gpuCurMhz} / ${sample.gpuCapMhz} MHz · ${sample.gpuTempC} °C",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
     }
 }
 
@@ -797,6 +850,8 @@ private fun ScreenSection(bridge: QuickMenuBridge, opened: Int) {
                     bridge.setAdrenoUpscalerEnabled(it)
                 }
                 val gpuBackends = listOf(
+                    Fsr4NpuManager.BACKEND_AUTO to uiStr(R.string.l_neuralscale_auto),
+                    Fsr4NpuManager.BACKEND_SGSR2_GPU to uiStr(R.string.l_neuralscale_sgsr2),
                     Fsr4NpuManager.BACKEND_FSR3_GPU to "FSR 3.1 GPU",
                     Fsr4NpuManager.BACKEND_FSR4_1_LITE_GPU to "FSR 4 Lite GPU",
                     Fsr4NpuManager.BACKEND_FSR4_1_FULL_GPU to "FSR 4 Full GPU",

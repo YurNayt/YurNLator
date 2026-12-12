@@ -126,6 +126,8 @@ typedef struct WlFsrDispatchConfig {
     int   force_bypass;  /* 1 = live OFF bypass */
     int   backend;       /* WL_FSR_BACKEND_* */
     int   npu_sync;      /* 1 = Sync (low-latency same-frame wait), 0 = Async (pipelined 1-frame) */
+    int fps_limit, has_supported_npu, anti_throttle;
+    float thermal_headroom, batt_temp_c;
     float sharpness;     /* 0.0f..1.0f user RCAS sharpness (-1.0f = default 0.55f) */
 } WlFsrDispatchConfig;
 

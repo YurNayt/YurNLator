@@ -21,6 +21,8 @@ import kotlin.math.roundToInt
 
 private const val PRIMARY_OFF = "off"
 private const val PRIMARY_FSR3_GPU = "fsr3_gpu"
+private const val PRIMARY_AUTO = "auto"
+private const val PRIMARY_SGSR2_GPU = "sgsr2_gpu"
 private const val PRIMARY_XESS3_GPU = "xess3_gpu"
 private const val PRIMARY_FSR4_0_NPU = "fsr4_0_npu"
 private const val PRIMARY_FSR4_1_NPU = "fsr4_1_npu"
@@ -28,6 +30,8 @@ private const val PRIMARY_FSR4_1_GPU = "fsr4_1_gpu"
 
 private val primaryBackendEntries = linkedMapOf(
     PRIMARY_OFF to R.string.l_upscale_option_off,
+    PRIMARY_AUTO to R.string.l_neuralscale_auto,
+    PRIMARY_SGSR2_GPU to R.string.l_neuralscale_sgsr2,
     PRIMARY_FSR3_GPU to R.string.l_upscale_option_fsr3,
     PRIMARY_XESS3_GPU to R.string.l_upscale_option_xess,
     PRIMARY_FSR4_0_NPU to R.string.l_upscale_option_fsr402_npu,
@@ -76,6 +80,8 @@ private val fsr4PowerEntries = linkedMapOf(
 private fun toPrimaryId(normMode: String, normBackend: String): String {
     if (normMode == Fsr4NpuManager.MODE_OFF) return PRIMARY_OFF
     return when (normBackend) {
+        Fsr4NpuManager.BACKEND_AUTO -> PRIMARY_AUTO
+        Fsr4NpuManager.BACKEND_SGSR2_GPU -> PRIMARY_SGSR2_GPU
         Fsr4NpuManager.BACKEND_FSR3_GPU -> PRIMARY_FSR3_GPU
         Fsr4NpuManager.BACKEND_XESS3_GPU -> PRIMARY_XESS3_GPU
         Fsr4NpuManager.BACKEND_FSR4_0_NPU -> PRIMARY_FSR4_0_NPU
@@ -128,6 +134,8 @@ fun Fsr4NpuSettingsCard(
     val nvidiaSpoofOn = Fsr4NpuManager.usesNvidiaSpoof(normMode)
 
     val description = when {
+        enabled && normBackend == Fsr4NpuManager.BACKEND_AUTO -> R.string.l_neuralscale_auto_help
+        enabled && normBackend == Fsr4NpuManager.BACKEND_SGSR2_GPU -> R.string.l_neuralscale_sgsr2
         !enabled ->
             R.string.l_upscale_desc_off
         isXess3 ->
@@ -170,6 +178,8 @@ fun Fsr4NpuSettingsCard(
                 } else {
                     if (!enabled) onModeChanged(Fsr4NpuManager.MODE_DLSS)
                     val newBackend = when (chosen) {
+                        PRIMARY_AUTO -> Fsr4NpuManager.BACKEND_AUTO
+                        PRIMARY_SGSR2_GPU -> Fsr4NpuManager.BACKEND_SGSR2_GPU
                         PRIMARY_FSR3_GPU -> Fsr4NpuManager.BACKEND_FSR3_GPU
                         PRIMARY_XESS3_GPU -> Fsr4NpuManager.BACKEND_XESS3_GPU
                         PRIMARY_FSR4_0_NPU -> Fsr4NpuManager.BACKEND_FSR4_0_NPU

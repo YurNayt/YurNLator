@@ -926,6 +926,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     /** The host FPS limit: X11 paces the game's Present idles, Wayland its buffer releases. */
     public void applyFpsLimit(int fps) {
+        if (perf != null) perf.setFrameLimit(fps);
         if (xServerView != null) xServerView.setFpsLimit(fps);
         if (waylandMode) com.winlator.cmod.session.FpsLimit.applyWayland(fps);
     }

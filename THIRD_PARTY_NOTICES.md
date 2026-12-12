@@ -14,10 +14,13 @@ It contains code from these projects, under their own licenses:
 | [libwayland](https://gitlab.freedesktop.org/wayland/wayland) | MIT | Wayland server library (prebuilt, bionic) |
 | [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk), Eden Emulator Project | GPL-3.0-or-later | LSFG frame generation (needs the user's own Lossless.dll, not bundled) |
 | [Winlator NeuralScale](https://github.com/michaelisomer-cyber/Winlator-NeuralScale) | GPL-3.0 | Adreno Vulkan FSR / DLSS compatibility layer and Windows bridge sources |
+| [Qualcomm Snapdragon Game Super Resolution](https://github.com/quic/snapdragon-gsr) | BSD-3-Clause (`LICENSE-SGSR2-BSD`) | SGSR 2 compute shaders adapted by Winlator NeuralScale |
 
 The MIT notices of the Winlator base are kept as required by that license.
 
 The NeuralScale-derived layer is based on commit `a0ab6b0f770e1a6786b4e68def46b4edb8baafd0`.
+The power balancer, automatic backend selection and SGSR 2 integration are based on
+[Winlator NeuralScale v6](https://github.com/michaelisomer-cyber/Winlator-NeuralScale/tree/6d102e3386093368311ae5a1592a44b04d535591).
 Hexagon NPU and official Intel XeSS runtime binaries from that project are not included.
 
 ## LSFG frame generation (app/src/main/cpp/winlator/lsfg)

@@ -142,10 +142,14 @@ object RootManager {
         return root
     }
 
-    /**
-     * Read a node's current contents through the root shell (used by the revert registry to capture
-     * originals before the first write). Returns the trimmed value, or null when not granted / unreadable.
-     */
+    /** Samples the balancer's read-only sysfs telemetry in one root shell job. */
+    fun readPerfOutput(command: String): String? {
+        if (!isGranted) return null
+        return runCatching { Shell.cmd(command, ":").exec().out.joinToString("\n") }
+            .getOrElse { Log.w(TAG, "Power balancer read failed", it); null }
+    }
+
+    /** Returns the trimmed value of a node, or null when root or the node is unavailable. */
     fun readNode(path: String): String? {
         if (!isGranted) return null
         return try {

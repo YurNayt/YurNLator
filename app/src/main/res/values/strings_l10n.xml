@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- UI texts moved out of the Kotlin code (YurNLator localization). -->
 <resources>
+    <string name="l_neuralscale_auto">Auto (NeuralScale)</string>
+    <string name="l_neuralscale_sgsr2">SGSR 2 (GPU)</string>
+    <string name="l_neuralscale_auto_help">Selects the upscaler for the current load. Set an FPS limit to enable thermal protection in Auto mode.</string>
+    <string name="l_neuralscale_root">NeuralScale v6 (root)</string>
+    <string name="l_neuralscale_root_help">Adreno power and temperature control. This mode takes over from manual CPU and GPU clock settings while active.</string>
+    <string name="l_neuralscale_cool">Cool &amp; quiet</string>
+    <string name="l_neuralscale_unstick">Release lingering clock limits</string>
+    <string name="l_neuralscale_walt">WALT prime-core assist</string>
+    <string name="l_neuralscale_bypass">Bypass charging if supported</string>
+    <string name="l_neuralscale_cpu_target">CPU temperature target</string>
+    <string name="l_neuralscale_battery_target">Battery temperature target</string>
+    <string name="l_neuralscale_auto_target">Auto</string>
     <string name="l_dx_configuration">Configuration</string>
     <string name="l_dx_download_version">Download a new version</string>
     <string name="l_dx_no_downloads">No compatible versions available to download</string>

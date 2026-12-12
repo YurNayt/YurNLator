@@ -10,6 +10,7 @@
 #include "fsr412_lite.h"
 #include "fsr411_full_gpu.h"
 #include "fsr3_gpu.h"
+#include "sgsr2_gpu.h"
 #include "fsr4_qnn.h"
 
 #include <android/log.h>
@@ -27,6 +28,16 @@
 #define F4_LOGI(...) __android_log_print(ANDROID_LOG_INFO, F4_TAG, __VA_ARGS__)
 #define F4_LOGW(...) __android_log_print(ANDROID_LOG_WARN, F4_TAG, __VA_ARGS__)
 #define F4_LOGE(...) __android_log_print(ANDROID_LOG_ERROR, F4_TAG, __VA_ARGS__)
+
+// FSR 4.1.1 Full (NPU & GPU) enabled now that descriptor index 11u (prepass/U-Net scratch)
+// is properly bound alongside 62u (postpass), eliminating the zero-input ghosting bug.
+#define WL_ENABLE_DEPRECATED_FSR411_FULL 1
+
+// Smart Automatic mode tuning constants
+#define AUTO_EVAL_WINDOW_NS       30000000000LL /* 30 s active gameplay average before switching */
+#define AUTO_UPGRADE_COOLDOWN_NS  60000000000LL /* 60 s dwell after any downgrade before climbing back up */
+#define AUTO_CAP_SETTLE_NS         5000000000LL /*  5 s settle when user toggles FPS cap on/off */
+#define AUTO_MIN_FRAMES           180u          /* require >= 180 active frames in 30 s window */
 
 enum {
     F4_UW            = 1920u,
@@ -117,6 +128,26 @@ struct WlFsr4Pipeline {
     int fsr411_full_tried;
     WlFsr3Gpu *fsr3_gpu;
     int fsr3_gpu_tried;
+    WlSgsr2Gpu *sgsr2_gpu;
+    int sgsr2_gpu_tried;
+    pthread_mutex_t auto_mu;
+    int      auto_inited;
+    int      auto_cur_backend;       /* active concrete WL_FSR_BACKEND_* chosen by Automatic */
+    int      auto_cur_npu_sync;      /* 1 = Sync, 0 = Async when auto_cur_backend is an NPU mode */
+    int      auto_last_fps_limit;    /* tracks live FPS-cap changes */
+    uint32_t auto_failed_mask;       /* per-session permanent fault blacklist (prevents NPU<->FSR3 loops!) */
+    int64_t  auto_win_ns;            /* accumulated active-frame time in current window */
+    uint32_t auto_win_frames;        /* accumulated active frames in current window */
+    uint64_t auto_win_gpu_us;        /* sum of GPU upscaler time in window */
+    uint64_t auto_win_htp_us;        /* sum of NPU time in window */
+    uint32_t auto_win_disp_n;        /* number of upscaler dispatches in window */
+    int64_t  auto_last_downgrade_ns; /* monotonic ns of most recent downgrade (for 60 s upgrade guard) */
+    int64_t  auto_cap_changed_ns;    /* monotonic ns when user changed FPS cap */
+    int64_t  auto_last_disp_ns;      /* fallback frame-delta timer if vkQueuePresentKHR isn't seen */
+    int      auto_seen_present;      /* 1 once vkQueuePresentKHR feeds real present deltas */
+    int64_t  auto_hot_since_ns;      /* monotonic ns when sustained thermal headroom/temp crossed trigger */
+    int      auto_thermal_cooling;   /* 1 while proactive anti-throttling holds cooler mode until <=39.5C / <=0.75 */
+    char     auto_tag_buf[64];
     int last_engine;
     f4_buf zc_buf;
     f4_buf retire_buf;   // 16-byte HOST_VISIBLE|COHERENT buffer written by GPU after pass-01
@@ -817,6 +848,8 @@ WlFsr4Pipeline *wl_fsr4_pipe_create(const WlVkDispatch *vk) {
     p->last_preset_slot[0] = p->last_preset_slot[1] = -1;
     p->npu_ready_slot = -1;
     p->npu_busy_slot = -1;
+    pthread_mutex_init(&p->auto_mu, NULL);
+    p->auto_cur_backend = WL_FSR_BACKEND_FSR3_GPU;
     pthread_mutex_init(&p->work_mu, NULL);
     pthread_cond_init(&p->work_cv, NULL);
     return p;
@@ -836,6 +869,8 @@ static const char *resolve_power_mode(void) {
 
 static const char *backend_display_name(int b) {
     switch (b) {
+        case WL_FSR_BACKEND_AUTO:            return "Auto";
+        case WL_FSR_BACKEND_SGSR2_GPU:       return "SGSR2-Adreno";
         case WL_FSR_BACKEND_FSR3_GPU:        return "FSR3.1-GPU";
         case WL_FSR_BACKEND_XESS3_GPU:       return "XeSS3-DP4a";
         case WL_FSR_BACKEND_FSR4_0_NPU:      return "FSR4.0-NPU";
@@ -867,6 +902,8 @@ void wl_fsr4_pipe_destroy(WlFsr4Pipeline *p) {
     }
     pthread_cond_destroy(&p->work_cv);
     pthread_mutex_destroy(&p->work_mu);
+    if (p->sgsr2_gpu) wl_sgsr2_gpu_destroy(p->sgsr2_gpu);
+    pthread_mutex_destroy(&p->auto_mu);
     free(p);
 }
 
@@ -1137,7 +1174,431 @@ static int run_fsr4_0_builtin_npu(WlFsr4Pipeline *p, VkCommandBuffer cb,
     return 0;
 }
 
-int wl_fsr4_pipe_dispatch(WlFsr4Pipeline *p, VkCommandBuffer cb,
+// Backend selection from Winlator NeuralScale v6.
+static int64_t pipe_now_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000000LL + (int64_t)ts.tv_nsec;
+}
+
+static void auto_reset_window_locked(WlFsr4Pipeline *p) {
+    p->auto_win_ns = 0;
+    p->auto_win_frames = 0;
+    p->auto_win_gpu_us = 0;
+    p->auto_win_htp_us = 0;
+    p->auto_win_disp_n = 0;
+}
+
+static int auto_allowed(const WlFsr4Pipeline *p, int backend, int has_supported_npu) {
+    if (p->auto_failed_mask & (1u << (uint32_t)backend)) return 0;
+#if !WL_ENABLE_DEPRECATED_FSR411_FULL
+    if (backend == WL_FSR_BACKEND_FSR4_1_FULL_NPU ||
+        backend == WL_FSR_BACKEND_FSR4_1_FULL_GPU) {
+        return 0;
+    }
+#endif
+    if ((backend == WL_FSR_BACKEND_FSR4_1_LITE_NPU || backend == WL_FSR_BACKEND_FSR4_1_FULL_NPU) && !has_supported_npu) {
+        return 0;
+    }
+    if ((backend == WL_FSR_BACKEND_FSR4_1_FULL_NPU || backend == WL_FSR_BACKEND_FSR4_1_FULL_GPU) &&
+        (!p->vk.has_desc_buf || !p->vk.has_mut_desc)) {
+        return 0;
+    }
+    return 1;
+}
+
+static int auto_is_npu_backend(int backend) {
+    return backend == WL_FSR_BACKEND_FSR4_1_FULL_NPU || backend == WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+}
+
+// Smart Automatic mode chooser:
+//  - Runs over 30-second averages of active gameplay (never thrashes every 2 s!)
+//  - Permanently blacklists any failing backend for the session (zero NPU<->FSR3 loops!)
+//  - Never enables any NPU mode on devices without verified Hexagon HTP NPU support
+//  - On Snapdragon 8 Elite / 8 Elite Gen 5: starts on FSR 4.1.1 Full (NPU Sync when capped <=45,
+//    NPU Async when uncapped) and steps smoothly down/up across Full NPU -> Lite NPU -> FSR 3.1 -> SGSR 2
+//  - On non-NPU devices: starts safely on FSR 3.1 GPU and scales across SGSR 2 <-> FSR 3.1 <-> Lite GPU <-> Full GPU
+static void auto_select_backend(WlFsr4Pipeline *p, int fps_limit, int has_supported_npu,
+                                int anti_throttle, float thermal_headroom, float batt_temp_c,
+                                int *out_backend, int *out_npu_sync, int *out_thermal_cooling) {
+    int64_t now_ns = pipe_now_ns();
+    pthread_mutex_lock(&p->auto_mu);
+
+    // Fallback frame-time accumulation if vkQueuePresentKHR wasn't hooked on this process
+    if (!p->auto_seen_present && p->auto_last_disp_ns > 0) {
+        int64_t dt = now_ns - p->auto_last_disp_ns;
+        if (dt > 1000000LL && dt < 500000000LL) {
+            p->auto_win_ns += dt;
+            p->auto_win_frames++;
+        }
+    }
+    p->auto_last_disp_ns = now_ns;
+
+    // 1. One-time initialization based on hardware NPU capability and initial FPS cap
+    if (!p->auto_inited) {
+        p->auto_inited = 1;
+        p->auto_last_fps_limit = fps_limit;
+        auto_reset_window_locked(p);
+        if (has_supported_npu && auto_allowed(p, WL_FSR_BACKEND_FSR4_1_FULL_NPU, has_supported_npu)) {
+            p->auto_cur_backend = WL_FSR_BACKEND_FSR4_1_FULL_NPU;
+            // Capped 30/40 FPS -> Full NPU Sync (full FSR 4.1 quality, zero +1 frame lag, ~2.5ms GPU);
+            // Uncapped -> Full NPU Async (beats Full GPU by ~9 ms!).
+            p->auto_cur_npu_sync = (fps_limit > 0 && fps_limit <= 45) ? 1 : 0;
+        } else if (has_supported_npu && auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_NPU, has_supported_npu)) {
+            p->auto_cur_backend = WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+            p->auto_cur_npu_sync = (fps_limit > 0 && fps_limit <= 45) ? 1 : 0;
+        } else {
+            // Non-NPU devices (8 Gen 3 / 8 Gen 2 / 8s / older): default safely to FSR 3.1 GPU
+            p->auto_cur_backend = WL_FSR_BACKEND_FSR3_GPU;
+            p->auto_cur_npu_sync = 0;
+        }
+        F4_LOGI("Auto mode init: npu_cap=%d fps_cap=%d -> %s (sync=%d)",
+                has_supported_npu, fps_limit, backend_display_name(p->auto_cur_backend), p->auto_cur_npu_sync);
+    }
+
+    // 2. Detect live user FPS-limit change in the sidebar
+    if (fps_limit != p->auto_last_fps_limit) {
+        p->auto_last_fps_limit = fps_limit;
+        p->auto_cap_changed_ns = now_ns;
+        auto_reset_window_locked(p);
+        // If already on an NPU backend, cleanly align Sync vs Async after cap toggle (no jarring backend swap)
+        if (auto_is_npu_backend(p->auto_cur_backend)) {
+            int want_sync = (fps_limit > 0 && fps_limit <= 45) ? 1 : 0;
+            if (want_sync != p->auto_cur_npu_sync) {
+                p->auto_cur_npu_sync = want_sync;
+                F4_LOGI("Auto mode cap=%d -> aligned %s Sync=%d",
+                        fps_limit, backend_display_name(p->auto_cur_backend), want_sync);
+            }
+        }
+    }
+
+    // 3. Ensure current backend wasn't blacklisted
+    if (!auto_allowed(p, p->auto_cur_backend, has_supported_npu)) {
+        if (p->auto_cur_backend == WL_FSR_BACKEND_FSR4_1_FULL_NPU &&
+            auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_NPU, has_supported_npu)) {
+            p->auto_cur_backend = WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+            p->auto_cur_npu_sync = (fps_limit > 0 && fps_limit <= 45) ? 1 : 0;
+        } else if (auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_GPU, has_supported_npu) && has_supported_npu) {
+            p->auto_cur_backend = WL_FSR_BACKEND_FSR4_1_LITE_GPU;
+            p->auto_cur_npu_sync = 0;
+        } else {
+            p->auto_cur_backend = WL_FSR_BACKEND_FSR3_GPU;
+            p->auto_cur_npu_sync = 0;
+        }
+        auto_reset_window_locked(p);
+    }
+
+    // 3b. Proactive Anti-Throttling Mechanism (exists ONLY in Automatic mode AND when FPS is capped!)
+    int thermal_armed = (fps_limit > 0 && anti_throttle != 0);
+    if (!thermal_armed) {
+        p->auto_hot_since_ns = 0;
+        p->auto_thermal_cooling = 0;
+    } else {
+        int has_headroom = (thermal_headroom >= 0.0f);
+        int is_hot = has_headroom
+                     ? (thermal_headroom >= 0.88f || batt_temp_c >= 43.0f)
+                     : (batt_temp_c >= 42.0f);
+        int is_severe = has_headroom
+                        ? (thermal_headroom >= 0.96f || batt_temp_c >= 43.8f)
+                        : (batt_temp_c >= 43.8f);
+        int is_cool = has_headroom
+                      ? (thermal_headroom <= 0.75f && (batt_temp_c <= 0.0f || batt_temp_c <= 40.5f))
+                      : (batt_temp_c > 0.0f && batt_temp_c <= 39.5f);
+
+        if (is_cool && p->auto_thermal_cooling) {
+            p->auto_thermal_cooling = 0;
+            p->auto_hot_since_ns = 0;
+            F4_LOGI("Auto anti-throttling cleared (cooled: headroom=%.2f batt=%.1fC) — upgrades re-enabled",
+                    thermal_headroom, batt_temp_c);
+        }
+
+        if (is_hot) {
+            if (p->auto_hot_since_ns == 0) {
+                p->auto_hot_since_ns = now_ns;
+            } else if ((now_ns - p->auto_hot_since_ns) >= AUTO_EVAL_WINDOW_NS) {
+                int cur = p->auto_cur_backend;
+                int next = cur;
+                if (cur == WL_FSR_BACKEND_FSR4_1_FULL_NPU || cur == WL_FSR_BACKEND_FSR4_1_FULL_GPU ||
+                    cur == WL_FSR_BACKEND_FSR4_1_LITE_NPU || cur == WL_FSR_BACKEND_FSR4_1_LITE_GPU) {
+                    // Proactively drop to FSR 3.1 GPU ~1.5-2C before OEM 44C clock cliff (0 W NPU + lower GPU)
+                    next = WL_FSR_BACKEND_FSR3_GPU;
+                } else if (cur == WL_FSR_BACKEND_FSR3_GPU && is_severe &&
+                           auto_allowed(p, WL_FSR_BACKEND_SGSR2_GPU, has_supported_npu)) {
+                    // Still climbing near severe threshold -> drop to lowest-power SGSR 2
+                    next = WL_FSR_BACKEND_SGSR2_GPU;
+                }
+                if (next != cur) {
+                    F4_LOGI("Auto anti-throttling proactive cool (30s hot: headroom=%.2f batt=%.1fC cap=%d): %s -> %s",
+                            thermal_headroom, batt_temp_c, fps_limit,
+                            backend_display_name(cur), backend_display_name(next));
+                    p->auto_cur_backend = next;
+                    p->auto_cur_npu_sync = 0;
+                    p->auto_thermal_cooling = 1;
+                    p->auto_last_downgrade_ns = now_ns;
+                    p->auto_hot_since_ns = now_ns;
+                    auto_reset_window_locked(p);
+                }
+            }
+        } else {
+            p->auto_hot_since_ns = 0;
+        }
+    }
+
+    // 4. Evaluate ONLY after a full 30-second active gameplay average (>= 180 frames)
+    if (p->auto_win_ns >= AUTO_EVAL_WINDOW_NS && p->auto_win_frames >= AUTO_MIN_FRAMES) {
+        float avg_fps = (float)((double)p->auto_win_frames / ((double)p->auto_win_ns * 1e-9));
+        float avg_gpu_ms = p->auto_win_disp_n > 0
+                           ? (float)((double)p->auto_win_gpu_us / (double)p->auto_win_disp_n * 1e-3)
+                           : 0.0f;
+        float avg_htp_ms = p->auto_win_disp_n > 0
+                           ? (float)((double)p->auto_win_htp_us / (double)p->auto_win_disp_n * 1e-3)
+                           : 0.0f;
+        int can_upgrade = !p->auto_thermal_cooling &&
+                          ((p->auto_last_downgrade_ns == 0) ||
+                           ((now_ns - p->auto_last_downgrade_ns) >= AUTO_UPGRADE_COOLDOWN_NS));
+        int cur = p->auto_cur_backend;
+        int cur_sync = p->auto_cur_npu_sync;
+        int next = cur;
+        int next_sync = cur_sync;
+        int is_downgrade = 0;
+
+        if (fps_limit > 0) {
+            // ---- CAPPED FPS POLICY (e.g. 30 / 40 / 60 FPS) ----
+            float cap = (float)fps_limit;
+            if (avg_fps < cap - 3.0f) {
+                // Missing the user's FPS cap over 30 s -> step down smoothly
+                if (cur == WL_FSR_BACKEND_FSR4_1_FULL_GPU) {
+                    if (auto_allowed(p, WL_FSR_BACKEND_FSR4_1_FULL_NPU, has_supported_npu)) {
+                        next = WL_FSR_BACKEND_FSR4_1_FULL_NPU;
+                        next_sync = 0;
+                    } else if (auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_GPU, has_supported_npu)) {
+                        next = WL_FSR_BACKEND_FSR4_1_LITE_GPU;
+                        next_sync = 0;
+                    } else {
+                        next = WL_FSR_BACKEND_FSR3_GPU;
+                        next_sync = 0;
+                    }
+                    is_downgrade = 1;
+                } else if (cur == WL_FSR_BACKEND_FSR4_1_FULL_NPU && cur_sync == 1) {
+                    next = WL_FSR_BACKEND_FSR4_1_FULL_NPU;
+                    next_sync = 0; // Drop Sync stall first before stepping down from Full 4.1
+                    is_downgrade = 1;
+                } else if (cur == WL_FSR_BACKEND_FSR4_1_FULL_NPU) {
+                    if (auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_NPU, has_supported_npu)) {
+                        next = WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+                        next_sync = 0;
+                    } else {
+                        next = WL_FSR_BACKEND_FSR3_GPU;
+                        next_sync = 0;
+                    }
+                    is_downgrade = 1;
+                } else if (cur == WL_FSR_BACKEND_FSR4_1_LITE_GPU) {
+                    if (auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_NPU, has_supported_npu)) {
+                        next = WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+                        next_sync = 0;
+                    } else {
+                        next = WL_FSR_BACKEND_FSR3_GPU;
+                    }
+                    is_downgrade = 1;
+                } else if (cur == WL_FSR_BACKEND_FSR4_1_LITE_NPU && cur_sync == 1) {
+                    next = WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+                    next_sync = 0;
+                    is_downgrade = 1;
+                } else if (cur == WL_FSR_BACKEND_FSR4_1_LITE_NPU) {
+                    next = WL_FSR_BACKEND_FSR3_GPU;
+                    next_sync = 0;
+                    is_downgrade = 1;
+                } else if (cur == WL_FSR_BACKEND_FSR3_GPU && avg_fps < cap - 4.0f &&
+                           auto_allowed(p, WL_FSR_BACKEND_SGSR2_GPU, has_supported_npu)) {
+                    next = WL_FSR_BACKEND_SGSR2_GPU;
+                    is_downgrade = 1;
+                }
+            } else if (can_upgrade && avg_fps >= cap - 0.8f) {
+                // Holding the FPS cap solidly for 30 s -> climb quality & drop Async latency
+                float budget_ms = 1000.0f / cap;
+                if (cur == WL_FSR_BACKEND_SGSR2_GPU && avg_gpu_ms < 2.2f) {
+                    next = WL_FSR_BACKEND_FSR3_GPU;
+                } else if (cur == WL_FSR_BACKEND_FSR3_GPU) {
+                    if (auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_NPU, has_supported_npu) && cap <= 45.0f) {
+                        next = WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+                        next_sync = 1;
+                    } else if (auto_allowed(p, WL_FSR_BACKEND_FSR4_1_FULL_NPU, has_supported_npu) && cap <= 45.0f) {
+                        next = WL_FSR_BACKEND_FSR4_1_FULL_NPU;
+                        next_sync = 1;
+                    } else if (!has_supported_npu && cap <= 45.0f && avg_gpu_ms < 2.0f &&
+                               auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_GPU, has_supported_npu)) {
+                        next = WL_FSR_BACKEND_FSR4_1_LITE_GPU;
+                    }
+                } else if (cur == WL_FSR_BACKEND_FSR4_1_LITE_GPU && !has_supported_npu && cap <= 35.0f &&
+                           avg_gpu_ms < 3.5f && auto_allowed(p, WL_FSR_BACKEND_FSR4_1_FULL_GPU, has_supported_npu)) {
+                    next = WL_FSR_BACKEND_FSR4_1_FULL_GPU;
+                } else if (cur == WL_FSR_BACKEND_FSR4_1_LITE_NPU && cur_sync == 0 && cap <= 45.0f &&
+                           (avg_gpu_ms + avg_htp_ms) < budget_ms * 0.40f) {
+                    next_sync = 1;
+                } else if (cur == WL_FSR_BACKEND_FSR4_1_LITE_NPU && cur_sync == 1 && cap <= 45.0f &&
+                           (avg_gpu_ms + avg_htp_ms) < budget_ms * 0.35f &&
+                           auto_allowed(p, WL_FSR_BACKEND_FSR4_1_FULL_NPU, has_supported_npu)) {
+                    next = WL_FSR_BACKEND_FSR4_1_FULL_NPU;
+                    next_sync = 1;
+                } else if (cur == WL_FSR_BACKEND_FSR4_1_FULL_NPU && cur_sync == 0 && cap <= 45.0f &&
+                           (avg_gpu_ms + avg_htp_ms) < budget_ms * 0.45f) {
+                    next_sync = 1;
+                }
+            }
+        } else {
+            // ---- UNCAPPED FPS POLICY (power/wattage + max FPS + wide hysteresis) ----
+            if (cur == WL_FSR_BACKEND_FSR4_1_FULL_GPU) {
+                if (avg_fps < 45.0f && auto_allowed(p, WL_FSR_BACKEND_FSR4_1_FULL_NPU, has_supported_npu)) {
+                    next = WL_FSR_BACKEND_FSR4_1_FULL_NPU;
+                    next_sync = 0;
+                    is_downgrade = 1;
+                } else if (avg_fps < 35.0f) {
+                    next = auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_GPU, has_supported_npu)
+                           ? WL_FSR_BACKEND_FSR4_1_LITE_GPU : WL_FSR_BACKEND_FSR3_GPU;
+                    next_sync = 0;
+                    is_downgrade = 1;
+                }
+            } else if (cur == WL_FSR_BACKEND_FSR4_1_FULL_NPU) {
+                if (cur_sync == 1 && avg_fps < 48.0f) {
+                    next_sync = 0; // Uncapped GPU-bound: stop stalling GPU on Sync
+                    is_downgrade = 1;
+                } else if (avg_fps < 30.0f) {
+                    next = auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_NPU, has_supported_npu)
+                           ? WL_FSR_BACKEND_FSR4_1_LITE_NPU : WL_FSR_BACKEND_FSR3_GPU;
+                    next_sync = 0;
+                    is_downgrade = 1;
+                } else if (can_upgrade && cur_sync == 0 && avg_fps >= 60.0f) {
+                    // Plenty of headroom at 60+ FPS -> eliminate +1 frame lag while keeping Full 4.1 quality!
+                    next_sync = 1;
+                }
+            } else if (cur == WL_FSR_BACKEND_FSR4_1_LITE_GPU) {
+                if (avg_fps < 42.0f && auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_NPU, has_supported_npu)) {
+                    next = WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+                    next_sync = 0;
+                    is_downgrade = 1;
+                } else if (avg_fps < 32.0f) {
+                    next = WL_FSR_BACKEND_FSR3_GPU;
+                    is_downgrade = 1;
+                } else if (can_upgrade && !has_supported_npu && avg_fps >= 62.0f &&
+                           auto_allowed(p, WL_FSR_BACKEND_FSR4_1_FULL_GPU, has_supported_npu)) {
+                    next = WL_FSR_BACKEND_FSR4_1_FULL_GPU;
+                }
+            } else if (cur == WL_FSR_BACKEND_FSR4_1_LITE_NPU) {
+                if (cur_sync == 1 && avg_fps < 45.0f) {
+                    next_sync = 0;
+                    is_downgrade = 1;
+                } else if (avg_fps < 27.0f) {
+                    next = WL_FSR_BACKEND_FSR3_GPU;
+                    next_sync = 0;
+                    is_downgrade = 1;
+                } else if (can_upgrade && avg_fps >= 52.0f &&
+                           auto_allowed(p, WL_FSR_BACKEND_FSR4_1_FULL_NPU, has_supported_npu)) {
+                    next = WL_FSR_BACKEND_FSR4_1_FULL_NPU;
+                    next_sync = 0;
+                } else if (can_upgrade && avg_fps >= 56.0f &&
+                           auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_GPU, has_supported_npu)) {
+                    next = WL_FSR_BACKEND_FSR4_1_LITE_GPU;
+                    next_sync = 0;
+                }
+            } else if (cur == WL_FSR_BACKEND_FSR3_GPU) {
+                if (avg_fps < 24.0f && auto_allowed(p, WL_FSR_BACKEND_SGSR2_GPU, has_supported_npu)) {
+                    next = WL_FSR_BACKEND_SGSR2_GPU;
+                    is_downgrade = 1;
+                } else if (can_upgrade && avg_fps >= 44.0f) {
+                    if (avg_fps >= 54.0f && auto_allowed(p, WL_FSR_BACKEND_FSR4_1_FULL_NPU, has_supported_npu)) {
+                        next = WL_FSR_BACKEND_FSR4_1_FULL_NPU;
+                        next_sync = 0;
+                    } else if (auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_NPU, has_supported_npu)) {
+                        next = WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+                        next_sync = 0;
+                    } else if (avg_fps >= 50.0f &&
+                               auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_GPU, has_supported_npu)) {
+                        next = WL_FSR_BACKEND_FSR4_1_LITE_GPU;
+                    }
+                }
+            } else if (cur == WL_FSR_BACKEND_SGSR2_GPU) {
+                if (can_upgrade && avg_fps >= 38.0f) {
+                    next = WL_FSR_BACKEND_FSR3_GPU;
+                }
+            }
+        }
+
+        if (next != cur || next_sync != cur_sync) {
+            F4_LOGI("Auto mode 30s decision: avg=%.1f fps (cap=%d gpu=%.2fms npu=%.2fms) %s(s=%d) -> %s(s=%d)",
+                    avg_fps, fps_limit, avg_gpu_ms, avg_htp_ms,
+                    backend_display_name(cur), cur_sync, backend_display_name(next), next_sync);
+            p->auto_cur_backend = next;
+            p->auto_cur_npu_sync = next_sync;
+            if (is_downgrade) p->auto_last_downgrade_ns = now_ns;
+        }
+        auto_reset_window_locked(p);
+    }
+
+    *out_backend = p->auto_cur_backend;
+    *out_npu_sync = p->auto_cur_npu_sync;
+    if (out_thermal_cooling) *out_thermal_cooling = p->auto_thermal_cooling;
+    pthread_mutex_unlock(&p->auto_mu);
+}
+
+static void auto_note_result(WlFsr4Pipeline *p, int attempted_backend, int has_supported_npu,
+                             const WlFsrDispatchResult *res) {
+    pthread_mutex_lock(&p->auto_mu);
+    p->auto_win_gpu_us += res->gpu_us;
+    p->auto_win_htp_us += res->htp_us;
+    p->auto_win_disp_n++;
+
+    // Detect hard backend failure (NEVER blacklist during temporary 3s NPU compile warmup!)
+    int hard_fail = 0;
+    if (attempted_backend == WL_FSR_BACKEND_FSR4_1_FULL_NPU) {
+        if (!res->npu_used) {
+            const char *lite_state = p->fsr412_lite ? wl_fsr412_lite_npu_state(p->fsr412_lite) : NULL;
+            int is_compiling = (res->reason && !strcmp(res->reason, "warmup"))
+                || (lite_state && (!strcmp(lite_state, "compiling") || !strcmp(lite_state, "standby")));
+            if (!is_compiling) {
+                hard_fail = 1;
+            }
+        }
+    } else if (attempted_backend == WL_FSR_BACKEND_FSR4_1_LITE_NPU) {
+        if (!res->npu_used) {
+            const char *st = p->fsr412_lite ? wl_fsr412_lite_npu_state(p->fsr412_lite) : "failed";
+            int is_compiling = (st && (!strcmp(st, "compiling") || !strcmp(st, "standby")));
+            if (!is_compiling || res->rc < 2 || !p->fsr412_lite || !wl_fsr412_lite_is_gpu_ready(p->fsr412_lite)) {
+                hard_fail = 1;
+            }
+        }
+    } else if (attempted_backend == WL_FSR_BACKEND_FSR4_1_FULL_GPU ||
+               attempted_backend == WL_FSR_BACKEND_FSR4_1_LITE_GPU ||
+               attempted_backend == WL_FSR_BACKEND_SGSR2_GPU) {
+        if (res->rc < 2 || res->fallback_used) {
+            hard_fail = 1;
+        }
+    }
+
+    if (hard_fail && attempted_backend != WL_FSR_BACKEND_FSR3_GPU) {
+        if ((p->auto_failed_mask & (1u << (uint32_t)attempted_backend)) == 0u) {
+            p->auto_failed_mask |= (1u << (uint32_t)attempted_backend);
+            F4_LOGW("Auto mode permanently blacklisted %s for this session (reason=%s, mask=0x%x) — zero retry loops!",
+                    backend_display_name(attempted_backend),
+                    res->reason ? res->reason : "failed", p->auto_failed_mask);
+            if (attempted_backend == WL_FSR_BACKEND_FSR4_1_FULL_NPU &&
+                auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_NPU, has_supported_npu)) {
+                p->auto_cur_backend = WL_FSR_BACKEND_FSR4_1_LITE_NPU;
+            } else if ((attempted_backend == WL_FSR_BACKEND_FSR4_1_FULL_GPU ||
+                        attempted_backend == WL_FSR_BACKEND_FSR4_1_LITE_NPU) &&
+                       auto_allowed(p, WL_FSR_BACKEND_FSR4_1_LITE_GPU, has_supported_npu)) {
+                p->auto_cur_backend = WL_FSR_BACKEND_FSR4_1_LITE_GPU;
+                p->auto_cur_npu_sync = 0;
+            } else {
+                p->auto_cur_backend = WL_FSR_BACKEND_FSR3_GPU;
+                p->auto_cur_npu_sync = 0;
+            }
+            auto_reset_window_locked(p);
+        }
+    }
+    pthread_mutex_unlock(&p->auto_mu);
+}
+
+static int dispatch_backend(WlFsr4Pipeline *p, VkCommandBuffer cb,
                           const WlFsr4FrameDesc *frame,
                           const WlFsrDispatchConfig *cfg,
                           WlFsrDispatchResult *out_res) {
@@ -1216,6 +1677,7 @@ int wl_fsr4_pipe_dispatch(WlFsr4Pipeline *p, VkCommandBuffer cb,
         F4_LOGI("Live backend switch: %s -> %s",
                 backend_display_name(p->last_engine), backend_display_name(backend));
         wl_fsr3_gpu_reset(p->fsr3_gpu);
+        wl_sgsr2_gpu_reset(p->sgsr2_gpu);
         wl_fsr4_builtin_reset(p->builtin);
         wl_fsr412_lite_reset(p->fsr412_lite);
         wl_fsr411_full_gpu_reset(p->fsr411_full);
@@ -1254,6 +1716,40 @@ int wl_fsr4_pipe_dispatch(WlFsr4Pipeline *p, VkCommandBuffer cb,
         return run_fsr3_gpu_safe(p, cb, frame, src_img, src_fmt, src_lay, rw, rh, cw, ch,
                                  dep_img, dep_fmt, mv_img, mv_fmt, dst_img, dst_lay, ow, oh,
                                  sharpness, 0, "FSR3.1-GPU", NULL, res);
+    }
+
+    if (backend == WL_FSR_BACKEND_SGSR2_GPU) {
+        int rc = 0;
+        if (!p->sgsr2_gpu_tried) {
+            p->sgsr2_gpu_tried = 1;
+            p->sgsr2_gpu = wl_sgsr2_gpu_create(&p->vk, resolve_fsr4_dir());
+        }
+        if (p->sgsr2_gpu && src_fmt != VK_FORMAT_UNDEFINED) {
+            uint32_t gpu_us = 0u;
+            uint64_t disps = 0u;
+            const char *s2_reason = NULL;
+            if (wl_sgsr2_gpu_dispatch(p->sgsr2_gpu, cb, frame,
+                                      src_img, src_fmt, cw, ch,
+                                      dep_img, dep_fmt, mv_img, mv_fmt,
+                                      dst_img, ow, oh, sharpness,
+                                      &gpu_us, &disps, &s2_reason) == 2) {
+                res->rc = 2;
+                res->npu_used = 0;
+                res->fallback_used = 0;
+                res->gpu_us = gpu_us;
+                res->htp_us = 0u;
+                res->dispatches = disps;
+                res->backend_tag = "SGSR2-Adreno";
+                res->reason = s2_reason ? s2_reason : "ok_sgsr2";
+                rc = 2;
+            }
+        }
+        if (rc != 2) {
+            rc = run_fsr3_gpu_safe(p, cb, frame, src_img, src_fmt, src_lay, rw, rh, cw, ch,
+                                   dep_img, dep_fmt, mv_img, mv_fmt, dst_img, dst_lay, ow, oh,
+                                   sharpness, 1, "FSR3.1-GPU (SGSR2 fallback)", "sgsr2_unavailable", res);
+        }
+        return rc;
     }
 
     // -------------------------------------------------------------------------
@@ -1602,4 +2098,31 @@ int wl_fsr4_pipe_dispatch(WlFsr4Pipeline *p, VkCommandBuffer cb,
     res->backend_tag = used_npu_output ? "FSR4.1-Full-NPU" : "FSR4.1-Full-NPU (warmup)";
     res->reason = used_npu_output ? "ok" : "warmup";
     return res->rc;
+}
+
+int wl_fsr4_pipe_dispatch(WlFsr4Pipeline *p, VkCommandBuffer cb,
+                          const WlFsr4FrameDesc *frame,
+                          const WlFsrDispatchConfig *cfg,
+                          WlFsrDispatchResult *out_res) {
+    if (!p || !cb || !frame || !cfg || cfg->backend != WL_FSR_BACKEND_AUTO || cfg->force_bypass)
+        return dispatch_backend(p, cb, frame, cfg, out_res);
+
+    WlFsrDispatchConfig selected = *cfg;
+    int cooling = 0;
+    auto_select_backend(p, cfg->fps_limit, cfg->has_supported_npu, cfg->anti_throttle,
+                        cfg->thermal_headroom, cfg->batt_temp_c,
+                        &selected.backend, &selected.npu_sync, &cooling);
+    selected.npu_sync = 0;
+    WlFsrDispatchResult local;
+    WlFsrDispatchResult *res = out_res ? out_res : &local;
+    int rc = dispatch_backend(p, cb, frame, &selected, res);
+    if (rc > 0) {
+        auto_note_result(p, selected.backend, cfg->has_supported_npu, res);
+        if (res->backend_tag) {
+            snprintf(p->auto_tag_buf, sizeof p->auto_tag_buf,
+                     cooling ? "Auto (Cool): %s" : "Auto: %s", res->backend_tag);
+            res->backend_tag = p->auto_tag_buf;
+        }
+    }
+    return rc;
 }

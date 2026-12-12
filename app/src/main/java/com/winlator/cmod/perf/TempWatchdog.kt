@@ -141,7 +141,7 @@ object TempWatchdog {
     private fun recomputeCeiling() { _ceilingC.value = resolvedCeilingFor(_mode.value) }
 
     /** Start polling for a game session. Idempotent. Ticks are cheap no-ops while disabled. */
-    fun start(context: Context) {
+    fun start(context: Context, beforeRevert: () -> Unit = {}) {
         if (appContext == null) init(context)
         if (job?.isActive == true) return
         val metrics = HudMetrics(context.applicationContext)
@@ -158,6 +158,7 @@ object TempWatchdog {
                             if (over >= TRIP_COUNT) {
                                 Log.w(TAG, "temp ${temp}°C >= ${_ceilingC.value}°C — force-reverting perf state")
                                 // The clock limits' guard would put them back a second later.
+                                runCatching { beforeRevert() }
                                 runCatching { FreqTuner.stopGuard() }
                                 try { PerfRevertRegistry.revertAll() } catch (t: Throwable) {
                                     Log.w(TAG, "watchdog revert failed", t)

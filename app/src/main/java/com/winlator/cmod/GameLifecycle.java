@@ -22,6 +22,7 @@ final class GameLifecycle {
     GameLifecycle(XServerDisplayActivity activity) { this.a = activity; }
 
     void resume() {
+        if (a.perf != null) a.perf.setGameplayVisible(true);
         if (a.environment != null) {
             a.xServerView.onResume();
             a.environment.onResume();
@@ -40,6 +41,7 @@ final class GameLifecycle {
 
     /** After the system pause: Wine sleeps unless the game stays visible in picture-in-picture. */
     void afterPause() {
+        if (a.perf != null) a.perf.setGameplayVisible(a.isInPictureInPictureMode());
         if (!a.isInPictureInPictureMode()) {
             if (a.environment != null) {
                 a.environment.onPause();

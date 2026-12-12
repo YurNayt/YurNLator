@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- UI texts moved out of the Kotlin code (YurNLator localization). -->
 <resources>
+    <string name="l_neuralscale_auto">Авто (NeuralScale)</string>
+    <string name="l_neuralscale_sgsr2">SGSR 2 (GPU)</string>
+    <string name="l_neuralscale_auto_help">Выбирает масштабирование по нагрузке. Задайте лимит FPS, чтобы включить защиту от нагрева в режиме «Авто».</string>
+    <string name="l_neuralscale_root">NeuralScale v6 (root)</string>
+    <string name="l_neuralscale_root_help">Управляет мощностью и температурой Adreno. Пока этот режим включён, ручные настройки частот CPU и GPU уступают ему управление.</string>
+    <string name="l_neuralscale_cool">Холоднее и тише</string>
+    <string name="l_neuralscale_unstick">Сброс зависших ограничений частот</string>
+    <string name="l_neuralscale_walt">Поддержка главного ядра через WALT</string>
+    <string name="l_neuralscale_bypass">Обход зарядки при поддержке устройства</string>
+    <string name="l_neuralscale_cpu_target">Целевая температура CPU</string>
+    <string name="l_neuralscale_battery_target">Целевая температура батареи</string>
+    <string name="l_neuralscale_auto_target">Авто</string>
     <string name="l_dx_configuration">Конфигурация</string>
     <string name="l_dx_download_version">Загрузить новую версию</string>
     <string name="l_dx_no_downloads">Нет совместимых версий для загрузки</string>
