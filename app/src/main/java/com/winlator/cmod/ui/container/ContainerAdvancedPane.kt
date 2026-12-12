@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.container.ContainerManager
-import com.winlator.cmod.ui.settings.CpuSelectorRow
+import com.winlator.cmod.ui.settings.CpuAffinitySelectors
 import com.winlator.cmod.ui.settings.EnvironmentVariablesEditor
 import com.winlator.cmod.ui.settings.SettingChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
@@ -135,15 +135,17 @@ internal fun ContainerAdvancedPane(containerId: Int) {
                     saveCpu()
                 }
                 SettingsDivider()
-                CpuSelectorRow("Processor Affinity", cpu64) { values ->
-                    values.forEachIndexed { index, checked -> cpu64[index] = checked }
-                    saveCpu()
-                }
-                SettingsDivider()
-                CpuSelectorRow("Processor Affinity (32-bit apps)", cpu32) { values ->
-                    values.forEachIndexed { index, checked -> cpu32[index] = checked }
-                    saveCpu()
-                }
+                CpuAffinitySelectors(
+                    cpu64, cpu32,
+                    on64Change = { values ->
+                        values.forEachIndexed { index, checked -> cpu64[index] = checked }
+                        saveCpu()
+                    },
+                    on32Change = { values ->
+                        values.forEachIndexed { index, checked -> cpu32[index] = checked }
+                        saveCpu()
+                    }
+                )
             }
         }
     }

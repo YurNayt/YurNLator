@@ -112,7 +112,7 @@ import com.winlator.cmod.core.WineThemeManager
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.fexcore.FEXCorePresetManager
 import com.winlator.cmod.midi.MidiManager
-import com.winlator.cmod.ui.settings.CpuSelectorRow
+import com.winlator.cmod.ui.settings.CpuAffinitySelectors
 import com.winlator.cmod.ui.settings.DriverOption
 import com.winlator.cmod.ui.settings.DxvkConfigurationSetting
 import com.winlator.cmod.ui.settings.EnvironmentVariablesEditor
@@ -1292,9 +1292,11 @@ private fun ContainerCategoryV2(
             SettingsCard {
                 SettingToggle("Sync CPU Topology", s.syncCpu) { s.syncCpu = it }
                 SettingsDivider()
-                CpuSelectorRow("Processor Affinity", s.cpu64) { values -> values.forEachIndexed { index, checked -> s.cpu64[index] = checked } }
-                SettingsDivider()
-                CpuSelectorRow("Processor Affinity (32-bit apps)", s.cpu32) { values -> values.forEachIndexed { index, checked -> s.cpu32[index] = checked } }
+                CpuAffinitySelectors(
+                    s.cpu64, s.cpu32,
+                    on64Change = { values -> values.forEachIndexed { index, checked -> s.cpu64[index] = checked } },
+                    on32Change = { values -> values.forEachIndexed { index, checked -> s.cpu32[index] = checked } }
+                )
             }
             GameFolderDllPreference(s.envVars, onChanged = s::setEnvironment)
         }

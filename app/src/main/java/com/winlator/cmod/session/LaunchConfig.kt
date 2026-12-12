@@ -33,8 +33,7 @@ data class LaunchConfig(
     /** GamepadApi mode: "auto", "xinput" or "both". */
     val padApi: String,
     val cpuList: String,
-    /** The shortcut sets its own CPU list: 32-bit processes use it too. */
-    val cpuListFromShortcut: Boolean,
+    val cpuListWoW64: String,
     val syncCpuTopology: Boolean,
     val box64Preset: String,
     val fexcorePreset: String,
@@ -77,14 +76,23 @@ data class LaunchConfig(
                 java.io.File(dir, exe.nameWithoutExtension + "_Data").isDirectory
         }.getOrDefault(false)
 
+        internal fun affinityLists(container: Container, shortcut: Shortcut?): Pair<String, String> {
+            val containerCpus = container.getCPUList(true).orEmpty()
+            if (shortcut == null) return containerCpus to container.getCPUListWoW64(true).orEmpty()
+
+            val cpus = shortcut.getExtra("cpuList", containerCpus)
+            // Older shortcuts used the same list for both kinds of process.
+            val wow64 = shortcut.getExtra("cpuListWoW64", cpus).ifBlank { cpus }
+            return cpus to wow64
+        }
+
         @JvmStatic
         fun resolve(container: Container, shortcut: Shortcut?): LaunchConfig {
             fun s(key: String, fallback: String): String = shortcut?.getExtra(key, fallback) ?: fallback
             /** Shortcut value only when set (empty = use the container). */
             fun own(key: String): String? = shortcut?.getExtra(key)?.takeIf { it.isNotEmpty() }
 
-            val containerCpus = container.getCPUList(true).orEmpty()
-            val cpus = s("cpuList", containerCpus)
+            val (cpus, wow64Cpus) = affinityLists(container, shortcut)
 
             val sharpness = s("sharpnessEffect", "None")
             val vkbasalt = if (shortcut != null && sharpness != "None") {
@@ -108,7 +116,7 @@ data class LaunchConfig(
                 padApi = GamepadApi.mode(container, shortcut),
                 xinputDisabled = s("disableXinput", "false").let { it == "1" || it.equals("true", ignoreCase = true) },
                 cpuList = cpus,
-                cpuListFromShortcut = shortcut != null,
+                cpuListWoW64 = wow64Cpus,
                 syncCpuTopology = shortcut?.getExtra("syncCpuTopology", if (container.isSyncCpuTopology()) "1" else "")
                     ?.equals("1") ?: container.isSyncCpuTopology(),
                 box64Preset = s("box64Preset", container.getBox64Preset()),

@@ -1306,6 +1306,8 @@
     <string name="l_sc_pick_exe">Choose the program</string>
     <string name="l_sc_pick_exe_empty">No folders or programs here</string>
     <string name="l_sc_exe_changed">The game now starts %1$s</string>
+    <string name="affinity_64_bit">64-bit apps</string>
+    <string name="affinity_32_bit">32-bit apps</string>
     <string name="affinity_efficiency">Little</string>
     <string name="affinity_performance">Performance</string>
     <string name="affinity_prime">Prime</string>

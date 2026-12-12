@@ -1,8 +1,11 @@
 package com.winlator.cmod.ui.settings
 
 import androidx.compose.foundation.horizontalScroll
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -42,23 +46,83 @@ import com.winlator.cmod.ui.theme.WinlatorThemeType
 import com.winlator.cmod.ui.uiStr
 
 @Composable
-internal fun CpuSelectorRow(title: String, selected: List<Boolean>, onChange: (List<Boolean>) -> Unit) {
+internal fun CpuAffinitySelectors(
+    cpu64: List<Boolean>,
+    cpu32: List<Boolean>,
+    on64Change: (List<Boolean>) -> Unit,
+    on32Change: (List<Boolean>) -> Unit
+) {
+    val configuration = LocalConfiguration.current
+    val twoColumns = configuration.smallestScreenWidthDp >= 600 ||
+        configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val title64 = "Processor Affinity"
+    val title32 = "Processor Affinity (32-bit apps)"
+    if (twoColumns) {
+        Row(Modifier.fillMaxWidth()) {
+            CpuSelectorRow(
+                title64, cpu64, Modifier.weight(1f),
+                label = uiStr(R.string.affinity_64_bit), stackGroups = true, onChange = on64Change
+            )
+            CpuSelectorRow(
+                title32, cpu32, Modifier.weight(1f),
+                label = uiStr(R.string.affinity_32_bit), stackGroups = true, onChange = on32Change
+            )
+        }
+    } else {
+        CpuSelectorRow(title64, cpu64, onChange = on64Change)
+        SettingsDivider()
+        CpuSelectorRow(title32, cpu32, onChange = on32Change)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CpuSelectorRow(
+    title: String,
+    selected: List<Boolean>,
+    modifier: Modifier = Modifier,
+    label: String = L10nDict.t(title),
+    stackGroups: Boolean = false,
+    onChange: (List<Boolean>) -> Unit
+) {
     val groups = rememberCoreGroups(selected.size)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(L10nDict.t(title), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             GlossaryHelpIcon(title)
         }
-        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            items(groups.entries.toList(), key = { it.key.name }) { (type, indices) ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(uiStr(type.label()), Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    CpuCoreRows(indices, selected, onChange)
+        if (stackGroups) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                groups.forEach { (type, indices) ->
+                    CpuCoreGroup(type) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            indices.forEach { index -> CpuTile(index, selected, onChange) }
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                items(groups.entries.toList(), key = { it.key.name }) { (type, indices) ->
+                    CpuCoreGroup(type) { CpuCoreRows(indices, selected, onChange) }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CpuCoreGroup(type: CoreClass, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            uiStr(type.label()), Modifier.padding(start = 4.dp),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        content()
     }
 }
 

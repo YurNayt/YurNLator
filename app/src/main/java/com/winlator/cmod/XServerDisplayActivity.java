@@ -220,7 +220,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         final com.winlator.cmod.session.LaunchConfig lc = launchConfig;
         if (!resolveWine(lc)) return;
 
-        cpuAffinity = com.winlator.cmod.session.CpuAffinity.of(lc, container);
+        cpuAffinity = com.winlator.cmod.session.CpuAffinity.of(lc);
         // Performance controls (quick menu › Performance): big cores go into the affinity now,
         // the rest applies once the game starts; all of it is put back at exit.
         perf = new com.winlator.cmod.session.PerfSession(this, container, shortcut, () -> cpuAffinity, () -> winHandler);

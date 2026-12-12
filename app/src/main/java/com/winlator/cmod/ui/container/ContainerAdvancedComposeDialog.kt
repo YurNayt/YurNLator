@@ -69,7 +69,7 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.ui.settings.AddEnvironmentVariableDialog
-import com.winlator.cmod.ui.settings.CpuSelectorRow
+import com.winlator.cmod.ui.settings.CpuAffinitySelectors
 import com.winlator.cmod.ui.settings.EditableEnvVariable
 import com.winlator.cmod.ui.settings.EnvValueKind
 import com.winlator.cmod.ui.settings.MultiEnvironmentChoice
@@ -382,10 +382,11 @@ private fun AdvancedCpuPage(sync: Boolean, onSync: (Boolean) -> Unit, cpu64: Mut
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { AdvancedToggle("Sync with Wine", sync, true, onSync) }
         item {
-            CpuSelectorRow("Processor Affinity", cpu64) { values -> values.forEachIndexed { index, checked -> cpu64[index] = checked } }
-        }
-        item {
-            CpuSelectorRow("Processor Affinity (32-bit apps)", cpu32) { values -> values.forEachIndexed { index, checked -> cpu32[index] = checked } }
+            CpuAffinitySelectors(
+                cpu64, cpu32,
+                on64Change = { values -> values.forEachIndexed { index, checked -> cpu64[index] = checked } },
+                on32Change = { values -> values.forEachIndexed { index, checked -> cpu32[index] = checked } }
+            )
         }
     }
 }

@@ -1,15 +1,12 @@
 package com.winlator.cmod.session;
 
-import com.winlator.cmod.container.Container;
 import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.winhandler.WinHandler;
 import com.winlator.cmod.xserver.Window;
 
 /**
- * Which CPU cores the game's processes run on: the launch's CPU list (the game's own where set,
- * else the container's; 32-bit WoW64 processes take the container's WoW64 list unless the game
- * set its own), applied per process as its windows map, and the WINE_CPU_TOPOLOGY value Wine
- * reports to the game. Moved out of the game screen (base migration).
+ * Applies the launch's native and WoW64 CPU lists per process as its windows map.
+ * Also holds the WINE_CPU_TOPOLOGY value Wine reports to the game.
  */
 public final class CpuAffinity {
     private final short mask;
@@ -25,10 +22,9 @@ public final class CpuAffinity {
         this.wineCpuTopology = wineCpuTopology != null ? wineCpuTopology : "";
     }
 
-    public static CpuAffinity of(LaunchConfig lc, Container container) {
+    public static CpuAffinity of(LaunchConfig lc) {
         short mask = (short) ProcessHelper.getAffinityMask(lc.getCpuList());
-        short wow64 = lc.getCpuListFromShortcut() ? mask
-                : (short) ProcessHelper.getAffinityMask(container.getCPUListWoW64(true));
+        short wow64 = (short) ProcessHelper.getAffinityMask(lc.getCpuListWoW64());
         return new CpuAffinity(mask, wow64, lc.getWineCpuTopology());
     }
 
@@ -70,10 +66,11 @@ public final class CpuAffinity {
 
     /** A window mapped: pins its process (by pid, else by window class) to the launch's cores. */
     public void apply(Window window, WinHandler winHandler) {
-        if (winHandler == null || (preferredMask == 0 && (mask == 0 || maskWoW64 == 0))) return;
+        if (winHandler == null) return;
+        int affinity = maskFor(window.isWoW64());
+        if (affinity == 0) return;
         int pid = window.getProcessId();
         if (pid > 0 && userMasks.containsKey(pid)) return;
-        int affinity = maskFor(window.isWoW64());
         String className = window.getClassName();
         if (pid > 0) winHandler.setProcessAffinity(pid, affinity);
         else if (!className.isEmpty()) winHandler.setProcessAffinity(className, affinity);

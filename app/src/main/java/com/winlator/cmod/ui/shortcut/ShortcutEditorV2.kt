@@ -121,7 +121,8 @@ import com.winlator.cmod.fexcore.FEXCorePresetManager
 import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.midi.MidiManager
 import com.winlator.cmod.ui.settings.ContainersSettingsActivity
-import com.winlator.cmod.ui.settings.CpuSelectorRow
+import com.winlator.cmod.session.LaunchConfig
+import com.winlator.cmod.ui.settings.CpuAffinitySelectors
 import com.winlator.cmod.ui.settings.DriverOption
 import com.winlator.cmod.ui.settings.DxvkConfigurationSetting
 import com.winlator.cmod.ui.settings.EnvironmentVariablesEditor
@@ -286,9 +287,13 @@ private class ShortcutEditorStateV2(
     var syncCpu by mutableStateOf(shortcut.getExtra("syncCpuTopology", if (container.isSyncCpuTopology()) "1" else "0") == "1")
     /** Force SSBS: the game's own "1" / "0", else the container's (on by default). */
     var forceSsbs by mutableStateOf(shortcut.getExtra("forceSsbs", container.getExtra("forceSsbs", "1")) != "0")
-    val cpu = mutableStateListOf<Boolean>().apply {
+    private val cpuLists = LaunchConfig.affinityLists(container, shortcut)
+    val cpu64 = affinitySelection(cpuLists.first)
+    val cpu32 = affinitySelection(cpuLists.second)
+
+    private fun affinitySelection(raw: String) = mutableStateListOf<Boolean>().apply {
         val count = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-        val selected = shortcut.getExtra("cpuList", container.getCPUList(true)).split(',').map(String::trim).toSet()
+        val selected = raw.split(',').map(String::trim).toSet()
         addAll(List(count) { it.toString() in selected })
     }
 
@@ -518,8 +523,13 @@ private class ShortcutEditorStateV2(
         save()
     }
 
-    fun saveCpu() {
-        shortcut.putExtra("cpuList", cpu.indices.filter { cpu[it] }.joinToString(","))
+    fun saveCpuAffinity() {
+        shortcut.putExtra("cpuList", cpu64.indices.filter { cpu64[it] }.joinToString(","))
+        shortcut.putExtra("cpuListWoW64", cpu32.indices.filter { cpu32[it] }.joinToString(","))
+        save()
+    }
+
+    fun saveCpuTopology() {
         shortcut.putExtra("syncCpuTopology", if (syncCpu) "1" else "0")
         save()
     }
@@ -1154,12 +1164,19 @@ private fun ShortcutCategoryV2(
             }
             RootSchedulerSetting(context, s.rootScheduler, allowInherit = true, onApply = s::saveRootScheduler)
             SettingsCard {
-                SettingToggle("Sync CPU Topology", s.syncCpu) { s.syncCpu = it; s.saveCpu() }
+                SettingToggle("Sync CPU Topology", s.syncCpu) { s.syncCpu = it; s.saveCpuTopology() }
                 SettingsDivider()
-                CpuSelectorRow("Processor Affinity", s.cpu) { values ->
-                    values.forEachIndexed { index, checked -> s.cpu[index] = checked }
-                    s.saveCpu()
-                }
+                CpuAffinitySelectors(
+                    s.cpu64, s.cpu32,
+                    on64Change = { values ->
+                        values.forEachIndexed { index, checked -> s.cpu64[index] = checked }
+                        s.saveCpuAffinity()
+                    },
+                    on32Change = { values ->
+                        values.forEachIndexed { index, checked -> s.cpu32[index] = checked }
+                        s.saveCpuAffinity()
+                    }
+                )
             }
             GameFolderDllPreference(s.envVars, s.container.envVars, s.shortcut, s::setEnvironment)
             EditorAdvancedCard {

@@ -1306,6 +1306,8 @@
     <string name="l_sc_pick_exe">Выбор запускаемого файла</string>
     <string name="l_sc_pick_exe_empty">Здесь нет папок и программ</string>
     <string name="l_sc_exe_changed">Теперь игра запускает %1$s</string>
+    <string name="affinity_64_bit">64-битные приложения</string>
+    <string name="affinity_32_bit">32-битные приложения</string>
     <string name="affinity_efficiency">Малое</string>
     <string name="affinity_performance">Производительное</string>
     <string name="affinity_prime">Прайм</string>
