@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797088065,
+ "updated": 1797088447,
  "presets": [
+  {
+   "id": "7c4db7c40ea4",
+   "game": "re8",
+   "game_key": "re8",
+   "exe": "re8.exe",
+   "title": "Re8 a8xx",
+   "author": "",
+   "device": "LENOVO TB322FC",
+   "soc": "SM8750P",
+   "gpu": "Adreno 830",
+   "created": 1797088439,
+   "app_version": "v1.2.1",
+   "issue": 18,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1797088447
+  },
   {
    "id": "b4f37fdda13e",
    "game": "Resident Evil Village",
