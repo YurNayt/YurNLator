@@ -124,6 +124,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
     val widePanel = configuration.screenWidthDp >= 600 &&
         (configuration.smallestScreenWidthDp >= 600 || landscape && configuration.screenWidthDp >= 840)
     val sideBySide = landscape && !widePanel
+    val tabletLandscape = widePanel && landscape && configuration.smallestScreenWidthDp >= 600
     val onAspect: (Aspect) -> Unit = { aspect ->
         mode = aspect
         if (aspect != Aspect.CUSTOM) setHeight(heightPx?.takeIf { it in validPixels }?.toString() ?: "720")
@@ -153,7 +154,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         landscapeBottomPadding = 0.dp,
         landscapeMinWidth = if (widePanel) 600.dp else 0.dp,
         landscapeMaxWidth = if (widePanel) 960.dp else Dp.Infinity,
-        swipeDismissAtTop = { !scroll.canScrollBackward && (!sideBySide || !aspectScroll.canScrollBackward) },
+        swipeDismissAtTop = { !scroll.canScrollBackward && (!(sideBySide || tabletLandscape) || !aspectScroll.canScrollBackward) },
         header = {
             Text(uiStr(R.string.l_lbl_screen_size), Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.titleLarge)
@@ -173,6 +174,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
                 keyboardOpen = keyboardOpen,
                 landscape = landscape,
                 scroll = scroll,
+                aspectScroll = aspectScroll.takeIf { tabletLandscape },
                 onAspect = onAspect,
                 onWidth = onWidth,
                 onHeight = onHeight,
@@ -230,62 +232,92 @@ private fun ColumnScope.WideResolutionPanel(
     keyboardOpen: Boolean,
     landscape: Boolean,
     scroll: ScrollState,
+    aspectScroll: ScrollState?,
     onAspect: (Aspect) -> Unit,
     onWidth: (String) -> Unit,
     onHeight: (String) -> Unit,
     onPreset: (Int) -> Unit,
     onApply: () -> Unit
 ) {
+    val previewWidth = width.toIntOrNull()?.takeIf { valid }
+    val previewHeight = height.toIntOrNull()?.takeIf { valid }
+    val controls: @Composable () -> Unit = {
+        ResolutionFields(width, height, onWidth, onHeight)
+        if (mode != Aspect.CUSTOM) {
+            WideResolutionPresets(mode, displayAspect, height.toIntOrNull(), onPreset)
+        }
+    }
     Column(
         Modifier.weight(1f, fill = landscape).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
     ) {
-        Row(
-            Modifier.weight(1f, fill = landscape).fillMaxWidth().verticalScroll(scroll).padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(22.dp)
-        ) {
-            Column(
-                Modifier.weight(0.58f),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+        if (aspectScroll != null) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
+                val aspectColumnWidth = (maxWidth * 0.23f).coerceIn(120.dp, 180.dp)
+                Row(Modifier.fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    AspectOptions(
+                        mode, displayAspect,
+                        modifier = Modifier.width(aspectColumnWidth).fillMaxHeight(),
+                        verticalScroll = aspectScroll,
+                        verticalPreviewHeight = 56.dp,
+                        onSelect = onAspect
+                    )
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ResolutionPreview(
+                            mode, displayAspect, previewWidth, previewHeight,
+                            Modifier.fillMaxWidth(), frameAreaHeight = 108.dp
+                        )
+                        controls()
+                    }
+                }
+            }
+        } else {
+            Row(
+                Modifier.weight(1f, fill = landscape).fillMaxWidth().verticalScroll(scroll).padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                Row(
-                    Modifier.fillMaxWidth().selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    Modifier.weight(0.58f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    for ((aspect, label) in aspectLabels()) {
-                        val selected = mode == aspect
-                        val colors = MaterialTheme.colorScheme
-                        Surface(
-                            selected = selected,
-                            onClick = { onAspect(aspect) },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) colors.secondaryContainer else colors.surface,
-                            border = colors.selectionTileBorder(selected)
-                        ) {
-                            Box(Modifier.padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) colors.onSecondaryContainer else colors.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
+                    Row(
+                        Modifier.fillMaxWidth().selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        for ((aspect, label) in aspectLabels()) {
+                            val selected = mode == aspect
+                            val colors = MaterialTheme.colorScheme
+                            Surface(
+                                selected = selected,
+                                onClick = { onAspect(aspect) },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) colors.secondaryContainer else colors.surface,
+                                border = colors.selectionTileBorder(selected)
+                            ) {
+                                Box(Modifier.padding(horizontal = 3.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) colors.onSecondaryContainer else colors.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         }
                     }
+                    controls()
                 }
-                ResolutionFields(width, height, onWidth, onHeight)
-                if (mode != Aspect.CUSTOM) {
-                    WideResolutionPresets(mode, displayAspect, height.toIntOrNull(), onPreset)
-                }
+                ResolutionPreview(
+                    mode, displayAspect,
+                    previewWidth, previewHeight,
+                    Modifier.weight(0.42f)
+                )
             }
-            ResolutionPreview(
-                mode, displayAspect,
-                width.toIntOrNull()?.takeIf { valid },
-                height.toIntOrNull()?.takeIf { valid },
-                Modifier.weight(0.42f)
-            )
         }
         if (!keyboardOpen) {
             Button(onClick = onApply, enabled = valid, modifier = Modifier.align(Alignment.End).padding(top = 12.dp)) {
@@ -317,7 +349,10 @@ private fun WideResolutionPresets(mode: Aspect, displayAspect: Double, height: I
 }
 
 @Composable
-private fun ResolutionPreview(mode: Aspect, displayAspect: Double, width: Int?, height: Int?, modifier: Modifier) {
+private fun ResolutionPreview(
+    mode: Aspect, displayAspect: Double, width: Int?, height: Int?, modifier: Modifier,
+    frameAreaHeight: Dp = 132.dp
+) {
     val colors = MaterialTheme.colorScheme
     val hasResolution = width != null && height != null
     val ratio = if (width != null && height != null) width.toDouble() / height else mode.ratio(displayAspect) ?: 16.0 / 9
@@ -335,7 +370,7 @@ private fun ResolutionPreview(mode: Aspect, displayAspect: Double, width: Int?, 
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(uiStr(R.string.yurn_resolution_preview), style = MaterialTheme.typography.titleSmall)
-            BoxWithConstraints(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
+            BoxWithConstraints(Modifier.fillMaxWidth().height(frameAreaHeight), contentAlignment = Alignment.Center) {
                 val frameWidth = minOf(maxWidth, maxHeight * frameRatio)
                 val frameHeight = minOf(maxHeight, frameWidth / frameRatio)
                 Surface(
@@ -423,6 +458,7 @@ private fun AspectOptions(
     displayAspect: Double,
     modifier: Modifier,
     verticalScroll: ScrollState? = null,
+    verticalPreviewHeight: Dp = 40.dp,
     onSelect: (Aspect) -> Unit
 ) {
     val options = aspectLabels()
@@ -435,7 +471,9 @@ private fun AspectOptions(
                 ) {
                     for ((option, label) in options) {
                         AspectTile(label, option.previewRatio(displayAspect), displayAspect, selected == option,
-                            Modifier.fillMaxWidth().padding(vertical = 1.dp), compact = true) { onSelect(option) }
+                            Modifier.fillMaxWidth().padding(vertical = 1.dp),
+                            previewHeight = verticalPreviewHeight, minimumHeight = maxOf(48.dp, verticalPreviewHeight + 6.dp)
+                        ) { onSelect(option) }
                     }
                 }
             }
@@ -446,7 +484,8 @@ private fun AspectOptions(
             ) {
                 for ((option, label) in options) {
                     AspectTile(label, option.previewRatio(displayAspect), displayAspect, selected == option,
-                        Modifier.weight(1f).fillMaxHeight(), compact = false) { onSelect(option) }
+                        Modifier.weight(1f).fillMaxHeight(), previewHeight = 82.dp, minimumHeight = 66.dp
+                    ) { onSelect(option) }
                 }
             }
         }
@@ -512,7 +551,8 @@ private fun AspectTile(
     displayAspect: Double,
     selected: Boolean,
     modifier: Modifier,
-    compact: Boolean,
+    previewHeight: Dp,
+    minimumHeight: Dp,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -522,7 +562,7 @@ private fun AspectTile(
         shape = RoundedCornerShape(10.dp),
         color = Color.Transparent
     ) {
-        PhoneAspectPreview(label, ratio, displayAspect, foreground, compact, selected)
+        PhoneAspectPreview(label, ratio, displayAspect, foreground, previewHeight, minimumHeight, selected)
     }
 }
 
@@ -532,17 +572,18 @@ private fun PhoneAspectPreview(
     ratio: Double?,
     displayAspect: Double,
     foreground: Color,
-    compact: Boolean,
+    previewHeight: Dp,
+    minimumHeight: Dp,
     selected: Boolean
 ) {
     val phoneRatio = displayAspect.coerceAtLeast(1.0).toFloat()
     val scale by animateFloatAsState(if (selected) 1.08f else 1f, label = "aspect preview")
     Box(
-        Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 66.dp).padding(horizontal = 3.dp, vertical = 3.dp),
+        Modifier.fillMaxWidth().heightIn(min = minimumHeight).padding(horizontal = 3.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.width((if (compact) 40f * phoneRatio else 82f).dp).aspectRatio(phoneRatio)
+            Modifier.width(previewHeight * phoneRatio).aspectRatio(phoneRatio)
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
