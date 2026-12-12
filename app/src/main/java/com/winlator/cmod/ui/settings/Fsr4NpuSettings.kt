@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -109,14 +110,15 @@ private fun combineFsr4Backend(version: String, target: String): String = when (
 internal fun upscalerChoiceLabel(mode: String, backend: String): String =
     uiStr(primaryBackendEntries.getValue(toPrimaryId(Fsr4NpuManager.normalizeMode(mode), Fsr4NpuManager.normalizeEngine(backend))))
 
-/** Shared Multi-Backend Upscaler settings card (FSR 3.1 / XeSS 3.0 DP4a / FSR 4.0.2 & 4.1.2 GPU+NPU). */
+/** Settings for FSR, XeSS, SGSR and the game hook. */
 @Composable
-fun Fsr4NpuSettingsCard(
+internal fun Fsr4NpuSettingsCards(
     mode: String,
     power: String,
     engine: String = Fsr4NpuManager.BACKEND_FSR4_1_LITE_GPU,
     npuSync: String = Fsr4NpuManager.SYNC_ASYNC,
     sharpnessPct: Int = Fsr4NpuManager.DEFAULT_SHARPNESS_PCT,
+    border: BorderStroke? = null,
     onModeChanged: (String) -> Unit,
     onPowerChanged: (String) -> Unit,
     onEngineChanged: (String) -> Unit = {},
@@ -155,12 +157,13 @@ fun Fsr4NpuSettingsCard(
             R.string.l_upscale_desc_fsr402
     }
 
-    SettingsCard {
+    SettingsCard(border = border) {
         SettingMappedChoice(
             label = uiStr(R.string.l_qm_upscaling),
             selectedId = primaryId,
             entries = primaryBackendEntries.mapValues { uiStr(it.value) },
             inline = true,
+            inlineOptionBorder = border,
             onSelectedId = { chosen ->
                 if (chosen == PRIMARY_OFF) {
                     onModeChanged(Fsr4NpuManager.MODE_OFF)
@@ -193,88 +196,102 @@ fun Fsr4NpuSettingsCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (isFsr4) {
-                val curVer = toFsr4Version(normBackend)
-                val curTarget = if (isNpu) TARGET_NPU else TARGET_GPU
-                SettingsDivider()
-                SettingMappedChoice(
-                    label = "FSR 4 Model Version",
-                    selectedId = curVer,
-                    entries = fsr4VersionEntries.filterKeys { isNpu || it != FSR4_VER_402 }
-                        .mapValues { uiStr(it.value) },
-                    onSelectedId = { v -> onEngineChanged(combineFsr4Backend(v, curTarget)) }
-                )
-                if (curVer != FSR4_VER_402) {
-                    SettingsDivider()
-                    SettingMappedChoice(
-                        label = "FSR 4 Execution Target",
-                        selectedId = curTarget,
-                        entries = fsr4TargetEntries.mapValues { uiStr(it.value) },
-                        onSelectedId = { t -> onEngineChanged(combineFsr4Backend(curVer, t)) }
-                    )
-                }
-            }
-            if (isNpu) {
-                SettingsDivider()
-                SettingMappedChoice(
-                    label = "NPU Sync Mode",
-                    selectedId = normSync,
-                    entries = npuSyncEntries.mapValues { uiStr(it.value) },
-                    onSelectedId = { onNpuSyncChanged(Fsr4NpuManager.normalizeNpuSync(it)) }
-                )
-                SettingsDivider()
-                SettingMappedChoice(
-                    label = "Hexagon NPU Power Profile",
-                    selectedId = normPower,
-                    entries = fsr4PowerEntries.mapValues { uiStr(it.value) },
-                    onSelectedId = { onPowerChanged(Fsr4NpuManager.normalizePower(it)) }
-                )
-            }
-            if (!isXess3) {
-                SettingsDivider()
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            L10nDict.t("RCAS Sharpness"),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            if (normSharp == 0) uiStr(R.string.l_qm_off) else "$normSharp%",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    SettingHint(SettingHints.of("RCAS Sharpness"))
-                    Slider(
-                        value = normSharp.toFloat(),
-                        onValueChange = { onSharpnessChanged(it.roundToInt().coerceIn(0, 100)) },
-                        valueRange = 0f..100f
-                    )
-                }
-            }
-            SettingsDivider()
+        }
+    }
+
+    if (!enabled) return
+    if (isFsr4) {
+        val curVer = toFsr4Version(normBackend)
+        val curTarget = if (isNpu) TARGET_NPU else TARGET_GPU
+        SettingsCard(border = border) {
             SettingMappedChoice(
-                label = "Game Hook / GPU Spoof",
-                selectedId = normMode,
-                entries = fsr4HookModeEntries.mapValues { uiStr(it.value) },
-                onSelectedId = { onModeChanged(Fsr4NpuManager.normalizeMode(it)) }
-            )
-            SettingsDivider()
-            SettingToggle(
-                label = "NVIDIA RTX 2060 / DLSS Spoofing",
-                checked = nvidiaSpoofOn,
-                onChanged = { enableNvSpoof ->
-                    onModeChanged(
-                        if (enableNvSpoof) Fsr4NpuManager.MODE_DLSS
-                        else Fsr4NpuManager.MODE_XESS_FSR
-                    )
-                }
+                label = "FSR 4 Model Version",
+                selectedId = curVer,
+                entries = fsr4VersionEntries.filterKeys { isNpu || it != FSR4_VER_402 }
+                    .mapValues { uiStr(it.value) },
+                inlineOptionBorder = border,
+                onSelectedId = { v -> onEngineChanged(combineFsr4Backend(v, curTarget)) }
             )
         }
+        if (curVer != FSR4_VER_402) {
+            SettingsCard(border = border) {
+                SettingMappedChoice(
+                    label = "FSR 4 Execution Target",
+                    selectedId = curTarget,
+                    entries = fsr4TargetEntries.mapValues { uiStr(it.value) },
+                    inlineOptionBorder = border,
+                    onSelectedId = { t -> onEngineChanged(combineFsr4Backend(curVer, t)) }
+                )
+            }
+        }
+    }
+    if (isNpu) {
+        SettingsCard(border = border) {
+            SettingMappedChoice(
+                label = "NPU Sync Mode",
+                selectedId = normSync,
+                entries = npuSyncEntries.mapValues { uiStr(it.value) },
+                inlineOptionBorder = border,
+                onSelectedId = { onNpuSyncChanged(Fsr4NpuManager.normalizeNpuSync(it)) }
+            )
+        }
+        SettingsCard(border = border) {
+            SettingMappedChoice(
+                label = "Hexagon NPU Power Profile",
+                selectedId = normPower,
+                entries = fsr4PowerEntries.mapValues { uiStr(it.value) },
+                inlineOptionBorder = border,
+                onSelectedId = { onPowerChanged(Fsr4NpuManager.normalizePower(it)) }
+            )
+        }
+    }
+    if (!isXess3) {
+        SettingsCard(border = border) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        L10nDict.t("RCAS Sharpness"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        if (normSharp == 0) uiStr(R.string.l_qm_off) else "$normSharp%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                SettingHint(SettingHints.of("RCAS Sharpness"))
+                Slider(
+                    value = normSharp.toFloat(),
+                    onValueChange = { onSharpnessChanged(it.roundToInt().coerceIn(0, 100)) },
+                    valueRange = 0f..100f
+                )
+            }
+        }
+    }
+    SettingsCard(border = border) {
+        SettingMappedChoice(
+            label = "Game Hook / GPU Spoof",
+            selectedId = normMode,
+            entries = fsr4HookModeEntries.mapValues { uiStr(it.value) },
+            inlineOptionBorder = border,
+            onSelectedId = { onModeChanged(Fsr4NpuManager.normalizeMode(it)) }
+        )
+    }
+    SettingsCard(border = border) {
+        SettingToggle(
+            label = "NVIDIA RTX 2060 / DLSS Spoofing",
+            checked = nvidiaSpoofOn,
+            onChanged = { enableNvSpoof ->
+                onModeChanged(
+                    if (enableNvSpoof) Fsr4NpuManager.MODE_DLSS
+                    else Fsr4NpuManager.MODE_XESS_FSR
+                )
+            }
+        )
     }
 }

@@ -926,7 +926,6 @@ private fun ShortcutCategoryV2(
                 SettingsDivider()
                 SettingToggle("DXVK HUD", s.dxvkHud) { s.updateDxvkHud(it) }
             }
-            RootSchedulerSetting(context, s.rootScheduler, allowInherit = true, onApply = s::saveRootScheduler)
             SettingsCard {
                 val locale = localeDisplayValue(s.lcAll)
                 SettingChoice("Locale (LC_ALL)", locale, localeEntries) {
@@ -1104,6 +1103,7 @@ private fun ShortcutCategoryV2(
         }
 
         "Compatibility" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            RootSchedulerSetting(context, s.rootScheduler, allowInherit = true, onApply = s::saveRootScheduler)
             SettingsCard {
                 val shown = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
                 SettingChoice("DX Wrapper", shown, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it); s.extra("dxwrapper", s.wrapper) }

@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -77,37 +78,45 @@ internal fun RootSchedulerSetting(
     EditorConfigurationSheet(title, onDismiss = { open = false }, onApply = {
         if (draft != config) onApply(draft)
         open = false
-    }) {
-        SettingsCard {
-            Text(
-                uiStr(R.string.l_neuralscale_root_help),
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    }) { border ->
+        SettingsCard(border = border) {
             SettingMappedChoice(
                 label = uiStr(R.string.l_qm_mode),
                 selectedId = draft.mode,
                 entries = modes.mapValues { uiStr(it.value) },
-                inline = true
+                inline = true,
+                inlineOptionBorder = border
             ) { draft = draft.copy(mode = it) }
+            Text(
+                uiStr(R.string.l_neuralscale_root_help),
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
-            if (draft.mode != RootThermalManager.MODE_OFF && draft.mode != RootThermalManager.MODE_INHERIT) {
-                SettingsDivider()
+        if (draft.mode != RootThermalManager.MODE_OFF && draft.mode != RootThermalManager.MODE_INHERIT) {
+            SettingsCard(border = border) {
                 SettingToggle(uiStr(R.string.l_neuralscale_unstick), draft.antiSticky) { draft = draft.copy(antiSticky = it) }
-                SettingsDivider()
+            }
+            SettingsCard(border = border) {
                 SettingToggle(uiStr(R.string.l_neuralscale_walt), draft.waltPrime) { draft = draft.copy(waltPrime = it) }
-                SettingsDivider()
+            }
+            SettingsCard(border = border) {
                 SettingToggle(uiStr(R.string.l_neuralscale_bypass), draft.bypassCharging) { draft = draft.copy(bypassCharging = it) }
-                SettingsDivider()
-                RootTemperatureChoice(uiStr(R.string.l_neuralscale_cpu_target), draft.cpuTarget, 78..98) {
+            }
+            SettingsCard(border = border) {
+                RootTemperatureChoice(uiStr(R.string.l_neuralscale_cpu_target), draft.cpuTarget, 78..98, border) {
                     draft = draft.copy(cpuTarget = it)
                 }
-                SettingsDivider()
-                RootTemperatureChoice(uiStr(R.string.l_neuralscale_battery_target), draft.batteryTarget, 38..44) {
+            }
+            SettingsCard(border = border) {
+                RootTemperatureChoice(uiStr(R.string.l_neuralscale_battery_target), draft.batteryTarget, 38..44, border) {
                     draft = draft.copy(batteryTarget = it)
                 }
-                if (rootState != RootManager.RootState.GRANTED) {
+            }
+            if (rootState != RootManager.RootState.GRANTED) {
+                SettingsCard(border = border) {
                     Text(
                         uiStr(when (rootState) {
                             RootManager.RootState.UNAVAILABLE -> R.string.l_qm_no_root_on_this_device
@@ -140,9 +149,15 @@ internal fun RootSchedulerSetting(
 }
 
 @Composable
-private fun RootTemperatureChoice(label: String, value: Int, targets: IntRange, onSelect: (Int) -> Unit) {
+private fun RootTemperatureChoice(
+    label: String,
+    value: Int,
+    targets: IntRange,
+    border: BorderStroke?,
+    onSelect: (Int) -> Unit
+) {
     val entries = (listOf(0) + targets).associate { target ->
         target.toString() to if (target == 0) uiStr(R.string.l_neuralscale_auto_target) else "$target °C"
     }
-    SettingMappedChoice(label, value.toString(), entries, inline = true) { onSelect(it.toInt()) }
+    SettingMappedChoice(label, value.toString(), entries, inline = true, inlineOptionBorder = border) { onSelect(it.toInt()) }
 }

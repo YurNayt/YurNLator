@@ -1041,7 +1041,6 @@ private fun ContainerCategoryV2(
                 // Loaded hidden with the games, so the quick menu can switch MangoHud on any time (a small cost).
                 SettingToggle("Keep MangoHud ready", s.mangoPreload) { s.mangoPreload = it }
             }
-            RootSchedulerSetting(context, s.rootScheduler) { s.rootScheduler = it }
             SettingsCard {
                 SettingChoice("Locale (LC_ALL)", localeDisplayValue(s.locale), localeEntries) {
                     s.locale = normalizeLocaleValue(it)
@@ -1237,6 +1236,7 @@ private fun ContainerCategoryV2(
         }
 
         "Compatibility" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            RootSchedulerSetting(context, s.rootScheduler) { s.rootScheduler = it }
             SettingsCard {
                 val shownWrapper = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
                 SettingChoice("DX Wrapper", shownWrapper, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it) }

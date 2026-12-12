@@ -34,13 +34,14 @@ internal fun AdrenoUpscalerSetting(
     EditorConfigurationSheet(title, onDismiss = { open = false }, onApply = {
         if (draft != config) onApply(draft)
         open = false
-    }) {
-        Fsr4NpuSettingsCard(
+    }) { border ->
+        Fsr4NpuSettingsCards(
             mode = draft.mode,
             power = draft.power,
             engine = draft.backend,
             npuSync = draft.npuSync,
             sharpnessPct = draft.sharpness,
+            border = border,
             onModeChanged = { draft = draft.copy(mode = it) },
             onPowerChanged = { draft = draft.copy(power = it) },
             onEngineChanged = { draft = draft.copy(backend = it) },

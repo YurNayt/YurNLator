@@ -676,10 +676,11 @@ internal fun SettingMappedChoice(
     selectedId: String,
     entries: Map<String, String>,
     inline: Boolean? = null,
+    inlineOptionBorder: BorderStroke? = null,
     onSelectedId: (String) -> Unit
 ) {
     val shown = entries[selectedId] ?: selectedId
-    SettingChoice(label, shown, entries.values.toList(), inline = inline) { selectedLabel ->
+    SettingChoice(label, shown, entries.values.toList(), inline = inline, inlineOptionBorder = inlineOptionBorder) { selectedLabel ->
         onSelectedId(entries.entries.firstOrNull { it.value == selectedLabel }?.key ?: selectedId)
     }
 }
