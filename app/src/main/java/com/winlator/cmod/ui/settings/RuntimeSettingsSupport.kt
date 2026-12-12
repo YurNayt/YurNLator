@@ -643,9 +643,10 @@ internal fun InlineChoiceOptions(
 ) {
     AnimatedVisibility(
         visible = expanded,
-        enter = expandVertically(Motion.expand(), expandFrom = Alignment.Top) + fadeIn(Motion.expand()),
-        exit = shrinkVertically(Motion.exitTween(MotionKind.EXPAND), shrinkTowards = Alignment.Top) +
-            fadeOut(Motion.exitTween(MotionKind.EXPAND))
+        enter = expandVertically(Motion.tween(MotionKind.VAR_LIST), expandFrom = Alignment.Top) +
+            fadeIn(Motion.tween(MotionKind.VAR_LIST)),
+        exit = shrinkVertically(Motion.tween(MotionKind.VAR_LIST), shrinkTowards = Alignment.Top) +
+            fadeOut(Motion.tween(MotionKind.VAR_LIST))
     ) {
         if (options.size <= 4) {
             Column(

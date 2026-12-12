@@ -1236,7 +1236,6 @@ private fun ContainerCategoryV2(
         }
 
         "Compatibility" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            RootSchedulerSetting(context, s.rootScheduler) { s.rootScheduler = it }
             SettingsCard {
                 val shownWrapper = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
                 SettingChoice("DX Wrapper", shownWrapper, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it) }
@@ -1289,6 +1288,7 @@ private fun ContainerCategoryV2(
                     SettingPresetChoice(if (arm64) "WOWBox64 Preset" else "Box64 Preset", PresetKind.BOX64, s.boxPreset, "container-${s.editing?.id ?: "new"}") { s.boxPreset = it }
                 }
             }
+            RootSchedulerSetting(context, s.rootScheduler) { s.rootScheduler = it }
             SettingsCard {
                 SettingToggle("Sync CPU Topology", s.syncCpu) { s.syncCpu = it }
                 SettingsDivider()

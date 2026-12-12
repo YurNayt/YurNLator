@@ -1103,7 +1103,6 @@ private fun ShortcutCategoryV2(
         }
 
         "Compatibility" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            RootSchedulerSetting(context, s.rootScheduler, allowInherit = true, onApply = s::saveRootScheduler)
             SettingsCard {
                 val shown = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
                 SettingChoice("DX Wrapper", shown, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it); s.extra("dxwrapper", s.wrapper) }
@@ -1153,6 +1152,7 @@ private fun ShortcutCategoryV2(
                     SettingPresetChoice(if (s.arm64) "WOWBox64 Preset" else "Box64 Preset", PresetKind.BOX64, s.boxPreset, "game-${s.shortcut.name}") { s.boxPreset = it; s.extra("box64Preset", it) }
                 }
             }
+            RootSchedulerSetting(context, s.rootScheduler, allowInherit = true, onApply = s::saveRootScheduler)
             SettingsCard {
                 SettingToggle("Sync CPU Topology", s.syncCpu) { s.syncCpu = it; s.saveCpu() }
                 SettingsDivider()

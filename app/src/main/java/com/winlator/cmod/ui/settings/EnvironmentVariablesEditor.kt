@@ -526,8 +526,8 @@ internal fun AddEnvironmentVariableDialog(
                 if (spec.kind == EnvValueKind.MULTI) {
                     AnimatedVisibility(
                         visible = choicesVisible,
-                        enter = expandVertically(Motion.expand(), expandFrom = Alignment.Top),
-                        exit = shrinkVertically(Motion.exitTween(MotionKind.EXPAND), shrinkTowards = Alignment.Top)
+                        enter = expandVertically(Motion.tween(MotionKind.VAR_LIST), expandFrom = Alignment.Top),
+                        exit = shrinkVertically(Motion.tween(MotionKind.VAR_LIST), shrinkTowards = Alignment.Top)
                     ) {
                         EnvironmentMultiOptions(spec.options, value, multiHeight) { value = it }
                     }
