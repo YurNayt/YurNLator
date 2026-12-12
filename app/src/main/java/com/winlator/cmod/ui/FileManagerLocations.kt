@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,6 +111,9 @@ class FileManagerLocations(context: Context) {
         val icons = listOf(Icons.Outlined.Storage, Icons.Outlined.FolderOpen, Icons.Outlined.Dns, Icons.Outlined.Storage)
         homeView.setContent {
             WinZTheme {
+                val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+                val driveColumns = if (tablet) 4 else 2
+                val driveRowWidth = if (tablet) 720.dp else 360.dp
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     LazyColumn(
                         Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -125,10 +129,10 @@ class FileManagerLocations(context: Context) {
                                     style = MaterialTheme.typography.titleLarge)
                             }
                         }
-                        drives.withIndex().chunked(2).forEach { group ->
+                        drives.withIndex().chunked(driveColumns).forEach { group ->
                             item {
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    Row(Modifier.widthIn(max = 360.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(Modifier.widthIn(max = driveRowWidth).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         for ((index, drive) in group) {
                                             Surface(
                                                 onClick = drive.open::run,
