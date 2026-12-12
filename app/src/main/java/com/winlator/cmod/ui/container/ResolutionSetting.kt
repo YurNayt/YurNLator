@@ -117,7 +117,9 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         }
     }
 
-    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val compactTablet = landscape && configuration.smallestScreenWidthDp >= 600
     val onAspect: (Aspect) -> Unit = { aspect ->
         mode = aspect
         if (aspect != Aspect.CUSTOM) setHeight(heightPx?.takeIf { it in validPixels }?.toString() ?: "720")
@@ -146,6 +148,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
         minimumHeight = 180.dp,
         landscapeBottomPadding = 0.dp,
         swipeDismissAtTop = { !scroll.canScrollBackward && (!landscape || !aspectScroll.canScrollBackward) },
+        compactLandscape = compactTablet,
         header = {
             Text(uiStr(R.string.l_lbl_screen_size), Modifier.padding(horizontal = 16.dp),
                 style = MaterialTheme.typography.titleLarge)
@@ -156,6 +159,22 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
             val ime = WindowInsets.ime
             val density = LocalDensity.current
             val keyboardOpen by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+            if (compactTablet) {
+                Column(
+                    Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AspectOptions(mode, displayAspect, modifier = Modifier.fillMaxWidth(), onSelect = onAspect)
+                    ResolutionFields(width, height, onWidth, onHeight)
+                    if (mode != Aspect.CUSTOM) PresetOptions(heightPx, grid = true) { setHeight(it.toString()) }
+                    if (!keyboardOpen) {
+                        Button(onClick = apply, enabled = valid, modifier = Modifier.align(Alignment.End)) {
+                            Text(uiStr(R.string.l_qm_apply))
+                        }
+                    }
+                }
+                return@StableInputSheet
+            }
             Row(
                 Modifier.weight(1f).fillMaxWidth()
                     .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 12.dp),
