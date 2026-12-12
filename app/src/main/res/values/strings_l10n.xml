@@ -1321,5 +1321,17 @@
     <string name="yurn_crash_show_report">Show report</string>
     <string name="yurn_crash_hide_report">Hide report</string>
     <string name="yurn_resolution_manual">Manual</string>
+    <string name="yurn_resolution_preview">Preview</string>
+    <string name="yurn_resolution_preview_custom">Custom</string>
+    <string name="yurn_resolution_megapixels">%1$.2f MP</string>
+    <string name="yurn_resolution_render_load">Estimated GPU load: %1$s</string>
+    <string name="yurn_resolution_load_low">Low</string>
+    <string name="yurn_resolution_load_balanced">Balanced</string>
+    <string name="yurn_resolution_load_high">High</string>
+    <string name="yurn_resolution_preview_empty">Enter width and height</string>
     <string name="yurn_backup_failed">Could not back up saves.</string>
+    <string name="l_video_memory_no_limit">No limit</string>
+    <string name="l_video_memory_mb">%1$d MB</string>
+    <string name="l_video_memory_gb">%1$s GB</string>
+    <string name="l_gpu_custom_name">Custom GPU name</string>
 </resources>

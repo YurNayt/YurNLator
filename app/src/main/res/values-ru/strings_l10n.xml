@@ -1321,5 +1321,17 @@
     <string name="yurn_crash_show_report">Показать отчёт</string>
     <string name="yurn_crash_hide_report">Скрыть отчёт</string>
     <string name="yurn_resolution_manual">Вручную</string>
+    <string name="yurn_resolution_preview">Предпросмотр</string>
+    <string name="yurn_resolution_preview_custom">Пользовательское</string>
+    <string name="yurn_resolution_megapixels">%1$.2f Мп</string>
+    <string name="yurn_resolution_render_load">Примерная нагрузка на GPU: %1$s</string>
+    <string name="yurn_resolution_load_low">Низкая</string>
+    <string name="yurn_resolution_load_balanced">Сбалансированная</string>
+    <string name="yurn_resolution_load_high">Высокая</string>
+    <string name="yurn_resolution_preview_empty">Введите ширину и высоту</string>
     <string name="yurn_backup_failed">Не удалось сохранить резервную копию.</string>
+    <string name="l_video_memory_no_limit">Без ограничения</string>
+    <string name="l_video_memory_mb">%1$d МБ</string>
+    <string name="l_video_memory_gb">%1$s ГБ</string>
+    <string name="l_gpu_custom_name">Своё имя GPU</string>
 </resources>

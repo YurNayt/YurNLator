@@ -41,7 +41,9 @@ import com.winlator.cmod.ui.settings.DriverOption
 import com.winlator.cmod.ui.settings.EditorAdvancedCard
 import com.winlator.cmod.ui.settings.VulkanExtensionsUsageHint
 import com.winlator.cmod.ui.settings.DxvkConfigurationSetting
+import com.winlator.cmod.ui.settings.GpuNameSetting
 import com.winlator.cmod.ui.settings.SettingChoice
+import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
 import com.winlator.cmod.ui.settings.SettingDriverChoice
 import com.winlator.cmod.ui.settings.SettingWrapperChoice
 import com.winlator.cmod.ui.settings.SettingInstallChoice
@@ -246,12 +248,12 @@ internal fun ContainerRuntimePane(
                     SettingsDivider(); SettingWrapperChoice(readConfig(graphicsConfig, "wrapper", ';')) { saveGraphics("wrapper", it) }
                     SettingsDivider()
                 }
-                SettingChoice("Max Device Memory", maxDeviceMemory, listOf("0", "512", "1024", "2048", "4096", "8192", "12288", "16384")) { maxDeviceMemory = it; saveGraphics("maxDeviceMemory", it) }
+                VideoMemoryLimitSetting(maxDeviceMemory) { maxDeviceMemory = it; saveGraphics("maxDeviceMemory", it) }
                 SettingsDivider(); SettingChoice("Driver Present Mode", graphicsPresentMode, listOf("mailbox", "fifo", "immediate", "relaxed")) { graphicsPresentMode = it; saveGraphics("presentMode", it) }
                 SettingsDivider(); SettingToggle("Sync Frame", syncFrame) { syncFrame = it; saveGraphics("syncFrame", if (it) "1" else "0") }
                 SettingsDivider(); SettingToggle("Disable Present Wait", disablePresentWait) { disablePresentWait = it; saveGraphics("disablePresentWait", if (it) "1" else "0") }
                 SettingsDivider(); SettingChoice("Resource Type", resourceType, listOf("auto", "dmabuf", "ahb", "opaque")) { resourceType = it; saveGraphics("resourceType", it) }
-                SettingsDivider(); SettingText("GPU Name", gpuName) { gpuName = it; saveGraphics("gpuName", it) }
+                SettingsDivider(); GpuNameSetting(gpuName, allowCustom = true) { gpuName = it; saveGraphics("gpuName", it) }
             }
             EditorAdvancedCard {
                 SettingText("Blacklisted Extensions", blacklistedExtensions, 2) {

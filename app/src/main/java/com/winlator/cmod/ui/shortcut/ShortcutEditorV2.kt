@@ -109,7 +109,6 @@ import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.container.ShortcutRenamer
 import com.winlator.cmod.core.DefaultVersion
-import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.OpenGLDriverDefaults
 import com.winlator.cmod.core.StringUtils
@@ -123,7 +122,9 @@ import com.winlator.cmod.ui.settings.DriverOption
 import com.winlator.cmod.ui.settings.DxvkConfigurationSetting
 import com.winlator.cmod.ui.settings.EnvironmentVariablesEditor
 import com.winlator.cmod.ui.settings.GameFolderDllPreference
+import com.winlator.cmod.ui.settings.GpuNameSetting
 import com.winlator.cmod.ui.settings.SettingChoice
+import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
 import com.winlator.cmod.ui.settings.SettingWineRuntimeChoice
 import com.winlator.cmod.ui.settings.SettingDriverChoice
 import com.winlator.cmod.ui.settings.SettingWrapperChoice
@@ -152,7 +153,6 @@ import com.winlator.cmod.ui.settings.readConfig
 import com.winlator.cmod.ui.settings.writeConfig
 import com.winlator.cmod.winhandler.WinHandler
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -573,7 +573,6 @@ internal fun ShortcutEditorV2(
     val wrapperEntries = remember { context.resources.getStringArray(R.array.dxwrapper_entries).toList() }
     val localeEntries = remember { listOf("Default") + context.resources.getStringArray(R.array.some_lc_all).toList() }
     val soundFonts = remember { loadShortcutSoundFontsV2(context) }
-    val gpuNames = remember { loadShortcutGpuNamesV2(context) }
     val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
     val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
     val profiles = remember {
@@ -754,7 +753,7 @@ internal fun ShortcutEditorV2(
                         CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {
                             ShortcutCategoryV2(
                                 category, state, catalog, graphicsEntries, audioEntries,
-                                wrapperEntries, localeEntries, soundFonts, gpuNames, fexPresets, boxPresets,
+                                wrapperEntries, localeEntries, soundFonts, fexPresets, boxPresets,
                                 profiles, containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
                                 runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver,
                                 onShortcutChanged, context
@@ -782,7 +781,7 @@ internal fun ShortcutEditorV2(
                     item(category) {
                         ShortcutCategoryV2(
                             category, state, catalog, graphicsEntries, audioEntries,
-                            wrapperEntries, localeEntries, soundFonts, gpuNames, fexPresets, boxPresets,
+                            wrapperEntries, localeEntries, soundFonts, fexPresets, boxPresets,
                             profiles, containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
                             runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver,
                             onShortcutChanged, context
@@ -804,7 +803,6 @@ private fun ShortcutCategoryV2(
     wrapperEntries: List<String>,
     localeEntries: List<String>,
     soundFonts: List<String>,
-    gpuNames: List<String>,
     fexPresets: Map<String, String>,
     boxPresets: Map<String, String>,
     profiles: Map<String, String>,
@@ -987,9 +985,9 @@ private fun ShortcutCategoryV2(
                     }
                 }
                 SettingsDivider()
-                SettingChoice("GPU Name", s.gpuName, gpuNames) { s.gpuName = it; s.graphics("gpuName", it) }
+                GpuNameSetting(s.gpuName) { s.gpuName = it; s.graphics("gpuName", it) }
                 SettingsDivider()
-                SettingChoice("Max Device Memory", s.maxMemory, listOf("0", "512", "1024", "2048", "4096", "8192", "12288", "16384")) {
+                VideoMemoryLimitSetting(s.maxMemory) {
                     s.maxMemory = it; s.graphics("maxDeviceMemory", it)
                 }
                 BcnConfigurationSetting(context, s.graphicsConfig, onApply = s::saveGraphicsConfig)
@@ -1350,19 +1348,6 @@ private fun ShortcutVulkanExtensionsV2(context: Context, driver: String, blackli
             }
         )
     }
-}
-
-private fun loadShortcutGpuNamesV2(context: Context): List<String> {
-    val result = linkedSetOf("Device")
-    runCatching {
-        val data = FileUtils.readString(context, "gpu_cards.json")
-        val array = JSONArray(data)
-        for (index in 0 until array.length()) {
-            val name = array.optJSONObject(index)?.optString("name").orEmpty()
-            if (name.isNotBlank()) result.add(name)
-        }
-    }
-    return result.toList()
 }
 
 private fun loadShortcutSoundFontsV2(context: Context): List<String> {

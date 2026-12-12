@@ -10,7 +10,9 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ScrollView;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -21,14 +23,12 @@ import com.winlator.cmod.contents.AdrenotoolsManager;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.AppUtils;
 import com.winlator.cmod.core.DefaultVersion;
-import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.GPUInformation;
+import com.winlator.cmod.core.GpuModelCatalog;
+import com.winlator.cmod.core.VideoMemoryLimit;
 import com.winlator.cmod.core.StringUtils;
 import com.winlator.cmod.widget.MultiSelectionComboBox;
 
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -42,8 +42,6 @@ public class GraphicsDriverConfigDialog extends ContentDialog {
     private Spinner sVersion;
     private Spinner sVulkanVersion;
     private MultiSelectionComboBox mscAvailableExtensions;
-    private Spinner sGPUName;
-    private Spinner sMaxDeviceMemory;
     private Spinner sPresentMode;
     private Spinner sResourceType;
     private Spinner sBCnEmulation;
@@ -65,26 +63,6 @@ public class GraphicsDriverConfigDialog extends ContentDialog {
     private static String selectedBCnEmulation;
     private static String selectedBCnEmulationType;
     private static String isBCnCacheEnabled;
-
-    private void loadGPUNameSpinner(Context context, Spinner spinner)  {
-        String gpuNameList = FileUtils.readString(context, "gpu_cards.json");
-        ArrayList<String> entries = new ArrayList<>();
-
-        entries.add("Device");
-
-        try {
-            JSONArray jarray = new JSONArray(gpuNameList);
-            for (int i = 0; i < jarray.length(); i++) {
-                JSONObject jobj = jarray.getJSONObject(i);
-                String gpuName = jobj.getString("name");
-                entries.add(gpuName);
-            }
-            ArrayAdapter<String> adapter = new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, entries);
-            spinner.setAdapter(adapter);
-        }
-        catch (JSONException e) {
-        }
-    }
 
     public static HashMap<String, String> parseGraphicsDriverConfig(String graphicsDriverConfig) {
         HashMap<String, String> mappedConfig = new HashMap<>();
@@ -168,8 +146,6 @@ public class GraphicsDriverConfigDialog extends ContentDialog {
         sVulkanVersion = findViewById(R.id.SGraphicsDriverVulkanVersion);
         mscAvailableExtensions = findViewById(R.id.MSCAvailableExtensions);
         sPresentMode = findViewById(R.id.SGraphicsDriverPresentMode);
-        sGPUName = findViewById(R.id.SGraphicsDriverGPUName);
-        sMaxDeviceMemory = findViewById(R.id.SGraphicsDriverMaxDeviceMemory);
         sResourceType = findViewById(R.id.SGraphicsDriverResourceType);
         sBCnEmulation = findViewById(R.id.SGraphicsDriverBCnEmulation);
         sBCnEmulationType = findViewById(R.id.SGraphicsDriverBCnEmulationType);
@@ -224,30 +200,6 @@ public class GraphicsDriverConfigDialog extends ContentDialog {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 selectedVulkanVersion = sVulkanVersion.getSelectedItem().toString();
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-
-            }
-        });
-
-        sGPUName.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                selectedGPUName = sGPUName.getSelectedItem().toString();
-            }
-
-            @Override
-            public void onNothingSelected(AdapterView<?> parent) {
-
-            }
-        });
-
-        sMaxDeviceMemory.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                selectedDeviceMemory = sMaxDeviceMemory.getSelectedItem().toString();
             }
 
             @Override
@@ -345,6 +297,35 @@ public class GraphicsDriverConfigDialog extends ContentDialog {
         });
     }
 
+    private void bindMemoryLimit(Context context, String saved) {
+        SeekBar slider = findViewById(R.id.SGraphicsDriverMaxDeviceMemory);
+        TextView value = findViewById(R.id.TVGraphicsDriverMemoryValue);
+        TextView min = findViewById(R.id.TVGraphicsDriverMemoryMin);
+        TextView max = findViewById(R.id.TVGraphicsDriverMemoryMax);
+        int savedMiB = VideoMemoryLimit.parse(saved, 0, Integer.MAX_VALUE);
+        selectedDeviceMemory = Integer.toString(savedMiB);
+        value.setText(VideoMemoryLimit.valueLabel(context, savedMiB));
+        min.setText(VideoMemoryLimit.sizeLabel(context, 0));
+        max.setText(VideoMemoryLimit.sizeLabel(context, VideoMemoryLimit.MAX_MIB));
+        slider.setMax(VideoMemoryLimit.LAST_STEP);
+        slider.setProgress(Math.round(VideoMemoryLimit.sliderValue(saved) / (float) VideoMemoryLimit.STEP_MIB));
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                int mib = progress * VideoMemoryLimit.STEP_MIB;
+                selectedDeviceMemory = Integer.toString(mib);
+                value.setText(VideoMemoryLimit.valueLabel(context, mib));
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {}
+        });
+    }
+
     private void populateGraphicsDriverVersions(Context context, ContentsManager contentsManager, String vulkanVersion, @Nullable String initialVersion, @Nullable String blExtensions, String gpuName, String maxDeviceMemory, String presentMode, String selectedResourceType, String bcnEmulation, String bcnEmulationType, String bcnEmulationCache, String graphicsDriver) {
         List<String> wrapperVersions = new ArrayList<>();
         String[] wrapperDefaultVersions = context.getResources().getStringArray(R.array.wrapper_graphics_driver_version_entries);
@@ -367,13 +348,14 @@ public class GraphicsDriverConfigDialog extends ContentDialog {
         Log.d(TAG, "Graphics driver: " + graphicsDriver);
         Log.d(TAG, "Initial version: " + initialVersion);
 
-        loadGPUNameSpinner(context, sGPUName);
+        Button gpuPicker = findViewById(R.id.SGraphicsDriverGPUName);
+        selectedGPUName = gpuName == null || gpuName.trim().isEmpty() ? GpuModelCatalog.DEVICE : gpuName;
+        GpuModelPicker.bind(gpuPicker, selectedGPUName, true, name -> selectedGPUName = name);
+        bindMemoryLimit(context, maxDeviceMemory);
 
         // Use the custom selection logic
         setSpinnerSelectionWithFallback(sVersion, initialVersion, graphicsDriver);
         AppUtils.setSpinnerSelectionFromValue(sVulkanVersion, vulkanVersion);
-        AppUtils.setSpinnerSelectionFromValue(sGPUName, gpuName);
-        AppUtils.setSpinnerSelectionFromNumber(sMaxDeviceMemory, maxDeviceMemory);
         AppUtils.setSpinnerSelectionFromValue(sPresentMode, presentMode);
         AppUtils.setSpinnerSelectionFromValue(sResourceType, selectedResourceType);
         AppUtils.setSpinnerSelectionFromValue(sBCnEmulation, bcnEmulation);

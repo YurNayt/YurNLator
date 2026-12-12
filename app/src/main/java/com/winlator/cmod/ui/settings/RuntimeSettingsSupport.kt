@@ -625,8 +625,7 @@ internal fun SettingChoice(
                 selected = displaySelected,
                 onPick = { onSelected(it.value) },
                 onDismiss = { expanded = false },
-                header = settingPickerHeader(label),
-                twoColumns = label == "Max Device Memory" && rememberEditorLandscape()
+                header = settingPickerHeader(label)
             )
         }
         if (label == "Desktop Background" && selected.equals("Image", ignoreCase = true)) {

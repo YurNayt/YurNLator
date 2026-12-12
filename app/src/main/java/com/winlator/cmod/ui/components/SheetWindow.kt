@@ -103,6 +103,8 @@ internal fun StableInputSheet(
     header: (@Composable () -> Unit)? = null,
     showCloseButton: Boolean = true,
     landscapeBottomPadding: Dp = 8.dp,
+    landscapeMinWidth: Dp = 0.dp,
+    landscapeMaxWidth: Dp = Dp.Infinity,
     swipeDismissAtTop: (() -> Boolean)? = null,
     content: @Composable ColumnScope.(MotionSheetScope) -> Unit
 ) {
@@ -111,6 +113,8 @@ internal fun StableInputSheet(
     val anchor = remember(context, landscape) { currentBounds?.takeIf { it.width > 0 && it.height > 0 } }
     val latestAnchor = rememberUpdatedState(anchor)
     val latestLandscape = rememberUpdatedState(landscape)
+    val latestMinWidth = rememberUpdatedState(landscapeMinWidth)
+    val latestMaxWidth = rememberUpdatedState(landscapeMaxWidth)
     val latestHeader = rememberUpdatedState(header)
     val latestContent = rememberUpdatedState(content)
     val latestDismiss = rememberUpdatedState(onDismissRequest)
@@ -133,8 +137,15 @@ internal fun StableInputSheet(
                     latestContent.value(this, scope)
                 }
             }
-            if (side) LandscapeSheetPane(latestAnchor.value, minimumHeight, landscapeBottomPadding, sheet)
-            else Box(Modifier.fillMaxSize().imePadding()) { sheet() }
+            if (side) {
+                LandscapeSheetPane(
+                    latestAnchor.value, minimumHeight, landscapeBottomPadding,
+                    minWidth = latestMinWidth.value, maxPanelWidth = latestMaxWidth.value,
+                    content = sheet
+                )
+            } else {
+                Box(Modifier.fillMaxSize().imePadding()) { sheet() }
+            }
         }
         onDispose {
             dialog.setOnDismissListener(null)
@@ -145,7 +156,12 @@ internal fun StableInputSheet(
 
 @Composable
 internal fun LandscapeSheetPane(
-    paneBounds: Rect?, minimumHeight: Dp, bottomPadding: Dp = 8.dp, content: @Composable () -> Unit
+    paneBounds: Rect?,
+    minimumHeight: Dp,
+    bottomPadding: Dp = 8.dp,
+    minWidth: Dp = 0.dp,
+    maxPanelWidth: Dp = Dp.Infinity,
+    content: @Composable () -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
         val density = LocalDensity.current
@@ -153,7 +169,10 @@ internal fun LandscapeSheetPane(
             if (paneBounds == null) maxWidth * 0.68f
             else if (LocalLayoutDirection.current == LayoutDirection.Ltr) maxWidth - paneBounds.left.toDp()
             else paneBounds.right.toDp()
-        }.coerceIn(maxWidth * 0.5f, maxWidth)
+        }.coerceIn(
+            maxOf(maxWidth * 0.5f, minWidth).coerceAtMost(minOf(maxWidth, maxPanelWidth)),
+            minOf(maxWidth, maxPanelWidth)
+        )
         val top = paneBounds?.let { with(density) { it.top.toDp() } } ?: 12.dp
         val topLimit = (maxHeight - minimumHeight).coerceAtLeast(0.dp)
         Box(

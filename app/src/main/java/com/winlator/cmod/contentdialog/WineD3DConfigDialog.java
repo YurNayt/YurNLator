@@ -3,6 +3,7 @@ package com.winlator.cmod.contentdialog;
 import android.content.Context;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
 import android.widget.Spinner;
 
 import com.winlator.cmod.R;
@@ -17,25 +18,22 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.util.ArrayList;
-
 public class WineD3DConfigDialog extends ContentDialog {
     public static String DEFAULT_CONFIG = Container.DEFAULT_DXWRAPPERCONFIG;
     public static String[] csmtValues = { "Enabled", "Disabled" };
     public static String[] strictShaderMathValues = { "Enabled", "Disabled" };
     public static String[] offscreenRenderingModeValues = { "fbo", "backbuffer" };
     public static String[] rendererValues = { "gl", "vulkan", "gdi" };
-    private Context context;
 
     public WineD3DConfigDialog(View anchor) {
         super(anchor.getContext(), R.layout.wined3d_config_dialog);
-        context = anchor.getContext();
+        Context context = anchor.getContext();
         findViewById(R.id.FrameLayout).getLayoutParams().width = AppUtils.getPreferredDialogWidth(context);
         setIcon(R.drawable.icon_settings);
         setTitle("WineD3D " + context.getString(R.string.configuration));
 
         final Spinner sCSMT = findViewById(R.id.SCSMT);
-        final Spinner sGPUName = findViewById(R.id.SGPUName);
+        final Button gpuPicker = findViewById(R.id.SGPUName);
         final Spinner sVideoMemorySize = findViewById(R.id.SVideoMemorySize);
         final Spinner sStrictShaderMath = findViewById(R.id.SStrictShaderMath);
         final Spinner sOffscreenRenderingMode = findViewById(R.id.SOffscreenRenderingMode);
@@ -53,14 +51,17 @@ public class WineD3DConfigDialog extends ContentDialog {
         ArrayAdapter<String> rendererAdapter = new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, rendererValues);
         sRenderer.setAdapter(rendererAdapter);
 
-        loadGPUNameSpinner(sGPUName);
-
         KeyValueSet config = parseConfig(anchor.getTag());
 
         sCSMT.setSelection(config.get("csmt").equals("3") ? 0 : 1);
         sStrictShaderMath.setSelection(config.get("strict_shader_math").equals("1") ? 0 : 1);
         AppUtils.setSpinnerSelectionFromValue(sOffscreenRenderingMode, config.get("OffscreenRenderingMode"));
-        AppUtils.setSpinnerSelectionFromValue(sGPUName, config.get("gpuName"));
+        String gpuName = config.get("gpuName");
+        if (gpuName == null || gpuName.trim().isEmpty()) {
+            gpuName = parseConfig(null).get("gpuName");
+        }
+        config.put("gpuName", gpuName);
+        GpuModelPicker.bind(gpuPicker, gpuName, false, name -> config.put("gpuName", name));
         AppUtils.setSpinnerSelectionFromValue(sRenderer, config.get("renderer"));
         AppUtils.setSpinnerSelectionFromNumber(sVideoMemorySize, config.get("videoMemorySize"));
 
@@ -68,7 +69,6 @@ public class WineD3DConfigDialog extends ContentDialog {
             config.put("csmt", sCSMT.getSelectedItem().toString().equals("Enabled") ? "3": "0");
             config.put("strict_shader_math", sStrictShaderMath.getSelectedItem().toString().equals("Enabled") ? "1" : "0");
             config.put("OffscreenRenderingMode", sOffscreenRenderingMode.getSelectedItem().toString());
-            config.put("gpuName", sGPUName.getSelectedItem().toString());
             config.put("videoMemorySize", StringUtils.parseNumber(sVideoMemorySize.getSelectedItem().toString()));
             config.put("renderer", sRenderer.getSelectedItem().toString());
             anchor.setTag(config.toString());
@@ -79,24 +79,6 @@ public class WineD3DConfigDialog extends ContentDialog {
     public static KeyValueSet parseConfig(Object config) {
         String data = config != null && !config.toString().isEmpty() ? config.toString() :  DEFAULT_CONFIG;
         return new KeyValueSet(data);
-    }
-
-    private void loadGPUNameSpinner(Spinner spinner)  {
-        String gpuNameList = FileUtils.readString(context, "gpu_cards.json");
-        ArrayList<String> entries = new ArrayList<>();
-
-        try {
-            JSONArray jarray = new JSONArray(gpuNameList);
-            for (int i = 0; i < jarray.length(); i++) {
-                JSONObject jobj = jarray.getJSONObject(i);
-                String gpuName = jobj.getString("name");
-                entries.add(gpuName);
-            }
-            ArrayAdapter<String> adapter = new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, entries);
-            spinner.setAdapter(adapter);
-        }
-        catch (JSONException e) {
-        }
     }
 
     public static String getDeviceIdFromGPUName(Context context, String gpuName) {
