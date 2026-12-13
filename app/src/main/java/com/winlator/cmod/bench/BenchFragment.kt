@@ -183,7 +183,7 @@ private fun BenchScreen(
     var dx11 by remember { mutableStateOf(true) }
     var dx12 by remember { mutableStateOf(false) }
     var repeatInput by remember { mutableStateOf("") }
-    val repeatCounts = if (repeatInput.isBlank()) listOf(0) else
+    val repeatCounts = if (repeatInput.isBlank()) listOf(1) else
         repeatInput.split(',').mapNotNull { it.trim().toIntOrNull()?.takeIf { count -> count in 1..24 } }
     val validRepeats = repeatInput.isBlank() || repeatCounts.size == repeatInput.count { it == ',' } + 1
     var fexPreset by remember(container?.id) { mutableStateOf("") }
@@ -284,16 +284,17 @@ private fun BenchScreen(
             listOf(Combo.API11 to "DX11 (DXVK)", Combo.API12 to "DX12 (VKD3D)").forEach { (api, title) ->
                 val runs = s.results.filter { it.combo.api == api }
                 if (runs.isEmpty()) return@forEach
-                val groups = Bench.aggregate(runs)
-                val bestGroup = groups.firstOrNull { it.ok.isNotEmpty() }
-                val bestKey = bestGroup?.combo?.key
+                val groups = Bench.aggregate(runs).sortedBy { it.combo.sceneRepeats }
+                val bestByRepeat = groups.filter { it.ok.isNotEmpty() }
+                    .groupBy { it.combo.sceneRepeats }.mapValues { (_, bundles) -> bundles.first() }
                 item { Text(title + if (s.long) uiStr(R.string.l_bench_confirmation_1_s_runs_each, groups.firstOrNull()?.runs?.size ?: 0) else "",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
                 items(groups.size) { i ->
                     val g = groups[i]
                     val shown = g.ok.maxByOrNull { it.score } ?: g.runs.last()
+                    val bestGroup = bestByRepeat[g.combo.sceneRepeats]
                     val tie = bestGroup != null && g.ok.isNotEmpty() && Bench.tie(g, bestGroup)
-                    ResultCard(shown, g.combo.key == bestKey, if (g.runs.size > 1) g else null, tie, s.game != null) {
+                    ResultCard(shown, g.combo.key == bestGroup?.combo?.key, if (g.runs.size > 1) g else null, tie, s.game != null) {
                         val game = s.game
                         if (game != null) {
                             if (Bench.applyToGame(game, g.combo)) Toast.makeText(context, uiStr(R.string.l_bench_applied_to_1_s, game.name), Toast.LENGTH_SHORT).show()
@@ -496,7 +497,7 @@ private fun BenchScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(uiStr(R.string.l_bench_scene_repeats_input)) },
-                        placeholder = { Text(uiStr(R.string.l_bench_scene_repeats_auto)) },
+                        placeholder = { Text(uiStr(R.string.l_bench_scene_repeats_default)) },
                         isError = !validRepeats,
                         supportingText = { Text(uiStr(R.string.l_bench_scene_repeats_hint)) },
                     )

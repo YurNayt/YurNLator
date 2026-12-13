@@ -94,15 +94,24 @@ data class Combo(
     }
 }
 
-data class Phase(val avg: Double, val low1: Double, val frames: Int, val gpuMs: Double = 0.0, val gpuLow1: Double = 0.0) {
-    /** Frames per second the GPU alone could do (from its own timestamps); 0 when not measured. */
-    val gpuFps: Double get() = if (gpuMs > 0.05) 1000.0 / gpuMs else 0.0
+data class Phase(
+    val avg: Double,
+    val low1: Double,
+    val frames: Int,
+    val gpuMs: Double = 0.0,
+    val gpuLow1: Double = 0.0,
+    val gpuSamples: Int = -1,
+) {
+    val gpuFps: Double get() = if (gpuMs.isFinite() && gpuMs > 0.05) 1000.0 / gpuMs else 0.0
+    val hasValidTiming: Boolean get() = frames > 0 && gpuSamples > 0 && gpuMs.isFinite() && gpuMs > 0
 
-    fun toJson(): JSONObject = JSONObject().put("avg", avg).put("low1", low1).put("frames", frames).put("gpu_ms", gpuMs).put("gpu_low1", gpuLow1)
+    fun toJson(): JSONObject = JSONObject().put("avg", avg).put("low1", low1).put("frames", frames)
+        .put("gpu_ms", gpuMs).put("gpu_low1", gpuLow1).put("gpu_samples", gpuSamples)
 
     companion object {
         fun from(o: JSONObject?) = Phase(o?.optDouble("avg", 0.0) ?: 0.0, o?.optDouble("low1", 0.0) ?: 0.0,
-            o?.optInt("frames") ?: 0, o?.optDouble("gpu_ms", 0.0) ?: 0.0, o?.optDouble("gpu_low1", 0.0) ?: 0.0)
+            o?.optInt("frames") ?: 0, o?.optDouble("gpu_ms", 0.0) ?: 0.0, o?.optDouble("gpu_low1", 0.0) ?: 0.0,
+            o?.optInt("gpu_samples", -1) ?: -1)
     }
 }
 
@@ -177,15 +186,8 @@ data class RunResult(
      */
     val score: Int get() = if (!ok) 0 else scoreOf(gpuPower, mix.avg, gpuLowPower, mix.low1, cpuMt)
 
-    /** The GPU phase's 1% low: per scene on the GPU when measured (the presented one is capped / batched). */
-    val gpuLowPower: Double get() = if (gpu.gpuLow1 > 0) gpu.gpuLow1 else gpu.low1
-
-    /**
-     * The GPU phase's speed: what the GPU itself can do per its timestamps when measured (the
-     * presented frame rate is often held at 60-70 FPS by the display path and hides the
-     * difference between drivers), else the presented FPS.
-     */
-    val gpuPower: Double get() = if (gpu.gpuFps > 0) gpu.gpuFps else gpu.avg
+    val gpuLowPower: Double get() = gpu.gpuLow1
+    val gpuPower: Double get() = gpu.gpuFps
 
     /**
      * The same score as if the phone had kept its full clocks: each part divided by how far its
@@ -218,7 +220,12 @@ data class RunResult(
             Phase.from(o.optJSONObject("gpu")), Phase.from(o.optJSONObject("mix")), o.optDouble("seconds", 0.0),
             o.optDouble("tempBefore", 0.0).toFloat(), o.optDouble("tempAfter", 0.0).toFloat(),
             o.optJSONObject("telemetry") ?: JSONObject(), o.optString("phase"), o.optString("device"), o.optString("resolution"),
-        )
+        ).let { run ->
+            if (run.ok && run.phase != "game" && !run.telemetry.optBoolean("game") &&
+                (run.gpu.gpuFps <= 0 || run.gpu.gpuLow1 <= 0 || run.mix.gpuMs <= 0))
+                run.copy(status = "failed", detail = "No valid GPU timing in saved result")
+            else run
+        }
     }
 }
 
@@ -451,7 +458,7 @@ object Bench {
             },
             "execArgs" to listOfNotNull(if (combo.dx12) "--dx12" else null, if (long) "--long" else null,
                 if (heat > 0) "--heat $heat" else null,
-                combo.sceneRepeats.takeIf { it > 0 }?.let { "--scene-repeats $it" }).joinToString(" "),
+                "--scene-repeats ${combo.sceneRepeats.coerceAtLeast(1)}").joinToString(" "),
             // The same 16:9 screen on every device (tablets, 20:9 phones, a container set to another
             // size): the picture fills the display as a game would, and scores stay comparable.
             "screenSize" to "1920x1080",
@@ -667,32 +674,48 @@ object Bench {
             return next.running && next.next < next.combos.size
         }
         val result = container?.let { runCatching { JSONObject(File(benchFolder(it), "result.json").readText()) }.getOrNull() }
-        val actualRepeats = result?.optJSONObject("gpu")?.optInt("reps") ?: 0
-        val wrongRepeats = result?.optBoolean("done") == true && combo.sceneRepeats > 0 && actualRepeats != combo.sceneRepeats
+        val gpuResult = result?.optJSONObject("gpu")
+        val gpu = Phase.from(gpuResult)
+        val mix = Phase.from(result?.optJSONObject("mix"))
+        val actualRepeats = gpuResult?.optInt("reps") ?: 0
+        val expectedRepeats = combo.sceneRepeats.coerceAtLeast(1)
+        val validationError = when {
+            result?.optBoolean("done") != true -> null
+            actualRepeats != expectedRepeats -> "expected $expectedRepeats scene repeats, benchmark reported $actualRepeats"
+            !gpu.hasValidTiming || gpu.gpuFps <= 0 || gpu.gpuLow1 <= 0 -> "No valid GPU phase timing"
+            !mix.hasValidTiming -> "No valid mixed phase timing"
+            else -> null
+        }
+        val error = result?.optString("error").orEmpty()
         val status = when {
-            wrongRepeats -> "failed"
-            result != null && result.optBoolean("done") -> "ok"
-            result != null -> "failed"
+            result?.optBoolean("done") == true && validationError == null && error.isBlank() -> "ok"
+            result != null || outcome?.optString("status") == "done" -> "failed"
             outcome != null -> outcome.optString("status", "crash")
             else -> "crash"
         }
         val detail = when {
-            wrongRepeats -> "expected ${combo.sceneRepeats} scene repeats, benchmark reported $actualRepeats"
-            result != null && result.optString("error").isNotBlank() -> result.optString("error")
+            error.isNotBlank() -> error
+            validationError != null -> validationError
             outcome != null -> outcome.optString("detail")
+            result != null -> ""
             else -> "the session ended without a result"
         }
         val run = RunResult(
             combo, status, detail, result?.optString("adapter").orEmpty(),
             result?.optJSONObject("cpu")?.optDouble("st", 0.0) ?: 0.0, result?.optJSONObject("cpu")?.optDouble("mt", 0.0) ?: 0.0,
-            Phase.from(result?.optJSONObject("gpu")), Phase.from(result?.optJSONObject("mix")),
+            gpu, mix,
             outcome?.optDouble("seconds", 0.0) ?: 0.0, s.tempBefore, temperature(context),
             (outcome?.optJSONObject("telemetry") ?: JSONObject()).also { t ->
                 outcome?.optJSONObject("root")?.let { t.put("root", it) }
-                result?.optJSONObject("gpu")?.optInt("reps")?.let { t.put("gpu_reps", it) }
+                if (actualRepeats > 0) t.put("gpu_reps", actualRepeats)
             }, outcome?.optString("phase").orEmpty(),
         )
-        if (!run.ok && container != null) recordConflict(context, container.getWineVersion().orEmpty(), run)
+        // A completed failure can depend on current device state or runtime settings. Only
+        // remember startup failures and sessions that crashed or timed out before reporting.
+        if (!run.ok && container != null && validationError == null &&
+            (result == null || error.contains("(init,"))) {
+            recordConflict(context, container.getWineVersion().orEmpty(), run)
+        }
         logRun(context, run, container?.getWineVersion().orEmpty(), container?.getName().orEmpty(), s.long)
         val next = s.copy(results = s.results + run, next = s.next + 1, awaiting = false)
         save(context, next)
@@ -873,7 +896,7 @@ object Bench {
     /** Top [n] working bundles per API of [s], as a confirmation series: each [repeats] times, long phases. */
     fun confirmation(s: BenchState, n: Int = 3, repeats: Int = 3): List<Combo> {
         // A game: every working bundle of the series again (runs are as long as before).
-        val top = aggregate(s.results).filter { it.ok.isNotEmpty() }.groupBy { it.combo.api }.values
+        val top = aggregate(s.results).filter { it.ok.isNotEmpty() }.groupBy { it.combo.api to it.combo.sceneRepeats }.values
             .flatMap { if (s.game != null) it else it.take(n) }.map { it.combo }
         // Rounds, not one bundle three times in a row: warming up over the series favours no one.
         return (0 until repeats).flatMap { top }

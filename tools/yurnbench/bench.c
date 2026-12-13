@@ -4,7 +4,7 @@
  * Three phases, always the same scene and the same amount of work:
  *   cpu  - 2 s single thread, then 4 s on every core: integer + float mixing over a small array.
  *   gpu  - two heavy full-screen pixel shader passes and 180k large blended particles (fill rate and
- *          shader ALU), repeated per frame until the GPU is busy all the time; timed on the GPU.
+ *          shader ALU), normally once per frame; timed on the GPU.
  *   mix  - 60k particles simulated on the CPU every frame, uploaded and drawn, plus a lighter shader.
  * Each GPU phase starts with 1.5 s of warm-up (shader compilation, DXVK pipelines) that is not counted.
  *
@@ -40,6 +40,15 @@ static int api12 = 0;          /* --dx12: the Direct3D 12 path (bench12.c) */
 static double lenScale = 1.6;  /* measured phases 1.6x the base lengths; --long: 4x */
 static int heating = 0;        /* --heat: the unmeasured warm-up load runs as phase "heat" */
 
+static int fail(const char *operation, HRESULT hr) {
+    if (!errorText[0]) {
+        snprintf(errorText, sizeof errorText, "%s 0x%08lx (%s, frame %d)",
+                 operation, (unsigned long)hr, phase, phaseFrames);
+        fprintf(stderr, "YurnBench: %s\n", errorText);
+    }
+    return 0;
+}
+
 static double now(void) {
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
@@ -66,7 +75,7 @@ static void heartbeat(int force) {
 static int pump(void) {
     MSG m;
     while (PeekMessageA(&m, NULL, 0, 0, PM_REMOVE)) {
-        if (m.message == WM_QUIT) return 0;
+        if (m.message == WM_QUIT) return fail("Benchmark window closed", E_ABORT);
         TranslateMessage(&m);
         DispatchMessageA(&m);
     }
@@ -100,36 +109,56 @@ static int gpuMeasure = 0;
 /* Scenes drawn per presented frame in the GPU phase, tuned in the warm-up so the GPU is busy all
  * the time (the governor then runs it at full clock and the driver, not the governor, decides). */
 static int reps = 1;
-static int fixedReps = 0;
+static int fixedReps = 1;
 static int qMeasured[RING], qReps[RING];
-static double calibSum = 0;
-static int calibCount = 0;
 static float gpuSceneMs[30000];
 static int gpuSceneN = 0;
 
-static void initQueries(void) {
+static int initQueries(void) {
     D3D11_QUERY_DESC d = {0};
+    HRESULT hr;
     for (int i = 0; i < RING; i++) {
         d.Query = D3D11_QUERY_TIMESTAMP_DISJOINT;
-        ID3D11Device_CreateQuery(dev, &d, &qDisjoint[i]);
+        hr = ID3D11Device_CreateQuery(dev, &d, &qDisjoint[i]);
+        if (FAILED(hr)) return fail("CreateQuery(disjoint)", hr);
         d.Query = D3D11_QUERY_TIMESTAMP;
-        ID3D11Device_CreateQuery(dev, &d, &qBegin[i]);
-        ID3D11Device_CreateQuery(dev, &d, &qEnd[i]);
+        hr = ID3D11Device_CreateQuery(dev, &d, &qBegin[i]);
+        if (FAILED(hr)) return fail("CreateQuery(start)", hr);
+        hr = ID3D11Device_CreateQuery(dev, &d, &qEnd[i]);
+        if (FAILED(hr)) return fail("CreateQuery(end)", hr);
     }
+    return 1;
 }
 
 static void collectQueries(int wait);
 
-/* GetData never blocks: at the end of a phase, flush and poll for a little while. */
+static int checkDevice11(void) {
+    HRESULT hr = ID3D11Device_GetDeviceRemovedReason(dev);
+    return FAILED(hr) ? fail("D3D11 device removed", hr) : 1;
+}
+
+/* A completion marker covers even frames that had no free timestamp slot. */
+static ID3D11Query *completion11;
+
 static void drainQueries(void) {
-    for (int tries = 0; tries < 60; tries++) {
-        int left = 0;
-        for (int i = 0; i < RING; i++) left += qPending[i];
-        if (!left) break;
-        ID3D11DeviceContext_Flush(ctx);
-        collectQueries(1);
+    if (errorText[0] || !checkDevice11()) return;
+    ID3D11DeviceContext_End(ctx, (ID3D11Asynchronous *)completion11);
+    ID3D11DeviceContext_Flush(ctx);
+    double deadline = now() + 2.0;
+    while (now() < deadline) {
+        HRESULT hr = ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)completion11,
+                                               NULL, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
+        if (FAILED(hr)) { fail("GetData(completion)", hr); return; }
+        if (hr == S_OK) {
+            collectQueries(1);
+            if (!checkDevice11()) return;
+            for (int i = 0; i < RING; i++)
+                if (qPending[i]) { fail("Incomplete DX11 timestamps", E_FAIL); break; }
+            return;
+        }
         Sleep(5);
     }
+    if (checkDevice11()) fail("DX11 GPU completion timeout", HRESULT_FROM_WIN32(WAIT_TIMEOUT));
 }
 
 static void collectQueries(int wait) {
@@ -138,9 +167,16 @@ static void collectQueries(int wait) {
         D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj;
         UINT64 b, e;
         UINT flags = wait ? 0 : D3D11_ASYNC_GETDATA_DONOTFLUSH;
-        if (ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)qDisjoint[i], &dj, sizeof dj, flags) != S_OK) continue;
-        if (ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)qBegin[i], &b, sizeof b, flags) != S_OK) continue;
-        if (ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)qEnd[i], &e, sizeof e, flags) != S_OK) continue;
+        HRESULT hr;
+        hr = ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)qDisjoint[i], &dj, sizeof dj, flags);
+        if (FAILED(hr)) { fail("GetData(disjoint)", hr); return; }
+        if (hr != S_OK) continue;
+        hr = ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)qBegin[i], &b, sizeof b, flags);
+        if (FAILED(hr)) { fail("GetData(start)", hr); return; }
+        if (hr != S_OK) continue;
+        hr = ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)qEnd[i], &e, sizeof e, flags);
+        if (FAILED(hr)) { fail("GetData(end)", hr); return; }
+        if (hr != S_OK) continue;
         qPending[i] = 0;
         if (dj.Disjoint || dj.Frequency == 0 || e <= b) continue;
         double ms = (double)(e - b) * 1000.0 / (double)dj.Frequency;
@@ -149,7 +185,7 @@ static void collectQueries(int wait) {
             double sceneMs = ms / qReps[i];
             gpuMsSum += sceneMs; gpuMsCount++;
             if (gpuSceneN < 30000) gpuSceneMs[gpuSceneN++] = (float)sceneMs;
-        } else if (qReps[i] == reps) { calibSum += ms; calibCount++; }
+        }
     }
 }
 
@@ -303,36 +339,44 @@ static int initD3D(HWND hwnd) {
     if (xd) IDXGIDevice_Release(xd);
 
     ID3D11Texture2D *back = NULL;
-    IDXGISwapChain_GetBuffer(swap, 0, &IID_ID3D11Texture2D, (void **)&back);
-    ID3D11Device_CreateRenderTargetView(dev, (ID3D11Resource *)back, NULL, &rtv);
+    hr = IDXGISwapChain_GetBuffer(swap, 0, &IID_ID3D11Texture2D, (void **)&back);
+    if (FAILED(hr)) return fail("GetBuffer", hr);
+    hr = ID3D11Device_CreateRenderTargetView(dev, (ID3D11Resource *)back, NULL, &rtv);
     ID3D11Texture2D_Release(back);
+    if (FAILED(hr)) return fail("CreateRenderTargetView", hr);
 
     ID3DBlob *b;
     if (!(b = compile("vs_full", "vs_4_0"))) return 0;
-    ID3D11Device_CreateVertexShader(dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &vsFull);
+    hr = ID3D11Device_CreateVertexShader(dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &vsFull);
+    if (FAILED(hr)) { ID3D10Blob_Release(b); return fail("CreateVertexShader(full)", hr); }
     ID3D10Blob_Release(b);
     if (!(b = compile("vs_part", "vs_4_0"))) return 0;
-    ID3D11Device_CreateVertexShader(dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &vsPart);
+    hr = ID3D11Device_CreateVertexShader(dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &vsPart);
+    if (FAILED(hr)) { ID3D10Blob_Release(b); return fail("CreateVertexShader(particles)", hr); }
     D3D11_INPUT_ELEMENT_DESC ie = { "INST", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1 };
-    ID3D11Device_CreateInputLayout(dev, &ie, 1, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), &layout);
+    hr = ID3D11Device_CreateInputLayout(dev, &ie, 1, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), &layout);
+    if (FAILED(hr)) { ID3D10Blob_Release(b); return fail("CreateInputLayout", hr); }
     ID3D10Blob_Release(b);
     if (!(b = compile("ps_heavy", "ps_4_0"))) return 0;
-    ID3D11Device_CreatePixelShader(dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &psHeavy);
+    hr = ID3D11Device_CreatePixelShader(dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &psHeavy);
+    if (FAILED(hr)) { ID3D10Blob_Release(b); return fail("CreatePixelShader(full)", hr); }
     ID3D10Blob_Release(b);
     if (!(b = compile("ps_part", "ps_4_0"))) return 0;
-    ID3D11Device_CreatePixelShader(dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &psPart);
+    hr = ID3D11Device_CreatePixelShader(dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &psPart);
+    if (FAILED(hr)) { ID3D10Blob_Release(b); return fail("CreatePixelShader(particles)", hr); }
     ID3D10Blob_Release(b);
-    if (!vsFull || !vsPart || !psHeavy || !psPart || !layout) { strcpy(errorText, "shader objects"); return 0; }
 
     D3D11_BUFFER_DESC bd = {0};
     bd.ByteWidth = 16;
     bd.Usage = D3D11_USAGE_DYNAMIC;
     bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    ID3D11Device_CreateBuffer(dev, &bd, NULL, &cb);
+    hr = ID3D11Device_CreateBuffer(dev, &bd, NULL, &cb);
+    if (FAILED(hr)) return fail("CreateBuffer(constants)", hr);
 
     /* Particles for the GPU phase: fixed, generated once from a fixed seed. */
-    float *p = (float *)malloc(sizeof(float) * 4 * (GPU_PARTICLES > MIX_PARTICLES ? GPU_PARTICLES : MIX_PARTICLES));
+    float *p = (float *)malloc(sizeof(float) * 4 * GPU_PARTICLES);
+    if (!p) return fail("Allocate GPU particles", E_OUTOFMEMORY);
     unsigned x = 12345;
     for (int i = 0; i < GPU_PARTICLES; i++) {
         x = x * 1664525u + 1013904223u; p[i * 4 + 0] = ((x >> 8) & 0xffff) / 32768.f - 1.f;
@@ -345,12 +389,14 @@ static int initD3D(HWND hwnd) {
     bd.Usage = D3D11_USAGE_IMMUTABLE;
     bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
     bd.CPUAccessFlags = 0;
-    ID3D11Device_CreateBuffer(dev, &bd, &init, &instGpu);
+    hr = ID3D11Device_CreateBuffer(dev, &bd, &init, &instGpu);
     free(p);
+    if (FAILED(hr)) return fail("CreateBuffer(gpu)", hr);
     bd.ByteWidth = sizeof(float) * 4 * MIX_PARTICLES;
     bd.Usage = D3D11_USAGE_DYNAMIC;
     bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    ID3D11Device_CreateBuffer(dev, &bd, NULL, &instMix);
+    hr = ID3D11Device_CreateBuffer(dev, &bd, NULL, &instMix);
+    if (FAILED(hr)) return fail("CreateBuffer(mix)", hr);
 
     D3D11_BLEND_DESC bl = {0};
     bl.RenderTarget[0].BlendEnable = TRUE;
@@ -361,26 +407,30 @@ static int initD3D(HWND hwnd) {
     bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
     bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
     bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-    ID3D11Device_CreateBlendState(dev, &bl, &blend);
-    if (!cb || !instGpu || !instMix || !blend) { strcpy(errorText, "buffers"); return 0; }
+    hr = ID3D11Device_CreateBlendState(dev, &bl, &blend);
+    if (FAILED(hr)) return fail("CreateBlendState", hr);
 
     D3D11_VIEWPORT vp = { 0, 0, W, H, 0, 1 };
     ID3D11DeviceContext_RSSetViewports(ctx, 1, &vp);
-    initQueries();
-    return 1;
+    D3D11_QUERY_DESC completion = { D3D11_QUERY_EVENT, 0 };
+    hr = ID3D11Device_CreateQuery(dev, &completion, &completion11);
+    if (FAILED(hr)) return fail("CreateQuery(completion)", hr);
+    return initQueries();
 }
 
-static void setConstants(float time, float iters) {
+static int present11(UINT syncInterval) {
+    HRESULT hr = IDXGISwapChain_Present(swap, syncInterval, 0);
+    if (hr != S_OK) return fail("DX11 Present", hr);
+    return checkDevice11();
+}
+
+static int drawFull(float time, float iters) {
     D3D11_MAPPED_SUBRESOURCE m;
-    if (SUCCEEDED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-        float *f = (float *)m.pData;
-        f[0] = time; f[1] = iters; f[2] = 0; f[3] = 0;
-        ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)cb, 0);
-    }
-}
-
-static void drawFull(float time, float iters) {
-    setConstants(time, iters);
+    HRESULT hr = ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m);
+    if (FAILED(hr)) return fail("Map(constants)", hr);
+    float *f = (float *)m.pData;
+    f[0] = time; f[1] = iters; f[2] = 0; f[3] = 0;
+    ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)cb, 0);
     ID3D11DeviceContext_OMSetRenderTargets(ctx, 1, &rtv, NULL);
     ID3D11DeviceContext_OMSetBlendState(ctx, NULL, NULL, 0xffffffff);
     ID3D11DeviceContext_IASetInputLayout(ctx, NULL);
@@ -389,6 +439,7 @@ static void drawFull(float time, float iters) {
     ID3D11DeviceContext_PSSetShader(ctx, psHeavy, NULL, 0);
     ID3D11DeviceContext_PSSetConstantBuffers(ctx, 0, 1, &cb);
     ID3D11DeviceContext_Draw(ctx, 3, 0);
+    return 1;
 }
 
 static void drawParticles(ID3D11Buffer *inst, int count) {
@@ -425,10 +476,10 @@ static int runCpu(void) {
         for (int i = 0; i < n; i++) { w[i].stop = 0; w[i].ops = 0; w[i].seed = 777 + i; th[i] = CreateThread(NULL, 0, cpuThread, &w[i], 0, NULL); }
         double start = now();
         while (now() - start < len) {
-            if (!pump()) return 0;
+            if (!pump()) break;
             if (!api12) {
                 clear(0.05f, 0.05f, 0.1f + 0.1f * (float)pass);
-                IDXGISwapChain_Present(swap, 1, 0);
+                if (!present11(1)) break;
             }
             Sleep(30);
         }
@@ -437,6 +488,7 @@ static int runCpu(void) {
         WaitForMultipleObjects(n, th, TRUE, 5000);
         LONG64 total = 0;
         for (int i = 0; i < n; i++) { total += w[i].ops; CloseHandle(th[i]); }
+        if (errorText[0]) return 0;
         double mops = total * 4096.0 / secs / 1e6;
         if (pass == 0) cpuSt = mops; else cpuMt = mops;
     }
@@ -456,8 +508,7 @@ static Stats runGpu(double warm, double len) {
     phase = "gpu";
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
-    calibSum = 0; calibCount = 0; reps = fixedReps ? fixedReps : 1;
-    double nextTune = now() + 0.5;
+    reps = fixedReps;
     double start = now(), last = start, measureFrom = start + warm;
     int n = 0;
     while (1) {
@@ -465,33 +516,27 @@ static Stats runGpu(double warm, double len) {
         double t = now();
         if (t - start > warm + len) break;
         gpuMeasure = t >= measureFrom;
-        if (!fixedReps && !gpuMeasure && t >= nextTune && calibCount >= 3) {
-            /* Aim at ~30 ms of GPU work per presented frame: well past the display path's cap. */
-            double perFrame = calibSum / calibCount;
-            int want = (int)(reps * 30.0 / (perFrame > 0.5 ? perFrame : 0.5) + 0.5);
-            reps = want < 1 ? 1 : want > 24 ? 24 : want;
-            calibSum = 0; calibCount = 0;
-            nextTune = t + 0.5;
-        }
         int q = frameBegin();
+        if (errorText[0]) break;
         clear(0, 0, 0);
         for (int r = 0; r < reps; r++) {
-            drawFull((float)t + r, 64.f);
+            if (!drawFull((float)t + r, 64.f)) break;
             drawParticles(instGpu, GPU_PARTICLES);
-            drawFull((float)t * 0.5f + r, 24.f);
+            if (!drawFull((float)t * 0.5f + r, 24.f)) break;
             drawParticles(instGpu, GPU_PARTICLES / 2);
         }
+        if (errorText[0]) break;
         frameEnd(q);
-        IDXGISwapChain_Present(swap, 0, 0);
+        if (!present11(0)) break;
         double t2 = now();
         if (t2 >= measureFrom && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
         last = t2;
         phaseFrames++;
     }
-    gpuMeasure = 1;
+    double measuredSeconds = now() - measureFrom;
     drainQueries();
     gpuMeasure = 0;
-    Stats st = stats(n, now() - measureFrom);
+    Stats st = stats(n, measuredSeconds);
     st.gpuSamples = gpuMsCount;
     st.gpuMs = gpuMsCount ? gpuMsSum / gpuMsCount : 0;
     st.gpuLow1 = sceneLow1();
@@ -508,6 +553,7 @@ static Stats runMix(double warm, double len) {
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0; reps = 1;
     if (!sim) {
         sim = (float *)malloc(sizeof(float) * 4 * MIX_PARTICLES);
+        if (!sim) { fail("Allocate mixed particles", E_OUTOFMEMORY); return (Stats){0}; }
         unsigned x = 999;
         for (int i = 0; i < MIX_PARTICLES; i++) {
             x = x * 1664525u + 1013904223u; sim[i * 4] = ((x >> 8) & 0xffff) / 32768.f - 1.f;
@@ -524,7 +570,8 @@ static Stats runMix(double warm, double len) {
         /* Fixed time step so the work per frame never depends on the frame rate. */
         const float dt = 1.f / 60.f;
         D3D11_MAPPED_SUBRESOURCE m;
-        if (FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)instMix, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) break;
+        HRESULT hr = ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)instMix, 0, D3D11_MAP_WRITE_DISCARD, 0, &m);
+        if (FAILED(hr)) { fail("Map(mix particles)", hr); break; }
         float *o = (float *)m.pData;
         for (int i = 0; i < MIX_PARTICLES; i++) {
             float *s = sim + i * 4;
@@ -541,20 +588,21 @@ static Stats runMix(double warm, double len) {
         ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)instMix, 0);
         gpuMeasure = t >= measureFrom;
         int q = frameBegin();
+        if (errorText[0]) break;
         clear(0, 0, 0);
-        drawFull((float)t, 12.f);
+        if (!drawFull((float)t, 12.f)) break;
         drawParticles(instMix, MIX_PARTICLES);
         frameEnd(q);
-        IDXGISwapChain_Present(swap, 0, 0);
+        if (!present11(0)) break;
         double t2 = now();
         if (t2 >= measureFrom && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
         last = t2;
         phaseFrames++;
     }
-    gpuMeasure = 1;
+    double measuredSeconds = now() - measureFrom;
     drainQueries();
     gpuMeasure = 0;
-    Stats st = stats(n, now() - measureFrom);
+    Stats st = stats(n, measuredSeconds);
     st.gpuSamples = gpuMsCount;
     st.gpuMs = gpuMsCount ? gpuMsSum / gpuMsCount : 0;
     return st;
@@ -566,14 +614,26 @@ static void writeStats(FILE *f, const char *name, Stats s) {
             name, s.avg, s.low1, s.low01, s.frameMs, s.frames, s.seconds, s.gpuMs, s.gpuSamples, s.gpuLow1, s.reps);
 }
 
+static void writeJsonString(FILE *file, const char *value) {
+    fputc('"', file);
+    for (const unsigned char *p = (const unsigned char *)value; *p; p++) {
+        if (*p == '"' || *p == '\\') fputc('\\', file);
+        if (*p < 32 || *p >= 127) fprintf(file, "\\u%04x", (unsigned)*p);
+        else fputc(*p, file);
+    }
+    fputc('"', file);
+}
+
 static void writeResult(int ok, Stats g, Stats x) {
     char p[MAX_PATH], tmp[MAX_PATH];
     path(p, "result.json");
     path(tmp, "result.tmp");
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "{\"version\":5,\"api\":\"%s\",\"long\":%s,\"done\":%s,\"error\":\"%s\",\"adapter\":\"%s\",\"cores\":%d,",
-            api12 ? "d3d12" : "d3d11", lenScale > 2 ? "true" : "false", ok ? "true" : "false", errorText, adapterName, cores);
+    fprintf(f, "{\"version\":6,\"api\":\"%s\",\"long\":%s,\"done\":%s,\"error\":",
+            api12 ? "d3d12" : "d3d11", lenScale > 2 ? "true" : "false", ok ? "true" : "false");
+    writeJsonString(f, errorText);
+    fprintf(f, ",\"adapter\":\"%s\",\"cores\":%d,", adapterName, cores);
     fprintf(f, "\"cpu\":{\"st\":%.1f,\"mt\":%.1f},", cpuSt, cpuMt);
     writeStats(f, "gpu", g);
     fputc(',', f);
@@ -629,13 +689,18 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         if (api12) run12(1, heatSeconds, 0.1); else runMix(heatSeconds, 0.1);
         heating = 0;
     }
-    if (!runCpu()) { writeResult(0, none, none); return 3; }
-    /* The GPU phase's warm-up is longer: the scenes per frame are tuned in it. */
+    if (errorText[0] || !runCpu()) { writeResult(0, none, none); return 3; }
     Stats g = api12 ? run12(0, 3.0, 8.0 * lenScale) : runGpu(3.0, 8.0 * lenScale);
+    if (!errorText[0] && (g.frames <= 0 || g.gpuSamples <= 0 || g.gpuMs <= 0.05 || g.gpuLow1 <= 0))
+        fail("No valid GPU phase timing", E_FAIL);
+    if (errorText[0]) { writeResult(0, g, none); return 4; }
     Stats x = api12 ? run12(1, 1.5, 8.0 * lenScale) : runMix(1.5, 8.0 * lenScale);
+    if (!errorText[0] && (x.frames <= 0 || x.gpuSamples <= 0 || x.gpuMs <= 0))
+        fail("No valid mixed phase timing", E_FAIL);
+    if (errorText[0]) { writeResult(0, g, x); return 5; }
     phase = "done";
     heartbeat(1);
-    writeResult(g.frames > 0 && x.frames > 0, g, x);
+    writeResult(1, g, x);
     ExitProcess(0);
     return 0;
 }
