@@ -29,6 +29,7 @@ static LARGE_INTEGER freq, t0;
 static const char *phase = "start";
 static int phaseFrames = 0;
 static char errorText[512] = "";
+static DXGI_FORMAT renderFormat = DXGI_FORMAT_B8G8R8A8_UNORM;
 static int api12 = 0;          /* --dx12: the Direct3D 12 path (bench12.c) */
 static double lenScale = 1.6;  /* measured phases 1.6x the base lengths; --long: 4x */
 static int gpuLevel = 0, cpuLevel = 0;
@@ -359,12 +360,27 @@ static const char *HLSL =
     "        float3 keyLight = normalize(float3(-0.45, 0.65, -0.65));\n"
     "        float angle = time * 0.55;\n"
     "        float tilt = 0.32 + sin(time * 0.36) * 0.13;\n"
-    "        int layers = (int)lerp(12.0, 82.0, detail);\n"
-    "        float shellStep = min(range * 2.0, 0.96) / layers;\n"
+    "\n"
+    "        // Shade the sphere at its true intersection, independently of the fur sample spacing.\n"
+    "        float coreBounds = bounds - (1.24 * 1.24 - 1.0);\n"
+    "        float coreDist = -projection - sqrt(max(coreBounds, 0.0));\n"
+    "        float3 coreNormal = normalize(eye + ray * coreDist);\n"
+    "        float3 objectCore = sphereSpace(coreNormal, angle, tilt);\n"
+    "        float grainCore = 0.5 + 0.25 * sin(objectCore.x * 17.0 + objectCore.y * 11.0) +\n"
+    "                          0.25 * sin(objectCore.z * 26.0 + objectCore.y * 15.0);\n"
+    "        float3 core = lerp(float3(0.13, 0.075, 0.040), float3(0.32, 0.18, 0.085), grainCore);\n"
+    "        core *= 0.38 + 0.62 * saturate(dot(coreNormal, keyLight));\n"
+    "        float coreCoverage = smoothstep(-0.006, 0.009, coreBounds);\n"
+    "        color = lerp(color, core, coreCoverage);\n"
+    "\n"
+    "        int layers = detail <= 0.0 ? 7 : (int)lerp(12.0, 82.0, detail);\n"
+    "        float furEnd = lerp(-projection + range, coreDist, coreCoverage);\n"
+    "        float shellStep = (furEnd - distanceAlong) / layers;\n"
+    "        float jitter = 0.12 + 0.76 * hash(floor(i.uv * float2(1280.0, 720.0)));\n"
     "        [loop] for (int layer = 0; layer < layers; ++layer) {\n"
-    "            float3 p = eye + ray * (distanceAlong + shellStep * layer);\n"
+    "            float3 p = eye + ray * (distanceAlong + shellStep * (layer + jitter));\n"
     "            float radius = length(p);\n"
-    "            float height = radius - 1.0;\n"
+    "            float height = max(radius - 1.0, 0.0);\n"
     "            float3 radial = p / max(radius, 0.001);\n"
     "            float3 objectNormal = sphereSpace(radial, angle, tilt);\n"
     "            float2 uv = float2(atan2(objectNormal.z, objectNormal.x), asin(clamp(objectNormal.y, -1.0, 1.0)));\n"
@@ -373,12 +389,6 @@ static const char *HLSL =
     "            float diffuse = 0.16 + 0.84 * saturate(dot(radial, keyLight));\n"
     "            float facing = saturate(dot(radial, -ray));\n"
     "            float backLight = pow(1.0 - facing, 3.0) * saturate(dot(radial, float3(0.64, 0.40, 0.43)) + 0.25);\n"
-    "            if (height <= 0.0) {\n"
-    "                fiberColor += transmission * base * (diffuse * 0.66 + backLight * 0.28);\n"
-    "                transmission = 0.0;\n"
-    "                break;\n"
-    "            }\n"
-    "\n"
     "            // Each strand is rooted in object space. Its tip bends with a traveling wave.\n"
     "            float wind = sin(uv.x * 6.0 - uv.y * 9.0 + time * 3.0);\n"
     "            float2 tufts = sin(uv.yx * float2(13.0, 9.0) + sin(uv * float2(18.0, 11.0)));\n"
@@ -392,7 +402,7 @@ static const char *HLSL =
     "            float2 strand = frac(sweep) - center;\n"
     "            float radiusAtHeight = 0.045 + 0.31 * taper;\n"
     "            float mask = 1.0 - smoothstep(radiusAtHeight * 0.45, radiusAtHeight, length(strand));\n"
-    "            float opacity = saturate(mask * taper * shellStep * 37.0);\n"
+    "            float opacity = 1.0 - exp(-mask * taper * shellStep * 31.0);\n"
     "\n"
     "            float gloss = pow(saturate(0.45 + 0.55 * sin(uv.x * 8.0 + uv.y * 5.0 + wind)), 5.0);\n"
     "            float3 strandColor = lerp(base * 0.6, float3(0.83, 0.53, 0.26), seed) *\n"
@@ -442,7 +452,7 @@ static int initD3D(HWND hwnd) {
     sd.BufferCount = 1;
     sd.BufferDesc.Width = W;
     sd.BufferDesc.Height = H;
-    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sd.BufferDesc.Format = renderFormat;
     sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     sd.OutputWindow = hwnd;
     sd.SampleDesc.Count = 1;
@@ -592,9 +602,18 @@ static void clear(float r, float g, float b) {
 static double cpuSt = 0, cpuMt = 0;
 static int cores = 1;
 
+static int frame12(int mode, double t, float sceneTime);
+
+static int drawCpuPreview(float sceneTime) {
+    if (api12) return frame12(-1, 0.0, sceneTime);
+    return drawFull(sceneTime, 0.0f) && present11(0);
+}
+
 static int runCpu(void) {
     phaseFrames = 0;
     gpuLevel = 0;
+    const double visualStart = now();
+    double nextPreview = visualStart;
     for (int pass = 0; pass < 2; ++pass) {
         WorkerGroup group = {0};
         phase = pass == 0 ? "cpu-single" : "cpu";
@@ -611,7 +630,12 @@ static int runCpu(void) {
             if (t >= peakFrom && !atPeak) { atPeak = 1; peakStart = t; initialOps = workerOps(&group); }
             int duty = pass == 0 ? 100 : cpuLevel;
             if (duty != lastLevel) { setWorkerLoad(&group, duty); lastLevel = duty; }
-            Sleep(20);
+            if (t >= nextPreview) {
+                if (!drawCpuPreview((float)(t - visualStart))) break;
+                ++phaseFrames;
+                nextPreview = t + 1.0 / 12.0;
+            }
+            Sleep(10);
         }
         double elapsed = now() - peakStart;
         LONG64 done = workerOps(&group) - initialOps;
@@ -757,7 +781,7 @@ static void writeResult(int ok, Stats g, Stats x) {
     path(tmp, "result.tmp");
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "{\"version\":8,\"api\":\"%s\",\"long\":%s,\"done\":%s,\"error\":",
+    fprintf(f, "{\"version\":9,\"api\":\"%s\",\"long\":%s,\"done\":%s,\"error\":",
             api12 ? "d3d12" : "d3d11", lenScale > 2 ? "true" : "false", ok ? "true" : "false");
     writeJsonString(f, errorText);
     fprintf(f, ",\"adapter\":\"%s\",\"cores\":%d,", adapterName, cores);
@@ -776,6 +800,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     (void)prev; (void)show;
     if (cmd && strstr(cmd, "--dx12")) api12 = 1;
     if (cmd && strstr(cmd, "--long")) lenScale = 4.0;
+    // The launcher gives Wine and the Android renderer the same channel order.
+    const char *surfaceFormat = getenv("WRAPPER_SURFACE_FORMAT");
+    if (surfaceFormat && !strcmp(surfaceFormat, "rgba8")) renderFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&t0);
     GetModuleFileNameA(NULL, dir, MAX_PATH);

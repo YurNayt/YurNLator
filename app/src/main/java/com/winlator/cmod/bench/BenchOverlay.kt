@@ -3,7 +3,6 @@ package com.winlator.cmod.bench
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
@@ -14,6 +13,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.winlator.cmod.R
 import com.winlator.cmod.core.HudSensorFeed
+import com.winlator.cmod.renderer.ViewTransformation
 import com.winlator.cmod.ui.uiStr
 import org.json.JSONObject
 import java.util.Locale
@@ -32,6 +32,11 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
     private var safeLeft = 0
     private var safeRight = 0
     private var safeTop = 0
+    private var safeBottom = 0
+    private val sceneFit = ViewTransformation()
+    private var sceneWidth = 0
+    private var sceneHeight = 0
+    private var stretch = false
 
     init {
         isClickable = false
@@ -45,16 +50,10 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
         info.addView(stackLabel)
         phaseLabel = text(uiStr(R.string.l_bench_overlay_start), true)
         metrics.addView(phaseLabel)
-        values = text("")
+        values = text("").apply { gravity = Gravity.RIGHT }
+        phaseLabel.gravity = Gravity.RIGHT
         metrics.addView(values)
 
-        for (panel in listOf(info, metrics)) {
-            panel.setPadding(dp(10), dp(7), dp(10), dp(7))
-            panel.background = GradientDrawable().apply {
-                setColor(Color.argb(150, 12, 17, 22))
-                cornerRadius = dp(8).toFloat()
-            }
-        }
         addView(info, LayoutParams(dp(192), LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.LEFT))
         addView(metrics, LayoutParams(dp(170), LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.RIGHT))
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
@@ -62,27 +61,46 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
             safeLeft = cutout.left
             safeRight = cutout.right
             safeTop = cutout.top
-            placePanels(width)
+            safeBottom = cutout.bottom
+            placePanels()
             insets
         }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        placePanels(w)
+        placePanels()
     }
 
-    private fun placePanels(width: Int) {
-        if (width <= 0) return
-        val available = (width - safeLeft - safeRight).coerceAtLeast(0)
+    fun sceneBounds(guestWidth: Int, guestHeight: Int, fillsScreen: Boolean) {
+        if (sceneWidth == guestWidth && sceneHeight == guestHeight && stretch == fillsScreen) return
+        sceneWidth = guestWidth
+        sceneHeight = guestHeight
+        stretch = fillsScreen
+        placePanels()
+    }
+
+    private fun placePanels() {
+        if (width <= 0 || height <= 0) return
+        val fit = !stretch && sceneWidth > 0 && sceneHeight > 0
+        if (fit) sceneFit.update(width, height, sceneWidth, sceneHeight)
+        val sceneLeft = if (fit) sceneFit.viewOffsetX else 0
+        val sceneTop = if (fit) sceneFit.viewOffsetY else 0
+        val sceneRight = if (fit) width - sceneLeft - sceneFit.viewWidth else 0
+        val sceneBottom = if (fit) height - sceneTop - sceneFit.viewHeight else 0
         val margin = dp(12)
+        val left = maxOf(sceneLeft, safeLeft) + margin
+        val right = maxOf(sceneRight, safeRight) + margin
+        val top = maxOf(sceneTop, safeTop) + margin
+        val bottom = maxOf(sceneBottom, safeBottom) + margin
+        val available = (width - left - right).coerceAtLeast(0)
         for ((panel, targetWidth) in listOf(info to 200, metrics to 177)) {
             val p = panel.layoutParams as LayoutParams
-            val wanted = minOf(dp(targetWidth), (available * 0.30f).roundToInt()).coerceAtLeast(1)
-            if (p.width != wanted || p.leftMargin != safeLeft + margin ||
-                p.rightMargin != safeRight + margin || p.topMargin != safeTop + margin) {
+            val wanted = minOf(dp(targetWidth), (available * 0.31f).roundToInt()).coerceAtLeast(1)
+            if (p.width != wanted || p.leftMargin != left || p.rightMargin != right ||
+                p.topMargin != top || p.bottomMargin != bottom) {
                 p.width = wanted
-                p.setMargins(safeLeft + margin, safeTop + margin, safeRight + margin, 0)
+                p.setMargins(left, top, right, bottom)
                 panel.layoutParams = p
             }
         }
@@ -96,6 +114,7 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
         setTextColor(if (title) Color.rgb(255, 202, 143) else Color.rgb(229, 236, 243))
         typeface = Typeface.create(Typeface.MONOSPACE, if (title) Typeface.BOLD else Typeface.NORMAL)
         includeFontPadding = false
+        setShadowLayer(dp(2).toFloat(), 0f, dp(1).toFloat(), Color.BLACK)
         maxLines = if (title) 2 else 14
         ellipsize = TextUtils.TruncateAt.END
         setLineSpacing(dp(2).toFloat(), 1f)
@@ -125,7 +144,7 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
         val cpuLoad = live?.cpuLoad?.takeIf { it >= 0 } ?: sensor?.cpuLoad?.toDouble()
         val gpuTemp = sensor?.gpuTemp
         val cpuTemp = sensor?.cpuTemp?.takeIf { it > 0 } ?: live?.cpuTemp
-        val fps = sample.optDouble("fps").takeIf { it.isFinite() && it > 0 && phase in setOf("gpu", "mix") }
+        val fps = sample.optDouble("fps").takeIf { it.isFinite() && it > 0 }
         values.text = listOf(
             "FPS  ${fps?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: "—"}",
             "GPU  ${percent(gpuLoad)}  ${temp(gpuTemp)}",

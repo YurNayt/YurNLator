@@ -103,6 +103,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
             && getIntent().getIntExtra(com.winlator.cmod.bench.Bench.EXTRA_GAME_MEASURE, 0) == 0;
     }
 
+    private void updateBenchmarkBounds() {
+        int width = xServer.screenInfo.width;
+        int height = xServer.screenInfo.height;
+        if (!waylandMode && xServer.displayMode != null) {
+            width = xServer.displayMode.getWidth();
+            height = xServer.displayMode.getHeight();
+        }
+        benchOverlay.sceneBounds(width, height, scaling.mode() != 0);
+    }
+
     /** The performance HUD: style, our HUD and Bannerlator's styles (session/HudController). */
     final com.winlator.cmod.session.HudController hud = new com.winlator.cmod.session.HudController(
             new com.winlator.cmod.session.HudController.Host() {
@@ -572,7 +582,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if (atm.isFromResources(resolved)) atm.extractDriverFromResources(resolved);
             this.graphicsDriverConfig.put("version", resolved);
         }
-        surfaceFormat = RendererSetup.surfaceFormat(this, container, shortcut, this.graphicsDriverConfig.get("version"), waylandMode);
+        surfaceFormat = isSyntheticBenchmark() ? (waylandMode ? "rgba8" : "bgra8")
+                : RendererSetup.surfaceFormat(this, container, shortcut, this.graphicsDriverConfig.get("version"), waylandMode);
         this.dxwrapperConfig = DXVKConfigDialog.parseConfig(dxwrapperConfig);
 
         if (!wineInfo.isWin64()) {
@@ -886,9 +897,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     com.winlator.cmod.core.GPUInformation.getRenderer(null, null));
             rootView.addView(benchOverlay, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            updateBenchmarkBounds();
             benchWatchdog = com.winlator.cmod.bench.Watchdog.start(this, container, (status, live) -> {
                 float battery = com.winlator.cmod.bench.Bench.INSTANCE.temperature(this);
-                runOnUiThread(() -> { if (!isDestroyed()) benchOverlay.update(status, live, battery); });
+                runOnUiThread(() -> {
+                    if (isDestroyed() || benchOverlay == null) return;
+                    updateBenchmarkBounds();
+                    benchOverlay.update(status, live, battery);
+                });
             }, () -> runOnUiThread(this::exit));
         } else {
             hud.createAtLaunch();

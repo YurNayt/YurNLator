@@ -72,7 +72,7 @@ static ID3D12PipelineState *pso(ID3DBlob *vs, ID3DBlob *ps, int particles) {
     if (particles) { d.InputLayout.pInputElementDescs = &ie; d.InputLayout.NumElements = 1; }
     d.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
     d.NumRenderTargets = 1;
-    d.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.RTVFormats[0] = renderFormat;
     d.SampleDesc.Count = 1;
     ID3D12PipelineState *p = NULL;
     HRESULT hr = ID3D12Device_CreateGraphicsPipelineState(d12, &d, &IID_ID3D12PipelineState, (void **)&p);
@@ -105,7 +105,7 @@ static int init12(HWND hwnd) {
         IDXGIAdapter1_Release(ad);
     }
     DXGI_SWAP_CHAIN_DESC1 sd = {0};
-    sd.Width = W; sd.Height = H; sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sd.Width = W; sd.Height = H; sd.Format = renderFormat;
     sd.SampleDesc.Count = 1; sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     sd.BufferCount = FRAMES; sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     IDXGISwapChain1 *sc1 = NULL;
@@ -242,6 +242,7 @@ static void drawScene12(float t, float detail, ID3D12Resource *instBuf, int coun
     ID3D12GraphicsCommandList_SetGraphicsRoot32BitConstants(list, 0, 4, c, 0);
     ID3D12GraphicsCommandList_SetPipelineState(list, psoFull);
     ID3D12GraphicsCommandList_DrawInstanced(list, 3, 1, 0, 0);
+    if (!instBuf) return;
     D3D12_VERTEX_BUFFER_VIEW vb;
     vb.BufferLocation = ID3D12Resource_GetGPUVirtualAddress(instBuf);
     vb.SizeInBytes = sizeof(float) * 4 * count;
@@ -252,7 +253,9 @@ static void drawScene12(float t, float detail, ID3D12Resource *instBuf, int coun
 }
 
 /* Render one scene, using simulated particles in the mixed phase. */
-static int frame12(int mix, double t, float sceneTime) {
+static int frame12(int mode, double t, float sceneTime) {
+    int preview = mode < 0;
+    int mix = mode > 0;
     int slot = IDXGISwapChain3_GetCurrentBackBufferIndex(swap3);
     if (!waitSlot(slot)) return 0;
     if (mix) {
@@ -289,12 +292,15 @@ static int frame12(int mix, double t, float sceneTime) {
     ID3D12GraphicsCommandList_OMSetRenderTargets(list, 1, &h, FALSE, NULL);
     float black[4] = { 0, 0, 0, 1 };
     ID3D12GraphicsCommandList_ClearRenderTargetView(list, h, black, 0, NULL);
-    ID3D12GraphicsCommandList_EndQuery(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2);
-    if (mix) drawScene12(sceneTime, gpuLevel * 0.01f, inst12Mix[slot], MIX_PARTICLES * gpuLevel / 100);
+    if (!preview) ID3D12GraphicsCommandList_EndQuery(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2);
+    if (preview) drawScene12(sceneTime, 0.0f, NULL, 0);
+    else if (mix) drawScene12(sceneTime, gpuLevel * 0.01f, inst12Mix[slot], MIX_PARTICLES * gpuLevel / 100);
     else drawScene12(sceneTime, gpuLevel * 0.01f, inst12Gpu, GPU_PARTICLES * gpuLevel / 100);
-    ID3D12GraphicsCommandList_EndQuery(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2 + 1);
-    ID3D12GraphicsCommandList_ResolveQueryData(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2, 2, tsReadback,
-                                              sizeof(UINT64) * slot * 2);
+    if (!preview) {
+        ID3D12GraphicsCommandList_EndQuery(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2 + 1);
+        ID3D12GraphicsCommandList_ResolveQueryData(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2, 2, tsReadback,
+                                                  sizeof(UINT64) * slot * 2);
+    }
     barrier(backBuf[slot], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
     if (FAILED(hr = ID3D12GraphicsCommandList_Close(list))) return fail("Close(command list)", hr);
     ID3D12CommandList *lists[1] = { (ID3D12CommandList *)list };
@@ -305,7 +311,7 @@ static int frame12(int mix, double t, float sceneTime) {
     if (FAILED(hr = ID3D12CommandQueue_Signal(queue, fence, fenceValue))) return fail("Signal(fence)", hr);
     frameFence[slot] = fenceValue;
     tsMeasured[slot] = gpuMeasure;
-    tsPending[slot] = 1;
+    tsPending[slot] = !preview;
     return 1;
 }
 

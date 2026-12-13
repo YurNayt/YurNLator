@@ -84,7 +84,7 @@ data class Combo(
         .put("sceneRepeats", sceneRepeats).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("presetLabel", presetLabel).put("sceneVersion", sceneVersion)
 
     companion object {
-        const val SCENE_VERSION = 8
+        const val SCENE_VERSION = 9
         const val API11 = "d3d11"
         const val API12 = "d3d12"
         const val FREQ_SYSTEM = "-"
@@ -461,6 +461,7 @@ object Bench {
                 if (combo.dx12) writeConfig(unlimited, "vkd3dVersion", combo.vkd3d, ',') else unlimited
             },
             "hudMode" to "0",
+            "rendererSwapRB" to "0",
             "cpuList" to Container.getFallbackCPUList(),
             "cpuListWoW64" to Container.getFallbackCPUList(),
             "syncCpuTopology" to "1",
