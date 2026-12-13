@@ -96,13 +96,7 @@ static int init12(HWND hwnd) {
     IDXGIAdapter1 *ad = NULL;
     if (SUCCEEDED(IDXGIFactory4_EnumAdapters1(fac, 0, &ad))) {
         DXGI_ADAPTER_DESC1 d;
-        if (SUCCEEDED(IDXGIAdapter1_GetDesc1(ad, &d))) {
-            int j = 0;
-            for (int i = 0; d.Description[i] && j < (int)sizeof adapterName - 1; i++)
-                if (d.Description[i] >= 32 && d.Description[i] < 127 && d.Description[i] != '"' && d.Description[i] != '\\')
-                    adapterName[j++] = (char)d.Description[i];
-            adapterName[j] = 0;
-        }
+        if (SUCCEEDED(IDXGIAdapter1_GetDesc1(ad, &d))) setAdapter(d.Description, d.VendorId);
         IDXGIAdapter1_Release(ad);
     }
     DXGI_SWAP_CHAIN_DESC1 sd = {0};
@@ -317,6 +311,7 @@ static int frame12(int mode, double t, float sceneTime) {
     tsMeasured[slot] = gpuMeasure;
     tsPending[slot] = !preview;
     if (!preview) tsStage[slot] = atLevel(gpuStages, gpuLevel);
+    if (mix && serializeMixedFrames) return waitSlot(slot);
     return 1;
 }
 
@@ -330,6 +325,10 @@ static Stats run12(int mix, double len, WorkerGroup *group) {
     cpuLevel = 0;
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
+    if (mix && serializeMixedFrames) {
+        drain12();
+        if (errorText[0]) return (Stats){0};
+    }
     if (mix && !sim) {
         sim = (float *)malloc(sizeof(float) * 4 * MIX_PARTICLES);
         if (!sim) { fail("Allocate mixed particles", E_OUTOFMEMORY); return (Stats){0}; }

@@ -33,6 +33,7 @@ static DXGI_FORMAT renderFormat = DXGI_FORMAT_B8G8R8A8_UNORM;
 static int api12 = 0;          /* --dx12: the Direct3D 12 path (bench12.c) */
 static double lenScale = 1.6;  /* measured phases 1.6x the base lengths; --long: 4x */
 static int gpuLevel = 0, cpuLevel = 0;
+static int serializeMixedFrames = 0;
 static const double rampStepSeconds = 1.5;
 static int loadLevel(double elapsed) {
     int step = (int)(elapsed / rampStepSeconds) + 1;
@@ -41,8 +42,8 @@ static int loadLevel(double elapsed) {
 
 static int fail(const char *operation, HRESULT hr) {
     if (!errorText[0]) {
-        snprintf(errorText, sizeof errorText, "%s 0x%08lx (%s, frame %d)",
-                 operation, (unsigned long)hr, phase, phaseFrames);
+        snprintf(errorText, sizeof errorText, "%s 0x%08lx (%s, frame %d, GPU %d%%, CPU %d%%)",
+                 operation, (unsigned long)hr, phase, phaseFrames, gpuLevel, cpuLevel);
         fprintf(stderr, "YurNBench: %s\n", errorText);
     }
     return 0;
@@ -71,8 +72,9 @@ static void heartbeat(int force) {
     path(tmp, "status.tmp");
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "{\"phase\":\"%s\",\"t\":%.2f,\"frames\":%d,\"fps\":%.2f,\"gpu_level\":%d,\"cpu_level\":%d}\n",
-            phase, t, phaseFrames, fps, gpuLevel, cpuLevel);
+    fprintf(f, "{\"phase\":\"%s\",\"t\":%.2f,\"frames\":%d,\"fps\":%.2f,\"gpu_level\":%d,\"cpu_level\":%d,"
+               "\"serial_mix\":%s}\n",
+            phase, t, phaseFrames, fps, gpuLevel, cpuLevel, serializeMixedFrames ? "true" : "false");
     fclose(f);
     MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING);
 }
@@ -167,25 +169,26 @@ static int checkDevice11(void) {
 /* A completion marker covers even frames that had no free timestamp slot. */
 static ID3D11Query *completion11;
 
-static void drainQueries(void) {
-    if (errorText[0] || !checkDevice11()) return;
+static int waitForGpu11(DWORD pollMs) {
+    if (errorText[0] || !checkDevice11()) return 0;
     ID3D11DeviceContext_End(ctx, (ID3D11Asynchronous *)completion11);
     ID3D11DeviceContext_Flush(ctx);
     double deadline = now() + 2.0;
     while (now() < deadline) {
         HRESULT hr = ID3D11DeviceContext_GetData(ctx, (ID3D11Asynchronous *)completion11,
                                                NULL, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH);
-        if (FAILED(hr)) { fail("GetData(completion)", hr); return; }
+        if (FAILED(hr)) return fail("GetData(completion)", hr);
         if (hr == S_OK) {
             collectQueries(1);
-            if (!checkDevice11()) return;
+            if (errorText[0] || !checkDevice11()) return 0;
             for (int i = 0; i < RING; i++)
-                if (qPending[i]) { fail("Incomplete DX11 timestamps", E_FAIL); break; }
-            return;
+                if (qPending[i]) return fail("Incomplete DX11 timestamps", E_FAIL);
+            return 1;
         }
-        Sleep(5);
+        Sleep(pollMs);
     }
-    if (checkDevice11()) fail("DX11 GPU completion timeout", HRESULT_FROM_WIN32(WAIT_TIMEOUT));
+    if (!checkDevice11()) return 0;
+    return fail("DX11 GPU completion timeout", HRESULT_FROM_WIN32(WAIT_TIMEOUT));
 }
 
 static void collectQueries(int wait) {
@@ -363,6 +366,16 @@ static ID3D11InputLayout *layout;
 static ID3D11BlendState *blend;
 static char adapterName[128] = "";
 
+static void setAdapter(const WCHAR *description, UINT vendorId) {
+    int j = 0;
+    for (int i = 0; description[i] && j < (int)sizeof adapterName - 1; i++)
+        if (description[i] >= 32 && description[i] < 127 && description[i] != '"' && description[i] != '\\')
+            adapterName[j++] = (char)description[i];
+    adapterName[j] = 0;
+    /* Keep one frame in flight while streaming moving particles on Mali. */
+    serializeMixedFrames = vendorId == 0x13b5 || strstr(adapterName, "Mali") || strstr(adapterName, "Immortalis");
+}
+
 static const char *HLSL =
     "cbuffer C : register(b0) { float time; float detail; float2 pad; };\n"
     "struct VO { float4 pos : SV_Position; float2 uv : TEXCOORD0; float4 col : COLOR0; };\n"
@@ -515,13 +528,7 @@ static int initD3D(HWND hwnd) {
     IDXGIAdapter *ad = NULL;
     if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_IDXGIDevice, (void **)&xd)) && SUCCEEDED(IDXGIDevice_GetAdapter(xd, &ad))) {
         DXGI_ADAPTER_DESC d;
-        if (SUCCEEDED(IDXGIAdapter_GetDesc(ad, &d))) {
-            int j = 0;
-            for (int i = 0; d.Description[i] && j < (int)sizeof adapterName - 1; i++)
-                if (d.Description[i] >= 32 && d.Description[i] < 127 && d.Description[i] != '"' && d.Description[i] != '\\')
-                    adapterName[j++] = (char)d.Description[i];
-            adapterName[j] = 0;
-        }
+        if (SUCCEEDED(IDXGIAdapter_GetDesc(ad, &d))) setAdapter(d.Description, d.VendorId);
         IDXGIAdapter_Release(ad);
     }
     if (xd) IDXGIDevice_Release(xd);
@@ -740,7 +747,7 @@ static Stats runGpu(double len) {
         phaseFrames++;
     }
     double measuredSeconds = now() - measureFrom;
-    drainQueries();
+    waitForGpu11(5);
     gpuMeasure = 0;
     Stats st = stats(n, measuredSeconds);
     st.gpuSamples = gpuMsCount;
@@ -757,6 +764,7 @@ static Stats runMix(double len, WorkerGroup *group) {
     gpuStages = stages[STAGE_MIX];
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
+    if (serializeMixedFrames && !waitForGpu11(1)) return (Stats){0};
     if (!sim) {
         sim = (float *)malloc(sizeof(float) * 4 * MIX_PARTICLES);
         if (!sim) { fail("Allocate mixed particles", E_OUTOFMEMORY); return (Stats){0}; }
@@ -807,6 +815,7 @@ static Stats runMix(double len, WorkerGroup *group) {
         drawParticles(instMix, particleCount);
         frameEnd(q);
         if (!present11(0)) break;
+        if (serializeMixedFrames && !waitForGpu11(1)) break;
         double t2 = now();
         recordStageFrame(gpuLevel, t2 - last);
         if (gpuMeasure && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
@@ -816,7 +825,7 @@ static Stats runMix(double len, WorkerGroup *group) {
     double endTime = now();
     changeCpuStage(&counter, group, 0, endTime);
     double measuredSeconds = endTime - measureFrom;
-    drainQueries();
+    if (!serializeMixedFrames) waitForGpu11(5);
     gpuMeasure = 0;
     Stats st = stats(n, measuredSeconds);
     st.gpuSamples = gpuMsCount;

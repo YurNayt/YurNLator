@@ -905,6 +905,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     updateBenchmarkBounds();
                     benchOverlay.update(status, live, battery);
                 });
+            }, line -> {
+                if (debugDialog == null) return;
+                try {
+                    debugDialog.call(line);
+                } catch (RuntimeException e) {
+                    android.util.Log.w("YurNBench", "Could not write benchmark diagnostics", e);
+                }
             }, () -> runOnUiThread(this::exit));
         } else {
             hud.createAtLaunch();
