@@ -337,7 +337,7 @@ private fun BenchScreen(
         item {
             Section(uiStr(R.string.l_bench_what_to_run)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectionFilterChip(selected = !gameMode, onClick = { gameMode = false }, label = { Text("YurnBench") })
+                    SelectionFilterChip(selected = !gameMode, onClick = { gameMode = false }, label = { Text("YurNBench") })
                     SelectionFilterChip(selected = gameMode, onClick = { gameMode = true }, label = { Text(uiStr(R.string.l_bench_a_game)) })
                 }
                 if (gameMode) {
@@ -590,6 +590,37 @@ private fun Progress(s: BenchState, cooling: String?, stop: () -> Unit, reset: (
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LoadStages(runKey: String, data: org.json.JSONObject) {
+    var open by remember(runKey) { mutableStateOf(false) }
+    var phase by remember(runKey) { mutableStateOf("gpu") }
+    val phases = listOf("gpu" to "GPU", "cpu" to "CPU", "mix" to "CPU + GPU")
+        .filter { (id, _) -> data.optJSONArray(id)?.length()?.let { it > 0 } == true }
+    if (phases.isEmpty()) return
+    TextButton(onClick = { open = !open }) {
+        Text(uiStr(if (open) R.string.l_bench_hide_load_stages else R.string.l_bench_load_stages))
+    }
+    if (!open) return
+    val current = phase.takeIf { id -> phases.any { it.first == id } } ?: phases.first().first
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        phases.forEach { (id, label) ->
+            SelectionFilterChip(selected = id == current, onClick = { phase = id }, label = { Text(label) })
+        }
+    }
+    val rows = data.optJSONArray(current) ?: return
+    for (i in 0 until rows.length()) {
+        val row = rows.optJSONObject(i) ?: continue
+        val metrics = listOfNotNull(
+            row.optDouble("fps").takeIf { it.isFinite() }?.let { "${f(it)} FPS" },
+            row.optDouble("gpu_ms").takeIf { it.isFinite() }?.let { "GPU ${String.format("%.2f", it)} ms" },
+            row.optDouble("cpu_mops").takeIf { it.isFinite() }?.let { "CPU ${f(it)} Mops" },
+        )
+        Text("${row.optInt("level")}%   ${metrics.joinToString(" · ").ifEmpty { "—" }}",
+            style = MaterialTheme.typography.bodySmall)
+    }
+}
+
 @Composable
 private fun ResultCard(r: RunResult, best: Boolean, agg: Bench.Aggregate?, tie: Boolean = false, game: Boolean = false, apply: () -> Unit) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, border = MaterialTheme.colorScheme.selectionTileBorder(best)) {
@@ -636,6 +667,7 @@ private fun ResultCard(r: RunResult, best: Boolean, agg: Bench.Aggregate?, tie: 
                     (if (r.maxCpuTemp > 0) uiStr(R.string.l_bench_cpu_up_to_1_s_c, r.maxCpuTemp) else "") + (if (r.adapter.isNotBlank()) " · ${r.adapter}" else ""),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (r.detail.isNotBlank()) Text(r.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!game) r.telemetry.optJSONObject("stages")?.let { LoadStages(r.combo.key, it) }
             if (best) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(uiStr(R.string.l_bench_best), color = Color(0xFF3FB950), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 TextButton(onClick = apply) { Text(if (game) uiStr(R.string.l_bench_apply_to_the_game) else uiStr(R.string.l_bench_apply_to_container)) }
@@ -649,7 +681,7 @@ private fun f(v: Double) = if (v >= 100) v.toInt().toString() else String.format
 /** "GPU 640 MHz (71% of max), busy 96% · CPU 2.4 GHz (88%)": clocks per phase from the telemetry. */
 private fun clocks(r: RunResult): String {
     val parts = ArrayList<String>()
-    // A game run has one phase ("mix": CPU and GPU together); YurnBench has separate GPU / CPU phases.
+    // A game run has one phase ("mix": CPU and GPU together); YurNBench has separate GPU / CPU phases.
     val game = r.phase == "game"
     val gp = if (game) "mix" else "gpu"
     val cp = if (game) "mix" else "cpu"

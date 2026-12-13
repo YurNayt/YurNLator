@@ -486,7 +486,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         containerActivated = true;
         playtime.countLaunch();
 
-        // Bundle finder run: end the session by itself when YurnBench is done, crashed or hung.
+        // Bundle finder run: end the session by itself when YurNBench is done, crashed or hung.
         if (getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)) {
             int measure = getIntent().getIntExtra(com.winlator.cmod.bench.Bench.EXTRA_GAME_MEASURE, 0);
             // A game: its frames measured by our HUD (session/HudController shows it: hudMode in the run's shortcut).
@@ -830,7 +830,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (perf != null) perf.start();
 
         // The game closed (task manager, its own exit): end the session instead of leaving Wine's
-        // desktop running. Not for a YurnBench run: its watchdog reads the results and ends it.
+        // desktop running. Not for a YurNBench run: its watchdog reads the results and ends it.
         if (shortcut != null && !isSyntheticBenchmark()) {
             gameExitWatcher = new com.winlator.cmod.session.GameExitWatcher(
                     com.winlator.cmod.session.GameExitWatcher.exeOf(shortcut.path), () -> { runOnUiThread(this::exit); return kotlin.Unit.INSTANCE; });

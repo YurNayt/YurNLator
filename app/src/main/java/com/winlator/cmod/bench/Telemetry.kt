@@ -5,7 +5,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * What the phone did during a run, per YurnBench phase: CPU and GPU clocks against their maximum
+ * What the phone did during a run, per YurNBench phase: CPU and GPU clocks against their maximum
  * (did the system throttle?), CPU cycles spent (core clocks × time), GPU load and temperature.
  * Sampled every 0.5 s by the bench watchdog. Readings the system doesn't allow stay at -1.
  */

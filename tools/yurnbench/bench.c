@@ -1,5 +1,5 @@
 /*
- * YurnBench: the fixed x86 benchmark the bundle finder runs in a container (YurNLator, GPL-3.0).
+ * YurNBench: the fixed x86 benchmark the bundle finder runs in a container (YurNLator, GPL-3.0).
  *
  * GPU, CPU and combined stages use the same fixed load schedule on every device.
  * The ten steps are work levels; actual hardware utilization is measured separately.
@@ -43,7 +43,7 @@ static int fail(const char *operation, HRESULT hr) {
     if (!errorText[0]) {
         snprintf(errorText, sizeof errorText, "%s 0x%08lx (%s, frame %d)",
                  operation, (unsigned long)hr, phase, phaseFrames);
-        fprintf(stderr, "YurnBench: %s\n", errorText);
+        fprintf(stderr, "YurNBench: %s\n", errorText);
     }
     return 0;
 }
@@ -95,6 +95,31 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 
 /* ---- frame statistics ---- */
 
+enum { STAGE_GPU, STAGE_CPU, STAGE_MIX, STAGE_COUNT, LOAD_STEPS = 10 };
+typedef struct {
+    int frames, gpuSamples;
+    double frameSeconds, gpuMs, cpuSeconds;
+    LONG64 cpuOps;
+} StageStats;
+
+static StageStats stages[STAGE_COUNT][LOAD_STEPS];
+static StageStats *gpuStages;
+
+static StageStats *atLevel(StageStats *metrics, int percent) {
+    return &metrics[percent / 10 - 1];
+}
+
+static void recordStageFrame(int percent, double seconds) {
+    StageStats *stage = atLevel(gpuStages, percent);
+    stage->frames++;
+    stage->frameSeconds += seconds;
+}
+
+static void recordGpuTime(StageStats *stage, double ms) {
+    stage->gpuMs += ms;
+    stage->gpuSamples++;
+}
+
 typedef struct { double avg, low1, low01, frameMs; int frames; double seconds; double gpuMs; int gpuSamples; double gpuLow1; int reps; } Stats;
 
 /*
@@ -112,6 +137,7 @@ static double gpuMsSum = 0;
 static int gpuMsCount = 0;
 static int gpuMeasure = 0;
 static int qMeasured[RING];
+static StageStats *qStage[RING];
 static float gpuSceneMs[30000];
 static int gpuSceneN = 0;
 
@@ -182,6 +208,7 @@ static void collectQueries(int wait) {
         if (dj.Disjoint || dj.Frequency == 0 || e <= b) continue;
         double ms = (double)(e - b) * 1000.0 / (double)dj.Frequency;
         if (ms <= 0 || ms >= 2000) continue;
+        recordGpuTime(qStage[i], ms);
         if (qMeasured[i]) {
             gpuMsSum += ms; gpuMsCount++;
             if (gpuSceneN < 30000) gpuSceneMs[gpuSceneN++] = (float)ms;
@@ -194,6 +221,7 @@ static int frameBegin(void) {
     if (qPending[k]) collectQueries(0);
     if (qPending[k] || !qDisjoint[k] || !qBegin[k] || !qEnd[k]) return -1;
     qMeasured[k] = gpuMeasure;
+    qStage[k] = atLevel(gpuStages, gpuLevel);
     ID3D11DeviceContext_Begin(ctx, (ID3D11Asynchronous *)qDisjoint[k]);
     ID3D11DeviceContext_End(ctx, (ID3D11Asynchronous *)qBegin[k]);
     return k;
@@ -276,6 +304,26 @@ static LONG64 workerOps(WorkerGroup *group) {
 
 static void setWorkerLoad(WorkerGroup *group, int duty) {
     for (int i = 0; i < group->count; ++i) InterlockedExchange(&group->workers[i].duty, duty);
+}
+
+typedef struct {
+    StageStats *stages;
+    int level;
+    LONG64 initialOps;
+    double start;
+} CpuStage;
+
+static void changeCpuStage(CpuStage *counter, WorkerGroup *group, int next, double time) {
+    if (counter->level == next) return;
+    LONG64 ops = workerOps(group);
+    if (counter->level > 0) {
+        StageStats *stage = atLevel(counter->stages, counter->level);
+        stage->cpuOps += ops - counter->initialOps;
+        stage->cpuSeconds += time - counter->start;
+    }
+    counter->level = next;
+    counter->initialOps = ops;
+    counter->start = time;
 }
 
 static void stopWorkers(WorkerGroup *group) {
@@ -623,13 +671,18 @@ static int runCpu(void) {
         double end = peakFrom + (pass == 0 ? 2.0 : 4.0) * lenScale;
         LONG64 initialOps = 0;
         int atPeak = 0, lastLevel = -1;
+        CpuStage counter = { .stages = stages[STAGE_CPU] };
         double peakStart = peakFrom;
         while (now() < end && pump()) {
             double t = now();
             cpuLevel = pass == 0 ? (100 + cores - 1) / cores : loadLevel(t - start);
             if (t >= peakFrom && !atPeak) { atPeak = 1; peakStart = t; initialOps = workerOps(&group); }
             int duty = pass == 0 ? 100 : cpuLevel;
-            if (duty != lastLevel) { setWorkerLoad(&group, duty); lastLevel = duty; }
+            if (duty != lastLevel) {
+                if (pass == 1) changeCpuStage(&counter, &group, duty, t);
+                setWorkerLoad(&group, duty);
+                lastLevel = duty;
+            }
             if (t >= nextPreview) {
                 if (!drawCpuPreview((float)(t - visualStart))) break;
                 ++phaseFrames;
@@ -637,7 +690,9 @@ static int runCpu(void) {
             }
             Sleep(10);
         }
-        double elapsed = now() - peakStart;
+        double endTime = now();
+        if (pass == 1) changeCpuStage(&counter, &group, 0, endTime);
+        double elapsed = endTime - peakStart;
         LONG64 done = workerOps(&group) - initialOps;
         stopWorkers(&group);
         if (errorText[0]) return 0;
@@ -659,6 +714,7 @@ static double sceneLow1(void) {
 
 static Stats runGpu(double len) {
     phase = "gpu";
+    gpuStages = stages[STAGE_GPU];
     cpuLevel = 0;
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
@@ -678,6 +734,7 @@ static Stats runGpu(double len) {
         frameEnd(q);
         if (!present11(0)) break;
         double t2 = now();
+        recordStageFrame(gpuLevel, t2 - last);
         if (gpuMeasure && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
         last = t2;
         phaseFrames++;
@@ -697,6 +754,7 @@ static float *sim;      /* x, y, vx, vy per particle */
 
 static Stats runMix(double len, WorkerGroup *group) {
     phase = "mix";
+    gpuStages = stages[STAGE_MIX];
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
     if (!sim) {
@@ -710,13 +768,17 @@ static Stats runMix(double len, WorkerGroup *group) {
         }
     }
     double start = now(), last = start, measureFrom = start + 9 * rampStepSeconds;
-    int n = 0, lastLevel = -1;
+    int n = 0;
+    CpuStage counter = { .stages = stages[STAGE_MIX] };
     while (1) {
         if (!pump()) break;
         double t = now();
         if (t >= measureFrom + len) break;
         gpuLevel = cpuLevel = loadLevel(t - start);
-        if (cpuLevel != lastLevel) { setWorkerLoad(group, cpuLevel); lastLevel = cpuLevel; }
+        if (cpuLevel != counter.level) {
+            changeCpuStage(&counter, group, cpuLevel, t);
+            setWorkerLoad(group, cpuLevel);
+        }
         int particleCount = MIX_PARTICLES * gpuLevel / 100;
         /* Fixed time step so the work per frame never depends on the frame rate. */
         const float dt = 1.f / 60.f;
@@ -746,11 +808,14 @@ static Stats runMix(double len, WorkerGroup *group) {
         frameEnd(q);
         if (!present11(0)) break;
         double t2 = now();
+        recordStageFrame(gpuLevel, t2 - last);
         if (gpuMeasure && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
         last = t2;
         phaseFrames++;
     }
-    double measuredSeconds = now() - measureFrom;
+    double endTime = now();
+    changeCpuStage(&counter, group, 0, endTime);
+    double measuredSeconds = endTime - measureFrom;
     drainQueries();
     gpuMeasure = 0;
     Stats st = stats(n, measuredSeconds);
@@ -763,6 +828,27 @@ static void writeStats(FILE *f, const char *name, Stats s) {
     fprintf(f, "\"%s\":{\"avg\":%.2f,\"low1\":%.2f,\"low01\":%.2f,\"frame_ms\":%.3f,\"frames\":%d,\"seconds\":%.2f,"
                "\"gpu_ms\":%.3f,\"gpu_samples\":%d,\"gpu_low1\":%.2f,\"reps\":%d}",
             name, s.avg, s.low1, s.low01, s.frameMs, s.frames, s.seconds, s.gpuMs, s.gpuSamples, s.gpuLow1, s.reps);
+}
+
+static void writeStages(FILE *file) {
+    const char *names[] = { "gpu", "cpu", "mix" };
+    fputs(",\"stages\":{", file);
+    for (int type = 0; type < STAGE_COUNT; ++type) {
+        if (type) fputc(',', file);
+        fprintf(file, "\"%s\":[", names[type]);
+        for (int i = 0; i < LOAD_STEPS; ++i) {
+            const StageStats *row = &stages[type][i];
+            if (i) fputc(',', file);
+            fprintf(file, "{\"level\":%d,\"frames\":%d,\"gpu_samples\":%d",
+                    10 * (i + 1), row->frames, row->gpuSamples);
+            if (row->frames && row->frameSeconds > 0) fprintf(file, ",\"fps\":%.2f", row->frames / row->frameSeconds);
+            if (row->gpuSamples) fprintf(file, ",\"gpu_ms\":%.3f", row->gpuMs / row->gpuSamples);
+            if (row->cpuSeconds > 0) fprintf(file, ",\"cpu_mops\":%.1f", row->cpuOps * 4096.0 / row->cpuSeconds / 1e6);
+            fputc('}', file);
+        }
+        fputc(']', file);
+    }
+    fputc('}', file);
 }
 
 static void writeJsonString(FILE *file, const char *value) {
@@ -781,7 +867,7 @@ static void writeResult(int ok, Stats g, Stats x) {
     path(tmp, "result.tmp");
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "{\"version\":9,\"api\":\"%s\",\"long\":%s,\"done\":%s,\"error\":",
+    fprintf(f, "{\"version\":10,\"api\":\"%s\",\"long\":%s,\"done\":%s,\"error\":",
             api12 ? "d3d12" : "d3d11", lenScale > 2 ? "true" : "false", ok ? "true" : "false");
     writeJsonString(f, errorText);
     fprintf(f, ",\"adapter\":\"%s\",\"cores\":%d,", adapterName, cores);
@@ -789,6 +875,7 @@ static void writeResult(int ok, Stats g, Stats x) {
     writeStats(f, "gpu", g);
     fputc(',', f);
     writeStats(f, "mix", x);
+    writeStages(f);
     fprintf(f, ",\"total_s\":%.2f}\n", now());
     fclose(f);
     MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING);
@@ -813,7 +900,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     WNDCLASSA wc = {0};
     wc.lpfnWndProc = wndproc;
     wc.hInstance = inst;
-    wc.lpszClassName = "YurnBench";
+    wc.lpszClassName = "YurNBench";
     wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     RegisterClassA(&wc);
     /* The window covers the whole screen whatever its size; the swapchain keeps rendering W x H
@@ -821,7 +908,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
      * screen of another size (tablets). */
     int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
     if (sw <= 0 || sh <= 0) { sw = W; sh = H; }
-    HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, "YurnBench", "YurnBench", WS_POPUP | WS_VISIBLE, 0, 0, sw, sh, NULL, NULL, inst, NULL);
+    HWND hwnd = CreateWindowExA(WS_EX_TOPMOST, "YurNBench", "YurNBench", WS_POPUP | WS_VISIBLE, 0, 0, sw, sh, NULL, NULL, inst, NULL);
     Stats none = {0};
     phase = "init";
     if (!hwnd) { strcpy(errorText, "CreateWindow"); writeResult(0, none, none); return 1; }

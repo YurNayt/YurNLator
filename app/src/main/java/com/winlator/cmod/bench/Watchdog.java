@@ -12,7 +12,7 @@ import java.io.FileWriter;
 import java.util.function.BiConsumer;
 
 /**
- * Bench mode of the game screen: watches YurnBench's heartbeat (status.json, every 0.5 s) and
+ * Bench mode of the game screen: watches YurNBench's heartbeat (status.json, every 0.5 s) and
  * result (result.json) and ends the session when the run is over, crashed or hung.
  *  - result.json written -> done (ok or the benchmark's own error);
  *  - no heartbeat within START_LIMIT (Wine, DXVK and the driver getting ready) -> "timeout";

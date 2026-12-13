@@ -551,7 +551,7 @@
     <string name="l_bench_failed_n"> · не удалось: %1$s</string>
     <string name="l_bench_details_best">. Подробности — по лучшему прогону.</string>
     <string name="l_bench_wrapper">Обёртка</string>
-    <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">Запускает YurnBench (CPU, GPU и CPU+GPU, примерно по минуте после прогрева) с каждым выбранным драйвером GPU, Vulkan-обёрткой, DXVK и FEX / Box64. Proton остаётся контейнерный. Держите телефон на зарядке с включённым экраном.</string>
+    <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">YurNBench. Запускает ступени GPU, CPU и совместной нагрузки с каждым выбранным драйвером, Vulkan-обёрткой, DXVK/VKD3D и транслятором CPU. Proton берётся из контейнера.</string>
     <string name="l_bench_scores_compare_devices">Каждый прогон использует 1920×1080 и сохраняет модель устройства и SoC. Балл можно сравнивать между устройствами; частоты, температура и аппаратные счётчики относятся только к этому устройству.</string>
     <string name="l_bench_device">Устройство / SoC</string>
     <string name="l_bench_resolution">Разрешение</string>
@@ -1351,4 +1351,6 @@
     <string name="l_bench_overlay_mixed">CPU + GPU · %1$d%%</string>
     <string name="l_bench_overlay_done">Завершено</string>
     <string name="l_bench_overlay_battery">Батарея  %1$s</string>
+    <string name="l_bench_load_stages">Ступени нагрузки</string>
+    <string name="l_bench_hide_load_stages">Скрыть ступени нагрузки</string>
 </resources>

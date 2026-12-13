@@ -12,14 +12,14 @@ import java.io.FileWriter;
 import java.util.function.Supplier;
 
 /**
- * Bench mode of the game screen for a game (not YurnBench): the game's frames are measured by our
+ * Bench mode of the game screen for a game (not YurNBench): the game's frames are measured by our
  * HUD's counter (the same FPS / 1% low the HUD shows), so any game works, its built-in benchmark
  * or a scene. Steps: wait for the game's first frames (loading), warm up, measure, end the session.
  *
  * The outcome goes to files/bench/outcome.json: "done" at the end of the window, "partial" (written
  * every second while measuring) when the game ends sooner — a built-in benchmark that quits by
  * itself — so the frames measured until then still count. Telemetry phase "mix": the game loads
- * CPU and GPU together, like YurnBench's CPU+GPU phase.
+ * CPU and GPU together, like YurNBench's CPU+GPU phase.
  */
 public final class GameWatchdog {
     private static final String TAG = "BundleFinder";

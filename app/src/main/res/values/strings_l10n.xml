@@ -551,7 +551,7 @@
     <string name="l_bench_failed_n"> · %1$s failed</string>
     <string name="l_bench_details_best">. Details: the best run.</string>
     <string name="l_bench_wrapper">Wrapper</string>
-    <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">Runs YurnBench (CPU, GPU and CPU+GPU, about a minute each, after a warm-up load) with every chosen GPU driver, Vulkan wrapper, DXVK and FEX / Box64. Proton stays the container\'s. Keep the phone on the charger, screen on.</string>
+    <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">YurNBench. Runs the GPU, CPU and combined load stages with each selected driver, Vulkan wrapper, DXVK/VKD3D and CPU translator. Proton comes from the container.</string>
     <string name="l_bench_scores_compare_devices">Every run uses 1920×1080 and records the device and SoC. The score is comparable; clock, temperature and hardware-counter readings describe that device only.</string>
     <string name="l_bench_device">Device / SoC</string>
     <string name="l_bench_resolution">Resolution</string>
@@ -1351,4 +1351,6 @@
     <string name="l_bench_overlay_mixed">CPU + GPU · %1$d%%</string>
     <string name="l_bench_overlay_done">Complete</string>
     <string name="l_bench_overlay_battery">Battery  %1$s</string>
+    <string name="l_bench_load_stages">Load stages</string>
+    <string name="l_bench_hide_load_stages">Close load stages</string>
 </resources>

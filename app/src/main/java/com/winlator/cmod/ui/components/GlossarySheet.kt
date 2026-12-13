@@ -280,8 +280,8 @@ object Glossary {
             e("Lock GPU to max clock", "Keeps the GPU at its top frequency: on Adreno even without root (KGSL turbo), on MediaTek and others with root. The kernel can still throttle when hot. More FPS, more heat: best with a cooler.",
                 "Держит GPU на максимальной частоте: на Adreno даже без root (KGSL turbo), на MediaTek и других — с root. При перегреве ядро всё равно может снижать частоту. Больше FPS и больше нагрев — лучше с кулером.",
                 "Фиксация частоты GPU"),
-            e("Benchmark", "YurnBench runs short tests of settings combinations to find the fastest working one for your phone; game mode measures a real game's own benchmark (Tomb Raider, GTA V, Source timedemo…) and can apply the winner to that game.",
-                "YurnBench прогоняет короткие тесты сочетаний настроек и находит самое быстрое рабочее для вашего телефона; режим игры замеряет встроенный бенчмарк настоящей игры (Tomb Raider, GTA V, Source timedemo…) и может применить победителя к этой игре.",
+            e("Benchmark", "YurNBench runs short tests of settings combinations to find the fastest working one for your phone; game mode measures a real game's own benchmark (Tomb Raider, GTA V, Source timedemo…) and can apply the winner to that game.",
+                "YurNBench прогоняет короткие тесты сочетаний настроек и находит самое быстрое рабочее для вашего телефона; режим игры замеряет встроенный бенчмарк настоящей игры (Tomb Raider, GTA V, Source timedemo…) и может применить победителя к этой игре.",
                 "Бенчмарк"),
         )),
         GlossarySection("Controls & audio", "Управление и звук", listOf(

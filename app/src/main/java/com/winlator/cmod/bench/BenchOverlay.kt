@@ -43,7 +43,7 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
         isFocusable = false
         val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL else Build.HARDWARE
         val device = listOf(Build.MANUFACTURER, Build.MODEL).distinct().joinToString(" ")
-        info.addView(text("YurnBench", true))
+        info.addView(text("YurNBench", true))
         info.addView(text(listOf(device, "CPU  $soc", "GPU  ${gpu.ifBlank { "—" }}", runtime)
             .filter { it.isNotBlank() }.joinToString("\n")))
         stackLabel = text(stack)

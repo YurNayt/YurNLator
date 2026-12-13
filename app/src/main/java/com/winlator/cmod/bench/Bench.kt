@@ -25,15 +25,15 @@ private fun benchmarkDeviceLabel(): String {
 }
 
 /**
- * Bundle finder, stage 1 (hidden developer option): runs YurnBench in one container with every
+ * Bundle finder, stage 1 (hidden developer option): runs YurNBench in one container with every
  * chosen combination of GPU driver, DXVK and FEXCore / Box64, and keeps the results.
  *
  * Wine / Proton stays the container's for the whole series: changing it means another runtime and
  * prefix, so it's chosen once by picking the container.
  *
  * One run = a temporary shortcut (files/bench/run.desktop) whose settings override the container's
- * (driver, DXVK, emulator), pointing at YurnBench in the container's drive C:. The game screen in
- * bench mode watches YurnBench's heartbeat and result files and closes the session itself
+ * (driver, DXVK, emulator), pointing at YurNBench in the container's drive C:. The game screen in
+ * bench mode watches YurNBench's heartbeat and result files and closes the session itself
  * ([Watchdog]); back on the bundle finder tab, [onReturn] reads the outcome and starts the next run.
  * The whole series lives in files/bench/state.json, so it survives the app being closed between runs.
  */
@@ -70,7 +70,7 @@ data class Combo(
         "$layer · ${if (emulator == "FEXCore") "FEX" else "Box64"} $emulatorVersion" +
         (if (freqLabel.isNotEmpty()) " · $freqLabel" else "") +
         (if (presetLabel.isNotEmpty()) " · $presetLabel" else "") +
-        (if (sceneVersion > 0) " · YurnBench v$sceneVersion" else if (sceneRepeats > 0) " · ×$sceneRepeats" else "")
+        (if (sceneVersion > 0) " · YurNBench v$sceneVersion" else if (sceneRepeats > 0) " · ×$sceneRepeats" else "")
     /** Same bundle (for averaging repeated runs). */
     val key: String get() = listOf(api, driverId, if (dx12) vkd3d else dxvk, emulator, emulatorVersion).joinToString("|") +
         (if (wrapper.isNotEmpty()) "|w=$wrapper" else "") + (if (freq.isNotEmpty()) "|f=$freq" else "") +
@@ -84,7 +84,7 @@ data class Combo(
         .put("sceneRepeats", sceneRepeats).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("presetLabel", presetLabel).put("sceneVersion", sceneVersion)
 
     companion object {
-        const val SCENE_VERSION = 9
+        const val SCENE_VERSION = 10
         const val API11 = "d3d11"
         const val API12 = "d3d12"
         const val FREQ_SYSTEM = "-"
@@ -132,7 +132,7 @@ data class RunResult(
     val tempAfter: Float,
     /** The watchdog's per-phase clocks, cycles, GPU load and temperature ([Telemetry]); may be empty. */
     val telemetry: JSONObject = JSONObject(),
-    /** The YurnBench phase the run ended in (for a crash: where it happened). */
+    /** The YurNBench phase the run ended in (for a crash: where it happened). */
     val phase: String = "",
     /** Device identity is stored with the result so scores remain interpretable when compared later. */
     val device: String = benchmarkDeviceLabel(),
@@ -186,6 +186,9 @@ data class RunResult(
      * much), the multi-core CPU score adds a little. Same formula for every run, so only the
      * order matters.
      */
+    // DX11 uses one display scale across devices for the new synthetic benchmark.
+    private val scoreScale: Double get() = if (combo.sceneVersion >= 10 && combo.api == Combo.API11) 2.2 else 1.0
+
     val score: Int get() = if (!ok) 0 else scoreOf(gpuPower, mix.avg, gpuLowPower, mix.low1, cpuMt)
 
     val gpuLowPower: Double get() = gpu.gpuLow1
@@ -212,10 +215,10 @@ data class RunResult(
         .put("device", device).put("resolution", resolution)
         .put("telemetry", telemetry).put("phase", phase)
 
-    companion object {
-        private fun scoreOf(gpuAvg: Double, mixAvg: Double, gpuLow: Double, mixLow: Double, cpuMt: Double) =
-            (4 * gpuAvg + 4 * mixAvg + 2 * (gpuLow + mixLow) + cpuMt / 50.0).toInt()
+    private fun scoreOf(gpuAvg: Double, mixAvg: Double, gpuLow: Double, mixLow: Double, cpuMt: Double) =
+        ((4 * gpuAvg + 4 * mixAvg + 2 * (gpuLow + mixLow) + cpuMt / 50.0) * scoreScale).toInt()
 
+    companion object {
         fun from(o: JSONObject) = RunResult(
             Combo.from(o.optJSONObject("combo") ?: JSONObject()), o.optString("status"), o.optString("detail"),
             o.optString("adapter"), o.optDouble("cpuSt", 0.0), o.optDouble("cpuMt", 0.0),
@@ -232,7 +235,7 @@ data class RunResult(
 }
 
 /**
- * A game as the benchmark (instead of YurnBench): its shortcut, extra launch arguments (its
+ * A game as the benchmark (instead of YurNBench): its shortcut, extra launch arguments (its
  * built-in benchmark, e.g. "-benchmark"), seconds of warm-up after it starts rendering and of
  * measuring. Our HUD's counter measures it, so any game works.
  */
@@ -297,14 +300,14 @@ data class BenchState(
     val awaiting: Boolean,
     val results: List<RunResult>,
     val tempBefore: Float = 0f,
-    /** Confirmation series: longer phases (YurnBench --long), each bundle several times, cooling down in between. */
+    /** Confirmation series: longer phases (YurNBench --long), each bundle several times, cooling down in between. */
     val long: Boolean = false,
     /** Temperatures when the series started: the cooling target. */
     val baseBattery: Float = 0f,
     val baseCpu: Int = -1,
     /** Vulkan wrapper for the whole series (like Proton): "" = the container's. */
     val wrapper: String = "",
-    /** A game instead of YurnBench; null = YurnBench. */
+    /** A game instead of YurNBench; null = YurNBench. */
     val game: BenchGame? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().put("containerId", containerId).put("next", next).put("running", running)
@@ -422,7 +425,7 @@ object Bench {
         if (list.none { it.matches(proton, c) && it.emulator.isEmpty() == conflict.emulator.isEmpty() }) saveConflicts(context, list + conflict)
     }
 
-    /** The folder YurnBench runs from and writes into: the container's C:\yurnbench. */
+    /** The folder YurNBench runs from and writes into: the container's C:\yurnbench. */
     fun benchFolder(container: Container) = File(container.getRootDir(), ".wine/drive_c/$BENCH_DIR")
 
     /** Battery temperature in °C (always readable; the SoC sensors often aren't). */
@@ -442,7 +445,7 @@ object Bench {
         return out.joinToString(sep.toString())
     }
 
-    /** Copies YurnBench into the container and writes the run's shortcut. */
+    /** Copies YurNBench into the container and writes the run's shortcut. */
     private fun prepare(context: Context, container: Container, combo: Combo, long: Boolean, wrapper: String = ""): File {
         val folder = benchFolder(container).apply { mkdirs() }
         listOf("status.json", "result.json", "status.tmp", "result.tmp").forEach { File(folder, it).delete() }
@@ -478,7 +481,7 @@ object Bench {
         // The guest sees the active container's home as /home/xuser.
         val guestExe = "/home/xuser/.wine/drive_c/$BENCH_DIR/yurnbench.exe"
         val text = buildString {
-            append("[Desktop Entry]\nName=YurnBench\nExec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"$guestExe\"\nType=Application\n")
+            append("[Desktop Entry]\nName=YurNBench\nExec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"$guestExe\"\nType=Application\n")
             append("container_id:${container.id}\n\n[Extra Data]\n")
             extras.forEach { (k, v) -> append("$k=$v\n") }
         }
@@ -660,7 +663,7 @@ object Bench {
         activity.startActivity(Intent(activity, XServerDisplayActivity::class.java)
             .putExtra("container_id", container.id)
             .putExtra("shortcut_path", shortcut.path)
-            .putExtra("shortcut_name", if (s.game != null) "Benchmark · ${s.game.name}" else "YurnBench")
+            .putExtra("shortcut_name", if (s.game != null) "Benchmark · ${s.game.name}" else "YurNBench")
             .putExtra(EXTRA_BENCH, true).apply {
                 if (s.game == null) {
                     val translator = if (combo.emulator == "FEXCore") "FEXCore" else "Box64"
@@ -699,7 +702,7 @@ object Bench {
         val expectedRepeats = combo.sceneRepeats.coerceAtLeast(1)
         val validationError = when {
             result?.optBoolean("done") != true -> null
-            combo.sceneVersion > 0 && result.optInt("version") != combo.sceneVersion -> "Unexpected YurnBench scene version"
+            combo.sceneVersion > 0 && result.optInt("version") != combo.sceneVersion -> "Unexpected YurNBench scene version"
             actualRepeats != expectedRepeats -> "expected $expectedRepeats scene repeats, benchmark reported $actualRepeats"
             !gpu.hasValidTiming || gpu.gpuFps <= 0 || gpu.gpuLow1 <= 0 -> "No valid GPU phase timing"
             !mix.hasValidTiming -> "No valid mixed phase timing"
@@ -727,6 +730,7 @@ object Bench {
             (outcome?.optJSONObject("telemetry") ?: JSONObject()).also { t ->
                 outcome?.optJSONObject("root")?.let { t.put("root", it) }
                 if (actualRepeats > 0) t.put("gpu_reps", actualRepeats)
+                result?.optJSONObject("stages")?.let { t.put("stages", it) }
             }, outcome?.optString("phase").orEmpty(),
         )
         // A completed failure can depend on current device state or runtime settings. Only
@@ -744,7 +748,7 @@ object Bench {
     /**
      * A game run's result: the frames measured by the HUD as the CPU+GPU phase (a game loads both).
      * A game that ended by itself during the window (its benchmark quit) counts when 10 s or more
-     * were measured. Not recorded as a conflict: a game's failure says nothing about YurnBench runs.
+     * were measured. Not recorded as a conflict: a game's failure says nothing about YurNBench runs.
      */
     private fun gameRun(context: Context, s: BenchState, combo: Combo, outcome: JSONObject?): RunResult {
         val g = outcome?.optJSONObject("game")

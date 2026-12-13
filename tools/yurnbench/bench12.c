@@ -1,5 +1,5 @@
 /*
- * YurnBench, Direct3D 12 path (--dx12): the same scene and phases as the D3D11 path, through
+ * YurNBench, Direct3D 12 path (--dx12): the same scene and phases as the D3D11 path, through
  * D3D12 (VKD3D-Proton on Android). Included by bench.c; uses its window, timing, stats and HLSL.
  * Two frames in flight; GPU time per frame from D3D12 timestamp queries resolved to a readback
  * buffer and read once the frame's fence has passed.
@@ -29,6 +29,7 @@ static ID3D12QueryHeap *tsHeap;
 static ID3D12Resource *tsReadback;
 static UINT64 tsFreq = 0;
 static int tsPending[FRAMES], tsMeasured[FRAMES];
+static StageStats *tsStage[FRAMES];
 
 static int checkDevice12(void) {
     HRESULT hr = ID3D12Device_GetDeviceRemovedReason(d12);
@@ -225,11 +226,14 @@ static int waitSlot(int slot) {
         UINT64 b = t[slot * 2], e = t[slot * 2 + 1];
         D3D12_RANGE nw = {0, 0};
         ID3D12Resource_Unmap(tsReadback, 0, &nw);
-        if (tsMeasured[slot] && e > b) {
+        if (e > b) {
             double ms = (double)(e - b) * 1000.0 / (double)tsFreq;
             if (ms > 0 && ms < 2000) {
-                gpuMsSum += ms; gpuMsCount++;
-                if (gpuSceneN < 30000) gpuSceneMs[gpuSceneN++] = (float)ms;
+                recordGpuTime(tsStage[slot], ms);
+                if (tsMeasured[slot]) {
+                    gpuMsSum += ms; gpuMsCount++;
+                    if (gpuSceneN < 30000) gpuSceneMs[gpuSceneN++] = (float)ms;
+                }
             }
         }
         tsPending[slot] = 0;
@@ -312,6 +316,7 @@ static int frame12(int mode, double t, float sceneTime) {
     frameFence[slot] = fenceValue;
     tsMeasured[slot] = gpuMeasure;
     tsPending[slot] = !preview;
+    if (!preview) tsStage[slot] = atLevel(gpuStages, gpuLevel);
     return 1;
 }
 
@@ -321,6 +326,7 @@ static void drain12(void) {
 
 static Stats run12(int mix, double len, WorkerGroup *group) {
     phase = mix ? "mix" : "gpu";
+    gpuStages = stages[mix ? STAGE_MIX : STAGE_GPU];
     cpuLevel = 0;
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
@@ -335,24 +341,29 @@ static Stats run12(int mix, double len, WorkerGroup *group) {
         }
     }
     double start = now(), last = start, measureFrom = start + 9 * rampStepSeconds;
-    int n = 0, lastLevel = -1;
+    int n = 0;
+    CpuStage counter = { .stages = stages[STAGE_MIX] };
     while (1) {
         if (!pump()) break;
         double t = now();
         if (t >= measureFrom + len) break;
         gpuMeasure = t >= measureFrom;
         gpuLevel = loadLevel(t - start);
-        if (group && gpuLevel != lastLevel) {
-            cpuLevel = lastLevel = gpuLevel;
+        if (group && gpuLevel != counter.level) {
+            cpuLevel = gpuLevel;
+            changeCpuStage(&counter, group, cpuLevel, t);
             setWorkerLoad(group, cpuLevel);
         }
         if (!frame12(mix, t, (float)(t - start))) break;
         double t2 = now();
+        recordStageFrame(gpuLevel, t2 - last);
         if (gpuMeasure && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
         last = t2;
         phaseFrames++;
     }
-    double measuredSeconds = now() - measureFrom;
+    double endTime = now();
+    if (group) changeCpuStage(&counter, group, 0, endTime);
+    double measuredSeconds = endTime - measureFrom;
     drain12();
     gpuMeasure = 0;
     Stats st = stats(n, measuredSeconds);

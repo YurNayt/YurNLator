@@ -71,7 +71,7 @@ class RootShell private constructor(private val proc: java.lang.Process) {
 
 /**
  * Hardware CPU counters for the whole system through `simpleperf stat -a --interval 500`
- * (root). Each interval's cycles and instructions are added to the phase YurnBench is in.
+ * (root). Each interval's cycles and instructions are added to the phase YurNBench is in.
  */
 class PerfStat(private val phase: () -> String) {
     class Counts { var cycles = 0.0; var instructions = 0.0 }
