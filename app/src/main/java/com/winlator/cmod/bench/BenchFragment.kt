@@ -39,7 +39,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -182,10 +181,6 @@ private fun BenchScreen(
     val vkd3ds = remember { mutableStateListOf<String>() }
     var dx11 by remember { mutableStateOf(true) }
     var dx12 by remember { mutableStateOf(false) }
-    var repeatInput by remember { mutableStateOf("") }
-    val repeatCounts = if (repeatInput.isBlank()) listOf(1) else
-        repeatInput.split(',').mapNotNull { it.trim().toIntOrNull()?.takeIf { count -> count in 1..24 } }
-    val validRepeats = repeatInput.isBlank() || repeatCounts.size == repeatInput.count { it == ',' } + 1
     var fexPreset by remember(container?.id) { mutableStateOf("") }
     var boxPreset by remember(container?.id) { mutableStateOf("") }
     val arm64 = container?.wineVersion.orEmpty().contains("arm64ec", true)
@@ -274,7 +269,7 @@ private fun BenchScreen(
 
         if (s != null && (s.running || s.results.isNotEmpty())) {
             item { Progress(s, cooling.value, stop, reset) }
-            if (!s.running && !s.long && s.results.any { it.ok }) item {
+            if (!s.running && !s.long && Bench.confirmation(s).isNotEmpty()) item {
                 Section(uiStr(R.string.l_bench_confirm_the_best)) {
                     Text(uiStr(if (s.game != null) R.string.l_bench_runs_every_working_bundle_3_times else R.string.l_bench_confirm_api, Bench.confirmation(s).size * (if (s.game != null) 4 else 5) / 2),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -286,13 +281,13 @@ private fun BenchScreen(
                 if (runs.isEmpty()) return@forEach
                 val groups = Bench.aggregate(runs).sortedBy { it.combo.sceneRepeats }
                 val bestByRepeat = groups.filter { it.ok.isNotEmpty() }
-                    .groupBy { it.combo.sceneRepeats }.mapValues { (_, bundles) -> bundles.first() }
+                    .groupBy { it.combo.sceneVersion to it.combo.sceneRepeats }.mapValues { (_, bundles) -> bundles.first() }
                 item { Text(title + if (s.long) uiStr(R.string.l_bench_confirmation_1_s_runs_each, groups.firstOrNull()?.runs?.size ?: 0) else "",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
                 items(groups.size) { i ->
                     val g = groups[i]
                     val shown = g.ok.maxByOrNull { it.score } ?: g.runs.last()
-                    val bestGroup = bestByRepeat[g.combo.sceneRepeats]
+                    val bestGroup = bestByRepeat[g.combo.sceneVersion to g.combo.sceneRepeats]
                     val tie = bestGroup != null && g.ok.isNotEmpty() && Bench.tie(g, bestGroup)
                     ResultCard(shown, g.combo.key == bestGroup?.combo?.key, if (g.runs.size > 1) g else null, tie, s.game != null) {
                         val game = s.game
@@ -489,20 +484,6 @@ private fun BenchScreen(
                     }
                 }
             }
-            if (!gameMode) item {
-                Section(uiStr(R.string.l_bench_scene_repeats)) {
-                    OutlinedTextField(
-                        value = repeatInput,
-                        onValueChange = { repeatInput = it.take(96) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(uiStr(R.string.l_bench_scene_repeats_input)) },
-                        placeholder = { Text(uiStr(R.string.l_bench_scene_repeats_default)) },
-                        isError = !validRepeats,
-                        supportingText = { Text(uiStr(R.string.l_bench_scene_repeats_hint)) },
-                    )
-                }
-            }
             if (emus.isNotEmpty()) item {
                 Section(uiStr(R.string.l_bench_translator_presets)) {
                     val inherited = mapOf("" to uiStr(R.string.l_bench_container_preset))
@@ -526,17 +507,18 @@ private fun BenchScreen(
                 } else emptyList()) + (if (dx12) drivers.flatMap { d ->
                     vkd3ds.flatMap { v -> emus.map { e -> Combo(d, label(d), currentDxvk.ifEmpty { dxvks.firstOrNull().orEmpty() }, e.first, e.second, Combo.API12, v) } }
                 } else emptyList())
-                val measured = if (gameMode) listOf(0) else repeatCounts.distinct().sorted()
-                val configured = measured.flatMap { count ->
-                    base.map { combo ->
-                        val fex = fexPreset.takeIf { arm64 }.orEmpty()
-                        val box = boxPreset.takeIf { combo.emulator == "Box64" }.orEmpty()
-                        val presetLabel = listOfNotNull(
-                            fexPresets[fex]?.let { "FEX $it" },
-                            boxPresets[box]?.let { (if (arm64) "WOWBox64 " else "Box64 ") + it },
-                        ).joinToString(" · ")
-                        combo.copy(sceneRepeats = count, fexPreset = fex, boxPreset = box, presetLabel = presetLabel)
-                    }
+                val configured = base.map { combo ->
+                    val fex = fexPreset.takeIf { arm64 }.orEmpty()
+                    val box = boxPreset.takeIf { combo.emulator == "Box64" }.orEmpty()
+                    val presetLabel = listOfNotNull(
+                        fexPresets[fex]?.let { "FEX $it" },
+                        boxPresets[box]?.let { (if (arm64) "WOWBox64 " else "Box64 ") + it },
+                    ).joinToString(" · ")
+                    combo.copy(
+                        sceneRepeats = if (gameMode) 0 else 1,
+                        sceneVersion = if (gameMode) 0 else Combo.SCENE_VERSION,
+                        fexPreset = fex, boxPreset = box, presetLabel = presetLabel,
+                    )
                 }
                 val withWrappers = ws.flatMap { w ->
                     configured.map { it.copy(wrapper = w, wrapperLabel = if (w.isEmpty()) "" else wrapperNames[w] ?: w) }
@@ -556,7 +538,7 @@ private fun BenchScreen(
                     uiStr(R.string.l_bench_about_min, minutes) + if (combos.size - known > 24) uiStr(R.string.l_bench_large_series) else "",
                     style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
-                Button(enabled = combos.isNotEmpty() && s?.running != true && container != null && (if (gameMode) game != null else validRepeats), onClick = {
+                Button(enabled = combos.isNotEmpty() && s?.running != true && container != null && (!gameMode || game != null), onClick = {
                     start(container!!.id, combos, false, "", game)
                 }) { Text(uiStr(R.string.l_bench_start)) }
             }

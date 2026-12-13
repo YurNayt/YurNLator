@@ -28,7 +28,7 @@ static float *mixMapped[FRAMES];
 static ID3D12QueryHeap *tsHeap;
 static ID3D12Resource *tsReadback;
 static UINT64 tsFreq = 0;
-static int tsPending[FRAMES], tsReps[FRAMES], tsMeasured[FRAMES];
+static int tsPending[FRAMES], tsMeasured[FRAMES];
 
 static int checkDevice12(void) {
     HRESULT hr = ID3D12Device_GetDeviceRemovedReason(d12);
@@ -136,7 +136,7 @@ static int init12(HWND hwnd) {
     fenceEvent = CreateEventA(NULL, FALSE, FALSE, NULL);
     if (!fenceEvent) return fail("CreateEvent(fence)", HRESULT_FROM_WIN32(GetLastError()));
 
-    /* Root signature: 4 root constants at b0 (time, iterations), the input assembler for particles. */
+    /* Root signature: 4 root constants at b0 (time, detail, padding), the input assembler for particles. */
     D3D12_ROOT_PARAMETER rp;
     memset(&rp, 0, sizeof rp);
     rp.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
@@ -166,7 +166,7 @@ static int init12(HWND hwnd) {
     for (int i = 0; i < GPU_PARTICLES; i++) {
         x = x * 1664525u + 1013904223u; p[i * 4 + 0] = ((x >> 8) & 0xffff) / 32768.f - 1.f;
         x = x * 1664525u + 1013904223u; p[i * 4 + 1] = ((x >> 8) & 0xffff) / 32768.f - 1.f;
-        p[i * 4 + 2] = 0.02f + (i % 9) * 0.008f;
+        p[i * 4 + 2] = 0.003f + (i % 9) * 0.0011f;
         p[i * 4 + 3] = (i % 97) / 97.f;
     }
     ID3D12Resource_Unmap(inst12Gpu, 0, NULL);
@@ -228,9 +228,8 @@ static int waitSlot(int slot) {
         if (tsMeasured[slot] && e > b) {
             double ms = (double)(e - b) * 1000.0 / (double)tsFreq;
             if (ms > 0 && ms < 2000) {
-                double sceneMs = ms / tsReps[slot];
-                gpuMsSum += sceneMs; gpuMsCount++;
-                if (gpuSceneN < 30000) gpuSceneMs[gpuSceneN++] = (float)sceneMs;
+                gpuMsSum += ms; gpuMsCount++;
+                if (gpuSceneN < 30000) gpuSceneMs[gpuSceneN++] = (float)ms;
             }
         }
         tsPending[slot] = 0;
@@ -238,13 +237,11 @@ static int waitSlot(int slot) {
     return 1;
 }
 
-static void drawScene12(float t, float iters, ID3D12Resource *instBuf, int count, int full) {
-    float c[4] = { t, iters, 0, 0 };
+static void drawScene12(float t, float detail, ID3D12Resource *instBuf, int count) {
+    float c[4] = { t, detail, 0, 0 };
     ID3D12GraphicsCommandList_SetGraphicsRoot32BitConstants(list, 0, 4, c, 0);
-    if (full) {
-        ID3D12GraphicsCommandList_SetPipelineState(list, psoFull);
-        ID3D12GraphicsCommandList_DrawInstanced(list, 3, 1, 0, 0);
-    }
+    ID3D12GraphicsCommandList_SetPipelineState(list, psoFull);
+    ID3D12GraphicsCommandList_DrawInstanced(list, 3, 1, 0, 0);
     D3D12_VERTEX_BUFFER_VIEW vb;
     vb.BufferLocation = ID3D12Resource_GetGPUVirtualAddress(instBuf);
     vb.SizeInBytes = sizeof(float) * 4 * count;
@@ -254,8 +251,8 @@ static void drawScene12(float t, float iters, ID3D12Resource *instBuf, int count
     ID3D12GraphicsCommandList_DrawInstanced(list, 6, count, 0, 0);
 }
 
-/* One frame: [scene] × reps (gpu) or the particle simulation's frame (mix). */
-static int frame12(int mix, double t) {
+/* Render one scene, using simulated particles in the mixed phase. */
+static int frame12(int mix, double t, float sceneTime) {
     int slot = IDXGISwapChain3_GetCurrentBackBufferIndex(swap3);
     if (!waitSlot(slot)) return 0;
     if (mix) {
@@ -272,7 +269,7 @@ static int frame12(int mix, double t) {
             s[1] += s[3] * dt;
             if (s[0] < -1 || s[0] > 1) s[2] = -s[2];
             if (s[1] < -1 || s[1] > 1) s[3] = -s[3];
-            o[i * 4] = s[0]; o[i * 4 + 1] = s[1]; o[i * 4 + 2] = 0.008f; o[i * 4 + 3] = (i % 89) / 89.f;
+            o[i * 4] = s[0]; o[i * 4 + 1] = s[1]; o[i * 4 + 2] = 0.006f; o[i * 4 + 3] = (i % 89) / 89.f;
         }
     }
     HRESULT hr = ID3D12CommandAllocator_Reset(alloc[slot]);
@@ -293,16 +290,8 @@ static int frame12(int mix, double t) {
     float black[4] = { 0, 0, 0, 1 };
     ID3D12GraphicsCommandList_ClearRenderTargetView(list, h, black, 0, NULL);
     ID3D12GraphicsCommandList_EndQuery(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2);
-    if (mix) {
-        drawScene12((float)t, 12.f, inst12Mix[slot], MIX_PARTICLES, 1);
-        tsReps[slot] = 1;
-    } else {
-        for (int r = 0; r < reps; r++) {
-            drawScene12((float)t + r, 64.f, inst12Gpu, GPU_PARTICLES, 1);
-            drawScene12((float)t * 0.5f + r, 24.f, inst12Gpu, GPU_PARTICLES / 2, 1);
-        }
-        tsReps[slot] = reps;
-    }
+    if (mix) drawScene12(sceneTime, 0.0f, inst12Mix[slot], MIX_PARTICLES);
+    else drawScene12(sceneTime, 1.0f, inst12Gpu, GPU_PARTICLES);
     ID3D12GraphicsCommandList_EndQuery(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2 + 1);
     ID3D12GraphicsCommandList_ResolveQueryData(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2, 2, tsReadback,
                                               sizeof(UINT64) * slot * 2);
@@ -328,7 +317,6 @@ static Stats run12(int mix, double warm, double len) {
     phase = heating ? "heat" : mix ? "mix" : "gpu";
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
-    reps = mix ? 1 : fixedReps;
     if (mix && !sim) {
         sim = (float *)malloc(sizeof(float) * 4 * MIX_PARTICLES);
         if (!sim) { fail("Allocate mixed particles", E_OUTOFMEMORY); return (Stats){0}; }
@@ -346,7 +334,7 @@ static Stats run12(int mix, double warm, double len) {
         double t = now();
         if (t - start > warm + len) break;
         gpuMeasure = t >= measureFrom;
-        if (!frame12(mix, t)) break;
+        if (!frame12(mix, t, (float)(t - start))) break;
         double t2 = now();
         if (t2 >= measureFrom && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
         last = t2;
@@ -359,7 +347,6 @@ static Stats run12(int mix, double warm, double len) {
     st.gpuSamples = gpuMsCount;
     st.gpuMs = gpuMsCount ? gpuMsSum / gpuMsCount : 0;
     st.gpuLow1 = mix ? 0 : sceneLow1();
-    st.reps = mix ? 1 : reps;
-    reps = 1;
+    st.reps = 1;
     return st;
 }

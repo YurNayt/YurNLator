@@ -1339,10 +1339,6 @@
     <string name="l_gpu_custom_name">Custom GPU name</string>
     <string name="l_cpu_translator">CPU Translator</string>
     <string name="l_cross86_experimental">Cross86 (experimental)</string>
-    <string name="l_bench_scene_repeats">Scene repeats per frame</string>
-    <string name="l_bench_scene_repeats_input">Repeats per frame</string>
-    <string name="l_bench_scene_repeats_default">1</string>
-    <string name="l_bench_scene_repeats_hint">The standard test uses 1 repeat. Enter 1–24 or a list such as 1, 20 for diagnostics.</string>
     <string name="l_bench_translator_presets">CPU translator presets</string>
     <string name="l_bench_container_preset">From container or shortcut</string>
     <string name="l_bench_fex_preset">FEXCore preset</string>
