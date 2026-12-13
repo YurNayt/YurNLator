@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -38,12 +39,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -267,19 +268,15 @@ private fun ContainerCard(
                         )
                     }
                     container.updateLabel?.takeIf { container.configurationValid }?.let { newer ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(uiStr(R.string.l_ctr_update_available_1_s, newer),
-                                modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val runtimeId = container.updateRuntimeId
-                            if (runtimeId != null) TextButton(
-                                onClick = { callbacks.onUpdateWine(container.id, runtimeId) },
-                                enabled = !container.updatingRuntime
-                            ) {
-                                if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                else Text(uiStr(R.string.l_rt_update), maxLines = 1)
-                            }
+                        val runtimeId = container.updateRuntimeId
+                        if (runtimeId != null) IconButton(
+                            onClick = { callbacks.onUpdateWine(container.id, runtimeId) },
+                            enabled = !container.updatingRuntime,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Outlined.SystemUpdate, uiStr(R.string.l_ctr_update_available_1_s, newer),
+                                tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -303,7 +300,7 @@ private fun ContainerCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = if (compact) 2.dp else 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -326,7 +323,15 @@ private fun ContainerIconAction(
     label: String,
     onClick: () -> Unit
 ) {
-    IconButton(onClick = onClick) {
-        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(40.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, label, modifier = Modifier.size(22.dp))
+        }
     }
 }

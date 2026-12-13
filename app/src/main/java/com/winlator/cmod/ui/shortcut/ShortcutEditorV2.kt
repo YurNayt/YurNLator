@@ -891,7 +891,7 @@ private fun ShortcutCategoryV2(
                 val currentLabel = environmentLabel(s.container)
                 if (containers.size > 1) {
                     val labels = containers.associate { it.id to environmentLabel(it) }
-                    SettingChoice("Environment", currentLabel, labels.values.toList()) { selected ->
+                    SettingChoice("Environment", currentLabel, labels.values.toList(), showHelp = false) { selected ->
                         labels.entries.firstOrNull { it.value == selected }?.key?.let(changeContainer)
                     }
                 } else {

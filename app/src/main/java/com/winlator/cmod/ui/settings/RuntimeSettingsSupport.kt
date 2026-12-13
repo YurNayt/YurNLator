@@ -53,12 +53,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -561,6 +563,7 @@ internal fun SettingChoiceRow(
     selected: String,
     supportingText: String? = null,
     expanded: Boolean = false,
+    showHelp: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
@@ -590,9 +593,11 @@ internal fun SettingChoiceRow(
                     )
                 }
             }
-            GlossaryHelpIcon(label)
-            // Kept away from the arrow: taps meant for the list often hit "?".
-            Spacer(Modifier.width(26.dp))
+            if (showHelp) {
+                GlossaryHelpIcon(label)
+                // Kept away from the arrow: taps meant for the list often hit "?".
+                Spacer(Modifier.width(26.dp))
+            } else Spacer(Modifier.width(12.dp))
             Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null)
         }
     }
@@ -606,6 +611,7 @@ internal fun SettingChoice(
     supportingText: String? = null,
     inline: Boolean? = null,
     inlineOptionBorder: BorderStroke? = null,
+    showHelp: Boolean = true,
     onSelected: (String) -> Unit
 ) {
     val displayLabel = settingFieldLabel(label)
@@ -615,7 +621,7 @@ internal fun SettingChoice(
     var expanded by remember(label, expandsInline) { mutableStateOf(false) }
     val options = displayEntries.map { ChoiceOption(it, settingDisplayLabel(it)) }
     Column(Modifier.fillMaxWidth()) {
-        SettingChoiceRow(label, displaySelected, supportingText, expanded = expandsInline && expanded) {
+        SettingChoiceRow(label, displaySelected, supportingText, expanded = expandsInline && expanded, showHelp = showHelp) {
             expanded = !expandsInline || !expanded
         }
         if (expandsInline) {
@@ -746,14 +752,13 @@ internal fun SettingWineRuntimeChoice(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (update != null) {
-                        Text(
-                            uiStr(R.string.l_rt_update_available_1_s, update.label),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                }
+                if (update != null) IconButton(
+                    onClick = { if (update.installed) onSelected(update.id) else onInstall(update) },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Outlined.SystemUpdate, uiStr(R.string.l_rt_update_available_1_s, update.label),
+                        tint = MaterialTheme.colorScheme.primary)
                 }
                 GlossaryHelpIcon(label)
                 // Kept away from the arrow: taps meant for the list often hit "?".

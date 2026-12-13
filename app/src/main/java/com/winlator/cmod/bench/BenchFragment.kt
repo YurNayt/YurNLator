@@ -436,20 +436,7 @@ private fun BenchScreen(
                         }
                     })
                 }
-                if (freqOptions.size > 1) {
-                    Text(uiStr(R.string.l_frq_bench_hint), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectionFilterChip(selected = freqs.isEmpty(), onClick = { freqs.clear() }, label = { Text(uiStr(R.string.l_frq_bench_off)) })
-                        SelectionFilterChip(selected = freqs.size == freqOptions.size, onClick = {
-                            freqs.clear(); freqs.addAll(freqOptions.map { it.first })
-                        }, label = { Text(uiStr(R.string.l_frq_bench_all)) })
-                        freqOptions.forEach { (code, label) ->
-                            SelectionFilterChip(selected = code in freqs,
-                                onClick = { if (code in freqs) freqs.remove(code) else freqs.add(code) }, label = { Text(label) })
-                        }
-                    }
-                } else if (rootState != com.winlator.cmod.perf.RootManager.RootState.UNAVAILABLE &&
+                if (freqOptions.size <= 1 && rootState != com.winlator.cmod.perf.RootManager.RootState.UNAVAILABLE &&
                     rootState != com.winlator.cmod.perf.RootManager.RootState.GRANTED) {
                     TextButton(onClick = { scope.launch { com.winlator.cmod.perf.RootManager.requestGrant(); rootTick++ } }) {
                         Text(uiStr(R.string.l_qm_grant_root))
