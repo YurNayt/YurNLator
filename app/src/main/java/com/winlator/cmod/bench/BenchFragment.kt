@@ -181,11 +181,10 @@ private data class Choices(
     val vkd3d: List<String> = emptyList(),
 )
 
-@Composable
 private fun translatorLabelForUi(id: String, version: String): String = when (id) {
     "FEXCore" -> "FEX $version"
     "Box64" -> "Box64 $version"
-    Cross86Runtime.EMULATOR -> uiStr(R.string.l_cross86_experimental, version)
+    Cross86Runtime.EMULATOR -> "Cross86 $version (experimental)"
     else -> "$id $version"
 }
 
@@ -504,7 +503,8 @@ private fun BenchScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ch.emulators.forEach { e ->
                             SelectionFilterChip(selected = e in emus, onClick = { toggleSelection(emus, e, aioMode) },
-                                label = { Text(translatorLabelForUi(e.first, e.second)) })
+                                label = { Text(if (e.first == Cross86Runtime.EMULATOR) uiStr(R.string.l_cross86_experimental, e.second)
+                                    else translatorLabelForUi(e.first, e.second)) })
                         }
                     }
                 }
