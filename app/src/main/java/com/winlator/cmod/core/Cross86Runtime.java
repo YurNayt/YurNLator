@@ -15,9 +15,10 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
 public final class Cross86Runtime {
     public static final String EMULATOR = "Cross86";
+    public static final String REVISION = "5d259ea1";
     public static final String WOW64_DLL = "cross86-wow64.dll";
 
-    private static final String ASSET = "cross86/cross86-5d259ea1.tzst";
+    private static final String ASSET = "cross86/cross86-" + REVISION + ".tzst";
     private static final String ARM64EC_DLL = "cross86-arm64ec.dll";
     private static final String CACHE_SERVICE = "cross86-cache-service.exe";
     // The bundled Proton resolves this exact name for its 64-bit emulator.

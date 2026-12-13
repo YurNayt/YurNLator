@@ -159,6 +159,8 @@ object GpuProfileManager {
                 else -> DefaultVersion.WRAPPER_ADRENO
             }
         }
-        GpuProfile.MALI, GpuProfile.UNIVERSAL -> DefaultVersion.WRAPPER
+        GpuProfile.MALI -> if (com.winlator.cmod.contents.AutoMaliDriver.supported(context))
+            com.winlator.cmod.contents.AutoMaliDriver.ID else DefaultVersion.WRAPPER
+        GpuProfile.UNIVERSAL -> DefaultVersion.WRAPPER
     }
 }

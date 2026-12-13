@@ -1,0 +1,2 @@
+62c2b3f98ca987d5ab50b6f01e2d2c1c5b3ee995fe93666aa5da9415f65c3348  libvulkan_panfrost.so
+7e2e9987bbebefb06f52b2570e61e6208503d4d3a10a395b97aea9b6e1fad9e4  Mesa-PanVK-Android-v26.3.1-795ca7ff-adrenotools.zip

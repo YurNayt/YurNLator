@@ -287,6 +287,10 @@ internal suspend fun loadSettingsCatalog(
     val adreno = AdrenotoolsManager(context)
     val rendererDrivers = linkedMapOf("system" to "System")
     val driverOptions = linkedMapOf<String, DriverOption>()
+    if (com.winlator.cmod.contents.AutoMaliDriver.supported(context)) {
+        val id = com.winlator.cmod.contents.AutoMaliDriver.ID
+        driverOptions[id] = DriverOption(id, context.getString(R.string.l_gpu_driver_auto_mali), true)
+    }
 
     context.resources.getStringArray(R.array.wrapper_graphics_driver_version_entries).forEach { version ->
         if (version.equals("System", ignoreCase = true) || GPUInformation.isDriverSupported(version, context)) {
@@ -700,7 +704,7 @@ internal fun arm64TranslatorChoiceId(emulator: String, wineVersion: String): Str
 internal fun SettingArm64Translator(wineVersion: String, emulator: String, onSelected: (String) -> Unit) {
     val supported = Cross86Runtime.supported(wineVersion)
     val entries = linkedMapOf("FEXCore" to "FEXCore", "WOWBox64" to "WOWBox64")
-    if (supported) entries[Cross86Runtime.EMULATOR] = uiStr(R.string.l_cross86_experimental)
+    if (supported) entries[Cross86Runtime.EMULATOR] = uiStr(R.string.l_cross86_experimental, Cross86Runtime.REVISION)
     val label = if (supported) uiStr(R.string.l_cpu_translator) else "32-bit Emulator"
     SettingMappedChoice(label, arm64TranslatorChoiceId(emulator, wineVersion), entries, onSelectedId = onSelected)
 }

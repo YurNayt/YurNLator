@@ -1338,7 +1338,10 @@
     <string name="l_video_memory_gb">%1$s ГБ</string>
     <string name="l_gpu_custom_name">Своё имя GPU</string>
     <string name="l_cpu_translator">Транслятор CPU</string>
-    <string name="l_cross86_experimental">Cross86 (экспериментально)</string>
+    <string name="l_cross86_experimental">Cross86 %1$s (экспериментально)</string>
+    <string name="l_bench_aio_details">Вращающийся куб · тест на 30 секунд. Использует драйвер и CPU-транслятор выбранного контейнера.</string>
+    <string name="l_bench_aio_launch_failed">Не удалось запустить AIO Graphics Test.</string>
+    <string name="l_gpu_driver_auto_mali">Автоматически (Mali)</string>
     <string name="l_bench_translator_presets">Пресеты трансляторов CPU</string>
     <string name="l_bench_container_preset">Из контейнера или ярлыка</string>
     <string name="l_bench_fex_preset">Пресет FEXCore</string>

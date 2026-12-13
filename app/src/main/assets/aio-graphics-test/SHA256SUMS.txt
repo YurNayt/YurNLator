@@ -1,0 +1,2 @@
+926b9fd2bfae67ec148621a8dfed2e09cd59fa8a0153608f2e3583385bf4b3c8  AIO-Graphics-Test-32bit.exe
+7f005809a453916c77673f21d0ea709b0ef5a35a8631c072b3713fd4073c7c7e  AIO-Graphics-Test-64bit.exe

@@ -1338,7 +1338,10 @@
     <string name="l_video_memory_gb">%1$s GB</string>
     <string name="l_gpu_custom_name">Custom GPU name</string>
     <string name="l_cpu_translator">CPU Translator</string>
-    <string name="l_cross86_experimental">Cross86 (experimental)</string>
+    <string name="l_cross86_experimental">Cross86 %1$s (experimental)</string>
+    <string name="l_bench_aio_details">Rotating cube · 30-second test. Uses the selected container’s graphics driver and CPU translator.</string>
+    <string name="l_bench_aio_launch_failed">Could not start AIO Graphics Test.</string>
+    <string name="l_gpu_driver_auto_mali">Automatic (Mali)</string>
     <string name="l_bench_translator_presets">CPU translator presets</string>
     <string name="l_bench_container_preset">From container or shortcut</string>
     <string name="l_bench_fex_preset">FEXCore preset</string>

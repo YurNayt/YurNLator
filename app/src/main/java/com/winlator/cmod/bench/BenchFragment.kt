@@ -335,6 +335,9 @@ private fun BenchScreen(
             }
         }
         item {
+            AioGraphicsTestSection(container)
+        }
+        item {
             Section(uiStr(R.string.l_bench_what_to_run)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SelectionFilterChip(selected = !gameMode, onClick = { gameMode = false }, label = { Text("YurNBench") })
@@ -562,6 +565,44 @@ private fun BenchScreen(
         item { TestLogSection() }
         item { HistorySection() }
     }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AioGraphicsTestSection(container: Container?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var dx12 by remember { mutableStateOf(false) }
+    var x64 by remember { mutableStateOf(true) }
+    var preparing by remember { mutableStateOf(false) }
+    Section(AioGraphicsTest.TITLE) {
+        Text(uiStr(R.string.l_bench_aio_details), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SelectionFilterChip(selected = !dx12, onClick = { dx12 = false }, label = { Text("DX11") })
+            SelectionFilterChip(selected = dx12, onClick = { dx12 = true }, label = { Text("DX12") })
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SelectionFilterChip(selected = x64, onClick = { x64 = true }, label = { Text("x64") })
+            SelectionFilterChip(selected = !x64, onClick = { x64 = false }, label = { Text("x86") })
+        }
+        OutlinedButton(enabled = container != null && !preparing, onClick = {
+            val selected = container ?: return@OutlinedButton
+            val useDx12 = dx12
+            val useX64 = x64
+            preparing = true
+            scope.launch {
+                val prepared = withContext(Dispatchers.IO) {
+                    runCatching { AioGraphicsTest.prepare(context, selected, useDx12, useX64) }
+                }
+                preparing = false
+                prepared.mapCatching { context.startActivity(it) }.onFailure {
+                    android.util.Log.w("AioGraphicsTest", "Failed to start the cube test", it)
+                    Toast.makeText(context, uiStr(R.string.l_bench_aio_launch_failed), Toast.LENGTH_LONG).show()
+                }
+            }
+        }) { Text(uiStr(R.string.l_bench_start)) }
     }
 }
 

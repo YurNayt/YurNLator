@@ -576,14 +576,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // A bundled Turnip no longer in the APK -> the current one; a newly bundled one is unpacked now
         // (the renderer, Wayland and the game all read the driver from here).
         String driverId = this.graphicsDriverConfig.get("version");
-        if (driverId != null && !driverId.isEmpty() && !"System".equalsIgnoreCase(driverId)) {
+        boolean autoMali = com.winlator.cmod.contents.AutoMaliDriver.ID.equals(driverId);
+        if (!autoMali && driverId != null && !driverId.isEmpty() && !"System".equalsIgnoreCase(driverId)) {
             com.winlator.cmod.contents.AdrenotoolsManager atm = new com.winlator.cmod.contents.AdrenotoolsManager(this);
             String resolved = atm.resolveBundled(driverId);
             if (atm.isFromResources(resolved)) atm.extractDriverFromResources(resolved);
             this.graphicsDriverConfig.put("version", resolved);
         }
         surfaceFormat = isSyntheticBenchmark() ? (waylandMode ? "rgba8" : "bgra8")
-                : RendererSetup.surfaceFormat(this, container, shortcut, this.graphicsDriverConfig.get("version"), waylandMode);
+                : RendererSetup.surfaceFormat(this, container, shortcut,
+                        autoMali ? "System" : this.graphicsDriverConfig.get("version"), waylandMode);
         this.dxwrapperConfig = DXVKConfigDialog.parseConfig(dxwrapperConfig);
 
         if (!wineInfo.isWin64()) {
@@ -955,6 +957,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     /** Graphics settings, driver and runtime files of the launch: session/GraphicsSetup. */
     private void extractGraphicsDriverFiles() {
+        if (com.winlator.cmod.contents.AutoMaliDriver.ID.equals(graphicsDriverConfig.get("version"))) {
+            String resolved = com.winlator.cmod.contents.AutoMaliDriver.resolve(this);
+            graphicsDriverConfig.put("version", resolved);
+            if (debugDialog != null) debugDialog.call("[YurNLator] Mali automatic GPU driver: " + resolved);
+        }
         com.winlator.cmod.session.GraphicsSetup.prepare(this, preferences, imageFs, envVars, container, graphicsDriver,
                 graphicsDriverConfig, dxwrapper, dxwrapperConfig, vkbasaltConfig, firstTimeBoot, waylandMode,
                 wineInfo.path, xServer.getSurfaceFormat() == Drawable.HAL_PIXEL_FORMAT_RGBA_8888,
