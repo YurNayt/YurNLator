@@ -10,6 +10,7 @@ import android.util.Log
 import com.winlator.cmod.XServerDisplayActivity
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.uiStr
@@ -67,7 +68,7 @@ data class Combo(
     /** DXVK for DX11 runs, VKD3D for DX12 runs: the translation layer the run compares. */
     val layer: String get() = if (dx12) "VKD3D $vkd3d" else "DXVK $dxvk"
     val label: String get() = "$driverLabel · " + (if (wrapperLabel.isNotEmpty()) "$wrapperLabel · " else "") +
-        "$layer · ${if (emulator == "FEXCore") "FEX" else "Box64"} $emulatorVersion" +
+        "$layer · ${translatorLabel(emulator, emulatorVersion)}" +
         (if (freqLabel.isNotEmpty()) " · $freqLabel" else "") +
         (if (presetLabel.isNotEmpty()) " · $presetLabel" else "") +
         (if (sceneVersion > 0) " · YurNBench v$sceneVersion" else if (sceneRepeats > 0) " · ×$sceneRepeats" else "")
@@ -271,6 +272,21 @@ data class BenchGame(
     }
 }
 
+private fun translatorLabel(emulator: String, version: String): String = when (emulator) {
+    "FEXCore" -> "FEX $version"
+    "Box64" -> "Box64 $version"
+    Cross86Runtime.EMULATOR -> "Cross86 $version (experimental)"
+    else -> "$emulator $version"
+}
+
+private fun putEmulator(extras: MutableMap<String, String>, combo: Combo) {
+    extras["emulator"] = combo.emulator
+    when (combo.emulator) {
+        "FEXCore" -> extras["fexcoreVersion"] = combo.emulatorVersion
+        "Box64" -> extras["box64Version"] = combo.emulatorVersion
+    }
+}
+
 /**
  * A game's own benchmark started from the command line (no taps in its menu). Arguments as the
  * Phoronix Test Suite runs them (Tomb Raider's checked in YurNLator). [untilEnd]: the benchmark
@@ -363,7 +379,7 @@ data class Conflict(
         if (api == Combo.API12) "DX12" else null,
         driver.takeIf { it.isNotEmpty() },
         if (api == Combo.API12) vkd3d.takeIf { it.isNotEmpty() }?.let { "VKD3D $it" } else dxvk.takeIf { it.isNotEmpty() }?.let { "DXVK $it" },
-        emulator.takeIf { it.isNotEmpty() }?.let { (if (it == "FEXCore") "FEX " else "Box64 ") + emulatorVersion },
+        emulator.takeIf { it.isNotEmpty() }?.let { translatorLabel(it, emulatorVersion) },
     ).joinToString(" · ") + if (emulator.isEmpty()) " (any FEX / Box64)" else ""
 
     fun toJson(): JSONObject = JSONObject().put("proton", proton).put("driver", driver).put("dxvk", dxvk)
@@ -484,8 +500,8 @@ object Bench {
             // size): the picture fills the display as a game would, and scores stay comparable.
             "screenSize" to "1920x1080",
             "emulator" to combo.emulator,
-            if (combo.emulator == "FEXCore") "fexcoreVersion" to combo.emulatorVersion else "box64Version" to combo.emulatorVersion,
         )
+        putEmulator(extras, combo)
         if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
         if (combo.boxPreset.isNotEmpty()) extras["box64Preset"] = combo.boxPreset
         putFreq(extras, combo)
@@ -502,9 +518,9 @@ object Bench {
 
     /**
      * The run's shortcut for a game: the game's own .desktop with the bundle's driver / wrapper /
-     * DXVK / emulator over its settings, the benchmark arguments after its own, and our HUD on
-     * (it measures the frames). Written as text: Shortcut.putExtra("hudMode") would change the
-     * container's HUD too.
+     * DXVK / emulator over its settings and benchmark arguments after its own. Timed games use our
+     * HUD to measure frames; the AIO cube is a normal open app with HUD disabled. Written as text:
+     * Shortcut.putExtra("hudMode") would change the container's HUD too.
      */
     private fun prepareGame(context: Context, container: Container, combo: Combo, game: BenchGame, wrapper: String): File {
         val entry = ArrayList<String>()
@@ -516,7 +532,7 @@ object Bench {
             entry += "Exec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"$guestExe\""
             entry += "Type=Application"
             entry += "container_id:${container.id}"
-            extras["execArgs"] = "--cube ${if (combo.dx12) "dx12" else "dx11"} --bench 30"
+            extras["execArgs"] = "--cube ${if (combo.dx12) "dx12" else "dx11"}"
         } else {
             val src = File(game.shortcutPath)
             var section = ""
@@ -539,11 +555,11 @@ object Bench {
         extras["dxwrapperConfig"] = writeConfig(dxc, "version", combo.dxvk, ',').let {
             if (combo.dx12) writeConfig(it, "vkd3dVersion", combo.vkd3d, ',') else it
         }
-        extras["emulator"] = combo.emulator
-        if (combo.emulator == "FEXCore") extras["fexcoreVersion"] = combo.emulatorVersion else extras["box64Version"] = combo.emulatorVersion
+        putEmulator(extras, combo)
         extras["screenSize"] = "1920x1080"
         if (!game.isAio) extras["execArgs"] = listOf(extras["execArgs"].orEmpty(), game.args).filter { it.isNotBlank() }.joinToString(" ")
-        extras["hudMode"] = "2"
+        // The live Bannerlator cube is a normal app session; keep the benchmark HUD for games only.
+        extras["hudMode"] = if (game.isAio) "0" else "2"
         if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
         if (combo.boxPreset.isNotEmpty()) extras["box64Preset"] = combo.boxPreset
         putFreq(extras, combo)
@@ -555,6 +571,19 @@ object Bench {
             extras.forEach { (k, v) -> append("$k=$v\n") }
         })
         return shortcut
+    }
+
+    /** Opens the AIO cube as a normal application; it stays open until the user exits it. */
+    fun launchBannerlatorCube(activity: Activity, container: Container, combo: Combo, x64: Boolean) {
+        val game = BenchGame(
+            if (x64) AioGraphicsTest.X64_PATH else AioGraphicsTest.X86_PATH,
+            AioGraphicsTest.TITLE, "", 0, 0, AioGraphicsTest.GAME_TYPE
+        )
+        val shortcut = prepareGame(activity, container, combo, game, combo.wrapper)
+        activity.startActivity(Intent(activity, XServerDisplayActivity::class.java)
+            .putExtra("container_id", container.id)
+            .putExtra("shortcut_path", shortcut.path)
+            .putExtra("shortcut_name", AioGraphicsTest.TITLE))
     }
 
     /**
@@ -632,7 +661,10 @@ object Bench {
         if (combo.fexPreset.isNotEmpty()) set("fexcorePreset", combo.fexPreset)
         if (combo.boxPreset.isNotEmpty()) set("box64Preset", combo.boxPreset)
         set("emulator", combo.emulator)
-        set(if (combo.emulator == "FEXCore") "fexcoreVersion" else "box64Version", combo.emulatorVersion)
+        when (combo.emulator) {
+            "FEXCore" -> set("fexcoreVersion", combo.emulatorVersion)
+            "Box64" -> set("box64Version", combo.emulatorVersion)
+        }
         if (combo.freq.isNotEmpty()) {
             set(com.winlator.cmod.session.PerfSession.FREQ_PROFILE, if (combo.freq == Combo.FREQ_SYSTEM) "" else combo.freq)
             if (combo.freq != Combo.FREQ_SYSTEM) {
@@ -687,9 +719,9 @@ object Bench {
             .putExtra("shortcut_name", if (s.game != null) "Benchmark · ${s.game.name}" else "YurNBench")
             .putExtra(EXTRA_BENCH, true).apply {
                 if (s.game == null) {
-                    val translator = if (combo.emulator == "FEXCore") "FEXCore" else "Box64"
+                    val translator = translatorLabel(combo.emulator, combo.emulatorVersion)
                     putExtra(EXTRA_STACK_LABEL, listOf(combo.driverLabel, combo.wrapperLabel, combo.layer,
-                        "$translator ${combo.emulatorVersion}", combo.presetLabel).filter(String::isNotBlank).joinToString("\n"))
+                        translator, combo.presetLabel).filter(String::isNotBlank).joinToString("\n"))
                 }
                 if (s.game != null) {
                     // The same measuring in a confirmation series: a longer window caught other parts of
@@ -962,7 +994,10 @@ object Bench {
         if (combo.fexPreset.isNotEmpty()) c.setFEXCorePreset(combo.fexPreset)
         if (combo.boxPreset.isNotEmpty()) c.setBox64Preset(combo.boxPreset)
         c.setEmulator(combo.emulator)
-        if (combo.emulator == "FEXCore") c.setFEXCoreVersion(combo.emulatorVersion) else c.setBox64Version(combo.emulatorVersion)
+        when (combo.emulator) {
+            "FEXCore" -> c.setFEXCoreVersion(combo.emulatorVersion)
+            "Box64" -> c.setBox64Version(combo.emulatorVersion)
+        }
         c.saveData()
         return true
     }

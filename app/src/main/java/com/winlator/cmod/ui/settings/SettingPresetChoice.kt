@@ -155,7 +155,9 @@ fun SettingPresetChoice(
     selectedId: String,
     /** Whose Custom preset this is: "container-3", "game-Doom"… (one Custom per container / game). */
     scope: String,
-    onSelected: (String) -> Unit
+    /** Keep the auto-generated per-scope edit copy usable, but out of the selectable preset list. */
+    hideAutoScopedCustom: Boolean = false,
+    onSelected: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val store = remember(kind) { PresetStore(context, kind) }
@@ -196,6 +198,7 @@ fun SettingPresetChoice(
 
     if (open) {
         PresetSheet(label, store, presets, current?.id ?: kind.defaultId, slotName, revision,
+            hideAutoScopedCustom,
             onChanged = { revision++ },
             onSelected = onSelected,
             onDismiss = { open = false })
@@ -210,6 +213,7 @@ private fun PresetSheet(
     selectedId: String,
     slotName: String,
     revision: Int,
+    hideAutoScopedCustom: Boolean,
     onChanged: () -> Unit,
     onSelected: (String) -> Unit,
     onDismiss: () -> Unit
@@ -225,6 +229,7 @@ private fun PresetSheet(
     var name by remember(preset?.id) { mutableStateOf(preset?.name.orEmpty()) }
     var help by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val selectablePresets = if (hideAutoScopedCustom) presets.filterNot { it.name == slotName } else presets
 
     fun envOf(map: Map<String, String>) = EnvVars().apply { map.forEach { (k, v) -> put(k, v) } }
 
@@ -265,7 +270,7 @@ private fun PresetSheet(
             // Presets in a row: built-in first, then yours, then "+ New".
             item(key = "presets") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                    items(presets, key = { it.id }) { p ->
+                    items(selectablePresets, key = { it.id }) { p ->
                         val sel = p.id == preset?.id
                         Surface(
                             onClick = { onSelected(p.id) },
