@@ -1,8 +1,6 @@
 package com.winlator.cmod.bench
 
 import android.content.Context
-import android.content.Intent
-import com.winlator.cmod.XServerDisplayActivity
 import com.winlator.cmod.container.Container
 import java.io.File
 import java.io.IOException
@@ -11,11 +9,14 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 internal object AioGraphicsTest {
-    const val TITLE = "AIO Graphics Test"
+    const val TITLE = "Bannerlator cube"
+    const val GAME_TYPE = "aio"
+    const val X86_PATH = "aio:x86"
+    const val X64_PATH = "aio:x64"
     private const val VERSION = "2.3.1"
     private const val FOLDER = "aio-graphics-test-$VERSION"
 
-    fun prepare(context: Context, container: Container, dx12: Boolean, x64: Boolean): Intent {
+    fun install(context: Context, container: Container, x64: Boolean): String {
         val folder = File(container.getRootDir(), ".wine/drive_c/$FOLDER")
         val executable = "AIO-Graphics-Test-${if (x64) 64 else 32}bit.exe"
         val target = File(folder, executable)
@@ -29,23 +30,8 @@ internal object AioGraphicsTest {
         } finally {
             Files.deleteIfExists(temporary)
         }
-
-        val shortcut = File(Bench.dir(context), "aio-graphics-test.desktop")
-        val api = if (dx12) "dx12" else "dx11"
-        shortcut.writeText(buildString {
-            appendLine("[Desktop Entry]")
-            appendLine("Name=$TITLE")
-            appendLine("Exec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"/home/xuser/.wine/drive_c/$FOLDER/$executable\"")
-            appendLine("Type=Application")
-            appendLine("container_id:${container.id}")
-            appendLine()
-            appendLine("[Extra Data]")
-            appendLine("execArgs=--cube $api --bench 30")
-            appendLine("hudMode=0")
-        })
-        return Intent(context, XServerDisplayActivity::class.java)
-            .putExtra("container_id", container.id)
-            .putExtra("shortcut_path", shortcut.path)
-            .putExtra("shortcut_name", TITLE)
+        return "/home/xuser/.wine/drive_c/$FOLDER/$executable"
     }
+
+    fun is64Bit(path: String) = path == X64_PATH
 }

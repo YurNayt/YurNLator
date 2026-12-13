@@ -551,7 +551,7 @@
     <string name="l_bench_failed_n"> · %1$s failed</string>
     <string name="l_bench_details_best">. Details: the best run.</string>
     <string name="l_bench_wrapper">Wrapper</string>
-    <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">YurNBench. Runs the GPU, CPU and combined load stages with each selected driver, Vulkan wrapper, DXVK/VKD3D and CPU translator. Proton comes from the container.</string>
+    <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">Choose YurNBench, a game, or the Bannerlator cube. Each run compares the selected GPU driver, Vulkan wrapper, DXVK/VKD3D and CPU translator; Proton comes from the container.</string>
     <string name="l_bench_scores_compare_devices">Every run uses 1920×1080 and records the device and SoC. The score is comparable; clock, temperature and hardware-counter readings describe that device only.</string>
     <string name="l_bench_device">Device / SoC</string>
     <string name="l_bench_resolution">Resolution</string>
@@ -1339,7 +1339,7 @@
     <string name="l_gpu_custom_name">Custom GPU name</string>
     <string name="l_cpu_translator">CPU Translator</string>
     <string name="l_cross86_experimental">Cross86 %1$s (experimental)</string>
-    <string name="l_bench_aio_details">Rotating cube · 30-second test. Uses the selected container’s graphics driver and CPU translator.</string>
+    <string name="l_bench_aio_details">Rotating cube from AIO Graphics Test 2.3.1. Each component bundle selected below is tested separately; FPS is measured by our HUD.</string>
     <string name="l_bench_aio_launch_failed">Could not start AIO Graphics Test.</string>
     <string name="l_gpu_driver_auto_mali">Automatic (Mali)</string>
     <string name="l_bench_translator_presets">CPU translator presets</string>

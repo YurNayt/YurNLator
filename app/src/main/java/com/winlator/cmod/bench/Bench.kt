@@ -239,13 +239,24 @@ data class RunResult(
  * built-in benchmark, e.g. "-benchmark"), seconds of warm-up after it starts rendering and of
  * measuring. Our HUD's counter measures it, so any game works.
  */
-data class BenchGame(val shortcutPath: String, val name: String, val args: String, val warmup: Int, val measure: Int) {
+data class BenchGame(
+    val shortcutPath: String,
+    val name: String,
+    val args: String,
+    val warmup: Int,
+    val measure: Int,
+    /** "game" uses an existing shortcut; other benchmark programs can supply their own launcher. */
+    val type: String = "game",
+) {
+    val isAio: Boolean get() = type == AioGraphicsTest.GAME_TYPE
+    val canApplyToGame: Boolean get() = type == "game"
+
     fun toJson(): JSONObject = JSONObject().put("path", shortcutPath).put("name", name).put("args", args)
-        .put("warmup", warmup).put("measure", measure)
+        .put("warmup", warmup).put("measure", measure).put("type", type)
 
     companion object {
         fun from(o: JSONObject?) = o?.optString("path")?.takeIf { it.isNotEmpty() }?.let {
-            BenchGame(it, o.optString("name"), o.optString("args"), o.optInt("warmup", 15), o.optInt("measure", 45))
+            BenchGame(it, o.optString("name"), o.optString("args"), o.optInt("warmup", 15), o.optInt("measure", 45), o.optString("type", "game"))
         }
 
         /** Measuring until the game quits (a benchmark that ends by itself). */
@@ -496,18 +507,28 @@ object Bench {
      * container's HUD too.
      */
     private fun prepareGame(context: Context, container: Container, combo: Combo, game: BenchGame, wrapper: String): File {
-        val src = File(game.shortcutPath)
         val entry = ArrayList<String>()
         val extras = LinkedHashMap<String, String>()
-        var section = ""
-        src.readLines().forEach { raw ->
-            val line = raw.trim()
-            if (line.startsWith("[")) { section = line; return@forEach }
-            if (line.isEmpty()) return@forEach
-            if (section == "[Extra Data]") {
-                val i = line.indexOf('=')
-                if (i > 0) extras[line.substring(0, i)] = line.substring(i + 1)
-            } else entry += line
+        if (game.isAio) {
+            val guestExe = AioGraphicsTest.install(context, container, AioGraphicsTest.is64Bit(game.shortcutPath))
+            entry += "[Desktop Entry]"
+            entry += "Name=${AioGraphicsTest.TITLE}"
+            entry += "Exec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"$guestExe\""
+            entry += "Type=Application"
+            entry += "container_id:${container.id}"
+            extras["execArgs"] = "--cube ${if (combo.dx12) "dx12" else "dx11"} --bench 30"
+        } else {
+            val src = File(game.shortcutPath)
+            var section = ""
+            src.readLines().forEach { raw ->
+                val line = raw.trim()
+                if (line.startsWith("[")) { section = line; return@forEach }
+                if (line.isEmpty()) return@forEach
+                if (section == "[Extra Data]") {
+                    val i = line.indexOf('=')
+                    if (i > 0) extras[line.substring(0, i)] = line.substring(i + 1)
+                } else entry += line
+            }
         }
         val gdc = extras["graphicsDriverConfig"]?.takeIf { it.isNotBlank() } ?: container.getGraphicsDriverConfig()
         val dxc = extras["dxwrapperConfig"]?.takeIf { it.isNotBlank() } ?: container.getDXWrapperConfig()
@@ -521,7 +542,7 @@ object Bench {
         extras["emulator"] = combo.emulator
         if (combo.emulator == "FEXCore") extras["fexcoreVersion"] = combo.emulatorVersion else extras["box64Version"] = combo.emulatorVersion
         extras["screenSize"] = "1920x1080"
-        extras["execArgs"] = listOf(extras["execArgs"].orEmpty(), game.args).filter { it.isNotBlank() }.joinToString(" ")
+        if (!game.isAio) extras["execArgs"] = listOf(extras["execArgs"].orEmpty(), game.args).filter { it.isNotBlank() }.joinToString(" ")
         extras["hudMode"] = "2"
         if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
         if (combo.boxPreset.isNotEmpty()) extras["box64Preset"] = combo.boxPreset
@@ -645,7 +666,7 @@ object Bench {
         }
         val combo = s.combos[s.next]
         val proton = container.getWineVersion().orEmpty()
-        conflictFor(conflicts(activity), proton, combo)?.let { known ->
+        (if (s.game == null) conflictFor(conflicts(activity), proton, combo) else null)?.let { known ->
             save(activity, s.copy(next = s.next + 1, results = s.results + RunResult(combo, "skipped", "known conflict: ${known.reason}", "",
                 0.0, 0.0, Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, 0f, 0f)))
             return launchNext(activity)

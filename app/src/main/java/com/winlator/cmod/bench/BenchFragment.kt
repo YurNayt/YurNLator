@@ -210,7 +210,10 @@ private fun BenchScreen(
         }
     }
     var conflicts by remember { mutableStateOf(Bench.conflicts(context)) }
-    var gameMode by remember { mutableStateOf(false) }
+    var testMode by remember { mutableStateOf("yurnbench") }
+    val gameMode = testMode == "game"
+    val aioMode = testMode == "bannerlator"
+    var aioX64 by remember { mutableStateOf(true) }
     var gamePath by remember { mutableStateOf("") }
     var gameName by remember { mutableStateOf("") }
     var gameArgs by remember { mutableStateOf("") }
@@ -289,7 +292,8 @@ private fun BenchScreen(
                     val shown = g.ok.maxByOrNull { it.score } ?: g.runs.last()
                     val bestGroup = bestByRepeat[g.combo.sceneVersion to g.combo.sceneRepeats]
                     val tie = bestGroup != null && g.ok.isNotEmpty() && Bench.tie(g, bestGroup)
-                    ResultCard(shown, g.combo.key == bestGroup?.combo?.key, if (g.runs.size > 1) g else null, tie, s.game != null) {
+                    ResultCard(shown, g.combo.key == bestGroup?.combo?.key, if (g.runs.size > 1) g else null, tie,
+                        s.game != null, s.game?.canApplyToGame != false) {
                         val game = s.game
                         if (game != null) {
                             if (Bench.applyToGame(game, g.combo)) Toast.makeText(context, uiStr(R.string.l_bench_applied_to_1_s, game.name), Toast.LENGTH_SHORT).show()
@@ -335,13 +339,11 @@ private fun BenchScreen(
             }
         }
         item {
-            AioGraphicsTestSection(container)
-        }
-        item {
             Section(uiStr(R.string.l_bench_what_to_run)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectionFilterChip(selected = !gameMode, onClick = { gameMode = false }, label = { Text("YurNBench") })
-                    SelectionFilterChip(selected = gameMode, onClick = { gameMode = true }, label = { Text(uiStr(R.string.l_bench_a_game)) })
+                    SelectionFilterChip(selected = testMode == "yurnbench", onClick = { testMode = "yurnbench" }, label = { Text("YurNBench") })
+                    SelectionFilterChip(selected = gameMode, onClick = { testMode = "game" }, label = { Text(uiStr(R.string.l_bench_a_game)) })
+                    SelectionFilterChip(selected = aioMode, onClick = { testMode = "bannerlator" }, label = { Text("Bannerlator · куб") })
                 }
                 if (gameMode) {
                     val games = remember(container?.id) {
@@ -393,6 +395,15 @@ private fun BenchScreen(
                         }
                     }
                     Text(uiStr(R.string.l_bench_the_fps_and_1_0_1),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (aioMode) {
+                    Text(uiStr(R.string.l_bench_aio_details), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SelectionFilterChip(selected = aioX64, onClick = { aioX64 = true }, label = { Text("x64") })
+                        SelectionFilterChip(selected = !aioX64, onClick = { aioX64 = false }, label = { Text("x86") })
+                    }
+                    Text("AIO Graphics Test 2.3.1 · DX11 / DX12 выбираются ниже вместе с остальными связками.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -518,8 +529,8 @@ private fun BenchScreen(
                         boxPresets[box]?.let { (if (arm64) "WOWBox64 " else "Box64 ") + it },
                     ).joinToString(" · ")
                     combo.copy(
-                        sceneRepeats = if (gameMode) 0 else 1,
-                        sceneVersion = if (gameMode) 0 else Combo.SCENE_VERSION,
+                        sceneRepeats = if (testMode != "yurnbench") 0 else 1,
+                        sceneVersion = if (testMode != "yurnbench") 0 else Combo.SCENE_VERSION,
                         fexPreset = fex, boxPreset = box, presetLabel = presetLabel,
                     )
                 }
@@ -530,10 +541,15 @@ private fun BenchScreen(
                 val combos = if (freqs.isEmpty()) withWrappers
                     else withWrappers.flatMap { c -> freqOptions.map { it.first }.filter { it in freqs }.map { f -> c.copy(freq = f, freqLabel = freqLabels[f].orEmpty()) } }
                 val proton = container?.getWineVersion().orEmpty()
-                val known = combos.count { Bench.conflictFor(conflicts, proton, it) != null }
-                val game = if (gameMode && gamePath.isNotEmpty()) BenchGame(gamePath, gameName, gameArgs.trim(),
-                    gameWarmup.toIntOrNull()?.coerceIn(0, 600) ?: 15,
-                    if (gameUntilEnd) BenchGame.UNTIL_END else gameMeasure.toIntOrNull()?.coerceIn(10, 600) ?: 45) else null
+                val known = if (testMode == "yurnbench") combos.count { Bench.conflictFor(conflicts, proton, it) != null } else 0
+                val game = when {
+                    gameMode && gamePath.isNotEmpty() -> BenchGame(gamePath, gameName, gameArgs.trim(),
+                        gameWarmup.toIntOrNull()?.coerceIn(0, 600) ?: 15,
+                        if (gameUntilEnd) BenchGame.UNTIL_END else gameMeasure.toIntOrNull()?.coerceIn(10, 600) ?: 45)
+                    aioMode -> BenchGame(if (aioX64) AioGraphicsTest.X64_PATH else AioGraphicsTest.X86_PATH,
+                        AioGraphicsTest.TITLE, "", 0, 25, AioGraphicsTest.GAME_TYPE)
+                    else -> null
+                }
                 // A game: loading (~1.5 min) + warm-up + measuring (a built-in benchmark ~2 min) per run.
                 val perRun = if (game != null) 90 + game.warmup + (if (game.measure == BenchGame.UNTIL_END) 120 else game.measure) else 80
                 val minutes = ((combos.size - known) * perRun + 60 + 59) / 60
@@ -541,7 +557,7 @@ private fun BenchScreen(
                     uiStr(R.string.l_bench_about_min, minutes) + if (combos.size - known > 24) uiStr(R.string.l_bench_large_series) else "",
                     style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
-                Button(enabled = combos.isNotEmpty() && s?.running != true && container != null && (!gameMode || game != null), onClick = {
+                Button(enabled = combos.isNotEmpty() && s?.running != true && container != null && (testMode == "yurnbench" || game != null), onClick = {
                     start(container!!.id, combos, false, "", game)
                 }) { Text(uiStr(R.string.l_bench_start)) }
             }
@@ -565,44 +581,6 @@ private fun BenchScreen(
         item { TestLogSection() }
         item { HistorySection() }
     }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AioGraphicsTestSection(container: Container?) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var dx12 by remember { mutableStateOf(false) }
-    var x64 by remember { mutableStateOf(true) }
-    var preparing by remember { mutableStateOf(false) }
-    Section(AioGraphicsTest.TITLE) {
-        Text(uiStr(R.string.l_bench_aio_details), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SelectionFilterChip(selected = !dx12, onClick = { dx12 = false }, label = { Text("DX11") })
-            SelectionFilterChip(selected = dx12, onClick = { dx12 = true }, label = { Text("DX12") })
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SelectionFilterChip(selected = x64, onClick = { x64 = true }, label = { Text("x64") })
-            SelectionFilterChip(selected = !x64, onClick = { x64 = false }, label = { Text("x86") })
-        }
-        OutlinedButton(enabled = container != null && !preparing, onClick = {
-            val selected = container ?: return@OutlinedButton
-            val useDx12 = dx12
-            val useX64 = x64
-            preparing = true
-            scope.launch {
-                val prepared = withContext(Dispatchers.IO) {
-                    runCatching { AioGraphicsTest.prepare(context, selected, useDx12, useX64) }
-                }
-                preparing = false
-                prepared.mapCatching { context.startActivity(it) }.onFailure {
-                    android.util.Log.w("AioGraphicsTest", "Failed to start the cube test", it)
-                    Toast.makeText(context, uiStr(R.string.l_bench_aio_launch_failed), Toast.LENGTH_LONG).show()
-                }
-            }
-        }) { Text(uiStr(R.string.l_bench_start)) }
     }
 }
 
@@ -663,7 +641,8 @@ private fun LoadStages(runKey: String, data: org.json.JSONObject) {
 }
 
 @Composable
-private fun ResultCard(r: RunResult, best: Boolean, agg: Bench.Aggregate?, tie: Boolean = false, game: Boolean = false, apply: () -> Unit) {
+private fun ResultCard(r: RunResult, best: Boolean, agg: Bench.Aggregate?, tie: Boolean = false, game: Boolean = false,
+                       applyAllowed: Boolean = true, apply: () -> Unit) {
     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, border = MaterialTheme.colorScheme.selectionTileBorder(best)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -709,7 +688,7 @@ private fun ResultCard(r: RunResult, best: Boolean, agg: Bench.Aggregate?, tie: 
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (r.detail.isNotBlank()) Text(r.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!game) r.telemetry.optJSONObject("stages")?.let { LoadStages(r.combo.key, it) }
-            if (best) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (best && applyAllowed) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(uiStr(R.string.l_bench_best), color = Color(0xFF3FB950), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 TextButton(onClick = apply) { Text(if (game) uiStr(R.string.l_bench_apply_to_the_game) else uiStr(R.string.l_bench_apply_to_container)) }
             }

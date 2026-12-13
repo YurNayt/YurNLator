@@ -551,7 +551,7 @@
     <string name="l_bench_failed_n"> · не удалось: %1$s</string>
     <string name="l_bench_details_best">. Подробности — по лучшему прогону.</string>
     <string name="l_bench_wrapper">Обёртка</string>
-    <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">YurNBench. Запускает ступени GPU, CPU и совместной нагрузки с каждым выбранным драйвером, Vulkan-обёрткой, DXVK/VKD3D и транслятором CPU. Proton берётся из контейнера.</string>
+    <string name="l_bench_runs_yurnbench_cpu_gpu_and_cpu">Выберите YurNBench, игру или куб Bannerlator. Прогон сравнивает выбранные GPU-драйвер, Vulkan-обёртку, DXVK/VKD3D и транслятор CPU; Proton берётся из контейнера.</string>
     <string name="l_bench_scores_compare_devices">Каждый прогон использует 1920×1080 и сохраняет модель устройства и SoC. Балл можно сравнивать между устройствами; частоты, температура и аппаратные счётчики относятся только к этому устройству.</string>
     <string name="l_bench_device">Устройство / SoC</string>
     <string name="l_bench_resolution">Разрешение</string>
@@ -1339,7 +1339,7 @@
     <string name="l_gpu_custom_name">Своё имя GPU</string>
     <string name="l_cpu_translator">Транслятор CPU</string>
     <string name="l_cross86_experimental">Cross86 %1$s (экспериментально)</string>
-    <string name="l_bench_aio_details">Вращающийся куб · тест на 30 секунд. Использует драйвер и CPU-транслятор выбранного контейнера.</string>
+    <string name="l_bench_aio_details">Вращающийся куб AIO Graphics Test 2.3.1. Каждый выбранный ниже набор компонентов будет проверен отдельно; FPS измеряется нашим HUD.</string>
     <string name="l_bench_aio_launch_failed">Не удалось запустить AIO Graphics Test.</string>
     <string name="l_gpu_driver_auto_mali">Автоматически (Mali)</string>
     <string name="l_bench_translator_presets">Пресеты трансляторов CPU</string>
