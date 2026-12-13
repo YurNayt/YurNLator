@@ -84,7 +84,7 @@ data class Combo(
         .put("sceneRepeats", sceneRepeats).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("presetLabel", presetLabel).put("sceneVersion", sceneVersion)
 
     companion object {
-        const val SCENE_VERSION = 7
+        const val SCENE_VERSION = 8
         const val API11 = "d3d11"
         const val API12 = "d3d12"
         const val FREQ_SYSTEM = "-"
@@ -146,7 +146,7 @@ data class RunResult(
     /** Clock / maximum during a phase (1.0 = full clocks, lower = throttled); null when unknown. */
     private fun ratio(name: String, key: String): Double? = ph(name)?.optDouble(key, -1.0)?.takeIf { it > 0.05 }
 
-    val cpuStRatio: Double? get() = ratio("cpu", "cpu_top_ratio")
+    val cpuStRatio: Double? get() = ratio("cpu-single", "cpu_top_ratio") ?: ratio("cpu", "cpu_top_ratio")
     val cpuMtRatio: Double? get() = ratio("cpu", "cpu_ratio")
     val gpuRatio: Double? get() = ratio("gpu", "gpu_ratio")
     val mixGpuRatio: Double? get() = ratio("mix", "gpu_ratio")
@@ -368,6 +368,7 @@ data class Conflict(
 object Bench {
     private const val TAG = "BundleFinder"
     const val EXTRA_BENCH = "yurn_bench"
+    const val EXTRA_STACK_LABEL = "yurn_bench_stack"
     const val EXTRA_GAME_WARMUP = "yurn_bench_warmup"
     const val EXTRA_GAME_MEASURE = "yurn_bench_measure"
     private const val BENCH_DIR = "yurnbench"
@@ -442,7 +443,7 @@ object Bench {
     }
 
     /** Copies YurnBench into the container and writes the run's shortcut. */
-    private fun prepare(context: Context, container: Container, combo: Combo, long: Boolean, wrapper: String = "", heat: Int = 0): File {
+    private fun prepare(context: Context, container: Container, combo: Combo, long: Boolean, wrapper: String = ""): File {
         val folder = benchFolder(container).apply { mkdirs() }
         listOf("status.json", "result.json", "status.tmp", "result.tmp").forEach { File(folder, it).delete() }
         val exe = File(folder, "yurnbench.exe")
@@ -456,10 +457,14 @@ object Bench {
             },
             "dxwrapper" to dxwrapper,
             "dxwrapperConfig" to writeConfig(container.getDXWrapperConfig(), "version", combo.dxvk, ',').let {
-                if (combo.dx12) writeConfig(it, "vkd3dVersion", combo.vkd3d, ',') else it
+                val unlimited = writeConfig(it, "framerate", "0", ',')
+                if (combo.dx12) writeConfig(unlimited, "vkd3dVersion", combo.vkd3d, ',') else unlimited
             },
-            "execArgs" to listOfNotNull(if (combo.dx12) "--dx12" else null, if (long) "--long" else null,
-                if (heat > 0) "--heat $heat" else null).joinToString(" "),
+            "hudMode" to "0",
+            "cpuList" to Container.getFallbackCPUList(),
+            "cpuListWoW64" to Container.getFallbackCPUList(),
+            "syncCpuTopology" to "1",
+            "execArgs" to listOfNotNull(if (combo.dx12) "--dx12" else null, if (long) "--long" else null).joinToString(" "),
             // The same 16:9 screen on every device (tablets, 20:9 phones, a container set to another
             // size): the picture fills the display as a game would, and scores stay comparable.
             "screenSize" to "1920x1080",
@@ -618,7 +623,8 @@ object Bench {
     /** Starts the series' next run; false when there is none (the series is then marked finished). */
     fun launchNext(activity: Activity): Boolean {
         val saved = load(activity) ?: return false
-        val s = if (saved.game == null && saved.combos.getOrNull(saved.next)?.sceneVersion == 0) {
+        val pending = saved.combos.getOrNull(saved.next)
+        val s = if (saved.game == null && pending != null && pending.sceneVersion < Combo.SCENE_VERSION) {
             val prefix = saved.combos.take(saved.next)
             val remaining = saved.combos.drop(saved.next)
                 .map { it.copy(sceneRepeats = 1, sceneVersion = Combo.SCENE_VERSION) }
@@ -641,9 +647,7 @@ object Bench {
             return launchNext(activity)
         }
         val shortcut = try { if (s.game != null) prepareGame(activity, container, combo, s.game, combo.wrapper.ifEmpty { s.wrapper }) else
-            prepare(activity, container, combo, s.long, combo.wrapper.ifEmpty { s.wrapper },
-            // Heat soak before measuring: long on the first run (the phone is cold), short on the rest.
-            if (s.results.isEmpty()) 45 else 15) } catch (e: Exception) {
+            prepare(activity, container, combo, s.long, combo.wrapper.ifEmpty { s.wrapper }) } catch (e: Exception) {
             Log.e(TAG, "prepare", e)
             save(activity, s.copy(results = s.results + RunResult(combo, "failed", "couldn't prepare: ${e.message}", "", 0.0, 0.0,
                 Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, 0f, 0f), next = s.next + 1))
@@ -657,6 +661,11 @@ object Bench {
             .putExtra("shortcut_path", shortcut.path)
             .putExtra("shortcut_name", if (s.game != null) "Benchmark · ${s.game.name}" else "YurnBench")
             .putExtra(EXTRA_BENCH, true).apply {
+                if (s.game == null) {
+                    val translator = if (combo.emulator == "FEXCore") "FEXCore" else "Box64"
+                    putExtra(EXTRA_STACK_LABEL, listOf(combo.driverLabel, combo.wrapperLabel, combo.layer,
+                        "$translator ${combo.emulatorVersion}", combo.presetLabel).filter(String::isNotBlank).joinToString("\n"))
+                }
                 if (s.game != null) {
                     // The same measuring in a confirmation series: a longer window caught other parts of
                     // a built-in benchmark and the scores didn't match the first series.

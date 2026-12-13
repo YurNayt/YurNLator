@@ -1344,4 +1344,11 @@
     <string name="l_bench_fex_preset">FEXCore preset</string>
     <string name="l_bench_box_preset">Box64 preset</string>
     <string name="l_bench_wow_preset">WOWBox64 preset</string>
+    <string name="l_bench_overlay_start">Starting…</string>
+    <string name="l_bench_overlay_gpu">GPU stage · %1$d%%</string>
+    <string name="l_bench_overlay_cpu">CPU stage · %1$d%%</string>
+    <string name="l_bench_overlay_single">CPU · single core</string>
+    <string name="l_bench_overlay_mixed">CPU + GPU · %1$d%%</string>
+    <string name="l_bench_overlay_done">Complete</string>
+    <string name="l_bench_overlay_battery">Battery  %1$s</string>
 </resources>

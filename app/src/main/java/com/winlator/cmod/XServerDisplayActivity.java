@@ -95,6 +95,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
     XServer xServer;
     InputControlsManager inputControlsManager;
     ImageFs imageFs;
+    private com.winlator.cmod.bench.BenchOverlay benchOverlay;
+    private Thread benchWatchdog;
+
+    private boolean isSyntheticBenchmark() {
+        return getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)
+            && getIntent().getIntExtra(com.winlator.cmod.bench.Bench.EXTRA_GAME_MEASURE, 0) == 0;
+    }
+
     /** The performance HUD: style, our HUD and Bannerlator's styles (session/HudController). */
     final com.winlator.cmod.session.HudController hud = new com.winlator.cmod.session.HudController(
             new com.winlator.cmod.session.HudController.Host() {
@@ -476,7 +484,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if (measure != 0) com.winlator.cmod.bench.GameWatchdog.start(this, hud::modern,
                     getIntent().getIntExtra(com.winlator.cmod.bench.Bench.EXTRA_GAME_WARMUP, 15), measure,
                     () -> runOnUiThread(this::exit));
-            else com.winlator.cmod.bench.Watchdog.start(this, container, () -> runOnUiThread(this::exit));
         }
         return true;
     }
@@ -519,11 +526,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         actualApi = label;
                         WinlatorHUD m = hud.modern();
                         if (m != null) m.setApiLabel(label);
+                        if (isSyntheticBenchmark()) runOnUiThread(() -> { if (benchOverlay != null) benchOverlay.graphics(label, null); });
                     }
                     @Override public void driver(String label) {
                         actualDriver = label;
                         WinlatorHUD m = hud.modern();
                         if (m != null) m.setDriverLabel(label);
+                        if (isSyntheticBenchmark()) runOnUiThread(() -> { if (benchOverlay != null) benchOverlay.graphics(null, label); });
                     }
                 });
     }
@@ -661,6 +670,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (benchWatchdog != null) {
+            benchWatchdog.interrupt();
+            benchWatchdog = null;
+        }
         synchronized (preparationLifecycleLock) {
             if (preparationInProgress) {
                 deactivateAfterPreparation = true;
@@ -780,11 +793,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // Precise sensors (root / ADB, Settings): CPU / GPU load, clocks and temperatures for both HUDs.
         com.winlator.cmod.core.HudSensorFeed.INSTANCE.start(this, imageFs.getRootDir());
         // MangoHud as the HUD: loaded with the game (it can't be added to a running one).
-        hud.prepareLaunch(envVars, log);
+        if (!isSyntheticBenchmark()) hud.prepareLaunch(envVars, log);
 
         if (overrideEnvVars != null) {
             envVars.putAll(overrideEnvVars);
             overrideEnvVars.clear();
+        }
+        if (isSyntheticBenchmark()) {
+            envVars.remove("DXVK_HUD");
+            envVars.remove("GALLIUM_HUD");
+            envVars.put("MANGOHUD", "0");
         }
 
         // SysV shm, X server and audio servers: session/XEnvironmentSetup.
@@ -802,9 +820,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         // The game closed (task manager, its own exit): end the session instead of leaving Wine's
         // desktop running. Not for a YurnBench run: its watchdog reads the results and ends it.
-        boolean yurnBench = getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)
-                && getIntent().getIntExtra(com.winlator.cmod.bench.Bench.EXTRA_GAME_MEASURE, 0) == 0;
-        if (shortcut != null && !yurnBench) {
+        if (shortcut != null && !isSyntheticBenchmark()) {
             gameExitWatcher = new com.winlator.cmod.session.GameExitWatcher(
                     com.winlator.cmod.session.GameExitWatcher.exeOf(shortcut.path), () -> { runOnUiThread(this::exit); return kotlin.Unit.INSTANCE; });
             gameExitWatcher.start();
@@ -864,7 +880,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         // The HUD the game (else the container) saved: ours, Bannerlator's styles next to it, or
         // MangoHud (in the game itself: nothing here).
-        hud.createAtLaunch();
+        if (isSyntheticBenchmark()) {
+            String stack = getIntent().getStringExtra(com.winlator.cmod.bench.Bench.EXTRA_STACK_LABEL);
+            benchOverlay = new com.winlator.cmod.bench.BenchOverlay(this, wineVersion, stack == null ? "" : stack,
+                    com.winlator.cmod.core.GPUInformation.getRenderer(null, null));
+            rootView.addView(benchOverlay, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            benchWatchdog = com.winlator.cmod.bench.Watchdog.start(this, container, (status, live) -> {
+                float battery = com.winlator.cmod.bench.Bench.INSTANCE.temperature(this);
+                runOnUiThread(() -> { if (!isDestroyed()) benchOverlay.update(status, live, battery); });
+            }, () -> runOnUiThread(this::exit));
+        } else {
+            hud.createAtLaunch();
+        }
 
         if (launchConfig != null && launchConfig.getFullscreenStretched()) scaling.toggleFullscreen();
 

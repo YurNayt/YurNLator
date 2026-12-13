@@ -1,16 +1,10 @@
 /*
  * YurnBench: the fixed x86 benchmark the bundle finder runs in a container (YurNLator, GPL-3.0).
  *
- * Three phases, always the same scene and the same amount of work:
- *   cpu  - 2 s single thread, then 4 s on every core: integer + float mixing over a small array.
- *   gpu  - procedural illuminated ring and 120k blended particles, timed on the GPU.
- *   mix  - 60k particles simulated on the CPU every frame, uploaded and drawn, plus a lighter shader.
- * Each GPU phase starts with 1.5 s of warm-up (shader compilation, DXVK pipelines) that is not counted.
- *
- * Next to the exe it writes status.json (a heartbeat every 0.5 s: the app's watchdog treats a
- * heartbeat that stops as a crash or a hang) and result.json at the end, then exits.
- * Arguments: --dx12 (the Direct3D 12 path, bench12.c), --long (measured phases 2.5 times longer),
- * --heat N (unmeasured CPU+GPU load first).
+ * GPU, CPU and combined stages use the same fixed load schedule on every device.
+ * The ten steps are work levels; actual hardware utilization is measured separately.
+ * The final step supplies the timing and throughput used for the score.
+ * Arguments: --dx12 (Direct3D 12), --long (longer final stages).
  * Build: tools/yurnbench/build.sh
  */
 #define COBJMACROS
@@ -26,8 +20,8 @@
 
 #define W 1280
 #define H 720
-#define GPU_PARTICLES 120000
-#define MIX_PARTICLES 60000
+#define GPU_PARTICLES 480000
+#define MIX_PARTICLES 120000
 #define MAX_FRAMES 30000
 
 static char dir[MAX_PATH];
@@ -37,7 +31,12 @@ static int phaseFrames = 0;
 static char errorText[512] = "";
 static int api12 = 0;          /* --dx12: the Direct3D 12 path (bench12.c) */
 static double lenScale = 1.6;  /* measured phases 1.6x the base lengths; --long: 4x */
-static int heating = 0;        /* --heat: the unmeasured warm-up load runs as phase "heat" */
+static int gpuLevel = 0, cpuLevel = 0;
+static const double rampStepSeconds = 1.5;
+static int loadLevel(double elapsed) {
+    int step = (int)(elapsed / rampStepSeconds) + 1;
+    return step < 10 ? step * 10 : 100;
+}
 
 static int fail(const char *operation, HRESULT hr) {
     if (!errorText[0]) {
@@ -57,16 +56,22 @@ static double now(void) {
 static void path(char *out, const char *name) { snprintf(out, MAX_PATH, "%s\\%s", dir, name); }
 
 static double lastBeat = -1;
+static const char *beatPhase;
+static int beatFrames;
 static void heartbeat(int force) {
     double t = now();
     if (!force && t - lastBeat < 0.5) return;
+    double fps = beatPhase == phase && t > lastBeat ? (phaseFrames - beatFrames) / (t - lastBeat) : 0;
     lastBeat = t;
+    beatPhase = phase;
+    beatFrames = phaseFrames;
     char p[MAX_PATH], tmp[MAX_PATH];
     path(p, "status.json");
     path(tmp, "status.tmp");
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "{\"phase\":\"%s\",\"t\":%.2f,\"frames\":%d}\n", phase, t, phaseFrames);
+    fprintf(f, "{\"phase\":\"%s\",\"t\":%.2f,\"frames\":%d,\"fps\":%.2f,\"gpu_level\":%d,\"cpu_level\":%d}\n",
+            phase, t, phaseFrames, fps, gpuLevel, cpuLevel);
     fclose(f);
     MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING);
 }
@@ -105,8 +110,6 @@ static int qFrame = 0;
 static double gpuMsSum = 0;
 static int gpuMsCount = 0;
 static int gpuMeasure = 0;
-/* Scenes drawn per presented frame in the GPU phase, tuned in the warm-up so the GPU is busy all
- * the time (the governor then runs it at full clock and the driver, not the governor, decides). */
 static int qMeasured[RING];
 static float gpuSceneMs[30000];
 static int gpuSceneN = 0;
@@ -229,7 +232,8 @@ static Stats stats(int n, double seconds) {
 
 /* ---- CPU work ---- */
 
-typedef struct { volatile LONG stop; volatile LONG64 ops; unsigned seed; } Worker;
+typedef struct { volatile LONG stop, duty; volatile LONG64 ops; unsigned seed; int offset; } Worker;
+typedef struct { Worker workers[64]; HANDLE threads[64]; int count; } WorkerGroup;
 
 static unsigned long long cpuChunk(unsigned *seed) {
     /* One unit: 4096 steps of xorshift + float mixing over a 16 KB array. */
@@ -250,9 +254,51 @@ static unsigned long long cpuChunk(unsigned *seed) {
 static DWORD WINAPI cpuThread(LPVOID p) {
     Worker *w = (Worker *)p;
     LONG64 n = 0;
-    while (!w->stop) { cpuChunk(&w->seed); n++; if ((n & 63) == 0) w->ops = n; }
-    w->ops = n;
+    while (!InterlockedCompareExchange(&w->stop, 0, 0)) {
+        int duty = InterlockedCompareExchange(&w->duty, 0, 0);
+        if (duty < 100) {
+            int inPeriod = ((int)(now() * 1000) + w->offset) % 40;
+            if (inPeriod >= duty * 40 / 100) { Sleep(40 - inPeriod); continue; }
+        }
+        for (int i = 0; i < 8; ++i) cpuChunk(&w->seed);
+        n += 8;
+        InterlockedExchange64(&w->ops, n);
+    }
     return 0;
+}
+
+static LONG64 workerOps(WorkerGroup *group) {
+    LONG64 total = 0;
+    for (int i = 0; i < group->count; ++i) total += InterlockedCompareExchange64(&group->workers[i].ops, 0, 0);
+    return total;
+}
+
+static void setWorkerLoad(WorkerGroup *group, int duty) {
+    for (int i = 0; i < group->count; ++i) InterlockedExchange(&group->workers[i].duty, duty);
+}
+
+static void stopWorkers(WorkerGroup *group) {
+    for (int i = 0; i < group->count; ++i) InterlockedExchange(&group->workers[i].stop, 1);
+    for (int i = 0; i < group->count; ++i) {
+        WaitForSingleObject(group->threads[i], INFINITE);
+        CloseHandle(group->threads[i]);
+    }
+}
+
+static int startWorkers(WorkerGroup *group, int count) {
+    for (int i = 0; i < count; ++i) {
+        Worker *w = &group->workers[i];
+        w->seed = 777 + i;
+        w->offset = i * 7 % 40;
+        group->threads[i] = CreateThread(NULL, 0, cpuThread, w, 0, NULL);
+        if (!group->threads[i]) {
+            DWORD error = GetLastError();
+            stopWorkers(group);
+            return fail("CreateThread(CPU workload)", HRESULT_FROM_WIN32(error));
+        }
+        group->count++;
+    }
+    return 1;
 }
 
 /* ---- D3D11 ---- */
@@ -291,94 +337,73 @@ static const char *HLSL =
     "    return float2(c * p.x - s * p.y, s * p.x + c * p.y);\n"
     "}\n"
     "\n"
-    "float3 ringSpace(float3 p, float tilt, float turn) {\n"
-    "    p.xy = rotate(p.xy, turn);\n"
+    "float3 sphereSpace(float3 p, float angle, float tilt) {\n"
     "    p.yz = rotate(p.yz, tilt);\n"
+    "    p.xz = rotate(p.xz, angle);\n"
     "    return p;\n"
-    "}\n"
-    "\n"
-    "float2 ringSection(float3 p) {\n"
-    "    return float2(length(p.xy) - 0.83, p.z);\n"
-    "}\n"
-    "\n"
-    "float3 background(float2 p) {\n"
-    "    float r = length(p);\n"
-    "    float2 grid = abs(frac(p * 6.0 + 0.5) - 0.5);\n"
-    "    float gridLine = 1.0 - smoothstep(0.004, 0.025, min(grid.x, grid.y));\n"
-    "    float orbit = 1.0 - smoothstep(0.002, 0.014, abs(r - 0.88));\n"
-    "    float outer = 1.0 - smoothstep(0.002, 0.010, abs(r - 1.15));\n"
-    "    float ticks = step(0.83, frac(atan2(p.y, p.x) * 13.0));\n"
-    "    float3 color = float3(0.003, 0.008, 0.020) + exp(-r * r * 2.8) * float3(0.016, 0.042, 0.068);\n"
-    "    color += float3(0.020, 0.075, 0.110) * (orbit * 0.22 + outer * ticks * 0.5 + gridLine * exp(-r) * 0.22);\n"
-    "    return color;\n"
     "}\n"
     "\n"
     "float4 ps_heavy(VO i) : SV_Target {\n"
     "    float2 screen = (i.uv * 2.0 - 1.0) * float2(1.777778, -1.0);\n"
-    "    float3 color = background(screen);\n"
-    "    float tilt = 0.55 + 0.22 * sin(time * 0.65);\n"
-    "    float turn = time * 0.36;\n"
-    "    float3 eye = ringSpace(float3(0.0, 0.0, -3.4), tilt, turn);\n"
-    "    float3 ray = ringSpace(normalize(float3(screen, 2.0)), tilt, turn);\n"
+    "    float r2 = dot(screen, screen);\n"
+    "    float3 color = float3(0.019, 0.024, 0.030) + exp(-r2 * 1.3) * float3(0.019, 0.024, 0.026);\n"
+    "    float3 eye = float3(0.0, 0.0, -3.2);\n"
+    "    float3 ray = normalize(float3(screen, 1.9));\n"
     "    float projection = dot(eye, ray);\n"
-    "    float bounds = projection * projection - dot(eye, eye) + 1.4 * 1.4;\n"
-    "    // Skip ray marching outside the bounding sphere.\n"
+    "    float bounds = projection * projection - dot(eye, eye) + 1.24 * 1.24;\n"
     "    if (bounds > 0.0) {\n"
     "        float range = sqrt(bounds);\n"
     "        float distanceAlong = -projection - range;\n"
-    "        float back = -projection + range;\n"
-    "        bool shellHit = false;\n"
-    "        int steps = detail > 0.5 ? 46 : 32;\n"
-    "        [loop] for (int stepIndex = 0; stepIndex < steps; ++stepIndex) {\n"
-    "            float3 p = eye + ray * distanceAlong;\n"
-    "            float d = length(ringSection(p)) - 0.455;\n"
-    "            if (d < 0.004) { shellHit = true; break; }\n"
-    "            distanceAlong += max(d, 0.004);\n"
-    "            if (distanceAlong > back) break;\n"
-    "        }\n"
-    "        // Accumulate the fibers from front to back until the opaque surface.\n"
-    "        if (shellHit) {\n"
-    "            float3 fiberColor = 0.0;\n"
-    "            float transmission = 1.0;\n"
-    "            float3 keyLight = normalize(float3(-0.55, 0.65, -0.65));\n"
-    "            int layers = detail > 0.5 ? 12 : 8;\n"
-    "            float stepSize = detail > 0.5 ? 0.021 : 0.031;\n"
-    "            [loop] for (int layer = 0; layer < layers; ++layer) {\n"
-    "                float3 p = eye + ray * distanceAlong;\n"
-    "                float2 section = ringSection(p);\n"
-    "                float height = length(section) - 0.30;\n"
-    "                float u = atan2(p.y, p.x);\n"
-    "                float v = atan2(section.y, section.x);\n"
-    "                float phase = u * 3.0 - v * 1.7 + time * 0.7;\n"
-    "                float3 metal = lerp(float3(0.045, 0.29, 0.43), float3(0.77, 0.24, 0.035),\n"
-    "                                    smoothstep(-0.35, 0.65, sin(phase)));\n"
-    "                float3 radial = float3(normalize(p.xy), 0.0);\n"
-    "                float3 normal = normalize(radial * section.x + float3(0.0, 0.0, section.y));\n"
-    "                float facing = saturate(dot(normal, -ray));\n"
-    "                float light = 0.20 + 0.80 * saturate(dot(normal, keyLight));\n"
-    "                if (height <= 0.0) {\n"
-    "                    float rim = pow(1.0 - facing, 3.0);\n"
-    "                    float glint = pow(saturate(dot(reflect(ray, normal), keyLight)), 22.0);\n"
-    "                    fiberColor += transmission * (metal * light * 0.54 + rim * float3(0.14, 0.27, 0.33) + glint * 0.32);\n"
-    "                    transmission = 0.0;\n"
-    "                    break;\n"
-    "                }\n"
-    "                float2 furUV = float2(u * 38.197186, v * 35.014087) + float2(height * 29.0, height * 13.0);\n"
-    "                float2 cell = floor(furUV);\n"
-    "                float2 strand = frac(furUV) - (0.32 + hash(cell) * 0.36);\n"
-    "                float taper = saturate(1.0 - height / 0.155);\n"
-    "                float mask = 1.0 - smoothstep(0.06, 0.10 + taper * 0.38, length(strand));\n"
-    "                float opacity = mask * taper * taper * 0.66;\n"
-    "                fiberColor += transmission * opacity * metal * (light + 0.6 * (1.0 - facing));\n"
-    "                transmission *= 1.0 - opacity;\n"
-    "                distanceAlong += stepSize;\n"
+    "        float3 fiberColor = 0.0;\n"
+    "        float transmission = 1.0;\n"
+    "        float3 keyLight = normalize(float3(-0.45, 0.65, -0.65));\n"
+    "        float angle = time * 0.55;\n"
+    "        float tilt = 0.32 + sin(time * 0.36) * 0.13;\n"
+    "        int layers = (int)lerp(12.0, 82.0, detail);\n"
+    "        float shellStep = min(range * 2.0, 0.96) / layers;\n"
+    "        [loop] for (int layer = 0; layer < layers; ++layer) {\n"
+    "            float3 p = eye + ray * (distanceAlong + shellStep * layer);\n"
+    "            float radius = length(p);\n"
+    "            float height = radius - 1.0;\n"
+    "            float3 radial = p / max(radius, 0.001);\n"
+    "            float3 objectNormal = sphereSpace(radial, angle, tilt);\n"
+    "            float2 uv = float2(atan2(objectNormal.z, objectNormal.x), asin(clamp(objectNormal.y, -1.0, 1.0)));\n"
+    "            float grain = hash(floor(uv * 18.0));\n"
+    "            float3 base = lerp(float3(0.105, 0.047, 0.019), float3(0.49, 0.265, 0.105), grain);\n"
+    "            float diffuse = 0.16 + 0.84 * saturate(dot(radial, keyLight));\n"
+    "            float facing = saturate(dot(radial, -ray));\n"
+    "            float backLight = pow(1.0 - facing, 3.0) * saturate(dot(radial, float3(0.64, 0.40, 0.43)) + 0.25);\n"
+    "            if (height <= 0.0) {\n"
+    "                fiberColor += transmission * base * (diffuse * 0.66 + backLight * 0.28);\n"
+    "                transmission = 0.0;\n"
+    "                break;\n"
     "            }\n"
-    "            color = fiberColor + color * transmission;\n"
+    "\n"
+    "            // Each strand is rooted in object space. Its tip bends with a traveling wave.\n"
+    "            float wind = sin(uv.x * 6.0 - uv.y * 9.0 + time * 3.0);\n"
+    "            float2 tufts = sin(uv.yx * float2(13.0, 9.0) + sin(uv * float2(18.0, 11.0)));\n"
+    "            float2 sweep = (uv + tufts * 0.036) * float2(78.94085, 105.0) +\n"
+    "                           height * (float2(20.0 + 8.0 * wind, 28.0 - 10.0 * wind) + tufts * 16.0);\n"
+    "            float2 cell = floor(sweep);\n"
+    "            float seed = hash(cell);\n"
+    "            float strandHeight = lerp(0.076, 0.238, seed);\n"
+    "            float taper = saturate(1.0 - height / strandHeight);\n"
+    "            float2 center = float2(0.3 + seed * 0.4, 0.3 + hash(cell + 17.0) * 0.4);\n"
+    "            float2 strand = frac(sweep) - center;\n"
+    "            float radiusAtHeight = 0.045 + 0.31 * taper;\n"
+    "            float mask = 1.0 - smoothstep(radiusAtHeight * 0.45, radiusAtHeight, length(strand));\n"
+    "            float opacity = saturate(mask * taper * shellStep * 37.0);\n"
+    "\n"
+    "            float gloss = pow(saturate(0.45 + 0.55 * sin(uv.x * 8.0 + uv.y * 5.0 + wind)), 5.0);\n"
+    "            float3 strandColor = lerp(base * 0.6, float3(0.83, 0.53, 0.26), seed) *\n"
+    "                                 (diffuse + backLight * 1.1 + gloss * 0.23);\n"
+    "            fiberColor += transmission * opacity * strandColor;\n"
+    "            transmission *= 1.0 - opacity;\n"
     "        }\n"
+    "        color = fiberColor + color * transmission;\n"
     "    }\n"
     "    return float4(sqrt(saturate(color)), 1.0);\n"
     "}\n"
-    "\n"
     "struct PI { float4 p : INST; };\n"
     "VO vs_part(uint id : SV_VertexID, PI inst) {\n"
     "    float2 c[6] = { float2(-1,-1), float2(1,-1), float2(-1,1), float2(-1,1), float2(1,-1), float2(1,1) };\n"
@@ -390,7 +415,7 @@ static const char *HLSL =
     "    o.uv = q * 0.5 + 0.5;\n"
     "    float fade = smoothstep(0.61, 1.18, length(p));\n"
     "    float3 tint = lerp(float3(0.25, 0.72, 0.94), float3(1.0, 0.63, 0.23), inst.p.w);\n"
-    "    o.col = float4(tint, fade * (0.022 + 0.055 * pow(inst.p.w, 8.0)));\n"
+    "    o.col = float4(tint, fade * (0.004 + 0.035 * pow(inst.p.w, 12.0)));\n"
     "    return o;\n"
     "}\n"
     "float4 ps_part(VO i) : SV_Target {\n"
@@ -568,33 +593,32 @@ static double cpuSt = 0, cpuMt = 0;
 static int cores = 1;
 
 static int runCpu(void) {
-    phase = "cpu";
-    Worker w[64];
-    SYSTEM_INFO si;
-    GetSystemInfo(&si);
-    cores = si.dwNumberOfProcessors > 64 ? 64 : (int)si.dwNumberOfProcessors;
-    if (cores < 1) cores = 1;
-    for (int pass = 0; pass < 2; pass++) {
-        int n = pass == 0 ? 1 : cores;
-        double len = (pass == 0 ? 2.0 : 4.0) * lenScale;
-        HANDLE th[64];
-        for (int i = 0; i < n; i++) { w[i].stop = 0; w[i].ops = 0; w[i].seed = 777 + i; th[i] = CreateThread(NULL, 0, cpuThread, &w[i], 0, NULL); }
+    phaseFrames = 0;
+    gpuLevel = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        WorkerGroup group = {0};
+        phase = pass == 0 ? "cpu-single" : "cpu";
+        if (!startWorkers(&group, pass == 0 ? 1 : cores)) return 0;
         double start = now();
-        while (now() - start < len) {
-            if (!pump()) break;
-            if (!api12) {
-                clear(0.05f, 0.05f, 0.1f + 0.1f * (float)pass);
-                if (!present11(1)) break;
-            }
-            Sleep(30);
+        double peakFrom = start + (pass == 0 ? 0 : 9 * rampStepSeconds);
+        double end = peakFrom + (pass == 0 ? 2.0 : 4.0) * lenScale;
+        LONG64 initialOps = 0;
+        int atPeak = 0, lastLevel = -1;
+        double peakStart = peakFrom;
+        while (now() < end && pump()) {
+            double t = now();
+            cpuLevel = pass == 0 ? (100 + cores - 1) / cores : loadLevel(t - start);
+            if (t >= peakFrom && !atPeak) { atPeak = 1; peakStart = t; initialOps = workerOps(&group); }
+            int duty = pass == 0 ? 100 : cpuLevel;
+            if (duty != lastLevel) { setWorkerLoad(&group, duty); lastLevel = duty; }
+            Sleep(20);
         }
-        double secs = now() - start;
-        for (int i = 0; i < n; i++) w[i].stop = 1;
-        WaitForMultipleObjects(n, th, TRUE, 5000);
-        LONG64 total = 0;
-        for (int i = 0; i < n; i++) { total += w[i].ops; CloseHandle(th[i]); }
+        double elapsed = now() - peakStart;
+        LONG64 done = workerOps(&group) - initialOps;
+        stopWorkers(&group);
         if (errorText[0]) return 0;
-        double mops = total * 4096.0 / secs / 1e6;
+        if (!atPeak || done <= 0 || elapsed <= 0) return fail("No completed CPU workload", E_FAIL);
+        double mops = done * 4096.0 / elapsed / 1e6;
         if (pass == 0) cpuSt = mops; else cpuMt = mops;
     }
     return 1;
@@ -609,26 +633,28 @@ static double sceneLow1(void) {
     return sum > 0 ? 1000.0 * k / sum : 0;
 }
 
-static Stats runGpu(double warm, double len) {
+static Stats runGpu(double len) {
     phase = "gpu";
+    cpuLevel = 0;
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
-    double start = now(), last = start, measureFrom = start + warm;
+    double start = now(), last = start, measureFrom = start + 9 * rampStepSeconds;
     int n = 0;
     while (1) {
         if (!pump()) break;
         double t = now();
-        if (t - start > warm + len) break;
+        if (t >= measureFrom + len) break;
         gpuMeasure = t >= measureFrom;
+        gpuLevel = loadLevel(t - start);
         int q = frameBegin();
         if (errorText[0]) break;
         clear(0, 0, 0);
-        if (!drawFull((float)(t - start), 1.0f)) break;
-        drawParticles(instGpu, GPU_PARTICLES);
+        if (!drawFull((float)(t - start), gpuLevel * 0.01f)) break;
+        drawParticles(instGpu, GPU_PARTICLES * gpuLevel / 100);
         frameEnd(q);
         if (!present11(0)) break;
         double t2 = now();
-        if (t2 >= measureFrom && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
+        if (gpuMeasure && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
         last = t2;
         phaseFrames++;
     }
@@ -645,8 +671,8 @@ static Stats runGpu(double warm, double len) {
 
 static float *sim;      /* x, y, vx, vy per particle */
 
-static Stats runMix(double warm, double len) {
-    phase = heating ? "heat" : "mix";
+static Stats runMix(double len, WorkerGroup *group) {
+    phase = "mix";
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
     if (!sim) {
@@ -659,19 +685,22 @@ static Stats runMix(double warm, double len) {
             sim[i * 4 + 2] = 0; sim[i * 4 + 3] = 0;
         }
     }
-    double start = now(), last = start, measureFrom = start + warm;
-    int n = 0;
+    double start = now(), last = start, measureFrom = start + 9 * rampStepSeconds;
+    int n = 0, lastLevel = -1;
     while (1) {
         if (!pump()) break;
         double t = now();
-        if (t - start > warm + len) break;
+        if (t >= measureFrom + len) break;
+        gpuLevel = cpuLevel = loadLevel(t - start);
+        if (cpuLevel != lastLevel) { setWorkerLoad(group, cpuLevel); lastLevel = cpuLevel; }
+        int particleCount = MIX_PARTICLES * gpuLevel / 100;
         /* Fixed time step so the work per frame never depends on the frame rate. */
         const float dt = 1.f / 60.f;
         D3D11_MAPPED_SUBRESOURCE m;
         HRESULT hr = ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)instMix, 0, D3D11_MAP_WRITE_DISCARD, 0, &m);
         if (FAILED(hr)) { fail("Map(mix particles)", hr); break; }
         float *o = (float *)m.pData;
-        for (int i = 0; i < MIX_PARTICLES; i++) {
+        for (int i = 0; i < particleCount; i++) {
             float *s = sim + i * 4;
             float ax = -s[0] * 0.8f + 0.3f * sinf(s[1] * 3.1f + (float)t);
             float ay = -s[1] * 0.8f + 0.3f * cosf(s[0] * 2.7f - (float)t);
@@ -688,12 +717,12 @@ static Stats runMix(double warm, double len) {
         int q = frameBegin();
         if (errorText[0]) break;
         clear(0, 0, 0);
-        if (!drawFull((float)(t - start), 0.0f)) break;
-        drawParticles(instMix, MIX_PARTICLES);
+        if (!drawFull((float)(t - start), gpuLevel * 0.01f)) break;
+        drawParticles(instMix, particleCount);
         frameEnd(q);
         if (!present11(0)) break;
         double t2 = now();
-        if (t2 >= measureFrom && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
+        if (gpuMeasure && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
         last = t2;
         phaseFrames++;
     }
@@ -728,7 +757,7 @@ static void writeResult(int ok, Stats g, Stats x) {
     path(tmp, "result.tmp");
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "{\"version\":7,\"api\":\"%s\",\"long\":%s,\"done\":%s,\"error\":",
+    fprintf(f, "{\"version\":8,\"api\":\"%s\",\"long\":%s,\"done\":%s,\"error\":",
             api12 ? "d3d12" : "d3d11", lenScale > 2 ? "true" : "false", ok ? "true" : "false");
     writeJsonString(f, errorText);
     fprintf(f, ",\"adapter\":\"%s\",\"cores\":%d,", adapterName, cores);
@@ -747,8 +776,6 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     (void)prev; (void)show;
     if (cmd && strstr(cmd, "--dx12")) api12 = 1;
     if (cmd && strstr(cmd, "--long")) lenScale = 4.0;
-    double heatSeconds = 0;
-    if (cmd) { const char *h = strstr(cmd, "--heat "); if (h) heatSeconds = atof(h + 7); }
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&t0);
     GetModuleFileNameA(NULL, dir, MAX_PATH);
@@ -773,23 +800,25 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     if (!hwnd) { strcpy(errorText, "CreateWindow"); writeResult(0, none, none); return 1; }
     if (!(api12 ? init12(hwnd) : initD3D(hwnd))) { heartbeat(1); writeResult(0, none, none); return 2; }
 
-    if (heatSeconds > 0) {
-        /* Heat soak: the same CPU+GPU load as the mixed phase, not counted. A cold phone scores
-         * higher on its first run than on the same bundle later in the series. */
-        heating = 1;
-        if (api12) run12(1, heatSeconds, 0.1); else runMix(heatSeconds, 0.1);
-        heating = 0;
-    }
-    if (errorText[0] || !runCpu()) { writeResult(0, none, none); return 3; }
-    Stats g = api12 ? run12(0, 3.0, 8.0 * lenScale) : runGpu(3.0, 8.0 * lenScale);
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    cores = si.dwNumberOfProcessors > 64 ? 64 : (int)si.dwNumberOfProcessors;
+    if (cores < 1) cores = 1;
+
+    Stats g = api12 ? run12(0, 8.0 * lenScale, NULL) : runGpu(8.0 * lenScale);
     if (!errorText[0] && (g.frames <= 0 || g.gpuSamples <= 0 || g.gpuMs <= 0.05 || g.gpuLow1 <= 0))
         fail("No valid GPU phase timing", E_FAIL);
     if (errorText[0]) { writeResult(0, g, none); return 4; }
-    Stats x = api12 ? run12(1, 1.5, 8.0 * lenScale) : runMix(1.5, 8.0 * lenScale);
+    if (!runCpu()) { writeResult(0, g, none); return 5; }
+    WorkerGroup group = {0};
+    if (!startWorkers(&group, cores)) { writeResult(0, g, none); return 6; }
+    Stats x = api12 ? run12(1, 8.0 * lenScale, &group) : runMix(8.0 * lenScale, &group);
+    stopWorkers(&group);
     if (!errorText[0] && (x.frames <= 0 || x.gpuSamples <= 0 || x.gpuMs <= 0))
         fail("No valid mixed phase timing", E_FAIL);
     if (errorText[0]) { writeResult(0, g, x); return 5; }
     phase = "done";
+    cpuLevel = gpuLevel = 0;
     heartbeat(1);
     writeResult(1, g, x);
     ExitProcess(0);

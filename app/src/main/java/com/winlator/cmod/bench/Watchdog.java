@@ -9,6 +9,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.util.function.BiConsumer;
 
 /**
  * Bench mode of the game screen: watches YurnBench's heartbeat (status.json, every 0.5 s) and
@@ -26,7 +27,8 @@ public final class Watchdog {
 
     private Watchdog() {}
 
-    public static void start(Context context, Container container, Runnable endSession) {
+    public static Thread start(Context context, Container container,
+                               BiConsumer<JSONObject, Telemetry.Live> onSample, Runnable endSession) {
         File folder = Bench.INSTANCE.benchFolder(container);
         File status = new File(folder, "status.json");
         File result = new File(folder, "result.json");
@@ -41,22 +43,31 @@ public final class Watchdog {
             PerfStat perf = rootMode ? new PerfStat(() -> current[0]) : null;
             if (perf != null) perf.start();
             String state, detail;
-            while (true) {
-                try { Thread.sleep(500); } catch (InterruptedException e) { return; }
-                long now = System.currentTimeMillis();
-                current[0] = status.isFile() ? phase(status) : "start";
-                try { telemetry.sample(current[0]); } catch (Throwable ignored) {}
-                if (result.isFile()) { state = "done"; detail = ""; break; }
-                long beat = status.isFile() ? status.lastModified() : 0;
-                if (beat == 0 && now - begin > START_LIMIT) { state = "timeout"; detail = "the benchmark didn't start in " + START_LIMIT / 1000 + " s"; break; }
-                if (beat > 0 && now - beat > HANG_LIMIT) { state = "crash"; detail = "crash or hang during " + phase(status); break; }
-                if (now - begin > TOTAL_LIMIT) { state = "timeout"; detail = "over " + TOTAL_LIMIT / 1000 + " s"; break; }
+            try {
+                while (true) {
+                    Thread.sleep(500);
+                    long now = System.currentTimeMillis();
+                    JSONObject sample = readStatus(status);
+                    current[0] = sample.optString("phase", "start");
+                    Telemetry.Live live = null;
+                    try { live = telemetry.sample(current[0]); } catch (RuntimeException ignored) {}
+                    onSample.accept(sample, live);
+                    if (result.isFile()) { state = "done"; detail = ""; break; }
+                    long beat = status.isFile() ? status.lastModified() : 0;
+                    if (beat == 0 && now - begin > START_LIMIT) { state = "timeout"; detail = "the benchmark didn't start in " + START_LIMIT / 1000 + " s"; break; }
+                    if (beat > 0 && now - beat > HANG_LIMIT) { state = "crash"; detail = "crash or hang during " + current[0]; break; }
+                    if (now - begin > TOTAL_LIMIT) { state = "timeout"; detail = "over " + TOTAL_LIMIT / 1000 + " s"; break; }
+                }
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                return;
+            } finally {
+                if (perf != null) {
+                    perf.stop();
+                    synchronized (perf.getPerPhase()) { telemetry.addCounters(perf.getPerPhase()); }
+                }
+                if (root != null) root.close();
             }
-            if (perf != null) {
-                perf.stop();
-                synchronized (perf.getPerPhase()) { telemetry.addCounters(perf.getPerPhase()); }
-            }
-            if (root != null) root.close();
             JSONObject rootInfo = new JSONObject();
             try {
                 rootInfo.put("enabled", rootMode).put("sources", telemetry.getSources())
@@ -65,7 +76,7 @@ public final class Watchdog {
             try (FileWriter w = new FileWriter(outcome)) {
                 w.write(new JSONObject().put("status", state).put("detail", detail)
                         .put("seconds", (System.currentTimeMillis() - begin) / 1000.0)
-                        .put("phase", status.isFile() ? phase(status) : "start")
+                        .put("phase", current[0])
                         .put("telemetry", telemetry.toJson()).put("root", rootInfo).toString());
             } catch (Exception e) {
                 Log.w(TAG, "outcome", e);
@@ -75,13 +86,15 @@ public final class Watchdog {
         }, "BenchWatchdog");
         t.setDaemon(true);
         t.start();
+        return t;
     }
 
-    private static String phase(File status) {
+    private static JSONObject readStatus(File status) {
         try {
-            return new JSONObject(new String(java.nio.file.Files.readAllBytes(status.toPath()))).optString("phase", "?");
+            return new JSONObject(new String(java.nio.file.Files.readAllBytes(status.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception e) {
-            return "?";
+            return new JSONObject();
         }
     }
 }

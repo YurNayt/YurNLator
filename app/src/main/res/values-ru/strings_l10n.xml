@@ -1344,4 +1344,11 @@
     <string name="l_bench_fex_preset">Пресет FEXCore</string>
     <string name="l_bench_box_preset">Пресет Box64</string>
     <string name="l_bench_wow_preset">Пресет WOWBox64</string>
+    <string name="l_bench_overlay_start">Запуск…</string>
+    <string name="l_bench_overlay_gpu">Этап GPU · %1$d%%</string>
+    <string name="l_bench_overlay_cpu">Этап CPU · %1$d%%</string>
+    <string name="l_bench_overlay_single">CPU · одно ядро</string>
+    <string name="l_bench_overlay_mixed">CPU + GPU · %1$d%%</string>
+    <string name="l_bench_overlay_done">Завершено</string>
+    <string name="l_bench_overlay_battery">Батарея  %1$s</string>
 </resources>

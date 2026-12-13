@@ -87,7 +87,9 @@ class Telemetry(private val root: RootShell? = null) {
         }
     }
 
-    fun sample(phase: String) {
+    data class Live(val cpuLoad: Double, val gpuLoad: Double, val cpuMhz: Double, val gpuMhz: Double, val cpuTemp: Int)
+
+    fun sample(phase: String): Live {
         val now = System.currentTimeMillis()
         val dt = if (last == 0L) 0.5 else ((now - last) / 1000.0).coerceIn(0.1, 2.0)
         last = now
@@ -121,14 +123,22 @@ class Telemetry(private val root: RootShell? = null) {
         val t = CPUStatus.getCpuTempC()
         if (t > p.maxCpuTemp) p.maxCpuTemp = t
         // Busy time of all cores (root: apps can't read /proc/stat): "cpu  user nice system idle iowait irq softirq steal".
+        var systemLoad = -1.0
         root?.read(listOf("/proc/stat"))?.firstOrNull()?.let { line ->
             val f = line.trim().split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
             if (f.size >= 5) {
                 val busy = f.take(8).sum() - f[3] - f[4]
-                if (lastBusy in 0..busy) p.busyCoreS += (busy - lastBusy) / clkTck
+                if (lastBusy in 0..busy) {
+                    val activeSeconds = (busy - lastBusy) / clkTck
+                    p.busyCoreS += activeSeconds
+                    systemLoad = (100 * activeSeconds / (CORES * dt)).coerceIn(0.0, 100.0)
+                }
                 lastBusy = busy
             }
         }
+        val cpuLoad = if (systemLoad >= 0) systemLoad else if (used > 0)
+            (100 * used / (CORES * dt)).coerceIn(0.0, 100.0) else -1.0
+        return Live(cpuLoad, b ?: -1.0, top, cur, t)
     }
 
     fun toJson(): JSONObject = JSONObject().apply {

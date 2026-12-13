@@ -259,7 +259,7 @@ static int frame12(int mix, double t, float sceneTime) {
         /* Fixed time step: the work per frame never depends on the frame rate. */
         const float dt = 1.f / 60.f;
         float *o = mixMapped[slot];
-        for (int i = 0; i < MIX_PARTICLES; i++) {
+        for (int i = 0; i < MIX_PARTICLES * gpuLevel / 100; i++) {
             float *s = sim + i * 4;
             float ax = -s[0] * 0.8f + 0.3f * sinf(s[1] * 3.1f + (float)t);
             float ay = -s[1] * 0.8f + 0.3f * cosf(s[0] * 2.7f - (float)t);
@@ -290,8 +290,8 @@ static int frame12(int mix, double t, float sceneTime) {
     float black[4] = { 0, 0, 0, 1 };
     ID3D12GraphicsCommandList_ClearRenderTargetView(list, h, black, 0, NULL);
     ID3D12GraphicsCommandList_EndQuery(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2);
-    if (mix) drawScene12(sceneTime, 0.0f, inst12Mix[slot], MIX_PARTICLES);
-    else drawScene12(sceneTime, 1.0f, inst12Gpu, GPU_PARTICLES);
+    if (mix) drawScene12(sceneTime, gpuLevel * 0.01f, inst12Mix[slot], MIX_PARTICLES * gpuLevel / 100);
+    else drawScene12(sceneTime, gpuLevel * 0.01f, inst12Gpu, GPU_PARTICLES * gpuLevel / 100);
     ID3D12GraphicsCommandList_EndQuery(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2 + 1);
     ID3D12GraphicsCommandList_ResolveQueryData(list, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2, 2, tsReadback,
                                               sizeof(UINT64) * slot * 2);
@@ -313,8 +313,9 @@ static void drain12(void) {
     for (int i = 0; i < FRAMES && !errorText[0]; i++) waitSlot(i);
 }
 
-static Stats run12(int mix, double warm, double len) {
-    phase = heating ? "heat" : mix ? "mix" : "gpu";
+static Stats run12(int mix, double len, WorkerGroup *group) {
+    phase = mix ? "mix" : "gpu";
+    cpuLevel = 0;
     phaseFrames = 0;
     gpuMsSum = 0; gpuMsCount = 0; gpuSceneN = 0;
     if (mix && !sim) {
@@ -327,16 +328,21 @@ static Stats run12(int mix, double warm, double len) {
             sim[i * 4 + 2] = 0; sim[i * 4 + 3] = 0;
         }
     }
-    double start = now(), last = start, measureFrom = start + warm;
-    int n = 0;
+    double start = now(), last = start, measureFrom = start + 9 * rampStepSeconds;
+    int n = 0, lastLevel = -1;
     while (1) {
         if (!pump()) break;
         double t = now();
-        if (t - start > warm + len) break;
+        if (t >= measureFrom + len) break;
         gpuMeasure = t >= measureFrom;
+        gpuLevel = loadLevel(t - start);
+        if (group && gpuLevel != lastLevel) {
+            cpuLevel = lastLevel = gpuLevel;
+            setWorkerLoad(group, cpuLevel);
+        }
         if (!frame12(mix, t, (float)(t - start))) break;
         double t2 = now();
-        if (t2 >= measureFrom && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
+        if (gpuMeasure && n < MAX_FRAMES) frameTimes[n++] = (float)(t2 - last);
         last = t2;
         phaseFrames++;
     }
