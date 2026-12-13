@@ -62,6 +62,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -725,6 +728,9 @@ internal fun SettingWineRuntimeChoice(
         selectedOption?.let { cur -> ProtonVersions.newerThan(cur.label, options.map { it.label }) }
             ?.let { name -> options.firstOrNull { it.label == name } }
     }
+    var runtimeFamily by remember(selectedOption?.type) {
+        mutableStateOf(if (selectedOption?.type.equals("Wine", true)) "Wine" else "Proton")
+    }
     Box(Modifier.fillMaxWidth()) {
         Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(
@@ -762,8 +768,31 @@ internal fun SettingWineRuntimeChoice(
         val fitting = options.filter { !filterForMali || it.id == selectedId || MaliCompat.fits(context, it.type, it.label) }
         ChoiceSheet(
             title = L10nDict.t(label),
-            // One row per Proton / Wine family (newest build), older builds behind the arrow.
-            options = VersionGroups.arrange(fitting, { it.type }, { it.label }, { it.installed }).flatMap { (family, members) ->
+            header = {
+                Column {
+                    Text(L10nDict.t(label), modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        listOf("Proton", "Wine").forEachIndexed { index, family ->
+                            SegmentedButton(
+                                selected = runtimeFamily == family,
+                                onClick = { runtimeFamily = family },
+                                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                                label = { Text(family) }
+                            )
+                        }
+                    }
+                }
+            },
+            // Family first, then arm64ec before x86_64; retain installed/downloadable entries.
+            options = VersionGroups.arrange(
+                fitting.filter { it.type.equals(runtimeFamily, true) }.sortedWith(
+                    compareBy<WineRuntimeOption> { runtimeFlavorOrder(it) }
+                        .thenBy { if ("arm64ec" in (it.id + it.label).lowercase()) 0 else if ("x86" in (it.id + it.label).lowercase()) 1 else 2 }
+                        .thenBy { it.label.lowercase() }
+                ),
+                { runtimeGroup(it) }, { it.label }, { it.installed }
+            ).flatMap { (family, members) ->
                 members.map { o ->
                     ChoiceOption(
                         o.id, o.label,
@@ -780,6 +809,34 @@ internal fun SettingWineRuntimeChoice(
             },
             onDismiss = { expanded = false }
         )
+    }
+}
+
+private fun runtimeGroup(option: WineRuntimeOption): String {
+    val name = (option.id + " " + option.label).lowercase().replace('_', '-')
+    val flavor = when {
+        "droiddeck" in name || Regex("\\bdd\\b").containsMatchIn(name) -> "1 DD Proton"
+        "ge-proton" in name -> "2 GE Proton"
+        "cachyos" in name -> "3 CachyOS Proton"
+        "proton" in name -> "0 Valve Proton"
+        else -> "Wine"
+    }
+    val architecture = when {
+        "arm64ec" in name -> "arm64ec"
+        "x86-64" in name -> "x86_64"
+        else -> "other"
+    }
+    return "$flavor · $architecture"
+}
+
+private fun runtimeFlavorOrder(option: WineRuntimeOption): Int {
+    val name = (option.id + " " + option.label).lowercase()
+    return when {
+        "droiddeck" in name || Regex("\\bdd\\b").containsMatchIn(name) -> 1
+        "ge-proton" in name -> 2
+        "cachyos" in name -> 3
+        "proton" in name -> 0
+        else -> 4
     }
 }
 

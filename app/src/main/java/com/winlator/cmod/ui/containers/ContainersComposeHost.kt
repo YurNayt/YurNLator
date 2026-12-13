@@ -37,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +63,8 @@ data class ContainerUiModel(
     val screenSize: String,
     /** A newer build of this container's Proton / Wine line, if one exists (Bannerlator-style). */
     val updateLabel: String? = null,
+    val updateRuntimeId: String? = null,
+    val updatingRuntime: Boolean = false,
     val configurationValid: Boolean = true
 )
 
@@ -72,6 +75,7 @@ interface ContainersCallbacks {
     fun onDuplicate(containerId: Int)
     fun onRemove(containerId: Int)
     fun onInfo(containerId: Int)
+    fun onUpdateWine(containerId: Int, runtimeId: String)
 }
 
 class ContainersComposeHost(
@@ -262,14 +266,20 @@ private fun ContainerCard(
                         )
                     }
                     container.updateLabel?.takeIf { container.configurationValid }?.let { newer ->
-                        Text(
-                            uiStr(R.string.l_ctr_update_available_1_s_edit_to, newer),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(uiStr(R.string.l_ctr_update_available_1_s, newer),
+                                modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val runtimeId = container.updateRuntimeId
+                            if (runtimeId != null) TextButton(
+                                onClick = { callbacks.onUpdateWine(container.id, runtimeId) },
+                                enabled = !container.updatingRuntime
+                            ) {
+                                if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text(uiStr(R.string.l_rt_update), maxLines = 1)
+                            }
+                        }
                     }
                 }
                 if (container.configurationValid) {

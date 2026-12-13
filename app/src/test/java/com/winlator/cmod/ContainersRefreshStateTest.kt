@@ -19,7 +19,7 @@ class ContainersRefreshStateTest {
             ContainerUiModel(3, "New copy", "Proton 11", "1280x720")
         )
         val displayed = if (state.isCurrent(oldRequest)) {
-            state.applyProtonUpdates(latestList, mapOf(1 to "Stale version"))
+            state.applyProtonUpdates(latestList, mapOf(1 to ContainerRuntimeUpdate("stale", "Stale version")))
         } else latestList
 
         assertEquals(listOf(1, 3), displayed.map { it.id })
@@ -36,9 +36,13 @@ class ContainersRefreshStateTest {
         )
 
         assertTrue(state.isCurrent(request))
-        val result = state.applyProtonUpdates(latestList, mapOf(4 to "Proton 11.1", 8 to "Wrong match"))
+        val result = state.applyProtonUpdates(latestList, mapOf(
+            4 to ContainerRuntimeUpdate("proton-11.1", "Proton 11.1"),
+            8 to ContainerRuntimeUpdate("wrong", "Wrong match")
+        ))
         assertEquals("Copy renamed", result[0].name)
         assertEquals("Proton 11.1", result[0].updateLabel)
+        assertEquals("proton-11.1", result[0].updateRuntimeId)
         assertEquals("Broken config", result[1].name)
         assertEquals(null, result[1].updateLabel)
     }

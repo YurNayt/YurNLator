@@ -618,11 +618,7 @@ internal fun ShortcutEditorV2(
             }
         }
     }
-    fun environmentLabel(container: Container): String {
-        val runtime = runtimeOptions.firstOrNull { it.id == container.wineVersion }?.label
-            ?: container.wineVersion
-        return "${container.name} · $runtime"
-    }
+    fun environmentLabel(container: Container): String = container.name
 
     val graphicsEntries = remember { context.resources.getStringArray(R.array.graphics_driver_entries).toList() }
     val audioEntries = remember { context.resources.getStringArray(R.array.audio_driver_entries).toList() }

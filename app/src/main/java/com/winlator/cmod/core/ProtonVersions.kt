@@ -23,7 +23,7 @@ object ProtonVersions {
         }
         val flavor = when {
             n.startsWith("ge-proton") -> "ge-proton"
-            n.startsWith("droiddeck-proton") -> "droiddeck-proton"
+            n.startsWith("droiddeck-proton") || n.startsWith("dd-proton") || n.startsWith("proton-dd") -> "droiddeck-proton"
             "cachyos" in n -> "proton-cachyos"
             "proton" in n -> "proton"
             n.startsWith("wine") -> "wine"

@@ -532,7 +532,6 @@ object Bench {
             entry += "Exec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"$guestExe\""
             entry += "Type=Application"
             entry += "container_id:${container.id}"
-            extras["execArgs"] = "--cube ${if (combo.dx12) "dx12" else "dx11"}"
         } else {
             val src = File(game.shortcutPath)
             var section = ""
@@ -551,9 +550,11 @@ object Bench {
         extras["graphicsDriverConfig"] = writeConfig(gdc, "version", combo.driverId, ';').let {
             if (wrapper.isNotEmpty()) writeConfig(it, "wrapper", wrapper, ';') else it
         }
-        extras["dxwrapper"] = (extras["dxwrapper"] ?: container.getDXWrapper()).takeIf { it.contains("dxvk") } ?: "dxvk+vkd3d"
+        extras["dxwrapper"] = if (game.isAio) {
+            if (combo.dxvk.equals("None", true) && combo.vkd3d.equals("None", true)) "wined3d" else "dxvk+vkd3d"
+        } else (extras["dxwrapper"] ?: container.getDXWrapper()).takeIf { it.contains("dxvk") } ?: "dxvk+vkd3d"
         extras["dxwrapperConfig"] = writeConfig(dxc, "version", combo.dxvk, ',').let {
-            if (combo.dx12) writeConfig(it, "vkd3dVersion", combo.vkd3d, ',') else it
+            if (game.isAio || combo.dx12) writeConfig(it, "vkd3dVersion", combo.vkd3d, ',') else it
         }
         putEmulator(extras, combo)
         extras["screenSize"] = "1920x1080"

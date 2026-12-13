@@ -28,6 +28,8 @@ import com.winlator.cmod.ui.container.containerCopyResultMessage
 import com.winlator.cmod.ui.containers.ContainerUiModel
 import com.winlator.cmod.ui.containers.ContainersCallbacks
 import com.winlator.cmod.ui.containers.ContainersComposeHost
+import com.winlator.cmod.ui.settings.loadWineRuntimeOptions
+import com.winlator.cmod.ui.settings.installWineRuntimeComponent
 
 /**
  * "Containers" tab of the main screen. In Ludashi 4.1 this fragment only redirected
@@ -38,6 +40,7 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
     private var host: ContainersComposeHost? = null
     private var latestContainers = emptyList<ContainerUiModel>()
     private val refreshState = ContainersRefreshState()
+    private val updatingContainers = mutableSetOf<Int>()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val h = ContainersComposeHost(requireContext(), this)
@@ -94,7 +97,7 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
         val manager = ContainerManager(ctx)
         val containers = manager.containers.toList()
         latestContainers = containers.map { c ->
-            ContainerUiModel(c.id, c.name, c.wineVersion.orEmpty(), c.screenSize.orEmpty())
+            ContainerUiModel(c.id, c.name, c.wineVersion.orEmpty(), c.screenSize.orEmpty(), updatingRuntime = c.id in updatingContainers)
         } + manager.invalidContainers.map { c ->
             ContainerUiModel(c.id, c.name, c.wineVersion.orEmpty(), c.screenSize.orEmpty(), configurationValid = false)
         }
@@ -108,18 +111,45 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
     }
 
     /** container id -> name of a newer build of its Wine / Proton line. */
-    private fun protonUpdates(ctx: android.content.Context, containers: List<com.winlator.cmod.container.Container>): Map<Int, String> {
+    private suspend fun protonUpdates(ctx: android.content.Context, containers: List<com.winlator.cmod.container.Container>): Map<Int, ContainerRuntimeUpdate> {
+        val runtimeOptions = loadWineRuntimeOptions(ctx, allowNetwork = false)
         val manager = ContentsManager(ctx)
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(ctx)
         val url = prefs.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES) ?: ContentsManager.REMOTE_PROFILES
         manager.setRemoteProfiles(RemoteFetch.cached(ctx, url) ?: "[]")
         val runtimes = listOf(ContentProfile.ContentType.CONTENT_TYPE_WINE, ContentProfile.ContentType.CONTENT_TYPE_PROTON)
             .flatMap { manager.getProfiles(it).orEmpty() }
-        val names = runtimes.map { it.verName }
+        val names = runtimeOptions.map { it.label }
         return containers.mapNotNull { c ->
-            val current = runtimes.firstOrNull { ContentsManager.getEntryName(it) == c.wineVersion }?.verName ?: c.wineVersion
-            ProtonVersions.newerThan(current.orEmpty(), names)?.let { c.id to it }
+            val current = runtimeOptions.firstOrNull { it.id == c.wineVersion }?.label
+                ?: runtimes.firstOrNull { ContentsManager.getEntryName(it) == c.wineVersion }?.let { it.catalogName ?: it.verName }
+                ?: c.wineVersion
+            ProtonVersions.newerThan(current.orEmpty(), names)?.let { newer ->
+                runtimeOptions.firstOrNull { it.label == newer }?.let { c.id to ContainerRuntimeUpdate(it.id, it.label) }
+            }
         }.toMap()
+    }
+
+    override fun onUpdateWine(containerId: Int, runtimeId: String) {
+        if (!updatingContainers.add(containerId)) return
+        refresh()
+        val ctx = context?.applicationContext ?: run { updatingContainers.remove(containerId); return }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val success = withContext(Dispatchers.IO) {
+                runCatching {
+                    val manager = ContainerManager(ctx)
+                    val container = manager.getContainerById(containerId) ?: return@runCatching false
+                    val option = loadWineRuntimeOptions(ctx, allowNetwork = false).firstOrNull { it.id == runtimeId }
+                        ?: return@runCatching false
+                    val installedId = installWineRuntimeComponent(ctx, option) ?: return@runCatching false
+                    val contents = ContentsManager(ctx).apply { syncContents() }
+                    manager.switchWineVersion(container, installedId, contents)
+                }.getOrDefault(false)
+            }
+            updatingContainers.remove(containerId)
+            refresh()
+            if (isAdded) Toast.makeText(ctx, if (success) uiStr(R.string.l_ctr_runtime_update_done) else uiStr(R.string.l_ctr_runtime_update_failed), Toast.LENGTH_LONG).show()
+        }
     }
 
     /**

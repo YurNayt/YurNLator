@@ -60,11 +60,13 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +91,7 @@ import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.components.SelectionFilterChip
 import com.winlator.cmod.ui.components.selectionTileBorder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The bundle finder tab (hidden developer option, rightmost in the bottom bar). */
@@ -211,15 +214,11 @@ private fun BenchScreen(
     val dxvks = remember { mutableStateListOf<String>() }
     val emus = remember { mutableStateListOf<Pair<String, String>>() }
     val vkd3ds = remember { mutableStateListOf<String>() }
-    var dx11 by remember { mutableStateOf(true) }
-    var dx12 by remember { mutableStateOf(false) }
     var fexPreset by remember(container?.id) { mutableStateOf("") }
     var boxPreset by remember(container?.id) { mutableStateOf("") }
-    var componentApi by remember { mutableStateOf(Combo.API11) }
     var testOptionsOpen by remember { mutableStateOf(false) }
     var driversOpen by remember { mutableStateOf(false) }
     var wrappersOpen by remember { mutableStateOf(false) }
-    var apiOpen by remember { mutableStateOf(false) }
     var layersOpen by remember { mutableStateOf(false) }
     var emulatorsOpen by remember { mutableStateOf(false) }
     var presetsOpen by remember { mutableStateOf(false) }
@@ -232,6 +231,20 @@ private fun BenchScreen(
         Box64PresetManager.getPresets("box64", context).associate { it.id to it.name }
     }
     val wrappers = remember { mutableStateListOf<String>() }  // "" = the container's
+    val freqs = remember { mutableStateListOf<String>() }
+    var rootTick by remember { mutableStateOf(0) }
+    val rootState by com.winlator.cmod.perf.RootManager.state.collectAsState()
+    val freqOptions by androidx.compose.runtime.produceState<List<Pair<String, String>>>(emptyList(), rootTick) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                if (!com.winlator.cmod.perf.RootManager.isGranted) runCatching { com.winlator.cmod.perf.RootManager.probe() }
+                if (!com.winlator.cmod.perf.RootManager.isGranted && RootMode.enabled(context))
+                    runCatching { com.winlator.cmod.perf.RootManager.ensureGrantedBlocking() }
+                if (!com.winlator.cmod.BuildConfig.DEV_FEATURES || !com.winlator.cmod.perf.RootManager.isGranted) emptyList()
+                else Bench.freqVariants(com.winlator.cmod.perf.FreqTuner.clusters(), com.winlator.cmod.perf.FreqTuner.gpu())
+            }.getOrDefault(emptyList())
+        }
+    }
     var conflicts by remember { mutableStateOf(Bench.conflicts(context)) }
     var testMode by remember { mutableStateOf("yurnbench") }
     val gameMode = testMode == "game"
@@ -267,9 +280,9 @@ private fun BenchScreen(
         val cfgDriver = Regex("(?:^|;)version=([^;]*)").find(c.getGraphicsDriverConfig())?.groupValues?.get(1).orEmpty()
         choices?.drivers?.firstOrNull { it.first.equals(cfgDriver, true) }?.let { drivers += it.first }
         val cfgDxvk = Regex("(?:^|,)version=([^,]*)").find(c.getDXWrapperConfig())?.groupValues?.get(1).orEmpty()
-        if (cfgDxvk in (choices?.dxvk ?: emptyList())) dxvks += cfgDxvk
+        dxvks += cfgDxvk.takeIf { it in (choices?.dxvk ?: emptyList()) } ?: "None"
         val cfgVkd3d = Regex("(?:^|,)vkd3dVersion=([^,]*)").find(c.getDXWrapperConfig())?.groupValues?.get(1).orEmpty()
-        if (cfgVkd3d in (choices?.vkd3d ?: emptyList())) vkd3ds += cfgVkd3d
+        vkd3ds += cfgVkd3d.takeIf { it in (choices?.vkd3d ?: emptyList()) } ?: "None"
         val cur = when {
             Cross86Runtime.selected(c.getEmulator()) -> Cross86Runtime.EMULATOR to Cross86Runtime.REVISION
             c.getEmulator().equals("FEXCore", true) -> "FEXCore" to c.getFEXCoreVersion().orEmpty()
@@ -286,15 +299,24 @@ private fun BenchScreen(
     fun <T> keepFirstSelection(list: MutableList<T>) {
         while (list.size > 1) list.removeAt(list.lastIndex)
     }
+    fun selectComponentVersion(list: MutableList<String>, version: String) {
+        if (version == "None") {
+            list.clear()
+            list += "None"
+        } else if (aioMode) {
+            list.clear()
+            list += version
+        } else {
+            list.remove("None")
+            if (version in list) list.remove(version) else list += version
+        }
+    }
     fun selectTestMode(mode: String) {
         testMode = mode
         if (mode == "bannerlator") {
             keepFirstSelection(drivers); keepFirstSelection(wrappers); keepFirstSelection(dxvks)
             keepFirstSelection(vkd3ds); keepFirstSelection(emus)
-            if (dx11 && dx12) {
-                if (componentApi == Combo.API12) dx11 = false else dx12 = false
-            } else if (!dx11 && !dx12) dx11 = true
-            componentApi = if (dx12) Combo.API12 else Combo.API11
+            freqs.clear()
         }
     }
 
@@ -394,12 +416,44 @@ private fun BenchScreen(
             }
         }
         item {
-            Section(uiStr(R.string.l_bench_precise_measurements_root), Modifier.alpha(0.42f)) {
-                Text(uiStr(R.string.l_bench_root_temporarily_disabled), style = MaterialTheme.typography.bodySmall,
+            var rootOn by remember { mutableStateOf(RootMode.enabled(context)) }
+            var checking by remember { mutableStateOf(false) }
+            val scope = rememberCoroutineScope()
+            Section(uiStr(R.string.l_bench_precise_measurements_root)) {
+                Text(uiStr(R.string.l_bench_with_root_real_cpu_cycles_and), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(uiStr(R.string.l_bench_root_measurements), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    Switch(checked = false, onCheckedChange = {}, enabled = false)
+                    Text(if (rootOn) "On" else "Off", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    if (checking) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Switch(checked = rootOn, onCheckedChange = { want ->
+                        if (!want) { rootOn = false; RootMode.setEnabled(context, false); return@Switch }
+                        checking = true
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { RootMode.available() }
+                            checking = false
+                            if (ok) { rootOn = true; RootMode.setEnabled(context, true); rootTick++ }
+                            else Toast.makeText(context, uiStr(R.string.l_bench_no_root_access_or_it_was), Toast.LENGTH_LONG).show()
+                        }
+                    })
+                }
+                if (freqOptions.size > 1) {
+                    Text(uiStr(R.string.l_frq_bench_hint), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SelectionFilterChip(selected = freqs.isEmpty(), onClick = { freqs.clear() }, label = { Text(uiStr(R.string.l_frq_bench_off)) })
+                        SelectionFilterChip(selected = freqs.size == freqOptions.size, onClick = {
+                            freqs.clear(); freqs.addAll(freqOptions.map { it.first })
+                        }, label = { Text(uiStr(R.string.l_frq_bench_all)) })
+                        freqOptions.forEach { (code, label) ->
+                            SelectionFilterChip(selected = code in freqs,
+                                onClick = { if (code in freqs) freqs.remove(code) else freqs.add(code) }, label = { Text(label) })
+                        }
+                    }
+                } else if (rootState != com.winlator.cmod.perf.RootManager.RootState.UNAVAILABLE &&
+                    rootState != com.winlator.cmod.perf.RootManager.RootState.GRANTED) {
+                    TextButton(onClick = { scope.launch { com.winlator.cmod.perf.RootManager.requestGrant(); rootTick++ } }) {
+                        Text(uiStr(R.string.l_qm_grant_root))
+                    }
                 }
             }
         }
@@ -449,51 +503,27 @@ private fun BenchScreen(
                 }
             }
             item {
-                CollapsibleSection(uiStr(R.string.l_bench_api), listOfNotNull(if (dx11) "DX11" else null, if (dx12) "DX12" else null).joinToString(" · ").ifBlank { "—" },
-                    apiOpen, onToggle = { apiOpen = !apiOpen }) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectionFilterChip(selected = dx11, onClick = {
-                            if (aioMode) { dx11 = true; dx12 = false; componentApi = Combo.API11 } else { dx11 = !dx11; if (dx11) componentApi = Combo.API11 }
-                        }, label = { Text("DX11 · DXVK") })
-                        SelectionFilterChip(selected = dx12, onClick = {
-                            if (aioMode) { dx12 = true; dx11 = false; componentApi = Combo.API12 } else { dx12 = !dx12; if (dx12) componentApi = Combo.API12 }
-                        }, label = { Text("DX12 · VKD3D") })
-                    }
-                }
-            }
-            item {
-                val layerSummary = when {
-                    dx11 && dx12 -> "DX11: ${dxvks.size} · DX12: ${vkd3ds.size}"
-                    dx12 -> "VKD3D · ${vkd3ds.size}"
-                    dx11 -> "DXVK · ${dxvks.size}"
-                    else -> "—"
-                }
+                val layerSummary = listOf(
+                    "DXVK: " + dxvks.filterNot { it == "None" }.joinToString(" · ").ifBlank { uiStr(R.string.l_bench_none_use_container) },
+                    "VKD3D: " + vkd3ds.filterNot { it == "None" }.joinToString(" · ").ifBlank { uiStr(R.string.l_bench_none_use_container) },
+                ).joinToString(" · ")
                 CollapsibleSection("DXVK / VKD3D", layerSummary, layersOpen, onToggle = { layersOpen = !layersOpen }) {
-                    if (dx11 && dx12) {
-                        val colors = SegmentedButtonDefaults.colors()
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            listOf(Combo.API11 to "DXVK", Combo.API12 to "VKD3D").forEachIndexed { index, (api, title) ->
-                                SegmentedButton(selected = componentApi == api, onClick = { componentApi = api },
-                                    shape = SegmentedButtonDefaults.itemShape(index, 2, RoundedCornerShape(8.dp)), colors = colors, label = { Text(title) })
-                            }
-                        }
+                    Text("DXVK", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SelectionFilterChip(selected = dxvks == listOf("None"), onClick = { selectComponentVersion(dxvks, "None") },
+                            label = { Text(uiStr(R.string.l_bench_none_use_container)) })
+                        ch.dxvk.forEach { v -> SelectionFilterChip(selected = v in dxvks,
+                            onClick = { selectComponentVersion(dxvks, v) }, label = { Text(v) }) }
                     }
-                    val showDxvk = dx11 && (!dx12 || componentApi == Combo.API11)
-                    val showVkd3d = dx12 && (!dx11 || componentApi == Combo.API12)
-                    if (showDxvk) {
-                        if (ch.dxvk.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_dxvk), style = MaterialTheme.typography.bodySmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ch.dxvk.forEach { v -> SelectionFilterChip(selected = v in dxvks,
-                                onClick = { toggleSelection(dxvks, v, aioMode) }, label = { Text(v) }) }
-                        }
+                    if (ch.dxvk.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_dxvk), style = MaterialTheme.typography.bodySmall)
+                    Text("VKD3D", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SelectionFilterChip(selected = vkd3ds == listOf("None"), onClick = { selectComponentVersion(vkd3ds, "None") },
+                            label = { Text(uiStr(R.string.l_bench_none_use_container)) })
+                        ch.vkd3d.forEach { v -> SelectionFilterChip(selected = v in vkd3ds,
+                            onClick = { selectComponentVersion(vkd3ds, v) }, label = { Text(v) }) }
                     }
-                    if (showVkd3d) {
-                        if (ch.vkd3d.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_vkd3d), style = MaterialTheme.typography.bodySmall)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ch.vkd3d.forEach { v -> SelectionFilterChip(selected = v in vkd3ds,
-                                onClick = { toggleSelection(vkd3ds, v, aioMode) }, label = { Text(v) }) }
-                        }
-                    }
+                    if (ch.vkd3d.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_vkd3d), style = MaterialTheme.typography.bodySmall)
                 }
             }
             item {
@@ -533,14 +563,32 @@ private fun BenchScreen(
             item {
                 val c0 = container
                 val currentDxvk = c0?.let { Regex("(?:^|,)version=([^,]*)").find(it.getDXWrapperConfig())?.groupValues?.get(1) }.orEmpty()
+                val currentVkd3d = c0?.let { Regex("(?:^|,)vkd3dVersion=([^,]*)").find(it.getDXWrapperConfig())?.groupValues?.get(1) }.orEmpty()
+                val currentDxvkForRun = currentDxvk.ifBlank {
+                    if (c0?.getDXWrapper()?.contains("dxvk", true) == true) com.winlator.cmod.core.DefaultVersion.DXVK else "None"
+                }
+                val currentVkd3dForRun = currentVkd3d.ifBlank { "None" }
+                val dxvkVersions = dxvks.map { if (it == "None") currentDxvkForRun else it }.distinct()
+                val vkd3dVersions = vkd3ds.map { if (it == "None") currentVkd3dForRun else it }.distinct()
                 fun label(d: String) = ch.drivers.firstOrNull { it.first == d }?.second ?: d
                 val wrapperNames = com.winlator.cmod.contents.WrapperManager.installed(context).associate { it.id to it.name }
                 val ws = if (wrappers.isEmpty()) listOf("") else wrappers.toList()
-                val base = (if (dx11) drivers.flatMap { d ->
-                    dxvks.flatMap { x -> emus.map { e -> Combo(d, label(d), x, e.first, e.second) } }
-                } else emptyList()) + (if (dx12) drivers.flatMap { d ->
-                    vkd3ds.flatMap { v -> emus.map { e -> Combo(d, label(d), currentDxvk.ifEmpty { dxvks.firstOrNull().orEmpty() }, e.first, e.second, Combo.API12, v) } }
-                } else emptyList())
+                val base = if (aioMode) {
+                    val vkd3d = vkd3dVersions.firstOrNull() ?: currentVkd3dForRun
+                    val dxvk = (dxvkVersions.firstOrNull() ?: currentDxvkForRun).let {
+                        if (it.equals("None", true) && !vkd3d.equals("None", true)) com.winlator.cmod.core.DefaultVersion.DXVK else it
+                    }
+                    drivers.flatMap { d -> emus.map { e ->
+                        Combo(d, label(d), dxvk, e.first, e.second, Combo.API11, vkd3d)
+                    } }
+                } else {
+                    drivers.flatMap { d ->
+                        dxvkVersions.filterNot { it.equals("None", true) }.map { x -> emus.map { e -> Combo(d, label(d), x, e.first, e.second) } }.flatten() +
+                            vkd3dVersions.filterNot { it.equals("None", true) }.map { v ->
+                                emus.map { e -> Combo(d, label(d), currentDxvkForRun, e.first, e.second, Combo.API12, v) }
+                            }.flatten()
+                    }
+                }
                 val configured = base.map { combo ->
                     val fex = fexPreset.takeIf { arm64 && combo.emulator == "FEXCore" }.orEmpty()
                     val box = boxPreset.takeIf { combo.emulator == "Box64" }.orEmpty()
@@ -557,7 +605,10 @@ private fun BenchScreen(
                 val withWrappers = ws.flatMap { w ->
                     configured.map { it.copy(wrapper = w, wrapperLabel = if (w.isEmpty()) "" else wrapperNames[w] ?: w) }
                 }
-                val combos = withWrappers
+                val combos = if (freqs.isEmpty() || aioMode) withWrappers
+                    else withWrappers.flatMap { combo -> freqOptions.filter { it.first in freqs }.map { (code, name) ->
+                        combo.copy(freq = code, freqLabel = name)
+                    } }
                 val proton = container?.getWineVersion().orEmpty()
                 val known = if (testMode == "yurnbench") combos.count { Bench.conflictFor(conflicts, proton, it) != null } else 0
                 val game = if (gameMode && gamePath.isNotEmpty()) BenchGame(gamePath, gameName, gameArgs.trim(),

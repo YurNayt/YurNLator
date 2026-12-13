@@ -270,6 +270,10 @@
     <string name="l_set_install_soundfont">Установить SoundFont</string>
     <string name="l_set_save">Сохранить</string>
     <string name="l_ctr_update_available_1_s_edit_to">Доступно обновление: %1$s · переключите в настройках</string>
+    <string name="l_rt_update">Обновить</string>
+    <string name="l_ctr_update_available_1_s">Доступно обновление: %1$s</string>
+    <string name="l_ctr_runtime_update_done">Версия Proton/Wine в контейнере обновлена.</string>
+    <string name="l_ctr_runtime_update_failed">Не удалось обновить Proton/Wine в контейнере.</string>
     <string name="l_ctr_containers">Контейнеры</string>
     <string name="l_ctr_add_container">Добавить контейнер</string>
     <string name="l_ctr_no_containers_yet">Контейнеров пока нет</string>
@@ -1341,6 +1345,7 @@
     <string name="l_bench_aio_details">Куб AIO Graphics Test 2.3.1 запускается как обычное приложение и остаётся открытым до выхода.</string>
     <string name="l_bench_no_installed_dxvk">Нет установленных версий DXVK.</string>
     <string name="l_bench_aio_launch_failed">Не удалось запустить AIO Graphics Test.</string>
+    <string name="l_bench_none_use_container">Нет · настройки контейнера</string>
     <string name="l_bench_root_temporarily_disabled">Временно отключено</string>
     <string name="l_bench_root_measurements">Измерения с root</string>
     <string name="l_bench_from_container">Из контейнера</string>

@@ -16,9 +16,12 @@ internal class ContainersRefreshState {
 
     fun applyProtonUpdates(
         current: List<ContainerUiModel>,
-        updatesByContainerId: Map<Int, String>
+        updatesByContainerId: Map<Int, ContainerRuntimeUpdate>
     ): List<ContainerUiModel> = current.map { item ->
         if (!item.configurationValid) item
-        else item.copy(updateLabel = updatesByContainerId[item.id])
+        else updatesByContainerId[item.id]?.let { item.copy(updateLabel = it.label, updateRuntimeId = it.runtimeId) }
+            ?: item.copy(updateLabel = null, updateRuntimeId = null)
     }
 }
+
+internal data class ContainerRuntimeUpdate(val runtimeId: String, val label: String)
