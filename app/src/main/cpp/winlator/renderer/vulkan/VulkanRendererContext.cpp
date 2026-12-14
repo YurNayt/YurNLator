@@ -1104,12 +1104,6 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
     }
 }
 
-bool VulkanRendererContext::checkDeviceLost(VkResult result) {
-    if (result != VK_ERROR_DEVICE_LOST) return false;
-    deviceLost.store(true);
-    return true;
-}
-
 void VulkanRendererContext::renderLoop() {
     while (isRunning && !hasLostDevice()) {
         { std::unique_lock<std::mutex> lk(dirtyMutex);

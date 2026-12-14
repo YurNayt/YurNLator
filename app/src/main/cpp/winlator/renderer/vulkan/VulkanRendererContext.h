@@ -400,7 +400,6 @@ public:
     std::thread       renderThread;
     std::atomic<bool> isRunning{false};
     std::atomic<bool> deviceLost{false};
-    bool checkDeviceLost(VkResult result);
     std::atomic<bool> fbResized{false};
     std::atomic<bool> swapchainRetryPending{false};
     std::mutex        renderMutex;
@@ -481,6 +480,11 @@ public:
         short ptrX, short ptrY, short curHotX, short curHotY,
         short curW, short curH, bool curVis,
         VkRect2D scissorRect);
+    bool checkDeviceLost(VkResult result) {
+        if (result != VK_ERROR_DEVICE_LOST) return false;
+        deviceLost.store(true);
+        return true;
+    }
     void renderLoop();
     void renderFrame();
 
