@@ -1068,6 +1068,58 @@ public class ContainerManager {
         }
     }
 
+    public boolean repairRegistry(int id, String runtime, List<String> confirmed) {
+        Container container = getContainerById(id);
+        if (container == null || !runtime.equals(container.getWineVersion()) || confirmed.isEmpty()) return false;
+        synchronized (CONTAINER_MUTATION_LOCK) {
+            if (ACTIVE_CONTAINER_COUNTS.getOrDefault(id, 0) > 0 || RESERVED_CONTAINER_IDS.contains(id)
+                    || !COPYING_DATA_SOURCES.add(id)) return false;
+        }
+        File stage = null;
+        try {
+            File root = getContainerDirectory(id);
+            File wine = new File(root, ".wine");
+            if (Files.isSymbolicLink(root.toPath()) || !RegistryRecovery.damaged(wine).equals(confirmed)
+                    || !new File(wine, "drive_c").isDirectory()) return false;
+            ContentsManager contents = new ContentsManager(context);
+            contents.syncContents();
+            WineInfo info = WineInfo.installedRuntime(context, contents, runtime);
+            if (info == null) return false;
+            stage = Files.createTempDirectory(root.toPath(), ".reg-repair-").toFile();
+            final File staging = stage;
+            List<String> missing = new ArrayList<>();
+            for (String name : confirmed) {
+                File saved = new File(wine, name + ".before-switch");
+                if (RegistryRecovery.usable(saved)) Files.copy(saved.toPath(), new File(stage, name).toPath());
+                else missing.add(name);
+            }
+            if (!missing.isEmpty()) {
+                OnExtractFileListener onlyRegistry = (file, size) -> {
+                    if (!missing.contains(file.getName()) || !file.getParentFile().getName().equals(".wine")) return null;
+                    return new File(staging, file.getName());
+                };
+                File pack = new File(info.path, "prefixPack.txz");
+                boolean extracted = pack.isFile()
+                        ? TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, pack, stage, onlyRegistry)
+                        : TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                                runtime + "_container_pattern.tzst", stage, onlyRegistry);
+                if (!extracted) return false;
+            }
+            RegistryRecovery.restore(wine, stage, confirmed, () -> {
+                for (String key : new String[]{"imgVersion", "dxwrapper", "wincomponents", "startupSelection", "desktopTheme"})
+                    container.putExtra(key, null);
+                return container.saveData();
+            });
+            return true;
+        } catch (Exception e) {
+            Log.e("ContainerManager", "Registry recovery failed for " + id, e);
+            return false;
+        } finally {
+            synchronized (CONTAINER_MUTATION_LOCK) { COPYING_DATA_SOURCES.remove(id); }
+            if (stage != null) FileUtils.delete(stage);
+        }
+    }
+
     public boolean extractContainerPatternFile(Container container, String wineVersion, ContentsManager contentsManager, File containerDir, OnExtractFileListener onExtractFileListener) {
         WineInfo wineInfo = WineInfo.fromIdentifier(context, contentsManager, wineVersion);
         if (wineInfo.path == null || wineInfo.path.isEmpty()) return false;

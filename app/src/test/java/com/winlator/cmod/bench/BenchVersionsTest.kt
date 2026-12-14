@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BenchVersionsTest {
+    @Test fun dx12PresentationUsesModernDxgiWithoutChangingTheTestSelection() {
+        assertEquals("2.3.1-arm64ec-gplasync", benchDxgi("1.10.3", true))
+        assertEquals("2.3.1", benchDxgi("None", false))
+        assertEquals("2.3.1", benchDxgi("v1.11.1-sarek", false))
+        assertEquals("v3.1.1", benchDxgi("v3.1.1", true))
+    }
+
     @Test fun dx12OnlyDoesNotScheduleContainerDxvk() {
         val dxvk = mutableListOf("2.4.1", "2.5")
         dxvk.selectBenchVersion("None", false)

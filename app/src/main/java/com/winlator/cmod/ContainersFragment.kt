@@ -234,7 +234,32 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
     override fun onInfo(containerId: Int) {
         val ctx = requireContext()
         val container = ContainerManager(ctx).getContainerById(containerId) ?: return
-        ContainerDialogs.info(ctx, container, onRepair = { repairWine(container) }, onSaves = { ContainerSavesDialog.show(ctx, container) })
+        ContainerDialogs.info(ctx, container, onRepair = { checkWineRegistry(container) }, onSaves = { ContainerSavesDialog.show(ctx, container) })
+    }
+
+    private fun checkWineRegistry(container: com.winlator.cmod.container.Container) {
+        val ctx = context ?: return
+        val scope = viewLifecycleOwner.lifecycleScope
+        scope.launch {
+            val damaged = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.winlator.cmod.container.RegistryRecovery.damaged(java.io.File(container.rootDir, ".wine"))
+                }.getOrNull()
+            }
+            when {
+                damaged == null -> Toast.makeText(ctx, uiStr(R.string.l_registry_failed), Toast.LENGTH_LONG).show()
+                damaged.isEmpty() -> repairWine(container)
+                else -> ContainerDialogs.registry(ctx, damaged) {
+                    scope.launch {
+                        val ok = withContext(Dispatchers.IO) {
+                            ContainerManager(ctx.applicationContext).repairRegistry(container.id, container.wineVersion, damaged)
+                        }
+                        val message = if (ok) R.string.l_registry_ok else R.string.l_registry_failed
+                        Toast.makeText(ctx, uiStr(message), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
     }
 
     /**

@@ -551,8 +551,7 @@ private fun BenchScreen(
                 val dxvkVersions = dxvks.benchVersions(synthetic, currentDxvkForRun)
                 val vkd3dVersions = vkd3ds.benchVersions(synthetic, currentVkd3dForRun)
                 // VKD3D still needs DXGI. This dependency must never enqueue a DX11 run.
-                val dxgi = if (synthetic && currentDxvkForRun.equals("None", true))
-                    com.winlator.cmod.core.DefaultVersion.DXVK else currentDxvkForRun
+                val dxgi = if (synthetic) benchDxgi(currentDxvkForRun, arm64) else currentDxvkForRun
                 fun label(d: String) = ch.drivers.firstOrNull { it.first == d }?.second ?: d
                 val wrapperNames = com.winlator.cmod.contents.WrapperManager.installed(context).associate { it.id to it.name }
                 val ws = if (wrappers.isEmpty()) listOf("") else wrappers.toList()

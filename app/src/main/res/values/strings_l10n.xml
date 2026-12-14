@@ -1382,4 +1382,8 @@
     <string name="l_ctr_recover_no_runtime">Install the previous Wine or Proton version in Components first.</string>
     <string name="l_ctr_recover_ok">Settings restored. Check drives, graphics and components before launching.</string>
     <string name="l_ctr_recover_failed">Restore failed. Check the name, Wine installation and drive C. Close active sessions.</string>
+    <string name="l_registry_title">Restore the Wine registry?</string>
+    <string name="l_registry_message">Missing or damaged files include %1$s. Originals will be backed up. Only these files will be replaced from a pre-switch backup or the current runtime template. Application settings may reset. Drive C files will stay in place.</string>
+    <string name="l_registry_ok">Registry files replaced. Start the container without a game first.</string>
+    <string name="l_registry_failed">Registry recovery failed. Close the container and check the Wine or Proton installation.</string>
 </resources>

@@ -48,7 +48,7 @@ object WrapperManager {
         val description: String,
         val url: String,
         val size: Long,
-        val md5: String,
+        val checksum: String,
         val targets: List<String>,
         val sourceId: String? = null
     )
@@ -76,9 +76,27 @@ object WrapperManager {
         "wx-ref4ik-v6" to ("wrapper-wx-ref4ik-v6.tzst" to "Ref4ik v6 (own BCn)"),
     )
 
+    // Complete ICD bundles pinned to a release or commit. Keep available even if the mirror is offline.
+    private const val FRIST = "fristonerr-3.1.0"
+    private const val GN = "https://raw.githubusercontent.com/utkarshdalal/GameNative/e06f297e228f3e58edbde6262a35533f1874a5bb/app/src/legacy/assets/graphics_driver/"
+    private val maliDownloads = listOf(
+        CatalogEntry(FRIST, "FristOneRR 3.1.0 (PanVK, own BCn)", "FristOneRR", "",
+            "https://github.com/FristOneRR-Admin/FristOneRR-Wrapperv1/releases/download/v3.1.0/wrapper-fristonerr.tzst",
+            3981564, "b61cab354a3400cab5ffcc6c4d9312062bc096777d1f9c08e851456a1355b69a", listOf("mali")),
+        CatalogEntry("gn-e06f297-native", "GameNative (e06f297)", "GameNative", "",
+            GN + "wrapper-gamenative.tzst", 1163691,
+            "a6fb9e2948d4133cb603a9138ea2e422a6c462f834ef384a2a4fd2ab571e2557", listOf("mali")),
+        CatalogEntry("gn-e06f297-v2", "GameNative v2 (e06f297)", "GameNative", "",
+            GN + "wrapper-v2.tzst", 3781452,
+            "afd8fed75006ed003f94d819af5fd7aa74c2477098e20a27b8f16aee021e8497", listOf("mali")),
+        CatalogEntry("gn-e06f297-legacy", "GameNative Legacy (e06f297)", "GameNative", "",
+            GN + "wrapper-legacy.tzst", 5886634,
+            "c3b8a86451f3dec1b439d49b993207f471899c6b3f05dcf90225c5318e6d8981", listOf("mali"))
+    )
+
     /** Wrappers that decode BCn textures themselves: the shared BCn layer stays off with them. */
     @JvmStatic
-    fun hasOwnBcn(id: String?) = id == "wx-kirimu" || id == "wx-ref4ik-v6"
+    fun hasOwnBcn(id: String?) = id == FRIST || id == "wx-kirimu" || id == "wx-ref4ik-v6"
 
     /** The BCn layer build a wrapper is paired with by default ("current" otherwise). */
     @JvmStatic
@@ -127,7 +145,7 @@ object WrapperManager {
                     pkg.size, pkg.checksum, pkg.targets, source.id)
             }
         }
-        if (body == null) return custom.distinctBy { it.url }
+        if (body == null) return (maliDownloads + custom).distinctBy { it.url }
         val builtIn = runCatching {
             val root = JSONObject(body)
             val arr = root.optJSONArray("wrappers") ?: JSONArray()
@@ -146,12 +164,12 @@ object WrapperManager {
                     description = o.optString("description"),
                     url = o.optString("url"),
                     size = o.optString("file_size").toLongOrNull() ?: 0L,
-                    md5 = o.optString("file_checksum").uppercase(Locale.ENGLISH),
+                    checksum = o.optString("file_checksum").uppercase(Locale.ENGLISH),
                     targets = targets.filter { it != "all" }
                 )
             }
         }.getOrDefault(emptyList())
-        return builtIn + custom.filterNot { e -> builtIn.any { it.url == e.url } }.distinctBy { it.url }
+        return (maliDownloads + builtIn + custom).distinctBy { it.url }.distinctBy { it.id }
     }
 
     /** "mali,exynos" -> "Mali / Exynos only"; empty for wrappers that work everywhere. */
@@ -169,7 +187,7 @@ object WrapperManager {
 
     /**
      * Downloads (with progress, pause / resume and cancel through DownloadTracker), checks size
-     * and MD5, installs. Returns an error message, [CANCELLED], or null on success.
+     * and SHA-256 or MD5, installs. Returns an error message, [CANCELLED], or null on success.
      */
     fun download(context: Context, entry: CatalogEntry, progress: (Int) -> Unit = {}): String? {
         val tmp = File(context.cacheDir, "wrapper-${entry.id.hashCode().toUInt().toString(16)}.tzst")
@@ -180,13 +198,13 @@ object WrapperManager {
             DownloadTracker.installing(key)
             progress(100)
             if (entry.size > 0 && tmp.length() != entry.size) return "Downloaded file has the wrong size"
-            val md = MessageDigest.getInstance("MD5")
+            val md = MessageDigest.getInstance(if (entry.checksum.length == 64) "SHA-256" else "MD5")
             tmp.inputStream().use { input ->
                 val buf = ByteArray(64 * 1024)
                 while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
             }
             val hex = md.digest().joinToString("") { "%02X".format(it) }
-            if (entry.md5.length == 32 && hex != entry.md5) return "Checksum mismatch, the file is damaged"
+            if (entry.checksum.isNotBlank() && !hex.equals(entry.checksum, ignoreCase = true)) return "Checksum mismatch, the file is damaged"
             if (!looksLikeZstd(tmp)) return "Not a .tzst wrapper archive"
             install(context, entry.id, tmp, entry.title, entry.author, entry.targets, fromFile = false)
             return null

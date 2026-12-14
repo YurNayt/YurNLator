@@ -71,6 +71,29 @@ internal object ContainerDialogs {
         }
     }
 
+    fun registry(context: Context, damaged: List<String>, onRepair: () -> Unit) {
+        val window = ComponentDialog(context)
+        window.showEdgeToEdge(transparentBackground = true) {
+            AlertDialog(
+                onDismissRequest = window::dismiss,
+                title = { Text(uiStr(R.string.l_registry_title)) },
+                text = {
+                    Text(uiStr(R.string.l_registry_message, damaged.joinToString(", ")),
+                        Modifier.verticalScroll(rememberScrollState()))
+                },
+                dismissButton = {
+                    TextButton(onClick = window::dismiss) { Text(uiStr(R.string.l_qm_cancel)) }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        window.dismiss()
+                        onRepair()
+                    }) { Text(uiStr(R.string.l_sv_restore)) }
+                }
+            )
+        }
+    }
+
     fun remove(context: Context, name: String, onRemove: () -> Unit) {
         val window = ComponentDialog(context)
         window.showEdgeToEdge(transparentBackground = true) {
