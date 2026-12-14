@@ -218,6 +218,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)
+                && !com.winlator.cmod.bench.Bench.INSTANCE.ownsPendingRun(this)) {
+            finish();
+            return;
+        }
         // YurNLator base, part 9: the start of the game screen in named stages.
         setupWindow();
         setupScreenHelpers();
@@ -553,10 +558,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void checkRendererDevice() {
         if (isFinishing() || isDestroyed() || gpuDeviceError.get()) return;
         if (xServerView instanceof com.winlator.cmod.widget.VulkanXServerView) {
-            com.winlator.cmod.widget.VulkanXServerView renderer = (com.winlator.cmod.widget.VulkanXServerView) xServerView;
-            if (renderer.hasLostDevice()) reportGpuDeviceError("X11 Vulkan: VK_ERROR_DEVICE_LOST");
+            if (rendererLostDevice()) reportGpuDeviceError("X11 Vulkan: VK_ERROR_DEVICE_LOST");
             else timeoutHandler.postDelayed(checkRendererDevice, 250);
         }
+    }
+
+    private boolean rendererLostDevice() {
+        return xServerView instanceof com.winlator.cmod.widget.VulkanXServerView
+                && ((com.winlator.cmod.widget.VulkanXServerView) xServerView).hasLostDevice();
     }
 
     private void reportGpuDeviceError(String detail) {
@@ -723,7 +732,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
         lifecycle.pipChanged(isInPictureInPictureMode);
     }
 
-    void exit() { lifecycle.exit(); }
+    void exit() {
+        if (!gpuDeviceError.get() && rendererLostDevice()) {
+            reportGpuDeviceError("X11 Vulkan: VK_ERROR_DEVICE_LOST");
+            return;
+        }
+        lifecycle.exit();
+    }
 
     @Override
     protected void onDestroy() {

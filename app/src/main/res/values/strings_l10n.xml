@@ -1391,4 +1391,5 @@
     <string name="l_gpu_device_error_bench">Queue stopped. GPU device lost, likely due to the graphics driver.</string>
     <string name="l_gpu_device_error_forget">Forget</string>
     <string name="l_gpu_device_error_conflicts">Conflict history (%1$d)</string>
+    <string name="l_bench_run_interrupted">The app closed during the previous test. The benchmark queue was stopped.</string>
 </resources>

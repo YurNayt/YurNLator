@@ -748,8 +748,15 @@ private fun Progress(s: BenchState, cooling: String?, stop: () -> Unit, reset: (
         if (s.running) uiStr(R.string.l_bench_running_1_s_of_2_s, minOf(s.next + 1, s.combos.size), s.combos.size) else uiStr(R.string.l_bench_series_done, s.results.size, s.combos.size)) {
         cooling?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF58A6FF)) }
         LinearProgressIndicator(progress = { if (s.combos.isEmpty()) 0f else s.results.size.toFloat() / s.combos.size }, modifier = Modifier.fillMaxWidth())
-        if (!s.running && s.results.lastOrNull()?.status == com.winlator.cmod.session.GpuDeviceError.STATUS)
-            Text(uiStr(R.string.l_gpu_device_error_bench), color = MaterialTheme.colorScheme.error)
+        if (!s.running) {
+            when (s.results.lastOrNull()?.status) {
+                com.winlator.cmod.session.GpuDeviceError.STATUS ->
+                    Text(uiStr(R.string.l_gpu_device_error_bench), color = MaterialTheme.colorScheme.error)
+                Bench.INTERRUPTED ->
+                    Text(uiStr(R.string.l_bench_run_interrupted), color = MaterialTheme.colorScheme.error)
+                else -> Unit
+            }
+        }
         if (s.running) s.combos.getOrNull(s.next)?.let { Text(uiStr(R.string.l_bench_next_1_s, it.label), style = MaterialTheme.typography.bodySmall) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (s.running) OutlinedButton(onClick = stop) { Text(uiStr(R.string.l_bench_stop)) }

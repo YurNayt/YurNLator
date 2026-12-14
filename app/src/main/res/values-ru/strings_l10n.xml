@@ -1391,4 +1391,5 @@
     <string name="l_gpu_device_error_bench">Очередь остановлена из-за потери связи с GPU. Вероятная причина — сбой драйвера.</string>
     <string name="l_gpu_device_error_forget">Удалить запись</string>
     <string name="l_gpu_device_error_conflicts">История конфликтов (%1$d)</string>
+    <string name="l_bench_run_interrupted">Приложение завершилось во время предыдущего теста. Очередь остановлена.</string>
 </resources>

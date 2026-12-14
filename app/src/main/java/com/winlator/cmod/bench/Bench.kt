@@ -8,6 +8,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.util.AtomicFile
 import android.util.Log
+import android.widget.Toast
 import com.winlator.cmod.XServerDisplayActivity
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
@@ -19,6 +20,7 @@ import com.winlator.cmod.session.GpuDeviceError
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 private fun benchmarkDeviceLabel(): String {
     val parts = linkedSetOf(Build.MANUFACTURER, Build.MODEL)
@@ -122,7 +124,7 @@ data class Phase(
 
 data class RunResult(
     val combo: Combo,
-    /** ok | failed | crash | timeout | skipped | gpu_device_error */
+    /** ok | failed | crash | timeout | skipped | gpu_device_error | interrupted */
     val status: String,
     val detail: String,
     val adapter: String,
@@ -338,11 +340,15 @@ data class BenchState(
     val wrapper: String = "",
     /** A game instead of YurNBench; null = YurNBench. */
     val game: BenchGame? = null,
+    /** Identifies the app process that launched the pending test. */
+    val runProcess: String = "",
 ) {
+    internal fun lostRunProcess(currentProcess: String): Boolean = awaiting && runProcess != currentProcess
+
     fun toJson(): JSONObject = JSONObject().put("containerId", containerId).put("next", next).put("running", running)
         .put("awaiting", awaiting).put("tempBefore", tempBefore.toDouble()).put("long", long)
         .put("baseBattery", baseBattery.toDouble()).put("baseCpu", baseCpu).put("wrapper", wrapper)
-        .put("game", game?.toJson())
+        .put("game", game?.toJson()).put("runProcess", runProcess)
         .put("combos", JSONArray().apply { combos.forEach { put(it.toJson()) } })
         .put("results", JSONArray().apply { results.forEach { put(it.toJson()) } })
 
@@ -355,7 +361,7 @@ data class BenchState(
                 o.optBoolean("running"), o.optBoolean("awaiting"), (0 until r.length()).map { RunResult.from(r.getJSONObject(it)) },
                 o.optDouble("tempBefore", 0.0).toFloat(), o.optBoolean("long"),
                 o.optDouble("baseBattery", 0.0).toFloat(), o.optInt("baseCpu", -1), o.optString("wrapper"),
-                BenchGame.from(o.optJSONObject("game")),
+                BenchGame.from(o.optJSONObject("game")), o.optString("runProcess"),
             )
         }
     }
@@ -409,6 +415,11 @@ object Bench {
     const val EXTRA_GAME_WARMUP = "yurn_bench_warmup"
     const val EXTRA_GAME_MEASURE = "yurn_bench_measure"
     private const val BENCH_DIR = "yurnbench"
+    const val INTERRUPTED = "interrupted"
+    private val processId = UUID.randomUUID().toString()
+
+    fun ownsPendingRun(context: Context): Boolean =
+        load(context)?.let { it.awaiting && !it.lostRunProcess(processId) } == true
 
     fun dir(context: Context) = File(context.filesDir, "bench").apply { mkdirs() }
     private fun stateFile(context: Context) = File(dir(context), "state.json")
@@ -479,14 +490,20 @@ object Bench {
     fun stopForGpuDeviceError(context: Context, container: Container?, detail: String): Boolean {
         val s = load(context) ?: return false
         if (!s.awaiting) return false
+        return stopPendingRun(context, s, container, GpuDeviceError.STATUS, detail)
+    }
+
+    private fun stopPendingRun(context: Context, s: BenchState, container: Container?, status: String, detail: String): Boolean {
         val combo = s.combos.getOrNull(s.next) ?: return false
-        val run = RunResult(combo, GpuDeviceError.STATUS, detail, "", 0.0, 0.0,
+        val run = RunResult(combo, status, detail, "", 0.0, 0.0,
             Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, s.tempBefore, temperature(context))
-        save(context, s.copy(running = false, awaiting = false, next = s.next + 1, results = s.results + run))
+        save(context, s.copy(running = false, awaiting = false, runProcess = "", next = s.next + 1, results = s.results + run))
         val proton = container?.getWineVersion().orEmpty()
-        recordGpuDeviceError(context, proton, combo.driverLabel.ifBlank { combo.driverId },
-            combo.wrapperLabel.ifBlank { combo.wrapper.ifBlank { s.wrapper } }, combo.dxvk, combo.vkd3d,
-            s.game?.name ?: "YurNBench", detail)
+        if (status == GpuDeviceError.STATUS) {
+            recordGpuDeviceError(context, proton, combo.driverLabel.ifBlank { combo.driverId },
+                combo.wrapperLabel.ifBlank { combo.wrapper.ifBlank { s.wrapper } }, combo.dxvk, combo.vkd3d,
+                s.game?.name ?: "YurNBench", detail)
+        }
         logRun(context, run, proton, container?.getName().orEmpty(), s.long)
         return true
     }
@@ -720,6 +737,7 @@ object Bench {
     /** Starts the series' next run; false when there is none (the series is then marked finished). */
     fun launchNext(activity: Activity): Boolean {
         val saved = load(activity) ?: return false
+        if (saved.awaiting) return false
         val pending = saved.combos.getOrNull(saved.next)
         val s = if (saved.game == null && pending != null && pending.sceneVersion < Combo.SCENE_VERSION) {
             val prefix = saved.combos.take(saved.next)
@@ -751,7 +769,7 @@ object Bench {
             return launchNext(activity)
         }
         outcomeFile(activity).delete()
-        save(activity, s.copy(awaiting = true, tempBefore = temperature(activity)))
+        save(activity, s.copy(awaiting = true, runProcess = processId, tempBefore = temperature(activity)))
         Log.i(TAG, "run ${s.next + 1}/${s.combos.size}: ${combo.label}")
         activity.startActivity(Intent(activity, XServerDisplayActivity::class.java)
             .putExtra("container_id", container.id)
@@ -780,21 +798,28 @@ object Bench {
         val container = ContainerManager(context).getContainerById(s.containerId)
         val combo = s.combos.getOrNull(s.next) ?: return false
         val outcome = runCatching { JSONObject(outcomeFile(context).readText()) }.getOrNull()
-        if (s.game != null) {
-            val run = gameRun(context, s, combo, outcome)
-            logRun(context, run, container?.getWineVersion().orEmpty(), container?.getName().orEmpty(), s.long)
-            val next = s.copy(results = s.results + run, next = s.next + 1, awaiting = false)
-            save(context, next)
-            return next.running && next.next < next.combos.size
+        val result = container?.takeIf { s.game == null }?.let {
+            runCatching { JSONObject(File(benchFolder(it), "result.json").readText()) }.getOrNull()
         }
-        val result = container?.let { runCatching { JSONObject(File(benchFolder(it), "result.json").readText()) }.getOrNull() }
         val deviceError = listOf(result?.optString("error"), outcome?.optString("detail"))
             .firstOrNull { GpuDeviceError.matches(it) }
         if (deviceError != null) {
-            stopForGpuDeviceError(context, container, deviceError)
-            android.widget.Toast.makeText(context, uiStr(R.string.l_gpu_device_error_bench),
-                android.widget.Toast.LENGTH_LONG).show()
+            stopPendingRun(context, s, container, GpuDeviceError.STATUS, deviceError)
+            Toast.makeText(context, uiStr(R.string.l_gpu_device_error_bench), Toast.LENGTH_LONG).show()
             return false
+        }
+        if (s.lostRunProcess(processId)) {
+            val message = uiStr(R.string.l_bench_run_interrupted)
+            stopPendingRun(context, s, container, INTERRUPTED, message)
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            return false
+        }
+        if (s.game != null) {
+            val run = gameRun(context, s, combo, outcome)
+            logRun(context, run, container?.getWineVersion().orEmpty(), container?.getName().orEmpty(), s.long)
+            val next = s.copy(results = s.results + run, next = s.next + 1, awaiting = false, runProcess = "")
+            save(context, next)
+            return next.running && next.next < next.combos.size
         }
         val gpuResult = result?.optJSONObject("gpu")
         val gpu = Phase.from(gpuResult)
@@ -841,7 +866,7 @@ object Bench {
             recordConflict(context, container.getWineVersion().orEmpty(), run)
         }
         logRun(context, run, container?.getWineVersion().orEmpty(), container?.getName().orEmpty(), s.long)
-        val next = s.copy(results = s.results + run, next = s.next + 1, awaiting = false)
+        val next = s.copy(results = s.results + run, next = s.next + 1, awaiting = false, runProcess = "")
         save(context, next)
         return next.running && next.next < next.combos.size
     }
