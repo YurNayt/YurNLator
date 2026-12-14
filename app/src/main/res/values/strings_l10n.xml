@@ -46,6 +46,9 @@
     <string name="l_qm_performance">Performance</string>
     <string name="l_qm_screen_effects">Screen effects</string>
     <string name="l_qm_controls">Controls</string>
+    <string name="l_qm_windows">Active windows</string>
+    <string name="l_qm_windows_empty">No open windows</string>
+    <string name="l_qm_windows_unavailable">Could not retrieve windows</string>
     <string name="l_qm_task_manager">Task manager</string>
     <string name="l_qm_quick_menu">Quick menu</string>
     <string name="l_qm_exit_game">Exit game</string>

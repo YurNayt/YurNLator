@@ -46,6 +46,9 @@
     <string name="l_qm_performance">Производительность</string>
     <string name="l_qm_screen_effects">Эффекты экрана</string>
     <string name="l_qm_controls">Управление</string>
+    <string name="l_qm_windows">Активные окна</string>
+    <string name="l_qm_windows_empty">Нет открытых окон</string>
+    <string name="l_qm_windows_unavailable">Не удалось получить список окон</string>
     <string name="l_qm_task_manager">Диспетчер задач</string>
     <string name="l_qm_quick_menu">Быстрое меню</string>
     <string name="l_qm_exit_game">Выйти из игры</string>

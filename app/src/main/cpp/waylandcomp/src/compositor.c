@@ -3292,6 +3292,16 @@ static int is_shell_window(const struct surface *s) {
         && wl_resource_get_client(s->resource) == wl_resource_get_client(g_desktop->resource);
 }
 
+void banner_list_windows(int request) {
+    struct surface *s;
+    wl_list_for_each_reverse(s, &g_toplevels, toplevel_link) {
+        if (!s->mapped || s == g_desktop || s->role != ROLE_TOPLEVEL || is_shell_window(s)) continue;
+        const char *exe = client_name(wl_resource_get_client(s->resource));
+        banner_on_window(request, s->title ? s->title : "", exe, s->hwnd);
+    }
+    banner_on_window(request, NULL, NULL, 0);
+}
+
 static int focusable_window(const struct surface *s) {
     int w, h;
     if (!s->mapped || s == g_desktop || s->role != ROLE_TOPLEVEL || is_shell_window(s)) return 0;

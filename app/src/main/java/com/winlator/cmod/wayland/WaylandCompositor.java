@@ -2,6 +2,10 @@ package com.winlator.cmod.wayland;
 
 import android.view.Surface;
 
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
 /**
  * Embedded Wayland compositor (experimental parallel display runtime).
  *
@@ -307,6 +311,50 @@ public final class WaylandCompositor {
     public static final int AUTO_ACTIVATE_OFF = 0;
     public static final int AUTO_ACTIVATE_BRING_TO_FRONT = 1;
     public static final int AUTO_ACTIVATE_CLICK = 2;
+
+    public interface WindowVisitor {
+        void visit(String title, String exe, long hwnd);
+    }
+
+    private static final class WindowRequest {
+        final CountDownLatch done = new CountDownLatch(1);
+        final WindowVisitor visitor;
+        final int id;
+        WindowRequest(int id, WindowVisitor visitor) { this.id = id; this.visitor = visitor; }
+    }
+
+    private static volatile WindowRequest pendingWindows;
+    private static int nextWindowRequest;
+
+    /** Worker thread only. The compositor owns its surface list and delivers the rows in order. */
+    public static boolean listWindows(WindowVisitor visitor) {
+        WindowRequest request;
+        synchronized (WaylandCompositor.class) {
+            request = new WindowRequest(++nextWindowRequest, visitor);
+            pendingWindows = request;
+        }
+        try {
+            nativeListWindows(request.id);
+            return request.done.await(1, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            synchronized (WaylandCompositor.class) {
+                if (pendingWindows == request) pendingWindows = null;
+            }
+        }
+    }
+
+    private static native void nativeListWindows(int id);
+
+    private static void onWindow(int id, byte[] title, byte[] exe, long hwnd) {
+        WindowRequest request = pendingWindows;
+        if (request == null || request.id != id) return;
+        if (exe == null) request.done.countDown();
+        else request.visitor.visit(new String(title, StandardCharsets.UTF_8),
+                new String(exe, StandardCharsets.UTF_8), hwnd);
+    }
 
     /** The compositor focused a program window by itself and wants it foreground inside Wine. */
     public interface BringToFrontListener {

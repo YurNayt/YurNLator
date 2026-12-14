@@ -33,6 +33,9 @@ void banner_inject_key(uint32_t evdev, int pressed);
 void banner_on_clipboard_text(const char *utf8, int len);
 void banner_on_clipboard_request(void);                       /* a program pastes the pending Android text */
 void banner_on_text_input(int enabled, const char *program, int x, int y, int w, int h);
+void banner_host_list_windows(int request);
+void banner_list_windows(int request);
+void banner_on_window(int request, const char *title, const char *exe, uint32_t hwnd);
 void banner_on_bring_to_front(const char *exe, uint32_t hwnd);  /* have winhandler.exe raise this window */
 
 /* ---- app → modules (callable from any thread; queued to the compositor thread) */

@@ -52,6 +52,7 @@ static jmethodID g_on_pointer_lock;  /* static void onPointerLock(boolean, int, 
 static jmethodID g_on_clipboard;     /* static void onClipboardText(byte[]) */
 static jmethodID g_on_clipboard_request; /* static void onClipboardRequest() */
 static jmethodID g_on_text_input;    /* static void onTextInput(boolean, String, int, int, int, int) */
+static jmethodID g_on_window;
 static jmethodID g_on_bring_to_front; /* static void onBringToFront(String, long) */
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
@@ -78,6 +79,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
             if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); g_on_clipboard_request = NULL; }
             g_on_text_input = (*env)->GetStaticMethodID(env, g_compositor_cls, "onTextInput",
                                                         "(ZLjava/lang/String;IIII)V");
+            g_on_window = (*env)->GetStaticMethodID(env, g_compositor_cls, "onWindow", "(I[B[BJ)V");
+            if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); g_on_window = NULL; }
             g_on_bring_to_front = (*env)->GetStaticMethodID(env, g_compositor_cls, "onBringToFront",
                                                             "(Ljava/lang/String;J)V");
             if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); g_on_bring_to_front = NULL; }
@@ -158,6 +161,31 @@ void banner_on_pointer_lock(int locked, int x, int y) {
     if (!g_compositor_cls || !g_on_pointer_lock || !(env = thread_env())) return;
     (*env)->CallStaticVoidMethod(env, g_compositor_cls, g_on_pointer_lock, (jboolean)(locked != 0), (jint)x, (jint)y);
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+}
+
+JNIEXPORT void JNICALL
+Java_com_winlator_cmod_wayland_WaylandCompositor_nativeListWindows(JNIEnv *env, jclass cls, jint request) {
+    banner_host_list_windows(request);
+}
+
+void banner_on_window(int request, const char *title, const char *exe, uint32_t hwnd) {
+    JNIEnv *env = thread_env();
+    if (!env || !g_on_window || !g_compositor_cls) return;
+    jbyteArray jt = NULL, je = NULL;
+    if (exe) {
+        jsize nt = (jsize)strlen(title), ne = (jsize)strlen(exe);
+        jt = (*env)->NewByteArray(env, nt);
+        if (!jt) goto cleanup;
+        je = (*env)->NewByteArray(env, ne);
+        if (!je) goto cleanup;
+        (*env)->SetByteArrayRegion(env, jt, 0, nt, (const jbyte *)title);
+        (*env)->SetByteArrayRegion(env, je, 0, ne, (const jbyte *)exe);
+    }
+    (*env)->CallStaticVoidMethod(env, g_compositor_cls, g_on_window, request, jt, je, (jlong)hwnd);
+cleanup:
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (jt) (*env)->DeleteLocalRef(env, jt);
+    if (je) (*env)->DeleteLocalRef(env, je);
 }
 
 /* A program copied text (UTF-8, not NUL-terminated for the app's sake — a byte[] so emoji and

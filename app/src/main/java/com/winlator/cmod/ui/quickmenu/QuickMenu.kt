@@ -10,6 +10,8 @@ import com.winlator.cmod.ui.settings.CpuAffinitySheet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -117,7 +119,7 @@ import kotlin.math.roundToInt
  *   HUD       · on/off, style, FPS limit (presets + custom), size, opacity, metrics
  *   Screen    · upscaler + sharpness, shaders + strength, scaling, magnifier, PiP
  *   Controls  · on-screen profile, touch options, opacity, mouse, keyboard, vibration
- *   Tasks     · session info (Wine, renderer, driver…), CPU / memory, processes
+ *   Tasks     · session info (Wine, renderer, driver…), active windows, CPU / memory, processes
  */
 object QuickMenuHost {
     /** Bumped every time the drawer opens, so the menu re-reads the live state. */
@@ -138,8 +140,8 @@ object QuickMenuHost {
 private enum class Section(val titleRes: Int, val icon: ImageVector) {
     HUD(R.string.l_qm_performance_hud, Icons.Outlined.QueryStats),
     CONTROLS(R.string.l_qm_controls, Icons.Outlined.SportsEsports),
-    PERF(R.string.l_qm_performance, Icons.Outlined.Speed),
     SCREEN(R.string.l_qm_screen_effects, Icons.Outlined.AutoFixHigh),
+    PERF(R.string.l_qm_performance, Icons.Outlined.Speed),
     TASKS(R.string.l_qm_task_manager, Icons.Outlined.ListAlt);
 
     val title: String get() = uiStr(titleRes)
@@ -194,8 +196,8 @@ private fun QuickMenu(bridge: QuickMenuBridge, opened: Int) {
                         when (section) {
                             Section.HUD -> HudSection(bridge, opened)
                             Section.CONTROLS -> ControlsSection(bridge, opened)
-                            Section.PERF -> PerformanceSection(bridge, opened)
                             Section.SCREEN -> ScreenSection(bridge, opened)
+                            Section.PERF -> PerformanceSection(bridge, opened)
                             Section.TASKS -> TasksSection(bridge, opened)
                         }
                     }
@@ -1047,6 +1049,7 @@ private fun TasksSection(bridge: QuickMenuBridge, opened: Int) {
                 }
             }
         }
+        ActiveWindowsCard(bridge, opened)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f)) { Metric("CPU", "${tasks.cpuPercent}%") }
             Box(Modifier.weight(1.4f)) { Metric(uiStr(R.string.l_qm_memory), tasks.memory) }
@@ -1072,6 +1075,63 @@ private fun TasksSection(bridge: QuickMenuBridge, opened: Int) {
             confirmButton = { TextButton(onClick = { bridge.endProcess(p.name); ending = null }) { Text(uiStr(R.string.l_qm_end)) } },
             dismissButton = { TextButton(onClick = { ending = null }) { Text(uiStr(R.string.l_qm_cancel)) } }
         )
+    }
+}
+
+@Composable
+private fun ActiveWindowsCard(bridge: QuickMenuBridge, opened: Int) {
+    var expanded by remember(opened) { mutableStateOf(false) }
+    Card {
+        Surface(onClick = { expanded = !expanded }, color = Color.Transparent) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(uiStr(R.string.l_qm_windows), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f))
+                Text(if (expanded) "−" else "+", style = MaterialTheme.typography.titleLarge)
+            }
+        }
+        if (expanded) {
+            var windows by remember { mutableStateOf<List<QmWindow>?>(null) }
+            var loading by remember { mutableStateOf(true) }
+            LaunchedEffect(bridge, opened) {
+                windows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { bridge.activeWindows() }
+                loading = false
+            }
+            val items = windows
+            when {
+                loading -> Label(uiStr(R.string.l_qm_loading))
+                items == null -> Label(uiStr(R.string.l_qm_windows_unavailable))
+                items.isEmpty() -> Label(uiStr(R.string.l_qm_windows_empty))
+                else -> items.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { window ->
+                            Surface(
+                                onClick = { bridge.activateWindow(window); bridge.close() },
+                                modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    window.preview?.let {
+                                        Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().height(80.dp))
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        window.icon?.let { Image(it.asImageBitmap(), null, Modifier.size(20.dp)) }
+                                            ?: Icon(Icons.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(window.title.ifBlank { window.process }, maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                            if (window.title.isNotBlank() && window.process.isNotBlank() && window.title != window.process)
+                                                Text(window.process, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                    style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -14,6 +14,7 @@ import com.winlator.cmod.winhandler.GyroInput;
 import com.winlator.cmod.ui.quickmenu.QmOption;
 import com.winlator.cmod.ui.quickmenu.QmProcess;
 import com.winlator.cmod.ui.quickmenu.QmTasks;
+import com.winlator.cmod.ui.quickmenu.QmWindow;
 import com.winlator.cmod.contents.WrapperManager;
 import static com.winlator.cmod.core.AppUtils.showToast;
 import android.Manifest;
@@ -755,6 +756,14 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
         am.getMemoryInfo(mi);
         double gib = 1024.0 * 1024.0 * 1024.0;
         memoryText = String.format(java.util.Locale.US, "%.1f / %.1f GB", (mi.totalMem - mi.availMem) / gib, mi.totalMem / gib);
+    }
+
+    @Override public java.util.List<QmWindow> activeWindows() {
+        return a.waylandMode ? ActiveWindows.wayland() : ActiveWindows.x11(a.xServer);
+    }
+
+    @Override public void activateWindow(QmWindow window) {
+        if (a.winHandler != null) a.winHandler.bringToFront(window.getProcess(), window.getHandle());
     }
 
     @Override public void bringToFront(String name) { if (a.winHandler != null) a.winHandler.bringToFront(name); }

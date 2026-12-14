@@ -6,6 +6,9 @@ data class QmOption(val id: Int, val name: String)
 /** One "label: value" line of the session info card. */
 data class QmInfo(val label: String, val value: String)
 
+data class QmWindow(val title: String, val process: String, val handle: Long,
+                    val icon: android.graphics.Bitmap?, val preview: android.graphics.Bitmap?)
+
 /** A running Windows process. */
 data class QmProcess(val pid: Int, val name: String, val memory: String, val wow64: Boolean, val cores: String = "")
 
@@ -151,6 +154,8 @@ interface QuickMenuBridge {
     fun sessionInfo(): List<QmInfo>
     fun startTasks(listener: (QmTasks) -> Unit)
     fun stopTasks()
+    fun activeWindows(): List<QmWindow>?
+    fun activateWindow(window: QmWindow)
     fun bringToFront(name: String)
     fun endProcess(name: String)
     fun processAffinity(pid: Int)
