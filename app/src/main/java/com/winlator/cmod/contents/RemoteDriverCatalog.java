@@ -64,6 +64,7 @@ public final class RemoteDriverCatalog {
         ArrayList<Entry> result = new ArrayList<>();
         HashSet<String> seenUrls = new HashSet<>();
         for (DriverSource source : DriverSources.all(context)) {
+            if (!"AdrenoTools".equals(source.getCategory())) continue;
             ArrayList<Entry> fromSource = new ArrayList<>();
             for (DriverFeed feed : source.getFeeds()) {
                 String url = feed instanceof DriverFeed.Github
@@ -139,13 +140,21 @@ public final class RemoteDriverCatalog {
                     }
                 }
 
+                // Zenithblue distributes the same binary in several emulator-specific layouts.
+                if ("builtin:panvk-zenithblue".equals(source.getId())) {
+                    String suffix = zipAssets.stream().anyMatch(a -> a.optString("name").endsWith("-adrenotools.zip"))
+                            ? "-adrenotools.zip" : ".adpkg.zip";
+                    if (zipAssets.stream().anyMatch(a -> a.optString("name").endsWith(suffix)))
+                        zipAssets.removeIf(a -> !a.optString("name").endsWith(suffix));
+                }
                 for (JSONObject asset : zipAssets) {
                     String url = asset.optString("browser_download_url", "").trim();
                     String assetLabel = asset.optString("name", "").replaceFirst("(?i)\\.zip$", "").trim();
                     // One asset: the release title reads best. Several: each asset is its own driver.
-                    String name = zipAssets.size() > 1
+                    String name = zipAssets.size() > 1 || "mali".equals(source.getGpu())
                             ? (assetLabel.isEmpty() ? releaseName : assetLabel)
                             : (releaseName.isEmpty() ? assetLabel : releaseName);
+                    if ("mali".equals(source.getGpu())) name = name.replaceFirst("(?i)[.]adpkg$", "");
                     if (name.isEmpty()) continue;
                     result.add(new Entry(source, name, url));
                 }

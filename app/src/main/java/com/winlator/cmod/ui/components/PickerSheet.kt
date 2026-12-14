@@ -198,7 +198,8 @@ data class ChoiceOption(
     val busy: Boolean = false,
     val group: String? = null,
     /** DownloadTracker key: shows the progress bar with pause / cancel while [busy]. */
-    val downloadKey: String? = null
+    val downloadKey: String? = null,
+    val section: String? = null
 )
 
 /** Installed choices close the picker. Downloads use the same list and stay in the picker. */
@@ -340,8 +341,15 @@ internal fun ChoiceList(
             }
             return@LazyColumn
         }
-        blocks.forEach { block ->
+        blocks.forEachIndexed { index, block ->
             val head = block.first()
+            if (index > 0 && head.section != null && head.section != blocks[index - 1].first().section) {
+                item(key = "separator:" + head.value) {
+                    androidx.compose.material3.HorizontalDivider(
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = scheme.outlineVariant
+                    )
+                }
+            }
             val rest = block.drop(1)
             val group = head.group
             val isOpen = group != null && group in open

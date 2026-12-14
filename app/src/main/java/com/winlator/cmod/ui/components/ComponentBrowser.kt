@@ -107,8 +107,6 @@ data class BrowserItem(
 data class ComponentType(val key: String, val title: String, val icon: ImageVector, val types: Set<String>) {
     val isGpuDriver get() = key == GPU_DRIVER
     val isWrapper get() = key == WRAPPER
-    /** Types with several publishers get the author selector. */
-    val hasAuthors get() = isGpuDriver || isWrapper
     fun matches(item: BrowserItem) = item.type in types
 }
 
@@ -211,9 +209,12 @@ fun ComponentBrowser(
                 drawerState = drawerState,
                 gesturesEnabled = drawerState.isOpen,
                 drawerContent = {
-                    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.background) {
+                    ModalDrawerSheet(
+                        modifier = Modifier.width((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * 0.74f).dp.coerceAtMost(284.dp)),
+                        drawerContainerColor = MaterialTheme.colorScheme.background
+                    ) {
                         LazyColumn(
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 24.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             item {
@@ -221,7 +222,7 @@ fun ComponentBrowser(
                                     modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                             }
                             items(types, key = { it.key }) { t ->
-                                TypeCard(t, visible, loading, selected = t.key == current.key) {
+                                TypeCard(t, visible, loading, selected = t.key == current.key, compact = true) {
                                     currentKey = t.key
                                     scope.launch { drawerState.close() }
                                 }
@@ -292,7 +293,7 @@ private fun TypeList(
 
 /** A component type as a card: icon, title, "N installed · M available". Used by the list and the side drawer. */
 @Composable
-private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boolean, selected: Boolean, onClick: () -> Unit) {
+private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boolean, selected: Boolean, compact: Boolean = false, onClick: () -> Unit) {
     val ofType = items.filter { type.matches(it) }
     val installed = ofType.count { it.installed }
     val available = ofType.count { !it.installed }
@@ -304,22 +305,22 @@ private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boo
         color = if (selected) scheme.secondaryContainer else scheme.surface,
         border = scheme.selectionTileBorder(selected)
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(if (compact) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(42.dp).background(scheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                Modifier.size(if (compact) 32.dp else 42.dp).background(scheme.surfaceVariant, RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) { Icon(type.icon, null, tint = if (selected) scheme.primary else scheme.onSurface) }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
             Column(Modifier.weight(1f)) {
                 Text(L10nDict.t(type.title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
+                if (!compact) Text(
                     if (loading && ofType.isEmpty()) uiStr(R.string.l_qm_loading) else uiStr(R.string.l_cb_1_s_installed_2_s_available, installed, available),
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant
                 )
             }
             if (selected) Icon(Icons.Outlined.Check, null, tint = scheme.primary)
-            else Icon(Icons.Outlined.ChevronRight, null, tint = scheme.onSurfaceVariant)
+            else if (!compact) Icon(Icons.Outlined.ChevronRight, null, tint = scheme.onSurfaceVariant)
         }
     }
 }
@@ -345,7 +346,7 @@ private fun TypePage(
     val context = LocalContext.current
     val sourcesRev = DriverSources.revision.intValue
     var author by rememberSaveable(type.key) { mutableStateOf(AUTHOR_ALL) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember(type.key) { mutableStateOf(false) }
     var managing by remember(type.key) { mutableStateOf<DriverSource?>(null) }
     var editing by remember(type.key) { mutableStateOf<DriverSource?>(null) }
     var removing by remember(type.key) { mutableStateOf<DriverSource?>(null) }
@@ -355,28 +356,20 @@ private fun TypePage(
         items.filter { it.installed && LocalInstalls.contains(context, it.localKey) }.map { it.id }.toSet()
     }
 
-    // Selector: GPU drivers have many authors -> All, Installed, authors, My files, + Add.
-    // Other types have one source -> no selector, unless there are own files: All, My files.
-    val customSources = remember(sourcesRev) { DriverSources.custom(context) }
+    val customSources = remember(sourcesRev, type.key) {
+        DriverSources.custom(context).filter { it.category == type.key }
+    }
     val authors = remember(items, type.key, sourcesRev, myFiles) {
-        val listed = linkedMapOf<String, String>()
-        if (type.isGpuDriver) {
-            DriverSources.sortForGpu(context, DriverSources.forProfile(context)).forEach { listed[it.id] = it.name }
-        }
-        val published = items.filter { !it.installed }.mapNotNull { item ->
-            item.authorKey?.let { id -> id to (item.author ?: id) }
-        }.distinctBy { it.first }
-        if (type.hasAuthors || published.size > 1) {
-            linkedMapOf(AUTHOR_ALL to "All").apply {
-                if (items.any { it.installed }) put(AUTHOR_INSTALLED, "Installed")
-                putAll(listed)
-                published.forEach { (id, label) -> putIfAbsent(id, label) }
-                if (myFiles.isNotEmpty()) put(AUTHOR_MY_FILES, "My files")
+        linkedMapOf(AUTHOR_ALL to "All").apply {
+            if (items.any { it.installed }) put(AUTHOR_INSTALLED, "Installed")
+            if (type.isGpuDriver) {
+                DriverSources.sortForGpu(context, DriverSources.forProfile(context)).forEach { put(it.id, it.name) }
             }
-        } else if (myFiles.isNotEmpty()) {
-            mapOf(AUTHOR_ALL to "All", AUTHOR_MY_FILES to "My files")
-        } else {
-            emptyMap()
+            items.filterNot { it.installed }.forEach { item ->
+                item.authorKey?.let { id -> putIfAbsent(id, item.author ?: id) }
+            }
+            customSources.forEach { put(it.id, it.name) }
+            if (myFiles.isNotEmpty()) put(AUTHOR_MY_FILES, "My files")
         }
     }
     val selectedAuthor = if (author in authors) author else AUTHOR_ALL
@@ -461,10 +454,8 @@ private fun TypePage(
                     onLongClick = custom?.let { { managing = it } }
                 )
             }
-            if (type.isGpuDriver) {
-                item(key = ADD_AUTHOR) {
-                    AuthorChip(label = "Add", icon = Icons.Outlined.Add, selected = false, onClick = { adding = true })
-                }
+            item(key = ADD_AUTHOR) {
+                AuthorChip(label = "Add", icon = Icons.Outlined.Add, selected = false, onClick = { adding = true })
             }
         }
 
@@ -525,7 +516,7 @@ private fun TypePage(
         }
     }
 
-    if (adding) EditDriverSourceDialog(onDismiss = { adding = false }, onSaved = { author = it.id })
+    if (adding) EditDriverSourceDialog(category = type.key, onDismiss = { adding = false }, onSaved = { author = it.id })
     managing?.let { source ->
         DriverSourceActionsDialog(
             source,

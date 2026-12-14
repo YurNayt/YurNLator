@@ -57,7 +57,7 @@ fun rememberWrapperItems(onInstalled: (String) -> Unit = {}): WrapperItems {
     // Mali / Exynos-only wrappers are offered on the Mali and Universal profiles, not on Adreno.
     val profile = remember { GpuProfileManager.current(context) }
     fun fitsProfile(targets: List<String>) = targets.isEmpty() || profile != GpuProfile.ADRENO
-    val catalog by produceState(emptyList<WrapperManager.CatalogEntry>(), rev) {
+    val catalog by produceState(emptyList<WrapperManager.CatalogEntry>(), rev, com.winlator.cmod.contents.DriverSources.revision.intValue) {
         value = withContext(Dispatchers.IO) { WrapperManager.catalog(context, allowNetwork = false) }
         value = withContext(Dispatchers.IO) { WrapperManager.catalog(context, allowNetwork = true) }
     }
@@ -82,7 +82,8 @@ fun rememberWrapperItems(onInstalled: (String) -> Unit = {}): WrapperItems {
         // installed wrapper keeps its place (shown as installed, with Delete).
         installed.filter { it.id !in catalogIds }.map(::installedItem) +
             catalog.filter { it.id in byId || fitsProfile(it.targets) }.map { e ->
-                byId[e.id]?.let(::installedItem) ?: BrowserItem(
+                byId[e.id]?.let { installedItem(it).copy(driverSourceId = e.sourceId) } ?: BrowserItem(
+                    driverSourceId = e.sourceId,
                     id = WrapperItems.PREFIX + e.id,
                     type = WrapperManager.TYPE,
                     name = e.title,

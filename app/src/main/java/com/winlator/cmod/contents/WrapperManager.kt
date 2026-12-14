@@ -49,7 +49,8 @@ object WrapperManager {
         val url: String,
         val size: Long,
         val md5: String,
-        val targets: List<String>
+        val targets: List<String>,
+        val sourceId: String? = null
     )
 
     private fun dir(context: Context) = File(context.filesDir, "wrappers").apply { mkdirs() }
@@ -119,8 +120,15 @@ object WrapperManager {
     @JvmStatic
     fun catalog(context: Context, allowNetwork: Boolean = true): List<CatalogEntry> {
         val body = if (allowNetwork) RemoteFetch.get(context, CATALOG_URL) else RemoteFetch.cached(context, CATALOG_URL)
-        body ?: return emptyList()
-        return runCatching {
+        val custom = DriverSources.custom(context).filter { it.category == TYPE }.flatMap { source ->
+            DriverSources.packages(context, source, allowNetwork).map { pkg ->
+                val key = java.util.UUID.nameUUIDFromBytes(pkg.url.toByteArray())
+                CatalogEntry("custom-$key", pkg.name, source.name, "", pkg.url,
+                    pkg.size, pkg.checksum, pkg.targets, source.id)
+            }
+        }
+        if (body == null) return custom.distinctBy { it.url }
+        val builtIn = runCatching {
             val root = JSONObject(body)
             val arr = root.optJSONArray("wrappers") ?: JSONArray()
             (0 until arr.length()).mapNotNull { i ->
@@ -143,6 +151,7 @@ object WrapperManager {
                 )
             }
         }.getOrDefault(emptyList())
+        return builtIn + custom.filterNot { e -> builtIn.any { it.url == e.url } }.distinctBy { it.url }
     }
 
     /** "mali,exynos" -> "Mali / Exynos only"; empty for wrappers that work everywhere. */

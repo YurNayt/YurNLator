@@ -96,8 +96,9 @@ object GpuProfileManager {
     @JvmStatic
     fun current(context: Context): GpuProfile {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        return GpuProfile.fromId(prefs.getString(KEY_PROFILE, null))
-            ?: detect(context).recommendedProfile
+        val saved = GpuProfile.fromId(prefs.getString(KEY_PROFILE, null))
+        if (saved == GpuProfile.UNIVERSAL && detect(context).vendor == GpuVendor.ARM) return GpuProfile.MALI
+        return saved ?: detect(context).recommendedProfile
     }
 
     @JvmStatic

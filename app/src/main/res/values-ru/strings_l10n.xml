@@ -1368,4 +1368,11 @@
     <string name="l_bench_overlay_battery">Батарея  %1$s</string>
     <string name="l_bench_load_stages">Ступени нагрузки</string>
     <string name="l_bench_hide_load_stages">Скрыть ступени нагрузки</string>
+    <string name="panvk_warning">Эта сборка PanVK рассчитана на %1$s и может не работать с вашим GPU (%2$s).</string>
+    <string name="panvk_keep">Оставить</string>
+    <string name="panvk_revert">Вернуть</string>
+    <string name="component_add_source">Добавить репозиторий</string>
+    <string name="component_wcp_hint">Укажите репозиторий GitHub с contents.json или WCP в релизах либо HTTPS-ссылку на каталог. Появятся только пакеты для этого раздела.</string>
+    <string name="component_wrapper_hint">Укажите репозиторий GitHub с wrappers.json или архивами .tzst в релизах либо HTTPS-ссылку на каталог.</string>
+    <string name="component_remove_hint">Установленные компоненты останутся на устройстве.</string>
 </resources>

@@ -1368,4 +1368,11 @@
     <string name="l_bench_overlay_battery">Battery  %1$s</string>
     <string name="l_bench_load_stages">Load stages</string>
     <string name="l_bench_hide_load_stages">Close load stages</string>
+    <string name="panvk_warning">This PanVK build targets %1$s and may not work with your GPU (%2$s).</string>
+    <string name="panvk_keep">Keep</string>
+    <string name="panvk_revert">Revert</string>
+    <string name="component_add_source">Add repository</string>
+    <string name="component_wcp_hint">GitHub repository with contents.json or WCP releases, or an HTTPS catalog link. Only packages for this section are shown.</string>
+    <string name="component_wrapper_hint">GitHub repository with wrappers.json or .tzst releases, or an HTTPS catalog link.</string>
+    <string name="component_remove_hint">Installed components will stay on this device.</string>
 </resources>

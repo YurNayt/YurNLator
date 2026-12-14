@@ -24,6 +24,7 @@ import com.winlator.cmod.contents.DriverSources
 @Composable
 internal fun EditDriverSourceDialog(
     source: DriverSource? = null,
+    category: String = source?.category ?: "AdrenoTools",
     onDismiss: () -> Unit,
     onSaved: (DriverSource) -> Unit
 ) {
@@ -34,7 +35,7 @@ internal fun EditDriverSourceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(uiStr(if (source == null) R.string.l_ds_add_driver_author else R.string.l_set_edit)) },
+        title = { Text(uiStr(if (source != null) R.string.l_set_edit else if (category == "AdrenoTools") R.string.l_ds_add_driver_author else R.string.component_add_source)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -48,7 +49,11 @@ internal fun EditDriverSourceDialog(
                     singleLine = true, modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    uiStr(R.string.l_ds_every_zip_in_the_repository_s),
+                    uiStr(when (category) {
+                        "AdrenoTools" -> R.string.l_ds_every_zip_in_the_repository_s
+                        "Wrapper" -> R.string.component_wrapper_hint
+                        else -> R.string.component_wcp_hint
+                    }),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -61,7 +66,7 @@ internal fun EditDriverSourceDialog(
                 if (feed == null) {
                     error = uiStr(R.string.l_ds_use_owner_repo_a_github_com)
                 } else {
-                    DriverSources.saveCustom(context, source?.id, name, feed).onSuccess {
+                    DriverSources.saveCustom(context, source?.id, name, feed, category).onSuccess {
                         onSaved(it)
                         onDismiss()
                     }.onFailure { error = it.message }
@@ -94,7 +99,7 @@ internal fun RemoveDriverSourceDialog(source: DriverSource, onDismiss: () -> Uni
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(uiStr(R.string.l_ds_remove_1_s, source.name)) },
-        text = { Text(uiStr(R.string.l_ds_its_drivers_disappear_from_downloads_drivers)) },
+        text = { Text(uiStr(R.string.component_remove_hint)) },
         confirmButton = {
             TextButton(onClick = { DriverSources.removeCustom(context, source.id); onDismiss() }) { Text(uiStr(R.string.l_ctr_remove)) }
         },

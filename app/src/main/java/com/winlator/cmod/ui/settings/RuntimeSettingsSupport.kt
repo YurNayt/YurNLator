@@ -93,6 +93,8 @@ import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.RemoteFetch
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.contents.DriverSources
+import com.winlator.cmod.contents.PanVkTargets
+import com.winlator.cmod.core.GpuProfileManager
 import com.winlator.cmod.contents.RemoteDriverCatalog
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.GPUInformation
@@ -158,7 +160,7 @@ private suspend fun syncRemoteContents(context: Context, manager: ContentsManage
                 ?: ContentsManager.REMOTE_PROFILES
             if (allowNetwork) ContentCatalogs.refresh(context)
             val body = if (allowNetwork) RemoteFetch.get(context, url) else RemoteFetch.cached(context, url)
-            body?.let(manager::setRemoteProfiles)
+            manager.setRemoteProfiles(body ?: "[]")
             manager.syncContents()
         }
     }
@@ -290,11 +292,14 @@ internal suspend fun loadSettingsCatalog(
     }
 
     val adreno = AdrenotoolsManager(context)
+    val gpu = GpuProfileManager.detect(context)
     val rendererDrivers = linkedMapOf("system" to "System")
     val driverOptions = linkedMapOf<String, DriverOption>()
     if (com.winlator.cmod.contents.AutoMaliDriver.supported(context)) {
         val id = com.winlator.cmod.contents.AutoMaliDriver.ID
-        driverOptions[id] = DriverOption(id, context.getString(R.string.l_gpu_driver_auto_mali), true)
+        val arch = PanVkTargets.models[PanVkTargets.model(gpu.renderer)]
+        val label = context.getString(R.string.l_gpu_driver_auto_mali) + (arch?.let { " · PanVK v$it" } ?: "")
+        driverOptions[id] = DriverOption(id, label, true)
     }
 
     context.resources.getStringArray(R.array.wrapper_graphics_driver_version_entries).forEach { version ->
@@ -354,7 +359,9 @@ internal suspend fun loadSettingsCatalog(
             ContentProfile.ContentType.CONTENT_TYPE_WOWBOX64,
             listOf(DefaultVersion.WOWBOX64), selectedBox, false
         ),
-        drivers = driverOptions.values.toList(),
+        drivers = if (gpu.recommendedProfile == com.winlator.cmod.core.GpuProfile.MALI)
+            driverOptions.values.sortedBy { PanVkTargets.warningTarget(gpu.renderer, it.label, it.sourceId) != null }
+        else driverOptions.values.toList(),
         rendererDrivers = rendererDrivers
     )
 }
@@ -412,6 +419,10 @@ private suspend fun installRuntimeComponentTracked(
             }
 
             override fun onSucceed(extracted: ContentProfile) {
+                if (!ContentsManager.acceptPackage(context, extracted, profile)) {
+                    continuation.resume(null)
+                    return
+                }
                 // A Wine / Proton package takes the catalog's name (GE-Proton vs Proton of one version).
                 ContentsManager.adoptCatalogName(context, extracted, profile.verName, profile.verCode)
                 manager.finishInstallContent(extracted, object : ContentsManager.OnInstallFinishedCallback {
@@ -817,7 +828,8 @@ internal fun SettingWineRuntimeChoice(
                         o.id, o.label,
                         if (o.id == update?.id) uiStr(R.string.l_rt_1_s_newer_build_of_your, o.type) else o.type,
                         installed = o.installed, busy = "wine:${o.id}" in installing,
-                        group = family, downloadKey = "wine:${o.id}"
+                        group = family, downloadKey = "wine:${o.id}",
+                        section = runtimeGroup(o).substringBefore(" · ")
                     )
                 }
             },
@@ -848,16 +860,8 @@ private fun runtimeGroup(option: WineRuntimeOption): String {
     return "$flavor · $architecture"
 }
 
-private fun runtimeFlavorOrder(option: WineRuntimeOption): Int {
-    val name = (option.id + " " + option.label).lowercase()
-    return when {
-        "droiddeck" in name || Regex("\\bdd\\b").containsMatchIn(name) -> 1
-        "ge-proton" in name -> 2
-        "cachyos" in name -> 3
-        "proton" in name -> 0
-        else -> 4
-    }
-}
+private fun runtimeFlavorOrder(option: WineRuntimeOption): Int =
+    runtimeGroup(option).first().digitToIntOrNull() ?: 4
 
 private fun runtimeGroupingLabel(option: WineRuntimeOption): String =
     option.label.replace(Regex("\\s*\\(Legacy\\)$", RegexOption.IGNORE_CASE), "")
@@ -1007,7 +1011,11 @@ internal fun SettingDriverChoice(
     var expanded by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
-    if (showDownloads) DriverDownloadsDialog(options, installing, onInstall, onDismiss = { showDownloads = false },
+    val choose = rememberPanVkChoice()
+    fun checkedInstall(option: DriverOption) {
+        choose(option.label + " " + option.remoteUrl.orEmpty().substringAfterLast('/'), option.sourceId) { onInstall(option) }
+    }
+    if (showDownloads) DriverDownloadsDialog(options, installing, ::checkedInstall, onDismiss = { showDownloads = false },
         selected = selected, onSelected = onSelected)
     val context = LocalContext.current
     val importScope = rememberCoroutineScope()
@@ -1027,7 +1035,7 @@ internal fun SettingDriverChoice(
                 LocalInstalls.mark(context, "AdrenoTools", id)
                 Toast.makeText(context, uiStr(R.string.l_rt_installed_1_s, id), Toast.LENGTH_SHORT).show()
                 // Installed option: the caller selects it and reloads the list, no network involved.
-                onInstall(DriverOption(id, id, true))
+                checkedInstall(DriverOption(id, id, true))
             }
         }
     }
@@ -1082,7 +1090,11 @@ internal fun SettingDriverChoice(
                     PickerOption(o.id, parsed.title, parsed.tags.joinToString(" · ").ifBlank { null })
                 },
             selectedId = selected,
-            onSelect = { expanded = false; onSelected(it) },
+            onSelect = { id ->
+                expanded = false
+                val option = options.firstOrNull { it.id == id }
+                choose("$id ${option?.label.orEmpty()}", option?.sourceId) { onSelected(id) }
+            },
             onDismiss = { expanded = false }
         )
     }

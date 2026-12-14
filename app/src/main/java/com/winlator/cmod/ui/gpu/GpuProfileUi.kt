@@ -70,7 +70,7 @@ fun DetectedGpuCard(detected: DetectedGpu, modifier: Modifier = Modifier) {
 }
 
 /**
- * The three profile options. Picking one that doesn't match the hardware asks for
+ * The available profile options. Picking one that doesn't match the hardware asks for
  * confirmation first; [onSelected] fires only for confirmed choices.
  */
 @Composable
@@ -83,6 +83,7 @@ fun GpuProfileOptions(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GpuProfile.values().forEach { profile ->
+            if (profile == GpuProfile.UNIVERSAL && detected.recommendedProfile == GpuProfile.MALI) return@forEach
             ProfileOption(
                 profile = profile,
                 selected = profile == selected,

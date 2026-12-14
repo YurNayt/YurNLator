@@ -210,6 +210,7 @@ private fun BenchScreen(
     val containers = remember { ContainerManager(context).containers.toList() }
     var container by remember { mutableStateOf<Container?>(containers.firstOrNull()) }
     var choices by remember { mutableStateOf<Choices?>(null) }
+    val chooseDriver = com.winlator.cmod.ui.settings.rememberPanVkChoice()
     val drivers = remember { mutableStateListOf<String>() }
     val dxvks = remember { mutableStateListOf<String>() }
     val emus = remember { mutableStateListOf<Pair<String, String>>() }
@@ -465,7 +466,10 @@ private fun BenchScreen(
                     if (ch.drivers.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_drivers), style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ch.drivers.forEach { (id, label) ->
-                            SelectionFilterChip(selected = id in drivers, onClick = { toggleSelection(drivers, id, aioMode) }, label = { Text(label) })
+                            SelectionFilterChip(selected = id in drivers, onClick = {
+                                if (id in drivers) toggleSelection(drivers, id, aioMode)
+                                else chooseDriver("$id $label", null) { toggleSelection(drivers, id, aioMode) }
+                            }, label = { Text(label) })
                         }
                     }
                 }

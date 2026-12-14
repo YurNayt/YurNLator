@@ -33,7 +33,8 @@ data class DriverSource(
     /** GPU the drivers are for: "adreno" (Turnip, Qualcomm), "mali" (PanVK), "xclipse" (RADV), null = any / unknown. */
     val gpu: String? = null,
     /** Mali models the author's builds are tested on ("g57", "g615"…); empty = not specified. */
-    val models: List<String> = emptyList()
+    val models: List<String> = emptyList(),
+    val category: String = "AdrenoTools"
 )
 
 /**
@@ -65,8 +66,10 @@ object DriverSources {
             "Rutabaga builds", true, "adreno"),
         // PanVK (open-source Mesa Vulkan for Mali, kbase backend), as listed by Winlator Mali+.
         // Experimental: the System driver stays the safe choice on Mali.
+        DriverSource("builtin:panvk-faux123", "PanVK · faux123", listOf(DriverFeed.Github("faux123", "panvk-faux123-driver-ace")),
+            "PanVK for Mali", true, "mali", listOf("g57", "g77", "g610", "g615", "g710")),
         DriverSource("builtin:panvk-zenithblue", "PanVK · zenithblue", listOf(DriverFeed.Github("zenithblue-oss", "panvk-kbase-android")),
-            "Mali PanVK: G57, G615, G710, G715, G720", true, "mali", listOf("g57", "g615", "g710", "g715", "g720")),
+            "Mali PanVK: G57, G615, G710, G715, G720", true, "mali", PanVkTargets.models.keys.filterNot { it == "g71" }),
         DriverSource("builtin:panvk-gunacharanteja", "PanVK · GunaCharanTeja", listOf(DriverFeed.Github("GunaCharanTeja", "panvk-kbase-android")),
             "Mali PanVK: G615 MC2", true, "mali", listOf("g615")),
         DriverSource("builtin:panvk-frist", "PanVK · FristOneRR", listOf(DriverFeed.Github("FristOneRR", "FristOneRR-Panvk-Driver")),
@@ -108,7 +111,7 @@ object DriverSources {
                     o.put("id", id)
                     migrated = true
                 }
-                DriverSource(id, name, listOf(feed))
+                DriverSource(id, name, listOf(feed), category = o.optString("category", "AdrenoTools"))
             }
             if (migrated) prefs(context).edit().putString(KEY_CUSTOM, array.toString()).apply()
             sources
@@ -125,7 +128,7 @@ object DriverSources {
     @JvmStatic
     fun forProfile(context: Context): List<DriverSource> {
         val profile = com.winlator.cmod.core.GpuProfileManager.current(context)
-        return all(context).filter { fitsProfile(context, it, profile) }
+        return all(context).filter { it.category == "AdrenoTools" && fitsProfile(context, it, profile) }
     }
 
     /**
@@ -137,7 +140,7 @@ object DriverSources {
     fun sortForGpu(context: Context, sources: List<DriverSource>): List<DriverSource> {
         val renderer = com.winlator.cmod.core.GpuProfileManager.detect(context).renderer.lowercase()
         if (renderer.contains("xclipse")) return sources.sortedBy { if (it.gpu == "xclipse") 0 else 1 }
-        val model = Regex("(g\\d{2,3})").find(renderer.replace("mali-", " "))?.value ?: return sources
+        val model = PanVkTargets.model(renderer) ?: return sources
         return sources.sortedBy { if (it.models.isEmpty()) 1 else if (model in it.models) 0 else 2 }
     }
 
@@ -156,20 +159,38 @@ object DriverSources {
     fun isXclipse(context: Context): Boolean =
         com.winlator.cmod.core.GpuProfileManager.detect(context).renderer.contains("xclipse", ignoreCase = true)
 
+    internal fun packages(context: Context, source: DriverSource, online: Boolean): List<ComponentFeed.Package> {
+        val feed = source.feeds.first()
+        val urls = when (feed) {
+            is DriverFeed.Json -> listOf(feed.url)
+            is DriverFeed.Github -> {
+                val file = if (source.category == "Wrapper") "wrappers.json" else "contents.json"
+                listOf("https://raw.githubusercontent.com/${feed.owner}/${feed.repo}/HEAD/$file", feed.apiUrl)
+            }
+        }
+        for (url in urls) {
+            val body = if (online) com.winlator.cmod.core.RemoteFetch.get(context, url)
+                else com.winlator.cmod.core.RemoteFetch.cached(context, url)
+            val entries = ComponentFeed.parse(body ?: continue, source.category)
+            if (entries.isNotEmpty()) return entries
+        }
+        return emptyList()
+    }
+
     private fun newCustomId() = "custom:${UUID.randomUUID()}"
 
     /** Creates or edits a source and returns its stable ID and current label. */
     @Synchronized
-    fun saveCustom(context: Context, id: String?, name: String, feed: DriverFeed): Result<DriverSource> {
+    fun saveCustom(context: Context, id: String?, name: String, feed: DriverFeed, category: String = "AdrenoTools"): Result<DriverSource> {
         val clean = name.trim()
         if (clean.isEmpty()) return Result.failure(IllegalArgumentException("Enter a name"))
         val custom = custom(context)
         val index = if (id == null) -1 else custom.indexOfFirst { it.id == id }
         if (id != null && index < 0) return Result.failure(IllegalArgumentException("Source no longer exists"))
-        if ((BUILT_IN + custom).any { it.id != id && it.name.equals(clean, ignoreCase = true) }) {
+        if ((BUILT_IN + custom).any { it.category == category && it.id != id && it.name.equals(clean, ignoreCase = true) }) {
             return Result.failure(IllegalArgumentException("This name is already used"))
         }
-        val source = DriverSource(id ?: newCustomId(), clean, listOf(feed))
+        val source = DriverSource(id ?: newCustomId(), clean, listOf(feed), category = category)
         val updated = custom.toMutableList()
         if (index >= 0) updated[index] = source else updated.add(source)
         save(context, updated)
@@ -186,7 +207,7 @@ object DriverSources {
     private fun save(context: Context, list: List<DriverSource>) {
         val array = JSONArray()
         list.forEach { s ->
-            val o = JSONObject().put("id", s.id).put("name", s.name)
+            val o = JSONObject().put("id", s.id).put("name", s.name).put("category", s.category)
             when (val f = s.feeds.first()) {
                 is DriverFeed.Github -> o.put("type", "github").put("owner", f.owner).put("repo", f.repo)
                 is DriverFeed.Json -> o.put("type", "json").put("url", f.url)
@@ -204,12 +225,17 @@ object DriverSources {
     fun parseFeed(input: String): DriverFeed? {
         val t = input.trim().removeSuffix("/")
         if (t.isEmpty()) return null
-        if (t.startsWith("http") && !t.contains("github.com/", ignoreCase = true)) return DriverFeed.Json(t)
-        if (t.endsWith(".json", ignoreCase = true)) return DriverFeed.Json(t)
+        if (t.startsWith("http")) {
+            val uri = runCatching { java.net.URI(t) }.getOrNull() ?: return null
+            if (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null) return null
+            if (uri.host == "github.com" && "/blob/" in uri.path && uri.path.endsWith(".json"))
+                return DriverFeed.Json("https://raw.githubusercontent.com" + uri.rawPath.replaceFirst("/blob/", "/"))
+            if (uri.host !in setOf("github.com", "api.github.com")) return DriverFeed.Json(t)
+        }
         val path = t.substringAfter("github.com/", t)
             .removePrefix("repos/")
             .split('/')
             .filter { it.isNotBlank() }
-        return if (path.size >= 2) DriverFeed.Github(path[0], path[1]) else null
+        return if (path.size >= 2 && path.take(2).all { it.matches(Regex("[a-zA-Z0-9_.-]+")) && it !in setOf(".", "..") }) DriverFeed.Github(path[0], path[1]) else null
     }
 }

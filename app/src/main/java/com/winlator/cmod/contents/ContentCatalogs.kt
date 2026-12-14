@@ -67,11 +67,19 @@ object ContentCatalogs {
     private val sourceByUrl = ConcurrentHashMap<String, String>()
 
     @JvmStatic
-    fun sourceOf(remoteUrl: String?): String? = remoteUrl?.let { sourceByUrl[it] }
+    fun sourceOf(remoteUrl: String?): String? = remoteUrl?.let { sourceByUrl[it] ?: customSources[it]?.second }
+
+    private fun custom(context: Context) = DriverSources.custom(context).filter {
+        it.category != "AdrenoTools" && it.category != "Wrapper"
+    }
+
+    @Volatile private var customSources: Map<String, Pair<String, String>> = emptyMap()
+    @JvmStatic fun customId(url: String?): String? = url?.let { customSources[it]?.first }
 
     /** Network refresh of the extra catalogs. Call from a background thread. */
     @JvmStatic
     fun refresh(context: Context) {
+        custom(context).forEach { DriverSources.packages(context, it, true) }
         EXTRA_SOURCES.forEach { runCatching { RemoteFetch.get(context, it.url) } }
         runCatching { RemoteFetch.get(context, FEX_NIGHTLY_RELEASES) }
         loadNightlyDates(context)
@@ -81,7 +89,15 @@ object ContentCatalogs {
     @JvmStatic
     fun extraEntries(context: Context): List<Entry> {
         loadNightlyDates(context)
-        return extraEntriesOf(context)
+        val builtIn = extraEntriesOf(context)
+        val entries = custom(context).flatMap { source ->
+            DriverSources.packages(context, source, false).map { pkg ->
+                Entry(pkg.type, pkg.name, pkg.code, pkg.url, source.name) to source.id
+            }
+        }.distinctBy { it.first.remoteUrl }
+        val extra = entries.filterNot { sourceByUrl.containsKey(it.first.remoteUrl) }
+        customSources = extra.associate { (entry, id) -> entry.remoteUrl to (id to entry.source) }
+        return builtIn + extra.map { it.first }
     }
 
     private fun extraEntriesOf(context: Context): List<Entry> = EXTRA_SOURCES.flatMap { source ->

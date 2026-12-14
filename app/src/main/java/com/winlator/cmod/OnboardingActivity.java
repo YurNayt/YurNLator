@@ -175,6 +175,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
                     @Override
                     public void onDriverSourcesChanged() {
+                        loadCatalog();
                         loadRemoteDrivers();
                     }
 
@@ -202,7 +203,7 @@ public class OnboardingActivity extends AppCompatActivity {
         );
 
         syncComposeCatalog();
-        loadCatalog();
+        if (!componentManagerMode) loadCatalog();
         if (!coreReady) startCoreInstallation();
         else if (!componentManagerMode && !isDefaultInitialRuntimeInstalled()) installBundledRuntime();
     }
@@ -467,7 +468,8 @@ public class OnboardingActivity extends AppCompatActivity {
                         // Installed items keep their source too (they vanished from the source's tab).
                         item.packageInfo != null ? "Proton releases"
                                 : item.url == null ? null
-                                : (ContentCatalogs.sourceOf(item.url) != null ? ContentCatalogs.sourceOf(item.url) : "Winlator Contents")
+                                : (ContentCatalogs.sourceOf(item.url) != null ? ContentCatalogs.sourceOf(item.url) : "Winlator Contents"),
+                        ContentCatalogs.customId(item.url)
                 ));
             }
         }
@@ -532,7 +534,7 @@ public class OnboardingActivity extends AppCompatActivity {
             try {
                 if (!DownloadTracker.download(key, item.url, archive, true)) throw new Exception("Download failed");
                 DownloadTracker.installing(key);
-                installContentArchive(Uri.fromFile(archive), item.name, item.name, item.versionCode, 72, () -> {
+                installContentArchive(Uri.fromFile(archive), item.name, item.profile, 72, () -> {
                     rebuildCatalog();
                     runOnUiThread(() -> finishInstall(id, null));
                 }, error -> runOnUiThread(() -> finishInstall(id, error)));
@@ -585,11 +587,11 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private void installContentArchive(Uri uri, String displayName, int startProgress,
                                        Runnable success, FailureCallback failure) {
-        installContentArchive(uri, displayName, null, 0, startProgress, success, failure);
+        installContentArchive(uri, displayName, null, startProgress, success, failure);
     }
 
-    /** [catalogName] / [catalogCode]: the catalog entry the archive was downloaded for (null for a file). */
-    private void installContentArchive(Uri uri, String displayName, String catalogName, int catalogCode, int startProgress,
+    /** Requested catalog package, or null for a local file. */
+    private void installContentArchive(Uri uri, String displayName, ContentProfile requested, int startProgress,
                                        Runnable success, FailureCallback failure) {
         postInstallProgress("Installing " + displayName, startProgress);
         contentsManager.extraContentFile(uri, archiveProgress -> {
@@ -605,7 +607,12 @@ public class OnboardingActivity extends AppCompatActivity {
 
             @Override
             public void onSucceed(ContentProfile extracted) {
-                ContentsManager.adoptCatalogName(OnboardingActivity.this, extracted, catalogName, catalogCode);
+                if (!ContentsManager.acceptPackage(OnboardingActivity.this, extracted, requested)) {
+                    ContentsManager.cleanTmpDir(OnboardingActivity.this);
+                    failure.call("Package does not match the selected component");
+                    return;
+                }
+                if (requested != null) ContentsManager.adoptCatalogName(OnboardingActivity.this, extracted, requested.verName, requested.verCode);
                 String installedName = extracted.verName != null && !extracted.verName.isEmpty()
                         ? extracted.verName : displayName;
                 postInstallProgress("Validating " + installedName, 92);

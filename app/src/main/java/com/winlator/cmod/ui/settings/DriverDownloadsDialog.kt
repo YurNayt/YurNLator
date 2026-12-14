@@ -64,7 +64,7 @@ internal fun DriverDownloadsDialog(
                 name = o.label,
                 author = o.author,
                 installed = o.installed,
-                removable = o.installed && o.id != "System",
+                removable = o.installed && o.id != "System" && o.id != com.winlator.cmod.contents.AutoMaliDriver.ID,
                 localKey = if (o.installed) LocalInstalls.key(GPU_DRIVER, o.id) else null,
                 driverSourceId = o.sourceId
             )

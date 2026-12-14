@@ -172,7 +172,7 @@ public class ContentsManager {
                         boolean exists = false;
                         for (ContentProfile profile : profiles) {
                             if ((profile.verName.equals(remote.verName) || remote.verName.equals(profile.catalogName))
-                                    && profile.verCode == remote.verCode) {
+                                    && (profile.verCode == remote.verCode || (remote.verCode == 0 && ContentCatalogs.customId(remote.remoteUrl) != null))) {
                                 exists = true;
                                 break;
                             }
@@ -438,6 +438,25 @@ public class ContentsManager {
             if (fallback == null) fallback = remote.remoteUrl;
         }
         return fallback;
+    }
+
+    // A GitHub release filename may differ from the actual WCP version inside.
+    // Keep the installed version and directory intact and remember the catalog alias.
+    public static boolean acceptPackage(Context context, ContentProfile extracted, ContentProfile requested) {
+        if (requested == null || ContentCatalogs.customId(requested.remoteUrl) == null) return true;
+        if (extracted.type != requested.type || extracted.verName == null || extracted.verName.isEmpty()
+                || extracted.verName.contains("/") || extracted.verName.contains("\\")) return false;
+        if (extracted.type == ContentProfile.ContentType.CONTENT_TYPE_WINE
+                || extracted.type == ContentProfile.ContentType.CONTENT_TYPE_PROTON
+                || requested.verName.equals(extracted.verName)) return true;
+        File file = new File(getTmpDir(context), PROFILE_NAME);
+        try {
+            JSONObject json = new JSONObject(FileUtils.readString(file));
+            json.put(MARK_CATALOG_NAME, requested.verName);
+            return FileUtils.writeString(file, json.toString(2));
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /**
