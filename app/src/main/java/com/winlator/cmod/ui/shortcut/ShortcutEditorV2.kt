@@ -1124,6 +1124,8 @@ private fun ShortcutCategoryV2(
                         s.selectVulkanDriver(it, c.rendererDrivers.keys)
                     }
                 }
+                SettingsDivider()
+                SettingWrapperChoice(readConfig(s.graphicsConfig, "wrapper", ';')) { s.graphics("wrapper", it) }
                 if (s.wrapper.contains("dxvk", true)) {
                     SettingsDivider()
                     DxvkConfigurationSetting(
@@ -1133,6 +1135,10 @@ private fun ShortcutCategoryV2(
                             s.extra("dxwrapperConfig", updated)
                         }
                     )
+                    SettingsDivider()
+                    SettingChoice("DDraw Wrapper", s.ddrawWrapper, listOf("none", "wined3d", "cnc-ddraw", "dd7to9", "d7vk")) { s.ddrawWrapper = it; s.wrapperValue("ddrawrapper", it) }
+                } else {
+                    WineD3dAdvancedSettings(s.wrapperConfig, s::wrapperValue)
                 }
             }
             SettingsCard {
@@ -1184,15 +1190,6 @@ private fun ShortcutCategoryV2(
                 )
             }
             GameFolderDllPreference(s.envVars, s.container.envVars, s.shortcut, s::setEnvironment)
-            EditorAdvancedCard {
-                SettingWrapperChoice(readConfig(s.graphicsConfig, "wrapper", ';')) { s.graphics("wrapper", it) }
-                if (s.wrapper.contains("dxvk", true)) {
-                    SettingsDivider()
-                    SettingChoice("DDraw Wrapper", s.ddrawWrapper, listOf("none", "wined3d", "cnc-ddraw", "dd7to9", "d7vk")) { s.ddrawWrapper = it; s.wrapperValue("ddrawrapper", it) }
-                } else {
-                    WineD3dAdvancedSettings(s.wrapperConfig, s::wrapperValue)
-                }
-            }
         }
 
         "Input" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

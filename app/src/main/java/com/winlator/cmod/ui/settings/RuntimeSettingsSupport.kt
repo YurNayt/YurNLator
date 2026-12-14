@@ -744,26 +744,37 @@ internal fun SettingWineRuntimeChoice(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.l_rt_choose_a_version) },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (update != null) Text(uiStr(R.string.l_rt_update_available_1_s, update.label),
-                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.l_rt_choose_a_version) },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        GlossaryHelpIcon(label)
+                    }
+                    if (update != null) {
+                        val updateText = uiStr(R.string.l_rt_update_available_1_s, update.label)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                updateText, Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            IconButton(
+                                onClick = { if (update.installed) onSelected(update.id) else onInstall(update) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Outlined.CloudDownload, updateText, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
                 }
-                if (update != null) IconButton(
-                    onClick = { if (update.installed) onSelected(update.id) else onInstall(update) },
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(Icons.Outlined.CloudDownload, uiStr(R.string.l_rt_update_available_1_s, update.label),
-                        tint = MaterialTheme.colorScheme.primary)
-                }
-                GlossaryHelpIcon(label)
                 // Kept away from the arrow: taps meant for the list often hit "?".
                 Spacer(Modifier.width(26.dp))
                 Icon(Icons.Outlined.KeyboardArrowDown, null)

@@ -1249,16 +1249,14 @@ private fun ContainerCategoryV2(
                         s.selectVulkanDriver(it, c.rendererDrivers.keys)
                     }
                 }
+                SettingsDivider()
+                SettingWrapperChoice(readConfig(s.graphicsConfig, "wrapper", ';')) { s.graphics("wrapper", it) }
                 if (s.wrapper.contains("dxvk", true)) {
                     SettingsDivider()
                     DxvkConfigurationSetting(
                         s.wrapperConfig, s.dxvkVersion, s.vkd3dVersion, catalog, installing, installRuntime,
                         onApply = { s.wrapperConfig = it }
                     )
-                }
-                SettingsDivider()
-                SettingWrapperChoice(readConfig(s.graphicsConfig, "wrapper", ';')) { s.graphics("wrapper", it) }
-                if (s.wrapper.contains("dxvk", true)) {
                     SettingsDivider()
                     SettingChoice("DDraw Wrapper", s.ddrawWrapper, listOf("none", "wined3d", "cnc-ddraw", "dd7to9", "d7vk")) {
                         s.ddrawWrapper = it; s.wrapperValue("ddrawrapper", it)

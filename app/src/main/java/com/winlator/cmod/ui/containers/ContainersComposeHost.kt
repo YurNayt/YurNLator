@@ -214,12 +214,13 @@ private fun ContainerCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f))
     ) {
         Column {
+            val updateLabel = container.updateLabel?.takeIf { container.configurationValid }
             Row(
                 modifier = Modifier.padding(
                     start = 14.dp,
                     top = if (compact) 10.dp else 14.dp,
                     end = 12.dp,
-                    bottom = if (compact) 9.dp else 13.dp
+                    bottom = if (updateLabel != null) 4.dp else if (compact) 9.dp else 13.dp
                 ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -267,23 +268,6 @@ private fun ContainerCard(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    container.updateLabel?.takeIf { container.configurationValid }?.let { newer ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(uiStr(R.string.l_ctr_update_available_1_s, newer), Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val runtimeId = container.updateRuntimeId
-                            if (runtimeId != null) IconButton(
-                                onClick = { callbacks.onUpdateWine(container.id, runtimeId) },
-                                enabled = !container.updatingRuntime,
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                else Icon(Icons.Outlined.CloudDownload, uiStr(R.string.l_ctr_update_available_1_s, newer),
-                                    tint = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
                 }
                 if (container.configurationValid) {
                     Surface(
@@ -296,6 +280,27 @@ private fun ContainerCard(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run), modifier = Modifier.size(27.dp))
                         }
+                    }
+                }
+            }
+
+            updateLabel?.let { newer ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(uiStr(R.string.l_ctr_update_available_1_s, newer), Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary)
+                    val runtimeId = container.updateRuntimeId
+                    if (runtimeId != null) IconButton(
+                        onClick = { callbacks.onUpdateWine(container.id, runtimeId) },
+                        enabled = !container.updatingRuntime,
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Outlined.CloudDownload, uiStr(R.string.l_ctr_update_available_1_s, newer),
+                            tint = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
