@@ -169,12 +169,24 @@ public final class RemoteDriverCatalog {
     }
 
     public static String install(Context context, String url, String key, String title) {
+        return install(context, url, key, title, 0, "");
+    }
+
+    static String install(Context context, String url, String key, String title, long size, String sha256) {
         if (!isHttpUrl(url)) return "";
         File archive = null;
         com.winlator.cmod.core.DownloadTracker.beginComponent(context, key, title != null ? title : "Adreno");
         try {
             archive = File.createTempFile("winz-driver-", ".zip", context.getCacheDir());
-            if (!com.winlator.cmod.core.DownloadTracker.download(key, url, archive)) return "";
+            if (!com.winlator.cmod.core.DownloadTracker.download(key, url, archive, false, 0, 0, size)) return "";
+            if (!sha256.isEmpty()) {
+                if (archive.length() != size) return "";
+                byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(java.nio.file.Files.readAllBytes(archive.toPath()));
+                StringBuilder hex = new StringBuilder(digest.length * 2);
+                for (byte value : digest) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+                if (!sha256.equalsIgnoreCase(hex.toString())) return "";
+            }
             com.winlator.cmod.core.DownloadTracker.installing(key);
             String id = new AdrenotoolsManager(context).installDriver(Uri.fromFile(archive));
             DriverOrigins.record(context, url, id);

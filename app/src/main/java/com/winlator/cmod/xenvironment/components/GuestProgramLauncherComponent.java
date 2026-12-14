@@ -291,7 +291,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
                 String fexcoreVersion = "";
                 if (useCross86) {
-                    runtime.install(environment.getContext());
+                    runtime.install(environment.getContext(), emulator);
                     cross86Runtime = runtime;
                     activeCross86Runtime = runtime;
                 } else if (wineInfo.isArm64EC()) {

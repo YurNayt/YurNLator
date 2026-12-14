@@ -1402,7 +1402,7 @@
     <string name="l_ob_first_container">Первый контейнер</string>
     <string name="l_ob_retry_preparation">Повторить подготовку</string>
     <string name="l_mali_pair_title">Vulkan на Mali</string>
-    <string name="l_mali_pair_wrapper">Вы выбрали драйвер FristOneRR. Можно также выбрать Vulkan-обёртку со встроенным декодером BCn. Такие обёртки помечены own BCn.</string>
-    <string name="l_mali_pair_driver">Для этой Vulkan-обёртки можно выбрать GPU-драйвер. Сборки FristOneRR находятся в разделе PanVK · FristOneRR.</string>
-    <string name="l_mali_pair_driver_own_bcn">У этой Vulkan-обёртки есть встроенный декодер BCn. Можно также выбрать GPU-драйвер из раздела PanVK · FristOneRR.</string>
+    <string name="l_mali_pair_auto">Применить FristOneRR PanVK и обёртку 3.1.0 с own BCn? Недостающие компоненты загрузятся автоматически. На части GPU Mali PanVK работает в экспериментальном режиме.</string>
+    <string name="l_mali_pair_apply">Применить связку</string>
+    <string name="l_mali_pair_failed">Не удалось установить связку FristOneRR. Проверьте подключение и повторите попытку.</string>
 </resources>

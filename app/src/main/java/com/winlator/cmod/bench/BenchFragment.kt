@@ -288,7 +288,9 @@ private fun BenchScreen(
         if (cat == null) { choices = Choices(emptyList(), emptyList(), emptyList()); return@LaunchedEffect }
         val emuList = (if (arm64) cat.fex.installed.map { "FEXCore" to it } + cat.wow.installed.map { "Box64" to it }
             else cat.box.installed.map { "Box64" to it }) +
-            if (Cross86Runtime.supported(c.getWineVersion().orEmpty())) listOf(Cross86Runtime.EMULATOR to Cross86Runtime.REVISION) else emptyList()
+            if (Cross86Runtime.supported(c.getWineVersion().orEmpty())) {
+                Cross86Runtime.REVISIONS.map { Cross86Runtime.EMULATOR to it }
+            } else emptyList()
         choices = Choices(
             cat.drivers.filter { it.installed }.map { it.id to it.label },
             cat.dxvk.installed.filter { it.isNotBlank() && !it.equals("None", true) },
@@ -303,7 +305,7 @@ private fun BenchScreen(
         val cfgVkd3d = Regex("(?:^|,)vkd3dVersion=([^,]*)").find(c.getDXWrapperConfig())?.groupValues?.get(1).orEmpty()
         vkd3ds += cfgVkd3d.takeIf { it in (choices?.vkd3d ?: emptyList()) } ?: "None"
         val cur = when {
-            Cross86Runtime.selected(c.getEmulator()) -> Cross86Runtime.EMULATOR to Cross86Runtime.REVISION
+            Cross86Runtime.selected(c.getEmulator()) -> Cross86Runtime.EMULATOR to Cross86Runtime.revision(c.getEmulator()).orEmpty()
             c.getEmulator().equals("FEXCore", true) -> "FEXCore" to c.getFEXCoreVersion().orEmpty()
             else -> "Box64" to c.getBox64Version().orEmpty()
         }

@@ -139,6 +139,7 @@ import com.winlator.cmod.ui.settings.SettingChoice
 import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
 import com.winlator.cmod.ui.settings.SettingWineRuntimeChoice
 import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
+import com.winlator.cmod.ui.settings.fristOneRrGraphicsConfig
 import com.winlator.cmod.ui.settings.SettingInstallChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
@@ -428,12 +429,16 @@ private class ShortcutEditorStateV2(
         save()
     }
 
-    fun selectVulkanDriver(value: String, rendererDriverIds: Set<String>) {
+    fun selectVulkanDriver(value: String, rendererDriverIds: Set<String>, pairedWrapper: String? = null) {
         if (rendererDriverFollowsVulkan) {
             rendererDriverIds.firstOrNull { it.equals(value, true) }?.let { rendererDriver = it }
         }
         driverVersion = value
-        graphics("version", value)
+        if (pairedWrapper == null) graphics("version", value)
+        else {
+            val paired = fristOneRrGraphicsConfig(writeConfig(graphicsConfig, "version", value, ';'), pairedWrapper)
+            saveGraphicsConfig(paired)
+        }
         if (rendererDriverFollowsVulkan) saveRenderer()
     }
 
@@ -1129,11 +1134,13 @@ private fun ShortcutCategoryV2(
                 DriverAndWrapperSettings(
                     driver = s.driverVersion,
                     wrapper = readConfig(s.graphicsConfig, "wrapper", ';'),
+                    bcnEmulation = readConfig(s.graphicsConfig, "bcnEmulation", ';'),
                     catalog = catalog,
                     installing = s.installing,
                     onInstallDriver = installDriver,
                     onDriverSelected = { s.selectVulkanDriver(it, catalog?.rendererDrivers?.keys.orEmpty()) },
                     onWrapperSelected = { s.graphics("wrapper", it) },
+                    onPairSelected = { s.selectVulkanDriver(it.driver, catalog?.rendererDrivers?.keys.orEmpty(), it.wrapper) },
                 )
                 if (s.wrapper.contains("dxvk", true)) {
                     SettingsDivider()

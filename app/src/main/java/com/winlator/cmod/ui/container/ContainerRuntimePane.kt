@@ -52,6 +52,7 @@ import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
 import com.winlator.cmod.ui.settings.SettingToggle
 import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
+import com.winlator.cmod.ui.settings.fristOneRrGraphicsConfig
 import com.winlator.cmod.ui.settings.SettingsCard
 import com.winlator.cmod.ui.settings.SettingsCatalog
 import com.winlator.cmod.ui.settings.SettingsDivider
@@ -246,11 +247,20 @@ internal fun ContainerRuntimePane(
                 DriverAndWrapperSettings(
                     driver = driverVersion,
                     wrapper = readConfig(graphicsConfig, "wrapper", ';'),
+                    bcnEmulation = readConfig(graphicsConfig, "bcnEmulation", ';'),
                     catalog = catalog,
                     installing = installing,
                     onInstallDriver = ::installDriver,
                     onDriverSelected = { driverVersion = it; saveGraphics("version", it) },
                     onWrapperSelected = { saveGraphics("wrapper", it) },
+                    onPairSelected = { pair ->
+                        driverVersion = pair.driver
+                        graphicsConfig = fristOneRrGraphicsConfig(
+                            writeConfig(graphicsConfig, "version", pair.driver, ';'), pair.wrapper,
+                        )
+                        container.setGraphicsDriverConfig(graphicsConfig)
+                        container.saveData()
+                    },
                 )
                 SettingsDivider()
                 VideoMemoryLimitSetting(maxDeviceMemory) { maxDeviceMemory = it; saveGraphics("maxDeviceMemory", it) }

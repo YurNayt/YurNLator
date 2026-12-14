@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Collections;
+import java.util.Locale;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
@@ -15,10 +17,11 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
 public final class Cross86Runtime {
     public static final String EMULATOR = "Cross86";
-    public static final String REVISION = "5d259ea1";
+    private static final String LEGACY_REVISION = "5d259ea1";
+    public static final List<String> REVISIONS = Collections.unmodifiableList(
+            Arrays.asList(LEGACY_REVISION, "519096a9", "c250de87"));
     public static final String WOW64_DLL = "cross86-wow64.dll";
 
-    private static final String ASSET = "cross86/cross86-" + REVISION + ".tzst";
     private static final String ARM64EC_DLL = "cross86-arm64ec.dll";
     private static final String CACHE_SERVICE = "cross86-cache-service.exe";
     // The bundled Proton resolves this exact name for its 64-bit emulator.
@@ -40,7 +43,18 @@ public final class Cross86Runtime {
     }
 
     public static boolean selected(String emulator) {
-        return EMULATOR.equalsIgnoreCase(emulator);
+        return revision(emulator) != null;
+    }
+
+    public static String revision(String emulator) {
+        if (EMULATOR.equalsIgnoreCase(emulator)) return LEGACY_REVISION;
+        if (emulator == null || !emulator.regionMatches(true, 0, EMULATOR + ":", 0, EMULATOR.length() + 1)) return null;
+        String revision = emulator.substring(EMULATOR.length() + 1).toLowerCase(Locale.ROOT);
+        return REVISIONS.contains(revision) ? revision : null;
+    }
+
+    public static String selection(String revision) {
+        return REVISIONS.contains(revision) ? EMULATOR + ":" + revision : EMULATOR;
     }
 
     public static boolean supported(String wineIdentifier) {
@@ -48,13 +62,20 @@ public final class Cross86Runtime {
     }
 
     public static String effectiveEmulator(String emulator, String wineIdentifier) {
-        return selected(emulator) && !supported(wineIdentifier) ? "FEXCore" : emulator;
+        if (emulator != null && (EMULATOR.equalsIgnoreCase(emulator)
+                || emulator.regionMatches(true, 0, EMULATOR + ":", 0, EMULATOR.length() + 1))) {
+            return selected(emulator) && supported(wineIdentifier) ? emulator : "FEXCore";
+        }
+        return emulator;
     }
 
-    public void install(Context context) throws IOException {
+    public void install(Context context, String emulator) throws IOException {
+        String revision = revision(emulator);
+        if (revision == null) throw new IOException("Unknown Cross86 build: " + emulator);
+        String asset = "cross86/cross86-" + revision + ".tzst";
         Path staging = Files.createTempDirectory(context.getCacheDir().toPath(), "cross86-");
         try {
-            if (!TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, ASSET, staging.toFile())) {
+            if (!TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, asset, staging.toFile())) {
                 throw new IOException("Unable to unpack Cross86");
             }
             install(staging);

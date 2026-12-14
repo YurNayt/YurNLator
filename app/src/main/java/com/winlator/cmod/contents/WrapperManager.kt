@@ -77,7 +77,7 @@ object WrapperManager {
     )
 
     // Complete ICD bundles pinned to a release or commit. Keep available even if the mirror is offline.
-    private const val FRIST = "fristonerr-3.1.0"
+    internal const val FRIST = "fristonerr-3.1.0"
     private const val GN = "https://raw.githubusercontent.com/utkarshdalal/GameNative/e06f297e228f3e58edbde6262a35533f1874a5bb/app/src/legacy/assets/graphics_driver/"
     private val maliDownloads = listOf(
         CatalogEntry(FRIST, "FristOneRR 3.1.0 (PanVK, own BCn)", "FristOneRR", "",
@@ -93,6 +93,8 @@ object WrapperManager {
             GN + "wrapper-legacy.tzst", 5886634,
             "c3b8a86451f3dec1b439d49b993207f471899c6b3f05dcf90225c5318e6d8981", listOf("mali"))
     )
+
+    internal fun fristOneRrEntry() = maliDownloads.first { it.id == FRIST }
 
     /** Wrappers that decode BCn textures themselves: the shared BCn layer stays off with them. */
     @JvmStatic

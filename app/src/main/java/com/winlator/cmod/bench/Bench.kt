@@ -284,8 +284,11 @@ private fun translatorLabel(emulator: String, version: String): String = when (e
     else -> "$emulator $version"
 }
 
+private fun Combo.emulatorSelection() =
+    if (emulator == Cross86Runtime.EMULATOR) Cross86Runtime.selection(emulatorVersion) else emulator
+
 private fun putEmulator(extras: MutableMap<String, String>, combo: Combo) {
-    extras["emulator"] = combo.emulator
+    extras["emulator"] = combo.emulatorSelection()
     when (combo.emulator) {
         "FEXCore" -> extras["fexcoreVersion"] = combo.emulatorVersion
         "Box64" -> extras["box64Version"] = combo.emulatorVersion
@@ -745,7 +748,7 @@ object Bench {
         }
         if (combo.fexPreset.isNotEmpty()) set("fexcorePreset", combo.fexPreset)
         if (combo.boxPreset.isNotEmpty()) set("box64Preset", combo.boxPreset)
-        set("emulator", combo.emulator)
+        set("emulator", combo.emulatorSelection())
         when (combo.emulator) {
             "FEXCore" -> set("fexcoreVersion", combo.emulatorVersion)
             "Box64" -> set("box64Version", combo.emulatorVersion)
@@ -1094,7 +1097,7 @@ object Bench {
         })
         if (combo.fexPreset.isNotEmpty()) c.setFEXCorePreset(combo.fexPreset)
         if (combo.boxPreset.isNotEmpty()) c.setBox64Preset(combo.boxPreset)
-        c.setEmulator(combo.emulator)
+        c.setEmulator(combo.emulatorSelection())
         when (combo.emulator) {
             "FEXCore" -> c.setFEXCoreVersion(combo.emulatorVersion)
             "Box64" -> c.setBox64Version(combo.emulatorVersion)

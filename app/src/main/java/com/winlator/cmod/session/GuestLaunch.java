@@ -108,7 +108,7 @@ public final class GuestLaunch {
             return "emulator: Box64 (whole Wine), preset " + lc.getBox64Preset();
         String emulator = com.winlator.cmod.core.Cross86Runtime.effectiveEmulator(lc.getEmulator(), wineInfo.identifier());
         if (com.winlator.cmod.core.Cross86Runtime.selected(emulator))
-            return "x86 emulator: Cross86 " + com.winlator.cmod.core.Cross86Runtime.REVISION
+            return "x86 emulator: Cross86 " + com.winlator.cmod.core.Cross86Runtime.revision(emulator)
                     + " (experimental, 64-bit ARM64EC and 32-bit WoW64)";
         if ("fexcore".equalsIgnoreCase(emulator)) {
             String ver = shortcut != null ? shortcut.getExtra("fexcoreVersion", container.getFEXCoreVersion()) : container.getFEXCoreVersion();

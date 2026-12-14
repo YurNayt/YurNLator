@@ -1402,7 +1402,7 @@
     <string name="l_ob_first_container">First container</string>
     <string name="l_ob_retry_preparation">Retry setup</string>
     <string name="l_mali_pair_title">Vulkan on Mali</string>
-    <string name="l_mali_pair_wrapper">You selected a FristOneRR driver. You can also choose a Vulkan wrapper with its own BCn decoder. Wrappers with this support are labeled own BCn.</string>
-    <string name="l_mali_pair_driver">You can choose a GPU driver for this Vulkan wrapper. The FristOneRR builds are listed under PanVK · FristOneRR.</string>
-    <string name="l_mali_pair_driver_own_bcn">This Vulkan wrapper has its own BCn decoder. You can also choose a GPU driver from PanVK · FristOneRR.</string>
+    <string name="l_mali_pair_auto">Apply FristOneRR PanVK with wrapper 3.1.0 and its own BCn support? Missing components will download automatically. PanVK is experimental on some Mali GPUs.</string>
+    <string name="l_mali_pair_apply">Apply pair</string>
+    <string name="l_mali_pair_failed">Could not install the FristOneRR pair. Check the connection and try again.</string>
 </resources>

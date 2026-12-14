@@ -2,3 +2,11 @@ Cross86 by the cross86 contributors (MIT OR Apache-2.0).
 Source: https://github.com/asLody/cross86/tree/5d259ea177f4cb8fe476bccb00c5af1fa28ad091
 Artifact: https://github.com/asLody/cross86/actions/runs/48970023851
 Archive SHA-256: a810e4bfe264f11da5def6cedc3e7fb0a10f81ed42a6b65b0c715a9d278e72af
+
+Source: https://github.com/asLody/cross86/tree/519096a9a973fa5ed5a06756cfe2371d74a62184
+Artifact: https://github.com/asLody/cross86/actions/runs/49095026823
+Archive SHA-256: e1ff20e0c93143a77ca4b73b769421078ee2e5b20baa5d9dc0e2690e71c7b02a
+
+Source: https://github.com/asLody/cross86/tree/c250de87eb6b5c95b3133bbfce7d111a4c277ba3
+Artifact: https://github.com/asLody/cross86/actions/runs/49317775292
+Archive SHA-256: 1416e35a172288de9b5c1bb3b0e5d0620f788d337b9cffd3a3884eb71a6cc78a

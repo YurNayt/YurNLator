@@ -69,7 +69,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -722,7 +721,7 @@ internal fun SettingMappedChoice(
 internal fun arm64TranslatorChoiceId(emulator: String, wineVersion: String): String {
     val effective = Cross86Runtime.effectiveEmulator(emulator, wineVersion)
     return when {
-        Cross86Runtime.selected(effective) -> Cross86Runtime.EMULATOR
+        Cross86Runtime.selected(effective) -> Cross86Runtime.selection(Cross86Runtime.revision(effective))
         effective.equals("FEXCore", ignoreCase = true) -> "FEXCore"
         else -> "WOWBox64"
     }
@@ -732,7 +731,9 @@ internal fun arm64TranslatorChoiceId(emulator: String, wineVersion: String): Str
 internal fun SettingArm64Translator(wineVersion: String, emulator: String, onSelected: (String) -> Unit) {
     val supported = Cross86Runtime.supported(wineVersion)
     val entries = linkedMapOf("FEXCore" to "FEXCore", "WOWBox64" to "WOWBox64")
-    if (supported) entries[Cross86Runtime.EMULATOR] = uiStr(R.string.l_cross86_experimental, Cross86Runtime.REVISION)
+    if (supported) Cross86Runtime.REVISIONS.forEach { revision ->
+        entries[Cross86Runtime.selection(revision)] = uiStr(R.string.l_cross86_experimental, revision)
+    }
     val label = if (supported) uiStr(R.string.l_cpu_translator) else "32-bit Emulator"
     SettingMappedChoice(label, arm64TranslatorChoiceId(emulator, wineVersion), entries, onSelectedId = onSelected)
 }
@@ -1014,11 +1015,9 @@ internal fun SettingDriverChoice(
     options: List<DriverOption>,
     installing: Set<String>,
     onInstall: (DriverOption) -> Unit,
-    openRequest: Int = 0,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    LaunchedEffect(openRequest) { if (openRequest > 0) expanded = true }
     var importing by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     val choose = rememberPanVkChoice()
