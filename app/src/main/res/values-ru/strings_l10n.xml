@@ -1392,4 +1392,7 @@
     <string name="l_gpu_device_error_forget">Удалить запись</string>
     <string name="l_gpu_device_error_conflicts">История конфликтов (%1$d)</string>
     <string name="l_bench_run_interrupted">Приложение завершилось во время предыдущего теста. Очередь остановлена.</string>
+    <string name="l_log_global">Как в настройках приложения</string>
+    <string name="l_log_game">Включить для этой игры</string>
+    <string name="l_log_add_channel">Добавить канал %1$s</string>
 </resources>

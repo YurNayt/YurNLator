@@ -173,6 +173,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     final com.winlator.cmod.session.ScreenScaling scaling = new com.winlator.cmod.session.ScreenScaling(
             () -> xServerView, () -> touchpadView, () -> waylandSession);
     DebugDialog debugDialog;
+    private com.winlator.cmod.session.SessionLogs sessionLogs;
     /** CPU cores of the game's processes (session/CpuAffinity). */
     com.winlator.cmod.session.CpuAffinity cpuAffinity = com.winlator.cmod.session.CpuAffinity.none();
     /** Which X window the HUD counts frames of (session/HudWindowTracker). */
@@ -227,18 +228,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
         setupWindow();
         setupScreenHelpers();
         setupDrawer();
-        boolean enableLogs = preferences.getBoolean("enable_wine_debug", false)
-                || preferences.getBoolean("enable_box64_logs", false);
-        sidebar.wire(enableLogs);
-        quickMenuLogs = enableLogs;
-        androidx.compose.ui.platform.ComposeView quickMenuView = findViewById(R.id.QuickMenuCompose);
-        if (quickMenuView != null) QuickMenuHost.attach(quickMenuView, quickMenuBridge);
-
         imageFs = ImageFs.find(this);
         File devInputDir = resetInputDevices();
         setupInput(devInputDir);
 
         if (!resolveContainerAndShortcut()) return;
+
+        sessionLogs = com.winlator.cmod.session.SessionLogs.resolve(preferences, shortcut);
+        boolean enableLogs = sessionLogs.getEnabled();
+        sidebar.wire(enableLogs);
+        quickMenuLogs = enableLogs;
+        androidx.compose.ui.platform.ComposeView quickMenuView = findViewById(R.id.QuickMenuCompose);
+        if (quickMenuView != null) QuickMenuHost.attach(quickMenuView, quickMenuBridge);
 
         // Settings of this launch: the game's own where set, else the container's (session/LaunchConfig).
         launchConfig = com.winlator.cmod.session.LaunchConfig.resolve(container, shortcut);
@@ -846,7 +847,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void setupXEnvironment() throws PackageManager.NameNotFoundException {
 
         // Environment and command of the launch: session/LaunchEnv (YurNLator base, part 6).
-        com.winlator.cmod.session.LaunchEnv.base(envVars, preferences, lc_all, imageFs.wineprefix);
+        com.winlator.cmod.session.LaunchEnv.base(envVars, sessionLogs, lc_all, imageFs.wineprefix);
 
         FileUtils.clear(imageFs.getTmpDir());
 

@@ -11,6 +11,7 @@ import com.winlator.cmod.ui.components.LocalSettingsPaneBounds
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.components.GlossaryButton
 import com.winlator.cmod.ui.components.CollapsibleHudMetricTiles
+import com.winlator.cmod.ui.settings.ExpandSettings
 import com.winlator.cmod.session.MediaDecoder
 import com.winlator.cmod.ui.settings.SettingArm64Translator
 import com.winlator.cmod.ui.settings.arm64TranslatorChoiceId
@@ -1005,7 +1006,7 @@ private fun ContainerCategoryV2(
                 SettingChoice("Performance HUD", hudLabel, hudEntries) {
                     s.hudMode = when (it) { hudMangoHud -> 3; hudBannerlator -> 4; hudYurNLator -> 2; else -> 0 }
                 }
-                if (s.hudMode == 2) {
+                ExpandSettings(s.hudMode in 1..2) {
                     SettingsDivider()
                     CollapsibleHudMetricTiles(
                         isOn = { index -> when (index) {

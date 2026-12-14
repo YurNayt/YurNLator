@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.uiStr
+import com.winlator.cmod.ui.settings.ExpandSettings
 
 /** Small on/off tiles used for HUD metrics: the active tile uses the accent colour. */
 @Composable
@@ -92,7 +93,7 @@ internal fun CollapsibleHudMetricTiles(isOn: @Composable (Int) -> Boolean, onTog
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
         }
     }
-    if (expanded) {
+    ExpandSettings(expanded) {
         ToggleTiles(
             items = listOf(
                 0 to uiStr(R.string.l_hud_fps), 12 to uiStr(R.string.l_qm_battery_temp), 7 to uiStr(R.string.l_hud_ram),

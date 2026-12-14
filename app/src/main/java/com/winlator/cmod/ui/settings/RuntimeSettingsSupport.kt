@@ -659,13 +659,7 @@ internal fun SettingChoice(
 }
 
 @Composable
-internal fun InlineChoiceOptions(
-    expanded: Boolean,
-    options: List<ChoiceOption>,
-    selected: String,
-    border: BorderStroke? = null,
-    onPick: (ChoiceOption) -> Unit
-) {
+internal fun ExpandSettings(expanded: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(
         visible = expanded,
         enter = expandVertically(Motion.tween(MotionKind.VAR_LIST), expandFrom = Alignment.Top) +
@@ -673,6 +667,19 @@ internal fun InlineChoiceOptions(
         exit = shrinkVertically(Motion.tween(MotionKind.VAR_LIST), shrinkTowards = Alignment.Top) +
             fadeOut(Motion.tween(MotionKind.VAR_LIST))
     ) {
+        Column { content() }
+    }
+}
+
+@Composable
+internal fun InlineChoiceOptions(
+    expanded: Boolean,
+    options: List<ChoiceOption>,
+    selected: String,
+    border: BorderStroke? = null,
+    onPick: (ChoiceOption) -> Unit
+) {
+    ExpandSettings(expanded) {
         if (options.size <= 4) {
             Column(
                 Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),

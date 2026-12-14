@@ -1392,4 +1392,7 @@
     <string name="l_gpu_device_error_forget">Forget</string>
     <string name="l_gpu_device_error_conflicts">Conflict history (%1$d)</string>
     <string name="l_bench_run_interrupted">The app closed during the previous test. The benchmark queue was stopped.</string>
+    <string name="l_log_global">Use app settings</string>
+    <string name="l_log_game">Enable for this game</string>
+    <string name="l_log_add_channel">Add channel %1$s</string>
 </resources>

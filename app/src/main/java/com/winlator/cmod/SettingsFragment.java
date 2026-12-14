@@ -401,6 +401,21 @@ public class SettingsFragment extends Fragment {
         return getArguments() != null && getArguments().getBoolean(ARG_LEGACY_SETTINGS, false);
     }
 
+    public static ArrayList<String> wineDebugOptions(Context context) {
+        ArrayList<String> wineDebugOptions = new ArrayList<>();
+        try {
+            JSONArray channels = new JSONArray(FileUtils.readString(context, "wine_debug_channels.json"));
+            for (int i = 0; i < channels.length(); i++) {
+                String channel = channels.optString(i, "").trim();
+                if (!channel.isEmpty()) wineDebugOptions.add(channel);
+            }
+        } catch (JSONException ignored) {}
+        if (wineDebugOptions.isEmpty()) {
+            wineDebugOptions.addAll(Arrays.asList(DEFAULT_WINE_DEBUG_CHANNELS.split(",")));
+        }
+        return wineDebugOptions;
+    }
+
     private SettingsModel buildComposeModel() {
         Context context = requireContext();
         ArrayList<SettingChoice> box64Choices = new ArrayList<>();
@@ -426,17 +441,7 @@ public class SettingsFragment extends Fragment {
         String winlatorPath = resolveStoredPath("winlator_path_uri", DEFAULT_WINLATOR_PATH);
         String shortcutPath = resolveStoredPath("shortcuts_export_path_uri", DEFAULT_SHORTCUT_EXPORT_PATH);
 
-        ArrayList<String> wineDebugOptions = new ArrayList<>();
-        try {
-            JSONArray channels = new JSONArray(FileUtils.readString(requireContext(), "wine_debug_channels.json"));
-            for (int i = 0; i < channels.length(); i++) {
-                String channel = channels.optString(i, "").trim();
-                if (!channel.isEmpty()) wineDebugOptions.add(channel);
-            }
-        } catch (JSONException ignored) {}
-        if (wineDebugOptions.isEmpty()) {
-            wineDebugOptions.addAll(Arrays.asList(DEFAULT_WINE_DEBUG_CHANNELS.split(",")));
-        }
+        ArrayList<String> wineDebugOptions = wineDebugOptions(requireContext());
 
         return new SettingsModel(
                 box64Choices,

@@ -1,7 +1,5 @@
 package com.winlator.cmod.session;
 
-import android.content.SharedPreferences;
-
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.core.EnvVars;
@@ -23,12 +21,10 @@ public final class LaunchEnv {
 
     private LaunchEnv() {}
 
-    public static void base(EnvVars env, SharedPreferences prefs, String lcAll, String wineprefix) {
+    public static void base(EnvVars env, SessionLogs logs, String lcAll, String wineprefix) {
         env.put("LC_ALL", lcAll);
         env.put("WINEPREFIX", wineprefix);
-        boolean debug = prefs.getBoolean("enable_wine_debug", false);
-        String channels = prefs.getString("wine_debug_channels", DEFAULT_DEBUG_CHANNELS);
-        env.put("WINEDEBUG", debug && channels != null && !channels.isEmpty() ? "+" + channels.replace(",", ",+") : "-all");
+        env.put("WINEDEBUG", logs.wineDebug());
     }
 
     public static void user(EnvVars env, Container container, Shortcut shortcut) {

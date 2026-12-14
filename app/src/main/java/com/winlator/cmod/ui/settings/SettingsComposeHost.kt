@@ -542,7 +542,7 @@ private fun PresetChoiceRow(
 }
 
 @Composable
-private fun WineDebugChannelsRow(
+internal fun WineDebugChannelsRow(
     selectedValue: String,
     options: List<String>,
     onSave: (String) -> Unit
@@ -600,7 +600,7 @@ private fun WineDebugChannelsDialog(
     val selectedAtOpen = remember(selectedValue) {
         selectedValue.split(',').map { it.trim() }.filter { it.isNotEmpty() }
     }
-    val allOptions = remember(options, selectedValue) { (selectedAtOpen + options).distinct() }
+    var allOptions by remember(options, selectedValue) { mutableStateOf((selectedAtOpen + options).distinct()) }
     var selected by remember(selectedValue) { mutableStateOf(selectedAtOpen.toSet()) }
     var query by remember { mutableStateOf("") }
     val filtered = remember(allOptions, query) {
@@ -619,6 +619,14 @@ private fun WineDebugChannelsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
+                val channel = query.trim()
+                if (channel.matches(Regex("[a-zA-Z_][a-zA-Z0-9_]{0,63}")) && channel !in allOptions) {
+                    TextButton(onClick = {
+                        allOptions = listOf(channel) + allOptions
+                        selected = selected + channel
+                        query = ""
+                    }) { Text(uiStr(R.string.l_log_add_channel, channel)) }
+                }
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     items(filtered, key = { it }) { channel ->
                         Row(

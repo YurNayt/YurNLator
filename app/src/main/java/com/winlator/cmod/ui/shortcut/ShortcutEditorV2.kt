@@ -10,6 +10,11 @@ import com.winlator.cmod.ui.components.LocalSettingsPaneBounds
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.components.GlossaryButton
 import com.winlator.cmod.ui.components.CollapsibleHudMetricTiles
+import com.winlator.cmod.ui.settings.ExpandSettings
+import com.winlator.cmod.ui.settings.WineDebugChannelsRow
+import com.winlator.cmod.session.SessionLogs
+import com.winlator.cmod.SettingsFragment
+import androidx.preference.PreferenceManager
 import com.winlator.cmod.session.MediaDecoder
 import com.winlator.cmod.ui.settings.SettingArm64Translator
 import com.winlator.cmod.ui.settings.arm64TranslatorChoiceId
@@ -926,7 +931,7 @@ private fun ShortcutCategoryV2(
                     s.extra("hudMode", s.winlatorHudMode.toString())
                 }
                 SettingsDivider()
-                if (s.winlatorHudMode == 2) {
+                ExpandSettings(s.winlatorHudMode in 1..2) {
                     CollapsibleHudMetricTiles(
                         isOn = { index -> s.hudMetricEnabled(index) },
                         onToggle = s::setHudMetric
@@ -938,6 +943,7 @@ private fun ShortcutCategoryV2(
                 SettingsDivider()
                 SettingToggle("DXVK HUD", s.dxvkHud) { s.updateDxvkHud(it) }
             }
+            ShortcutLogs(s)
             SettingsCard {
                 val locale = localeDisplayValue(s.lcAll)
                 SettingChoice("Locale (LC_ALL)", locale, localeEntries) {
@@ -1271,6 +1277,48 @@ private fun ShortcutCategoryV2(
                 CodecsRows(decoder, software, true,
                     { decoder = it; s.extra(MediaDecoder.KEY_BACKEND, it.ifBlank { null }) },
                     { software = it; s.extra(MediaDecoder.KEY_SOFTWARE_DECODING, it.ifBlank { null }) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortcutLogs(s: ShortcutEditorStateV2) {
+    val context = LocalContext.current
+    val shortcut = s.shortcut
+    var mode by remember(shortcut) { mutableStateOf(shortcut.getExtra(SessionLogs.MODE)) }
+    SettingsCard {
+        SettingMappedChoice(uiStr(R.string.logs), mode, linkedMapOf(
+            "" to uiStr(R.string.l_log_global),
+            SessionLogs.OFF to uiStr(R.string.l_qm_off),
+            SessionLogs.CUSTOM to uiStr(R.string.l_log_game)
+        )) {
+            mode = it
+            s.extra(SessionLogs.MODE, it.ifEmpty { null })
+        }
+        ExpandSettings(mode == SessionLogs.CUSTOM) {
+            var wine by remember(shortcut) { mutableStateOf(shortcut.getExtra(SessionLogs.WINE, "1") == "1") }
+            var box64 by remember(shortcut) { mutableStateOf(shortcut.getExtra(SessionLogs.BOX64, "0") == "1") }
+            SettingsDivider()
+            SettingToggle(uiStr(R.string.enable_wine_debug), wine) {
+                wine = it
+                s.extra(SessionLogs.WINE, if (it) "1" else "0")
+            }
+            ExpandSettings(wine) {
+                var channels by remember(shortcut) {
+                    val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+                    mutableStateOf(SessionLogs.resolve(prefs, shortcut).channels)
+                }
+                SettingsDivider()
+                WineDebugChannelsRow(channels, remember { SettingsFragment.wineDebugOptions(context) }) {
+                    channels = it.ifBlank { SettingsFragment.DEFAULT_WINE_DEBUG_CHANNELS }
+                    s.extra(SessionLogs.CHANNELS, channels)
+                }
+            }
+            SettingsDivider()
+            SettingToggle(uiStr(R.string.enable_box64_logs), box64) {
+                box64 = it
+                s.extra(SessionLogs.BOX64, if (it) "1" else "0")
             }
         }
     }
