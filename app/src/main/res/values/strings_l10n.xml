@@ -1395,4 +1395,6 @@
     <string name="l_log_global">Use app settings</string>
     <string name="l_log_game">Enable for this game</string>
     <string name="l_log_add_channel">Add channel %1$s</string>
+    <string name="l_log_system">Emulator system logs (Logcat)</string>
+    <string name="l_log_benchmark">Enable for this benchmark</string>
 </resources>

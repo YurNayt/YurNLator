@@ -242,7 +242,7 @@ public class LogView extends View {
         if (fileName.isEmpty()) fileName = "wfm";
     }
 
-    public static File getLogFile(Context context) {
+    public static File getLogsDirectory(Context context) {
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
         String winlatorPath = sp.getString("winlator_path_uri", null);
         File logsDir;
@@ -258,8 +258,12 @@ public class LogView extends View {
         if (!logsDir.exists())
             logsDir.mkdirs();
 
+        return logsDir;
+    }
+
+    public static File getLogFile(Context context) {
         String logFile = fileName.replaceAll("\\s", "_").toLowerCase() + "_" + DateFormat.format("yyyy-MM-dd_HH-mm-ss", new Date()) + ".txt";
-        return new File(logsDir, logFile);
+        return new File(getLogsDirectory(context), logFile);
     }
     
     @Override

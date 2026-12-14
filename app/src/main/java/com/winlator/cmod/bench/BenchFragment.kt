@@ -78,6 +78,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
+import androidx.preference.PreferenceManager
+import com.winlator.cmod.session.SessionLogs
+import com.winlator.cmod.ui.settings.SessionLogSettings
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.box64.Box64PresetManager
@@ -151,10 +154,10 @@ class BenchFragment : Fragment() {
         handler.postDelayed(r, delay)
     }
 
-    private fun start(containerId: Int, combos: List<Combo>, long: Boolean, wrapper: String = "", game: BenchGame? = null) {
+    private fun start(containerId: Int, combos: List<Combo>, long: Boolean, wrapper: String, game: BenchGame?, logs: SessionLogs) {
         val ctx = context ?: return
         Bench.save(ctx, BenchState(containerId, combos, 0, running = true, awaiting = false, results = emptyList(),
-            long = long, baseBattery = Bench.temperature(ctx), baseCpu = Bench.cpuTemp(), wrapper = wrapper, game = game))
+            long = long, baseBattery = Bench.temperature(ctx), baseCpu = Bench.cpuTemp(), wrapper = wrapper, game = game, logs = logs))
         state.value = Bench.load(ctx)
         scheduleNext()
     }
@@ -202,11 +205,19 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private fun BenchScreen(
     state: MutableState<BenchState?>,
     cooling: MutableState<String?>,
-    start: (Int, List<Combo>, Boolean, String, BenchGame?) -> Unit,
+    start: (Int, List<Combo>, Boolean, String, BenchGame?, SessionLogs) -> Unit,
     stop: () -> Unit,
     reset: () -> Unit,
 ) {
     val context = LocalContext.current
+    val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+    var logMode by remember { mutableStateOf(SessionLogs.OFF) }
+    var customLogs by remember { mutableStateOf(SessionLogs.custom(prefs, null)) }
+    fun runLogs(): SessionLogs = when (logMode) {
+        SessionLogs.CUSTOM -> customLogs
+        SessionLogs.GLOBAL -> SessionLogs.global(prefs)
+        else -> SessionLogs.DISABLED
+    }
     val containers = remember { ContainerManager(context).containers.toList() }
     var container by remember { mutableStateOf<Container?>(containers.firstOrNull()) }
     var choices by remember { mutableStateOf<Choices?>(null) }
@@ -539,6 +550,10 @@ private fun BenchScreen(
                     }
                 }
             }
+            item(key = "logs") {
+                SessionLogSettings(logMode, customLogs, uiStr(R.string.l_log_benchmark),
+                    onModeChanged = { logMode = it }, onCustomChanged = { customLogs = it })
+            }
             item {
                 val c0 = container
                 val currentDxvk = c0?.let { Regex("(?:^|,)version=([^,]*)").find(it.getDXWrapperConfig())?.groupValues?.get(1) }.orEmpty()
@@ -616,12 +631,12 @@ private fun BenchScreen(
                         val combo = combos.singleOrNull()
                         if (activity == null || combo == null) {
                             Toast.makeText(context, uiStr(R.string.l_bench_aio_one_bundle_required), Toast.LENGTH_LONG).show()
-                        } else runCatching { Bench.launchBannerlatorCube(activity, selectedContainer, combo, aioX64) }
+                        } else runCatching { Bench.launchBannerlatorCube(activity, selectedContainer, combo, aioX64, runLogs()) }
                             .onFailure {
                                 android.util.Log.w("AioGraphicsTest", "Could not open the live cube", it)
                                 Toast.makeText(context, uiStr(R.string.l_bench_aio_launch_failed), Toast.LENGTH_LONG).show()
                             }
-                    } else start(selectedContainer.id, combos, false, "", game)
+                    } else start(selectedContainer.id, combos, false, "", game, runLogs())
                 }) { Text(if (aioMode) uiStr(R.string.l_bench_open_cube) else uiStr(R.string.l_bench_start)) }
             }
         }
@@ -631,7 +646,7 @@ private fun BenchScreen(
                 Section(uiStr(R.string.l_bench_confirm_the_best)) {
                     Text(uiStr(if (s.game != null) R.string.l_bench_runs_every_working_bundle_3_times else R.string.l_bench_confirm_api, Bench.confirmation(s).size * (if (s.game != null) 4 else 5) / 2),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = { start(s.containerId, Bench.confirmation(s), true, s.wrapper, s.game) }) { Text(uiStr(R.string.l_bench_confirm_best_long_runs)) }
+                    Button(onClick = { start(s.containerId, Bench.confirmation(s), true, s.wrapper, s.game, runLogs()) }) { Text(uiStr(R.string.l_bench_confirm_best_long_runs)) }
                 }
             }
             listOf(Combo.API11 to "DX11 (DXVK)", Combo.API12 to "DX12 (VKD3D)").forEach { (api, title) ->

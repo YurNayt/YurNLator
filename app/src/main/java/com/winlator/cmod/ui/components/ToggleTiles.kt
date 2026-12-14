@@ -81,7 +81,7 @@ internal fun CollapsibleHudMetricTiles(isOn: @Composable (Int) -> Boolean, onTog
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = if (expanded) 4.dp else 11.dp),
+            Modifier.padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -102,7 +102,7 @@ internal fun CollapsibleHudMetricTiles(isOn: @Composable (Int) -> Boolean, onTog
                 4 to uiStr(R.string.l_qm_power), 6 to uiStr(R.string.l_qm_renderer), 14 to uiStr(R.string.l_qm_gpu_name),
                 13 to uiStr(R.string.l_hud_lows)
             ),
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 11.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 11.dp),
             isOn = isOn,
             onToggle = onToggle
         )

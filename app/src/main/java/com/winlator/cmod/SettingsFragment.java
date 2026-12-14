@@ -302,6 +302,8 @@ public class SettingsFragment extends Fragment {
 
         final CheckBox cbEnableBox64Logs = view.findViewById(R.id.CBEnableBox64Logs);
         cbEnableBox64Logs.setChecked(preferences.getBoolean("enable_box64_logs", false));
+        final CheckBox cbEnableSystemLogs = view.findViewById(R.id.CBEnableSystemLogs);
+        cbEnableSystemLogs.setChecked(preferences.getBoolean(com.winlator.cmod.session.SessionLogs.SYSTEM_PREF, false));
 
         final TextView tvCursorSpeed = view.findViewById(R.id.TVCursorSpeed);
         final SeekBar sbCursorSpeed = view.findViewById(R.id.SBCursorSpeed);
@@ -360,6 +362,7 @@ public class SettingsFragment extends Fragment {
             editor.putFloat("cursor_speed", sbCursorSpeed.getProgress() / 100.0f);
             editor.putBoolean("enable_wine_debug", cbEnableWineDebug.isChecked());
             editor.putBoolean("enable_box64_logs", cbEnableBox64Logs.isChecked());
+            editor.putBoolean(com.winlator.cmod.session.SessionLogs.SYSTEM_PREF, cbEnableSystemLogs.isChecked());
             editor.putBoolean("cursor_lock", cbCursorLock.isChecked()); // Save cursor lock state
             editor.putBoolean("xinput_toggle", cbXinputToggle.isChecked()); // Save xinput toggle state
             editor.putBoolean("enable_file_provider", cbEnableFileProvider.isChecked());
@@ -467,6 +470,7 @@ public class SettingsFragment extends Fragment {
                 preferences.getBoolean("enable_wine_debug", false),
                 preferences.getString("wine_debug_channels", DEFAULT_WINE_DEBUG_CHANNELS),
                 preferences.getBoolean("enable_box64_logs", false),
+                preferences.getBoolean(com.winlator.cmod.session.SessionLogs.SYSTEM_PREF, false),
                 preferences.getBoolean("enable_custom_api_key", false),
                 preferences.getString("custom_api_key", ""),
                 preferences.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES),

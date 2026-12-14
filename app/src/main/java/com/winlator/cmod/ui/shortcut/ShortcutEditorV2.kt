@@ -11,9 +11,8 @@ import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.components.GlossaryButton
 import com.winlator.cmod.ui.components.CollapsibleHudMetricTiles
 import com.winlator.cmod.ui.settings.ExpandSettings
-import com.winlator.cmod.ui.settings.WineDebugChannelsRow
+import com.winlator.cmod.ui.settings.SessionLogSettings
 import com.winlator.cmod.session.SessionLogs
-import com.winlator.cmod.SettingsFragment
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.session.MediaDecoder
 import com.winlator.cmod.ui.settings.SettingArm64Translator
@@ -889,6 +888,9 @@ private fun ShortcutCategoryV2(
                 )
             }
             ExecutableCard(s, onShortcutChanged)
+            ExecArgumentsEditorV2(s.execArgs) {
+                s.execArgs = it; s.extra("execArgs", it.ifBlank { null })
+            }
             SettingsCard {
                 SettingWineRuntimeChoice("Wine / Proton", s.wineVersion, wineRuntimes, s.installing, installWine, selectWine)
             }
@@ -1252,9 +1254,6 @@ private fun ShortcutCategoryV2(
                     s.sharpnessDenoise = it; s.extra("sharpnessDenoise", it)
                 }
             }
-            ExecArgumentsEditorV2(s.execArgs) {
-                s.execArgs = it; s.extra("execArgs", it.ifBlank { null })
-            }
             EnvironmentVariablesEditor(
                 s.envVars,
                 onChanged = s::setEnvironment,
@@ -1286,42 +1285,20 @@ private fun ShortcutCategoryV2(
 private fun ShortcutLogs(s: ShortcutEditorStateV2) {
     val context = LocalContext.current
     val shortcut = s.shortcut
-    var mode by remember(shortcut) { mutableStateOf(shortcut.getExtra(SessionLogs.MODE)) }
-    SettingsCard {
-        SettingMappedChoice(uiStr(R.string.logs), mode, linkedMapOf(
-            "" to uiStr(R.string.l_log_global),
-            SessionLogs.OFF to uiStr(R.string.l_qm_off),
-            SessionLogs.CUSTOM to uiStr(R.string.l_log_game)
-        )) {
-            mode = it
-            s.extra(SessionLogs.MODE, it.ifEmpty { null })
-        }
-        ExpandSettings(mode == SessionLogs.CUSTOM) {
-            var wine by remember(shortcut) { mutableStateOf(shortcut.getExtra(SessionLogs.WINE, "1") == "1") }
-            var box64 by remember(shortcut) { mutableStateOf(shortcut.getExtra(SessionLogs.BOX64, "0") == "1") }
-            SettingsDivider()
-            SettingToggle(uiStr(R.string.enable_wine_debug), wine) {
-                wine = it
-                s.extra(SessionLogs.WINE, if (it) "1" else "0")
-            }
-            ExpandSettings(wine) {
-                var channels by remember(shortcut) {
-                    val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-                    mutableStateOf(SessionLogs.resolve(prefs, shortcut).channels)
-                }
-                SettingsDivider()
-                WineDebugChannelsRow(channels, remember { SettingsFragment.wineDebugOptions(context) }) {
-                    channels = it.ifBlank { SettingsFragment.DEFAULT_WINE_DEBUG_CHANNELS }
-                    s.extra(SessionLogs.CHANNELS, channels)
-                }
-            }
-            SettingsDivider()
-            SettingToggle(uiStr(R.string.enable_box64_logs), box64) {
-                box64 = it
-                s.extra(SessionLogs.BOX64, if (it) "1" else "0")
-            }
-        }
+    val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+    var mode by remember(shortcut) {
+        mutableStateOf(shortcut.getExtra(SessionLogs.MODE, SessionLogs.OFF))
     }
+    var custom by remember(shortcut) { mutableStateOf(SessionLogs.custom(prefs, shortcut)) }
+    SessionLogSettings(mode, custom, uiStr(R.string.l_log_game), onModeChanged = {
+        mode = it
+        s.extra(SessionLogs.MODE, it)
+    }, onCustomChanged = {
+        custom = it
+        it.shortcutExtras().forEach { (key, value) ->
+            if (key != SessionLogs.MODE) s.extra(key, value)
+        }
+    })
 }
 
 @Composable

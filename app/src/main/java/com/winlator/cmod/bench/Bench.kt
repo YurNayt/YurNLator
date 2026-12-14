@@ -3,6 +3,7 @@ package com.winlator.cmod.bench
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import com.winlator.cmod.session.SessionLogs
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
@@ -342,13 +343,14 @@ data class BenchState(
     val game: BenchGame? = null,
     /** Identifies the app process that launched the pending test. */
     val runProcess: String = "",
+    val logs: SessionLogs = SessionLogs.DISABLED,
 ) {
     internal fun lostRunProcess(currentProcess: String): Boolean = awaiting && runProcess != currentProcess
 
     fun toJson(): JSONObject = JSONObject().put("containerId", containerId).put("next", next).put("running", running)
         .put("awaiting", awaiting).put("tempBefore", tempBefore.toDouble()).put("long", long)
         .put("baseBattery", baseBattery.toDouble()).put("baseCpu", baseCpu).put("wrapper", wrapper)
-        .put("game", game?.toJson()).put("runProcess", runProcess)
+        .put("game", game?.toJson()).put("runProcess", runProcess).put("logs", logs.toJson())
         .put("combos", JSONArray().apply { combos.forEach { put(it.toJson()) } })
         .put("results", JSONArray().apply { results.forEach { put(it.toJson()) } })
 
@@ -362,6 +364,7 @@ data class BenchState(
                 o.optDouble("tempBefore", 0.0).toFloat(), o.optBoolean("long"),
                 o.optDouble("baseBattery", 0.0).toFloat(), o.optInt("baseCpu", -1), o.optString("wrapper"),
                 BenchGame.from(o.optJSONObject("game")), o.optString("runProcess"),
+                SessionLogs.fromJson(o.optJSONObject("logs")),
             )
         }
     }
@@ -529,7 +532,7 @@ object Bench {
     }
 
     /** Copies YurNBench into the container and writes the run's shortcut. */
-    private fun prepare(context: Context, container: Container, combo: Combo, long: Boolean, wrapper: String = ""): File {
+    private fun prepare(context: Context, container: Container, combo: Combo, long: Boolean, wrapper: String, logs: SessionLogs): File {
         val folder = benchFolder(container).apply { mkdirs() }
         listOf("status.json", "result.json", "status.tmp", "result.tmp").forEach { File(folder, it).delete() }
         val exe = File(folder, "yurnbench.exe")
@@ -561,6 +564,7 @@ object Bench {
         if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
         if (combo.boxPreset.isNotEmpty()) extras["box64Preset"] = combo.boxPreset
         putFreq(extras, combo)
+        extras.putAll(logs.shortcutExtras())
         // The guest sees the active container's home as /home/xuser.
         val guestExe = "/home/xuser/.wine/drive_c/$BENCH_DIR/yurnbench.exe"
         val text = buildString {
@@ -578,7 +582,7 @@ object Bench {
      * HUD to measure frames; the AIO cube is a normal open app with HUD disabled. Written as text:
      * Shortcut.putExtra("hudMode") would change the container's HUD too.
      */
-    private fun prepareGame(context: Context, container: Container, combo: Combo, game: BenchGame, wrapper: String): File {
+    private fun prepareGame(context: Context, container: Container, combo: Combo, game: BenchGame, wrapper: String, logs: SessionLogs): File {
         val entry = ArrayList<String>()
         val extras = LinkedHashMap<String, String>()
         if (game.isAio) {
@@ -620,6 +624,7 @@ object Bench {
         if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
         if (combo.boxPreset.isNotEmpty()) extras["box64Preset"] = combo.boxPreset
         putFreq(extras, combo)
+        extras.putAll(logs.shortcutExtras())
         val shortcut = File(dir(context), "run.desktop")
         FileUtils.writeString(shortcut, buildString {
             append("[Desktop Entry]\n")
@@ -631,12 +636,12 @@ object Bench {
     }
 
     /** Opens the AIO cube as a normal application; it stays open until the user exits it. */
-    fun launchBannerlatorCube(activity: Activity, container: Container, combo: Combo, x64: Boolean) {
+    fun launchBannerlatorCube(activity: Activity, container: Container, combo: Combo, x64: Boolean, logs: SessionLogs) {
         val game = BenchGame(
             if (x64) AioGraphicsTest.X64_PATH else AioGraphicsTest.X86_PATH,
             AioGraphicsTest.TITLE, "", 0, 0, AioGraphicsTest.GAME_TYPE
         )
-        val shortcut = prepareGame(activity, container, combo, game, combo.wrapper)
+        val shortcut = prepareGame(activity, container, combo, game, combo.wrapper, logs)
         activity.startActivity(Intent(activity, XServerDisplayActivity::class.java)
             .putExtra("container_id", container.id)
             .putExtra("shortcut_path", shortcut.path)
@@ -761,8 +766,8 @@ object Bench {
                 0.0, 0.0, Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, 0f, 0f)))
             return launchNext(activity)
         }
-        val shortcut = try { if (s.game != null) prepareGame(activity, container, combo, s.game, combo.wrapper.ifEmpty { s.wrapper }) else
-            prepare(activity, container, combo, s.long, combo.wrapper.ifEmpty { s.wrapper }) } catch (e: Exception) {
+        val shortcut = try { if (s.game != null) prepareGame(activity, container, combo, s.game, combo.wrapper.ifEmpty { s.wrapper }, s.logs) else
+            prepare(activity, container, combo, s.long, combo.wrapper.ifEmpty { s.wrapper }, s.logs) } catch (e: Exception) {
             Log.e(TAG, "prepare", e)
             save(activity, s.copy(results = s.results + RunResult(combo, "failed", "couldn't prepare: ${e.message}", "", 0.0, 0.0,
                 Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, 0f, 0f), next = s.next + 1))

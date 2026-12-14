@@ -117,6 +117,7 @@ data class SettingsModel(
     val wineDebug: Boolean,
     val wineDebugChannels: String,
     val box64Logs: Boolean,
+    val systemLogs: Boolean,
     val customApiKeyEnabled: Boolean,
     val customApiKey: String,
     val contentsUrl: String,
@@ -298,6 +299,10 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     }
                     GroupDivider()
                     ToggleRow(stringResource(R.string.enable_box64_logs), model.box64Logs) { callbacks.onBooleanChanged("enable_box64_logs", it) }
+                    GroupDivider()
+                    ToggleRow(uiStr(R.string.l_log_system), model.systemLogs) {
+                        callbacks.onBooleanChanged(com.winlator.cmod.session.SessionLogs.SYSTEM_PREF, it)
+                    }
                 }
             }
 

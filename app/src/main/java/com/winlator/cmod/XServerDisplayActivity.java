@@ -44,6 +44,7 @@ import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.KeyValueSet;
 import com.winlator.cmod.core.OnExtractFileListener;
 import com.winlator.cmod.core.PreloaderDialog;
+import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.core.WineInfo;
 import com.winlator.cmod.core.WineRequestHandler;
 import com.winlator.cmod.inputcontrols.ControlsProfile;
@@ -173,6 +174,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     final com.winlator.cmod.session.ScreenScaling scaling = new com.winlator.cmod.session.ScreenScaling(
             () -> xServerView, () -> touchpadView, () -> waylandSession);
     DebugDialog debugDialog;
+    private java.lang.Process systemLogcat;
     private com.winlator.cmod.session.SessionLogs sessionLogs;
     /** CPU cores of the game's processes (session/CpuAffinity). */
     com.winlator.cmod.session.CpuAffinity cpuAffinity = com.winlator.cmod.session.CpuAffinity.none();
@@ -236,6 +238,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         sessionLogs = com.winlator.cmod.session.SessionLogs.resolve(preferences, shortcut);
         boolean enableLogs = sessionLogs.getEnabled();
+        if (sessionLogs.getSystem()) {
+            systemLogcat = com.winlator.cmod.session.SystemSessionLog.start(this);
+        }
         sidebar.wire(enableLogs);
         quickMenuLogs = enableLogs;
         androidx.compose.ui.platform.ComposeView quickMenuView = findViewById(R.id.QuickMenuCompose);
@@ -762,6 +767,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.store.steam.SteamPlaying.stop();
         if (gameExitWatcher != null) gameExitWatcher.stop();
         lifecycle.destroy();
+        if (systemLogcat != null) {
+            systemLogcat.destroy();
+            systemLogcat = null;
+        }
+        if (debugDialog != null) {
+            ProcessHelper.removeDebugCallback(debugDialog);
+            debugDialog.closeLog();
+        }
         super.onDestroy();
     }
 
