@@ -420,6 +420,11 @@ Java_com_winlator_cmod_widget_DisplayXServerView_nativeDestroySurface(JNIEnv *en
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_winlator_cmod_widget_DisplayXServerView_nativeSetSceneSize(JNIEnv *, jobject, jint width, jint height) {
+    displayX.queueEvent([width, height] { displayX.setSceneSize(width, height); });
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_cmod_widget_DisplayXServerView_nativeChangeSurface(JNIEnv *env, jobject thiz, jint width, jint height) {
     displayX.changeSurface(width, height);
 }

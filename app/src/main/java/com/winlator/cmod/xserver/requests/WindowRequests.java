@@ -189,7 +189,9 @@ public abstract class WindowRequests {
         int windowId = inputStream.readInt();
         Window window = client.xServer.windowManager.getWindow(windowId);
         if (window == null) throw new BadWindow(windowId);
-        window.removeProperty(inputStream.readInt());
+        int atom = inputStream.readInt();
+        window.removeProperty(atom);
+        client.xServer.displayMode.onPropertyDeleted(window, atom);
     }
 
     public static void getProperty(XClient client, XInputStream inputStream, XOutputStream outputStream) throws IOException, XRequestError {
@@ -249,6 +251,7 @@ public abstract class WindowRequests {
 
         if (delete && property != null && bytesAfter == 0) {
             window.removeProperty(atom);
+            client.xServer.displayMode.onPropertyDeleted(window, atom);
         }
     }
 
@@ -442,6 +445,7 @@ public abstract class WindowRequests {
 
         byte[] data = new byte[32];
         inputStream.read(data);
+        if (destination == client.xServer.windowManager.rootWindow) client.xServer.displayMode.onRootEvent(data);
         Event event = new RawEvent(data);
 
         if (eventMask.isEmpty()) {

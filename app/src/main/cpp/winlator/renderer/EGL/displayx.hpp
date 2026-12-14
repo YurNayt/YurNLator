@@ -99,6 +99,7 @@ class DisplayX {
         };
 
         JNIEnv *eventEnv = nullptr;
+        int sceneWidth = 0, sceneHeight = 0;
         int surfaceWidth = 0;
         int surfaceHeight = 0;
         void *choreographer = nullptr;
@@ -161,6 +162,7 @@ class DisplayX {
 
         void start();
         void createSurface(ANativeWindow *window);
+        void setSceneSize(int width, int height);
         void changeSurface(int width, int height);
         void destroySurface();
         void stop();

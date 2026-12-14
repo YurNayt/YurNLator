@@ -53,6 +53,13 @@ public class DisplayXServerView extends XServerRendererView implements SurfaceHo
         xServer.cursorManager.addOnCursorModificationListener(this);
         nativeInit(this.context, xServer, getDisplayRefreshRate(context),
                    performanceMode, presentAtRefreshRate);
+        xServer.displayMode.addListener(this::updateSceneSize);
+    }
+
+    private native void nativeSetSceneSize(int width, int height);
+
+    private void updateSceneSize() {
+        nativeSetSceneSize(xServer.displayMode.getWidth(), xServer.displayMode.getHeight());
     }
 
     private static float getDisplayRefreshRate(Context context) {
@@ -76,6 +83,7 @@ public class DisplayXServerView extends XServerRendererView implements SurfaceHo
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         nativeChangeSurface(width, height);
+        updateSceneSize();
     }
 
     @Override
@@ -312,6 +320,7 @@ public class DisplayXServerView extends XServerRendererView implements SurfaceHo
     @Override
     public void onSurfaceChanged(int width, int height) {
         nativeChangeSurface(width, height);
+        updateSceneSize();
     }
 
     @Override

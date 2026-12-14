@@ -747,6 +747,12 @@ void DisplayX::createSurface(ANativeWindow *window) {
     eventLock.wait(lock, [&] { return stopped || state == State::NONE; });
 }
 
+void DisplayX::setSceneSize(int width, int height) {
+    sceneWidth = width;
+    sceneHeight = height;
+    resizeRootWindow();
+}
+
 void DisplayX::changeSurface(int width, int height) {
     if (!started) return;
     auto lock = eventLock.lock();
@@ -1011,11 +1017,18 @@ void DisplayX::resizeRootWindow() {
     if (!root || !root->control || !windowTransaction ||
         surfaceWidth <= 0 || surfaceHeight <= 0) return;
 
+    const bool fitGame = sceneWidth > 0 && sceneHeight > 0 &&
+            (sceneWidth < root->width || sceneHeight < root->height);
     viewTransformation.update(surfaceWidth, surfaceHeight,
-                              root->width, root->height);
+                              fitGame ? sceneWidth : root->width, fitGame ? sceneHeight : root->height);
     ARect source{};
     ARect destination{};
-    if (fullscreen) {
+    if (fitGame) {
+        source = {0, 0, sceneWidth, sceneHeight};
+        destination = {viewTransformation.viewOffsetX, viewTransformation.viewOffsetY,
+                       viewTransformation.viewOffsetX + viewTransformation.viewWidth,
+                       viewTransformation.viewOffsetY + viewTransformation.viewHeight};
+    } else if (fullscreen) {
         source = {viewTransformation.viewOffsetX,
                   viewTransformation.viewOffsetY,
                   viewTransformation.viewOffsetX + viewTransformation.viewWidth,

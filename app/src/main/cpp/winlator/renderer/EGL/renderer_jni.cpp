@@ -386,6 +386,11 @@ Java_com_winlator_cmod_widget_EGLXServerView_nativeDestroySurface(JNIEnv *env, j
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_winlator_cmod_widget_EGLXServerView_nativeSetSceneSize(JNIEnv *, jobject, jint width, jint height) {
+    renderer.queueEvent([width, height] { renderer.setSceneSize(width, height); });
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_cmod_widget_EGLXServerView_nativeChangeSurface(JNIEnv *env, jobject thiz, jint width, jint height) {
     renderer.changeSurface(width, height);
 }

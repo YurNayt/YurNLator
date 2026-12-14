@@ -102,7 +102,11 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
         xServer.setXServerView(this);
         xServer.windowManager.addOnWindowModificationListener(this);
         if (xServer.displayMode != null) xServer.displayMode.addListener(() -> post(() -> {
-            synchronized (lock) { updateTransform(); }
+            synchronized (lock) {
+                if (nativeHandle != 0 && pendingStretchMode != 0)
+                    nativeSetStretchMode(nativeHandle, xServer.displayMode.isActive() ? 0 : pendingStretchMode);
+                updateTransform();
+            }
         }));
         xServer.pointer.addOnPointerMotionListener(this);
     }
@@ -222,7 +226,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
                         nativeSetPresentMode(nativeHandle, pendingPresentMode);
                         nativeSetFilterMode(nativeHandle, pendingFilterMode);
                         nativeSetSwapRB(nativeHandle, pendingSwapRB, pendingSwapDirectFrames);
-                        nativeSetStretchMode(nativeHandle, pendingStretchMode);
+                        nativeSetStretchMode(nativeHandle, xServer.displayMode.isActive() ? 0 : pendingStretchMode);
                         nativeSetPostFXMode(nativeHandle, pendingPostFXMode);
                         nativeSetSharpness(nativeHandle, pendingSharpness);
                         nativeSetColorAdjust(nativeHandle, pendingBrightness, pendingContrast, pendingGamma);
@@ -329,7 +333,8 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
         final float ptrY = xServer.pointer.getY();
 
         final float ox, oy, sx, sy;
-        if (fullscreen) {
+        final boolean stretch = fullscreen && !xServer.displayMode.isActive();
+        if (stretch) {
             viewTransformation.update(surfaceWidth, surfaceHeight,
                 xServer.screenInfo.width, xServer.screenInfo.height);
             if (zoom != 1.0f) {
@@ -360,7 +365,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
             sy = baseSY * zoom;
         }
 
-        final boolean needScissor = !(fullscreen && zoom == 1.0f);
+        final boolean needScissor = !(stretch && zoom == 1.0f);
         nativeSetTransformAndScissor(nativeHandle, ox, oy, sx, sy,
             needScissor,
             viewTransformation.viewOffsetX, viewTransformation.viewOffsetY,
@@ -603,7 +608,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
 
     public void setStretchMode(int mode) {
         pendingStretchMode = mode;
-        synchronized (lock) { if (nativeHandle != 0) nativeSetStretchMode(nativeHandle, mode); }
+        synchronized (lock) { if (nativeHandle != 0) nativeSetStretchMode(nativeHandle, xServer.displayMode.isActive() ? 0 : mode); }
     }
 
     public void setPostFXMode(int mode) {

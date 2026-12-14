@@ -40,6 +40,13 @@ void EGLRenderer::destroySurface() {
     renderLock.wait(lock, [&]{ return stopped.load() || state == State::NONE; });
 }
 
+void EGLRenderer::setSceneSize(int width, int height) {
+    sceneWidth = width;
+    sceneHeight = height;
+    viewportNeedsUpdate = true;
+    requestRenderer();
+}
+
 void EGLRenderer::changeSurface(int width, int height) {
     if (stopped.load()) return;
     auto lock = renderLock.lock();
@@ -180,8 +187,13 @@ EGLBoolean EGLRenderer::drawFrame() {
         viewportNeedsUpdate = true;
     }
 
+    const auto *root = windowManager->getRootWindow();
+    const int width = sceneWidth > 0 ? sceneWidth : root->width;
+    const int height = sceneHeight > 0 ? sceneHeight : root->height;
+    const bool stretch = fullscreen && width == root->width && height == root->height;
+    if (viewportNeedsUpdate) viewTransformation.update(surfaceWidth, surfaceHeight, width, height);
     if (viewportNeedsUpdate && magnifierEnabled) {
-        if (fullscreen) {
+        if (stretch) {
             glViewport(0, 0, surfaceWidth, surfaceHeight);
         }
         else {
@@ -199,21 +211,21 @@ EGLBoolean EGLRenderer::drawFrame() {
         float magnifierZoom = !screenOffsetYRelativeToCursor ? this->magnifierZoom : 1.0f;
 
         if (magnifierZoom != 1.0f) {
-            pointerX = std::clamp(cursorManager->pointer.posX * magnifierZoom - windowManager->getRootWindow()->width * 0.5f, 0.0f, windowManager->getRootWindow()->width * std::abs(1.0f - magnifierZoom));
+            pointerX = std::clamp(cursorManager->pointer.posX * magnifierZoom - width * 0.5f, 0.0f, width * std::abs(1.0f - magnifierZoom));
         }
 
         if (screenOffsetYRelativeToCursor || magnifierZoom != 1.0f) {
             float scaleY = magnifierZoom != 1.0f ? std::abs(1.0f - magnifierZoom) : 0.5f;
-            float offsetY = windowManager->getRootWindow()->height * (screenOffsetYRelativeToCursor ? 0.25f : 0.5f);
-            pointerY = std::clamp(cursorManager->pointer.posY * magnifierZoom - offsetY, 0.0f, windowManager->getRootWindow()->height * scaleY);
+            float offsetY = height * (screenOffsetYRelativeToCursor ? 0.25f : 0.5f);
+            pointerY = std::clamp(cursorManager->pointer.posY * magnifierZoom - offsetY, 0.0f, height * scaleY);
         }
 
         XForm::makeTransform(tmpXForm2, -pointerX, -pointerY, magnifierZoom, magnifierZoom, 0.0f);
     } else {
-        if (!fullscreen) {
+        if (!stretch) {
             int pointerY = 0;
             if (screenOffsetYRelativeToCursor) {
-                uint16_t halfScreenHeight = (uint16_t)(windowManager->getRootWindow()->height / 2);
+                uint16_t halfScreenHeight = (uint16_t)(height / 2);
                 pointerY = std::clamp<int>(cursorManager->pointer.posY - halfScreenHeight / 2, 0, halfScreenHeight);
             }
 
@@ -227,14 +239,14 @@ EGLBoolean EGLRenderer::drawFrame() {
     }
 
     drawableShader->use();
-    glUniform2f(drawableShader->getUniformLoc("viewSize"), windowManager->getRootWindow()->width, windowManager->getRootWindow()->height);
+    glUniform2f(drawableShader->getUniformLoc("viewSize"), width, height);
 
     renderWindows();
     if (cursorVisible) renderCursor();
 
     drawableShader->disable();
 
-    if (!magnifierEnabled && !fullscreen) {
+    if (!magnifierEnabled && !stretch) {
         glDisable(GL_SCISSOR_TEST);
     }
 

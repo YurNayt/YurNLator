@@ -545,104 +545,10 @@ private fun PerformanceSection(bridge: QuickMenuBridge, opened: Int) {
             Card { Text(uiStr(R.string.l_qm_available_once_the_game_has_started), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             return@SectionPage
         }
-        val context = LocalContext.current
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        var rev by remember { mutableIntStateOf(0) }
         val root by com.winlator.cmod.perf.RootManager.state.collectAsState()
         val granted = root == com.winlator.cmod.perf.RootManager.RootState.GRANTED
 
-        // Live readings: GPU clock, hottest CPU / GPU sensor, CPU governor.
-        var gpuMhz by remember { mutableStateOf<Int?>(null) }
-        var tempC by remember { mutableStateOf<Int?>(null) }
-        var governor by remember { mutableStateOf("") }
-        androidx.compose.runtime.LaunchedEffect(opened) {
-            val metrics = com.winlator.cmod.widget.banner.HudMetrics(context.applicationContext)
-            while (true) {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    gpuMhz = runCatching { metrics.gpuClockMhz }.getOrNull()
-                    tempC = runCatching { maxOf(metrics.cpuTempC ?: 0, metrics.gpuTempC ?: 0).takeIf { it > 0 } }.getOrNull()
-                    governor = runCatching { java.io.File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").readText().trim() }.getOrDefault("")
-                }
-                kotlinx.coroutines.delay(1000)
-            }
-        }
-        Card {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                PerfStat(uiStr(R.string.l_qm_gpu_clock), gpuMhz?.let { "$it MHz" } ?: "—")
-                PerfStat(uiStr(R.string.l_qm_hottest_sensor), tempC?.let { "$it °C" } ?: "—")
-                PerfStat(uiStr(R.string.l_qm_cpu_governor), governor.ifEmpty { "—" })
-            }
-        }
-
-        val profile = remember(rev, opened, granted) { perf.currentProfile() }
-        Card {
-            Label(uiStr(R.string.l_qm_power_profile))
-            Chips(listOf(
-                com.winlator.cmod.session.PerfSession.PROFILE_STOCK to uiStr(R.string.l_qm_stock),
-                com.winlator.cmod.session.PerfSession.PROFILE_BALANCED to uiStr(R.string.l_qm_balanced),
-                com.winlator.cmod.session.PerfSession.PROFILE_PERFORMANCE to uiStr(R.string.l_qm_performance),
-            ), profile) { perf.applyProfile(it); rev++ }
-            Text(when (profile) {
-                com.winlator.cmod.session.PerfSession.PROFILE_STOCK -> uiStr(R.string.l_qm_android_decides_everything_as_without_yurnlator)
-                com.winlator.cmod.session.PerfSession.PROFILE_BALANCED -> uiStr(R.string.l_qm_sustained_performance_mode_only_steadier_clocks)
-                com.winlator.cmod.session.PerfSession.PROFILE_PERFORMANCE -> uiStr(R.string.l_qm_everything_below_on_root_items_too)
-                else -> uiStr(R.string.l_qm_custom_your_own_mix_of_the)
-            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        @Composable
-        fun PerfSwitch(key: String, title: String, subtitle: String, enabled: Boolean = true) {
-            val on = remember(rev, opened, key) { perf.value(key) }
-            val own = remember(rev, opened, key) { perf.isOwn(key) }
-            SwitchRow(title, subtitle + if (own) uiStr(R.string.l_qm_this_game) else "", checked = on && enabled) {
-                if (enabled) { perf.set(key, it); rev++ }
-            }
-        }
-
-        Card {
-            Label(uiStr(R.string.l_qm_without_root))
-            PerfSwitch(com.winlator.cmod.session.PerfSession.SUSTAINED, uiStr(R.string.l_qm_sustained_performance_mode),
-                uiStr(R.string.l_qm_android_s_mode_for_long_sessions))
-            PerfSwitch(com.winlator.cmod.session.PerfSession.PRIORITY, uiStr(R.string.l_qm_thread_priority_boost),
-                uiStr(R.string.l_qm_the_emulator_s_and_the_game))
-            PerfSwitch(com.winlator.cmod.session.PerfSession.BIG_CORES, uiStr(R.string.l_qm_prefer_big_cores),
-                uiStr(R.string.l_qm_the_game_s_processes_run_on))
-            val gpuPin = granted || com.winlator.cmod.perf.PerfGpuTurbo.isSupported
-            PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_GPU_CLOCK_LOCK, uiStr(R.string.l_qm_gpu_at_max_clock),
-                if (granted) uiStr(R.string.l_qm_pins_the_gpu_s_lowest_clock)
-                else if (gpuPin) uiStr(R.string.l_qm_adreno_turbo_the_gpu_stays_at)
-                else uiStr(R.string.l_qm_needs_an_adreno_gpu_or_root), enabled = gpuPin)
-        }
-
-        Card {
-            Label(uiStr(R.string.l_qm_root))
-            if (!granted) {
-                Text(when (root) {
-                    com.winlator.cmod.perf.RootManager.RootState.UNAVAILABLE -> uiStr(R.string.l_qm_no_root_on_this_device)
-                    com.winlator.cmod.perf.RootManager.RootState.DENIED -> uiStr(R.string.l_qm_root_was_refused)
-                    else -> uiStr(R.string.l_qm_clocks_governor_and_cores_need_root)
-                }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (root != com.winlator.cmod.perf.RootManager.RootState.UNAVAILABLE)
-                    TextButton(onClick = { scope.launch { com.winlator.cmod.perf.RootManager.requestGrant(); rev++ } }) { Text(uiStr(R.string.l_qm_grant_root)) }
-            } else {
-                PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_CPU_GOVERNOR, uiStr(R.string.l_qm_cpu_governor_performance),
-                    uiStr(R.string.l_qm_every_core_s_governor_set_to))
-                PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_CPU_FREQ_LOCK, uiStr(R.string.l_qm_cpu_at_max_clock),
-                    uiStr(R.string.l_qm_each_core_s_lowest_clock_pinned))
-                PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_CORES_ONLINE, uiStr(R.string.l_qm_all_cores_online),
-                    uiStr(R.string.l_qm_keeps_the_system_from_parking_cores))
-                PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_FAN_MAX, uiStr(R.string.l_qm_fan_at_full_speed),
-                    uiStr(R.string.l_qm_phones_and_handhelds_with_a_built))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.winlator.cmod.perf.PerfRootApplier.freeMemoryNow() } }) { Text(uiStr(R.string.l_qm_drop_caches)) }
-                    TextButton(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.winlator.cmod.perf.PerfRootApplier.deepCleanMemory() } }) { Text(uiStr(R.string.l_qm_close_background_apps)) }
-                }
-            }
-            Text(uiStr(R.string.l_qm_everything_changed_here_is_put_back), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        if (granted && com.winlator.cmod.BuildConfig.DEV_FEATURES) FreqEditorCard(perf, opened)
-
+        if (showBannerlatorControls) BannerlatorControls(perf, opened)
         if (granted && perf.neuralScaleAvailable) NeuralScaleRootCard(perf, opened)
 
         Card {
@@ -659,8 +565,113 @@ private fun PerformanceSection(bridge: QuickMenuBridge, opened: Int) {
             ), mode) { com.winlator.cmod.perf.TempWatchdog.setMode(it) }
         }
 
-        TextButton(onClick = { perf.resetToDefaults(); rev++ }) { Text(uiStr(R.string.l_qm_use_the_default_settings_for_this)) }
     }
+}
+
+// Temporary visibility switch. Saved profiles and their session handling stay intact.
+private const val showBannerlatorControls = false
+
+@Composable
+private fun BannerlatorControls(perf: com.winlator.cmod.session.PerfSession, opened: Int) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var rev by remember { mutableIntStateOf(0) }
+    val root by com.winlator.cmod.perf.RootManager.state.collectAsState()
+    val granted = root == com.winlator.cmod.perf.RootManager.RootState.GRANTED
+
+    // Live readings: GPU clock, hottest CPU / GPU sensor, CPU governor.
+    var gpuMhz by remember { mutableStateOf<Int?>(null) }
+    var tempC by remember { mutableStateOf<Int?>(null) }
+    var governor by remember { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(opened) {
+        val metrics = com.winlator.cmod.widget.banner.HudMetrics(context.applicationContext)
+        while (true) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                gpuMhz = runCatching { metrics.gpuClockMhz }.getOrNull()
+                tempC = runCatching { maxOf(metrics.cpuTempC ?: 0, metrics.gpuTempC ?: 0).takeIf { it > 0 } }.getOrNull()
+                governor = runCatching { java.io.File("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").readText().trim() }.getOrDefault("")
+            }
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    Card {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            PerfStat(uiStr(R.string.l_qm_gpu_clock), gpuMhz?.let { "$it MHz" } ?: "—")
+            PerfStat(uiStr(R.string.l_qm_hottest_sensor), tempC?.let { "$it °C" } ?: "—")
+            PerfStat(uiStr(R.string.l_qm_cpu_governor), governor.ifEmpty { "—" })
+        }
+    }
+
+    val profile = remember(rev, opened, granted) { perf.currentProfile() }
+    Card {
+        Label(uiStr(R.string.l_qm_power_profile))
+        Chips(listOf(
+            com.winlator.cmod.session.PerfSession.PROFILE_STOCK to uiStr(R.string.l_qm_stock),
+            com.winlator.cmod.session.PerfSession.PROFILE_BALANCED to uiStr(R.string.l_qm_balanced),
+            com.winlator.cmod.session.PerfSession.PROFILE_PERFORMANCE to uiStr(R.string.l_qm_performance),
+        ), profile) { perf.applyProfile(it); rev++ }
+        Text(when (profile) {
+            com.winlator.cmod.session.PerfSession.PROFILE_STOCK -> uiStr(R.string.l_qm_android_decides_everything_as_without_yurnlator)
+            com.winlator.cmod.session.PerfSession.PROFILE_BALANCED -> uiStr(R.string.l_qm_sustained_performance_mode_only_steadier_clocks)
+            com.winlator.cmod.session.PerfSession.PROFILE_PERFORMANCE -> uiStr(R.string.l_qm_everything_below_on_root_items_too)
+            else -> uiStr(R.string.l_qm_custom_your_own_mix_of_the)
+        }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    @Composable
+    fun PerfSwitch(key: String, title: String, subtitle: String, enabled: Boolean = true) {
+        val on = remember(rev, opened, key) { perf.value(key) }
+        val own = remember(rev, opened, key) { perf.isOwn(key) }
+        SwitchRow(title, subtitle + if (own) uiStr(R.string.l_qm_this_game) else "", checked = on && enabled) {
+            if (enabled) { perf.set(key, it); rev++ }
+        }
+    }
+
+    Card {
+        Label(uiStr(R.string.l_qm_without_root))
+        PerfSwitch(com.winlator.cmod.session.PerfSession.SUSTAINED, uiStr(R.string.l_qm_sustained_performance_mode),
+            uiStr(R.string.l_qm_android_s_mode_for_long_sessions))
+        PerfSwitch(com.winlator.cmod.session.PerfSession.PRIORITY, uiStr(R.string.l_qm_thread_priority_boost),
+            uiStr(R.string.l_qm_the_emulator_s_and_the_game))
+        PerfSwitch(com.winlator.cmod.session.PerfSession.BIG_CORES, uiStr(R.string.l_qm_prefer_big_cores),
+            uiStr(R.string.l_qm_the_game_s_processes_run_on))
+        val gpuPin = granted || com.winlator.cmod.perf.PerfGpuTurbo.isSupported
+        PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_GPU_CLOCK_LOCK, uiStr(R.string.l_qm_gpu_at_max_clock),
+            if (granted) uiStr(R.string.l_qm_pins_the_gpu_s_lowest_clock)
+            else if (gpuPin) uiStr(R.string.l_qm_adreno_turbo_the_gpu_stays_at)
+            else uiStr(R.string.l_qm_needs_an_adreno_gpu_or_root), enabled = gpuPin)
+    }
+
+    Card {
+        Label(uiStr(R.string.l_qm_root))
+        if (!granted) {
+            Text(when (root) {
+                com.winlator.cmod.perf.RootManager.RootState.UNAVAILABLE -> uiStr(R.string.l_qm_no_root_on_this_device)
+                com.winlator.cmod.perf.RootManager.RootState.DENIED -> uiStr(R.string.l_qm_root_was_refused)
+                else -> uiStr(R.string.l_qm_clocks_governor_and_cores_need_root)
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (root != com.winlator.cmod.perf.RootManager.RootState.UNAVAILABLE)
+                TextButton(onClick = { scope.launch { com.winlator.cmod.perf.RootManager.requestGrant(); rev++ } }) { Text(uiStr(R.string.l_qm_grant_root)) }
+        } else {
+            PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_CPU_GOVERNOR, uiStr(R.string.l_qm_cpu_governor_performance),
+                uiStr(R.string.l_qm_every_core_s_governor_set_to))
+            PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_CPU_FREQ_LOCK, uiStr(R.string.l_qm_cpu_at_max_clock),
+                uiStr(R.string.l_qm_each_core_s_lowest_clock_pinned))
+            PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_CORES_ONLINE, uiStr(R.string.l_qm_all_cores_online),
+                uiStr(R.string.l_qm_keeps_the_system_from_parking_cores))
+            PerfSwitch(com.winlator.cmod.perf.PerfRootApplier.KEY_FAN_MAX, uiStr(R.string.l_qm_fan_at_full_speed),
+                uiStr(R.string.l_qm_phones_and_handhelds_with_a_built))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.winlator.cmod.perf.PerfRootApplier.freeMemoryNow() } }) { Text(uiStr(R.string.l_qm_drop_caches)) }
+                TextButton(onClick = { scope.launch(kotlinx.coroutines.Dispatchers.IO) { com.winlator.cmod.perf.PerfRootApplier.deepCleanMemory() } }) { Text(uiStr(R.string.l_qm_close_background_apps)) }
+            }
+        }
+        Text(uiStr(R.string.l_qm_everything_changed_here_is_put_back), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    if (granted && com.winlator.cmod.BuildConfig.DEV_FEATURES) FreqEditorCard(perf, opened)
+
+    TextButton(onClick = { perf.resetToDefaults(); rev++ }) { Text(uiStr(R.string.l_qm_use_the_default_settings_for_this)) }
 }
 
 @Composable

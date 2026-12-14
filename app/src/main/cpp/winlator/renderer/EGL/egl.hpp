@@ -80,6 +80,7 @@ class EGLRenderer {
         std::atomic<bool> stopped{false};
         std::atomic<bool> requestUpdate{false};
         std::queue<std::function<void()>> eventQueue;
+        int sceneWidth = 0, sceneHeight = 0;
         int surfaceWidth = 0;
         int surfaceHeight = 0;
         bool fullscreen = false;
@@ -131,5 +132,6 @@ class EGLRenderer {
         void destroyTexture(int textureId);
         void destroySurface();
         void createSurface(ANativeWindow *window);
+        void setSceneSize(int width, int height);
         void changeSurface(int width, int height);
 };

@@ -47,7 +47,6 @@ public class EGLXServerView extends XServerRendererView implements SurfaceHolder
     private boolean fullscreen = false;
     private String[] unviewableWMClasses = null;
     private boolean screenOffsetYRelativeToCursor = false;
-    private boolean toggleFullscreen = false;
     private boolean magnifierEnabled = true;
     private boolean viewportNeedsUpdate = true;
     private float magnifierZoom = 1.0f;
@@ -71,6 +70,13 @@ public class EGLXServerView extends XServerRendererView implements SurfaceHolder
         xServer.pointer.addOnPointerMotionListener(this);
         xServer.cursorManager.addOnCursorModificationListener(this);
         nativeInit(this.context, xServer);
+        xServer.displayMode.addListener(this::updateSceneSize);
+    }
+
+    private native void nativeSetSceneSize(int width, int height);
+
+    private void updateSceneSize() {
+        nativeSetSceneSize(xServer.displayMode.getWidth(), xServer.displayMode.getHeight());
     }
 
     @Override
@@ -86,6 +92,7 @@ public class EGLXServerView extends XServerRendererView implements SurfaceHolder
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         nativeChangeSurface(width, height);
+        updateSceneSize();
     }
 
     @Override
@@ -105,7 +112,7 @@ public class EGLXServerView extends XServerRendererView implements SurfaceHolder
 
     @Override
     public void toggleFullscreen() {
-        toggleFullscreen = true;
+        fullscreen = !fullscreen;
         nativeToggleFullscreen();
     }
 
@@ -338,6 +345,7 @@ public class EGLXServerView extends XServerRendererView implements SurfaceHolder
         this.surfaceWidth = width;
         this.surfaceHeight = height;
         nativeChangeSurface(width, height);
+        updateSceneSize();
     }
 
     @Override
