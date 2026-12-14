@@ -75,6 +75,7 @@ interface ContainersCallbacks {
     fun onRun(containerId: Int)
     fun onEdit(containerId: Int)
     fun onDuplicate(containerId: Int)
+    fun onRecover(containerId: Int)
     fun onRemove(containerId: Int)
     fun onInfo(containerId: Int)
     fun onUpdateWine(containerId: Int, runtimeId: String)
@@ -244,28 +245,27 @@ private fun ContainerCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (!compact) {
-                        Spacer(Modifier.height(4.dp))
+                    if (container.configurationValid) {
+                        if (!compact) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Windows 10, 64-bit",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
-                            "Windows 10, 64-bit",
+                            container.wineVersion + "  •  " + container.screenSize,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-                    Text(
-                        container.wineVersion + "  •  " + container.screenSize,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (!container.configurationValid) {
+                    } else {
                         Text(
                             uiStr(R.string.l_cs_container_config_unavailable),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                 }
@@ -317,6 +317,10 @@ private fun ContainerCard(
                 if (container.configurationValid) {
                     ContainerIconAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) { callbacks.onEdit(container.id) }
                     ContainerIconAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate)) { callbacks.onDuplicate(container.id) }
+                } else {
+                    androidx.compose.material3.TextButton(onClick = { callbacks.onRecover(container.id) }) {
+                        Text(uiStr(R.string.l_sv_restore))
+                    }
                 }
                 ContainerIconAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ctr_remove)) { callbacks.onRemove(container.id) }
                 if (container.configurationValid) {

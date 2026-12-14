@@ -121,15 +121,88 @@ public class ContainerManager {
                 }
                 String config = FileUtils.readString(configFile);
                 if (config == null || config.trim().isEmpty()) throw new JSONException("Empty container configuration");
-                JSONObject data = new JSONObject(config);
-                if (data.has("id") && data.getInt("id") != id) throw new JSONException("Container id does not match directory");
-                if (data.has("emulator") && (!(data.opt("emulator") instanceof String)
-                        || data.optString("emulator").trim().isEmpty())) throw new JSONException("Invalid emulator setting");
-                container.loadData(data);
+                loadConfiguration(container, new JSONObject(config));
                 containers.add(container);
             } catch (Exception e) {
                 invalidContainerIds.add(id);
                 Log.e("ContainerManager", "Unable to load container " + id + " from " + configFile.getAbsolutePath(), e);
+            }
+        }
+    }
+
+    private static void loadConfiguration(Container container, JSONObject data) throws JSONException {
+        if (data.has("id") && data.getInt("id") != container.id) throw new JSONException("Container id does not match directory");
+        if (data.has("emulator") && (!(data.opt("emulator") instanceof String)
+                || data.optString("emulator").trim().isEmpty())) throw new JSONException("Invalid emulator setting");
+        container.loadData(data);
+    }
+
+    public Container recoveryBackup(int id) {
+        Container candidate = new Container(id, this);
+        candidate.setRootDir(getContainerDirectory(id));
+        JSONObject data = ContainerConfigStore.readBackup(candidate.getConfigFile(), id);
+        if (data == null) return null;
+        try {
+            loadConfiguration(candidate, data);
+            return candidate;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /** Restore settings only. Do not initialize, migrate or replace the existing Wine prefix. */
+    public boolean recoverConfiguration(int id, String runtime, String name, boolean fromBackup) {
+        synchronized (CONTAINER_MUTATION_LOCK) {
+            if (!invalidContainerIds.contains(id) || RESERVED_CONTAINER_IDS.contains(id)
+                    || ACTIVE_CONTAINER_COUNTS.getOrDefault(id, 0) > 0 || COPYING_DATA_SOURCES.contains(id)) return false;
+            File dir = getContainerDirectory(id);
+            try {
+                if (!dir.getCanonicalFile().equals(new File(homeDir.getCanonicalFile(), dir.getName()))
+                        || !new File(dir, ".wine/drive_c").isDirectory()) return false;
+                Container candidate = recoveryBackup(id);
+                if (fromBackup) {
+                    if (candidate == null || !candidate.getName().equals(name)
+                            || !candidate.getWineVersion().equals(runtime)) return false;
+                } else {
+                    if (candidate != null || name.trim().isEmpty() || isContainerNameTakenLocked(name.trim(), dir)) return false;
+                    ContentsManager contents = new ContentsManager(context);
+                    contents.syncContents();
+                    WineInfo info = WineInfo.installedRuntime(context, contents, runtime);
+                    if (info == null) return false;
+                    candidate = new Container(id, this);
+                    candidate.setRootDir(dir);
+                    candidate.setName(name.trim());
+                    candidate.setWineVersion(runtime);
+                    candidate.setEmulator(info.isArm64EC() ? "FEXCore" : "Box64");
+                    candidate.setFEXCoreVersion(com.winlator.cmod.core.DefaultVersion.FEXCORE);
+                    candidate.setBox64Version(info.isArm64EC() ? com.winlator.cmod.core.DefaultVersion.WOWBOX64
+                            : com.winlator.cmod.core.DefaultVersion.BOX64);
+                    candidate.setDXWrapperConfig(Container.DEFAULT_DXWRAPPERCONFIG);
+                    candidate.setEnvVars(com.winlator.cmod.core.GpuProfileManager.defaultEnvVars(context));
+                    candidate.setGraphicsDriverConfig(com.winlator.cmod.core.GpuProfileManager.defaultGraphicsDriverConfig(context)
+                            .replace(";version=;", ";version=System;"));
+                }
+                synchronized (ContainerConfigStore.class) {
+                    File primary = candidate.getConfigFile();
+                    if (java.nio.file.Files.isSymbolicLink(primary.toPath())) return false;
+                    if (primary.isFile()) {
+                        String current = new String(java.nio.file.Files.readAllBytes(primary.toPath()),
+                                java.nio.charset.StandardCharsets.UTF_8);
+                        try {
+                            JSONObject data = new JSONObject(current);
+                            if (data.has("id") && data.optInt("id", -1) != id) return false;
+                            loadConfiguration(new Container(id, this), data);
+                            return false; // Another writer already repaired the configuration.
+                        } catch (JSONException damaged) {
+                            // Preserve even a partial or zero-filled configuration for later inspection.
+                        }
+                    }
+                    ContainerConfigStore.preserveDamaged(primary);
+                    return candidate.saveData();
+                }
+            } catch (Exception e) {
+                Log.e("ContainerManager", "Unable to recover settings for container " + id, e);
+                return false;
             }
         }
     }
@@ -541,6 +614,10 @@ public class ContainerManager {
     }
 
     private boolean isContainerNameTakenLocked(String requestedName) {
+        return isContainerNameTakenLocked(requestedName, null);
+    }
+
+    private boolean isContainerNameTakenLocked(String requestedName, File recovering) {
         String normalized = requestedName.toLowerCase(java.util.Locale.ROOT);
         if (RESERVED_CONTAINER_NAMES.contains(normalized)) return true;
         for (Container container : containers) {
@@ -548,6 +625,13 @@ public class ContainerManager {
         }
         File[] directories = homeDir.listFiles();
         if (directories != null) for (File directory : directories) {
+            if (recovering != null) {
+                try {
+                    if (directory.getCanonicalFile().equals(recovering.getCanonicalFile())) continue;
+                } catch (java.io.IOException ignored) {
+                    return true;
+                }
+            }
             File config = new File(directory, ".container");
             if (!config.isFile()) continue;
             try {

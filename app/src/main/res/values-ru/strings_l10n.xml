@@ -1376,4 +1376,10 @@
     <string name="component_wcp_hint">Укажите репозиторий GitHub с contents.json или WCP в релизах либо HTTPS-ссылку на каталог. Появятся только пакеты для этого раздела.</string>
     <string name="component_wrapper_hint">Укажите репозиторий GitHub с wrappers.json или архивами .tzst в релизах либо HTTPS-ссылку на каталог.</string>
     <string name="component_remove_hint">Установленные компоненты останутся на устройстве.</string>
+    <string name="l_ctr_recover_title">Восстановить настройки контейнера?</string>
+    <string name="l_ctr_recover_backup">Нашлась копия настроек. Файлы диска C останутся на месте.</string>
+    <string name="l_ctr_recover_defaults">Копии настроек нет. Приложение создаст стандартные настройки для существующего диска C. Укажите прежнее имя и выберите ту же версию Wine или Proton. При следующем запуске компоненты могут установиться заново.</string>
+    <string name="l_ctr_recover_no_runtime">Сначала установите прежнюю версию Wine или Proton в разделе «Компоненты».</string>
+    <string name="l_ctr_recover_ok">Настройки восстановлены. Перед запуском проверьте диски, графику и компоненты.</string>
+    <string name="l_ctr_recover_failed">Восстановление не удалось. Проверьте имя, установку Wine и наличие диска C. Закройте активные сеансы.</string>
 </resources>

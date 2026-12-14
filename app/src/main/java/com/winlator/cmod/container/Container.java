@@ -6,7 +6,6 @@ import com.winlator.cmod.box64.Box64Preset;
 import com.winlator.cmod.contentdialog.DXVKConfigDialog;
 import com.winlator.cmod.contentdialog.WineD3DConfigDialog;
 import com.winlator.cmod.core.DefaultVersion;
-import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.KeyValueSet;
 import com.winlator.cmod.core.WineInfo;
 import com.winlator.cmod.core.WineThemeManager;
@@ -471,6 +470,7 @@ public class Container {
     }
 
     public boolean saveData() {
+        if (!configurationValid || rootDir == null) return false;
         try {
             JSONObject data = new JSONObject();
             data.put("id", id);
@@ -509,7 +509,7 @@ public class Container {
             data.put("controllerMapping", controllerMapping);
             data.put("exclusiveXInput", exclusiveXInput);
             data.put("wineVersion", wineVersion);
-            return FileUtils.writeString(getConfigFile(), data.toString());
+            return ContainerConfigStore.save(getConfigFile(), data.toString());
         }
         catch (JSONException e) {
             return false;

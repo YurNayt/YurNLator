@@ -13,10 +13,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -26,6 +30,47 @@ import com.winlator.cmod.ui.components.showEdgeToEdge
 import com.winlator.cmod.ui.uiStr
 
 internal object ContainerDialogs {
+    fun recover(
+        context: Context, id: Int, backup: Container?, runtimes: List<Pair<String, String>>,
+        onRecover: (String, String) -> Unit
+    ) {
+        val window = ComponentDialog(context)
+        window.showEdgeToEdge(transparentBackground = true) {
+            val (runtime, select) = remember { mutableStateOf(backup?.wineVersion.orEmpty()) }
+            val (name, rename) = remember { mutableStateOf(backup?.name ?: "Container-$id") }
+            AlertDialog(
+                onDismissRequest = window::dismiss,
+                title = { Text(uiStr(R.string.l_ctr_recover_title)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (backup != null) {
+                            Text(uiStr(R.string.l_ctr_recover_backup))
+                            Text(name)
+                            Text(runtime)
+                        } else {
+                            Text(uiStr(R.string.l_ctr_recover_defaults))
+                            OutlinedTextField(value = name, onValueChange = rename, singleLine = true,
+                                label = { Text(uiStr(R.string.l_lbl_name)) })
+                            if (runtimes.isEmpty()) Text(uiStr(R.string.l_ctr_recover_no_runtime))
+                            for ((key, label) in runtimes) {
+                                FilterChip(selected = runtime == key, onClick = { select(key) }, label = { Text(label) })
+                            }
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = window::dismiss) { Text(uiStr(R.string.l_qm_cancel)) }
+                },
+                confirmButton = {
+                    Button(enabled = runtime.isNotBlank() && name.isNotBlank(), onClick = {
+                        window.dismiss()
+                        onRecover(runtime, name)
+                    }) { Text(uiStr(R.string.l_sv_restore)) }
+                }
+            )
+        }
+    }
+
     fun remove(context: Context, name: String, onRemove: () -> Unit) {
         val window = ComponentDialog(context)
         window.showEdgeToEdge(transparentBackground = true) {

@@ -182,6 +182,39 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
     override fun onDuplicate(containerId: Int) =
         openEditor(ContainerCreateComposeFragment.forCopy(containerId))
 
+    override fun onRecover(containerId: Int) {
+        val ctx = context ?: return
+        val app = ctx.applicationContext
+        val scope = viewLifecycleOwner.lifecycleScope
+        scope.launch {
+            val options = withContext(Dispatchers.IO) {
+                runCatching {
+                    val backup = ContainerManager(app).recoveryBackup(containerId)
+                    val runtimes = if (backup != null) emptyList() else loadWineRuntimeOptions(app, allowNetwork = false)
+                        .filter { it.installed }.map { it.id to it.label }
+                    backup to runtimes
+                }.getOrNull()
+            }
+            if (options == null) {
+                Toast.makeText(ctx, uiStr(R.string.l_ctr_recover_failed), Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val (backup, runtimes) = options
+            ContainerDialogs.recover(ctx, containerId, backup, runtimes) { runtime, name ->
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            ContainerManager(app).recoverConfiguration(containerId, runtime, name, backup != null)
+                        }.getOrDefault(false)
+                    }
+                    refresh()
+                    val message = if (ok) R.string.l_ctr_recover_ok else R.string.l_ctr_recover_failed
+                    Toast.makeText(ctx, uiStr(message), Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     override fun onRemove(containerId: Int) {
         val ctx = requireContext()
         val manager = ContainerManager(ctx)

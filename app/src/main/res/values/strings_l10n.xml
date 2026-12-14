@@ -1376,4 +1376,10 @@
     <string name="component_wcp_hint">GitHub repository with contents.json or WCP releases, or an HTTPS catalog link. Only packages for this section are shown.</string>
     <string name="component_wrapper_hint">GitHub repository with wrappers.json or .tzst releases, or an HTTPS catalog link.</string>
     <string name="component_remove_hint">Installed components will stay on this device.</string>
+    <string name="l_ctr_recover_title">Restore container settings?</string>
+    <string name="l_ctr_recover_backup">A settings backup was found. Drive C files will stay in place.</string>
+    <string name="l_ctr_recover_defaults">No settings backup found. Default settings will be created for the existing C drive. Enter the previous name and select the same Wine or Proton version. Components may be reinstalled on the next launch.</string>
+    <string name="l_ctr_recover_no_runtime">Install the previous Wine or Proton version in Components first.</string>
+    <string name="l_ctr_recover_ok">Settings restored. Check drives, graphics and components before launching.</string>
+    <string name="l_ctr_recover_failed">Restore failed. Check the name, Wine installation and drive C. Close active sessions.</string>
 </resources>
