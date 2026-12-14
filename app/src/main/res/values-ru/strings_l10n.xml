@@ -1345,6 +1345,7 @@
     <string name="l_bench_aio_details">Куб AIO Graphics Test 2.3.1 запускается как обычное приложение и остаётся открытым до выхода.</string>
     <string name="l_bench_no_installed_dxvk">Нет установленных версий DXVK.</string>
     <string name="l_bench_aio_launch_failed">Не удалось запустить AIO Graphics Test.</string>
+    <string name="l_bench_choose_api">Выберите DXVK для DX11 или VKD3D для DX12.</string>
     <string name="l_bench_none_use_container">Не выбрано</string>
     <string name="l_bench_root_temporarily_disabled">Временно отключено</string>
     <string name="l_bench_root_measurements">Измерения с root</string>

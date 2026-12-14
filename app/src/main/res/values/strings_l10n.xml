@@ -1345,6 +1345,7 @@
     <string name="l_bench_aio_details">AIO Graphics Test 2.3.1 cube opens as a regular app and stays open until you exit.</string>
     <string name="l_bench_no_installed_dxvk">No DXVK versions are installed.</string>
     <string name="l_bench_aio_launch_failed">Could not start AIO Graphics Test.</string>
+    <string name="l_bench_choose_api">Select DXVK for DX11 or VKD3D for DX12.</string>
     <string name="l_bench_none_use_container">Not selected</string>
     <string name="l_bench_root_temporarily_disabled">Temporarily disabled</string>
     <string name="l_bench_root_measurements">Root measurements</string>

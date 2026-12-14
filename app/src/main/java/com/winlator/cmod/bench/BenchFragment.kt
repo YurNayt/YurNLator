@@ -300,18 +300,6 @@ private fun BenchScreen(
     fun <T> keepFirstSelection(list: MutableList<T>) {
         while (list.size > 1) list.removeAt(list.lastIndex)
     }
-    fun selectComponentVersion(list: MutableList<String>, version: String) {
-        if (version == "None") {
-            list.clear()
-            list += "None"
-        } else if (aioMode) {
-            list.clear()
-            list += version
-        } else {
-            list.remove("None")
-            if (version in list) list.remove(version) else list += version
-        }
-    }
     fun selectTestMode(mode: String) {
         testMode = mode
         if (mode == "bannerlator") {
@@ -501,18 +489,18 @@ private fun BenchScreen(
                 CollapsibleSection("DXVK / VKD3D", layerSummary, layersOpen, onToggle = { layersOpen = !layersOpen }) {
                     Text("DXVK", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectionFilterChip(selected = dxvks == listOf("None"), onClick = { selectComponentVersion(dxvks, "None") },
+                        SelectionFilterChip(selected = dxvks.noBenchVersion(), onClick = { dxvks.selectBenchVersion("None", aioMode) },
                             label = { Text(uiStr(R.string.l_bench_none_use_container)) })
                         ch.dxvk.forEach { v -> SelectionFilterChip(selected = v in dxvks,
-                            onClick = { selectComponentVersion(dxvks, v) }, label = { Text(v) }) }
+                            onClick = { dxvks.selectBenchVersion(v, aioMode) }, label = { Text(v) }) }
                     }
                     if (ch.dxvk.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_dxvk), style = MaterialTheme.typography.bodySmall)
                     Text("VKD3D", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectionFilterChip(selected = vkd3ds == listOf("None"), onClick = { selectComponentVersion(vkd3ds, "None") },
+                        SelectionFilterChip(selected = vkd3ds.noBenchVersion(), onClick = { vkd3ds.selectBenchVersion("None", aioMode) },
                             label = { Text(uiStr(R.string.l_bench_none_use_container)) })
                         ch.vkd3d.forEach { v -> SelectionFilterChip(selected = v in vkd3ds,
-                            onClick = { selectComponentVersion(vkd3ds, v) }, label = { Text(v) }) }
+                            onClick = { vkd3ds.selectBenchVersion(v, aioMode) }, label = { Text(v) }) }
                     }
                     if (ch.vkd3d.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_vkd3d), style = MaterialTheme.typography.bodySmall)
                 }
@@ -559,8 +547,12 @@ private fun BenchScreen(
                     if (c0?.getDXWrapper()?.contains("dxvk", true) == true) com.winlator.cmod.core.DefaultVersion.DXVK else "None"
                 }
                 val currentVkd3dForRun = currentVkd3d.ifBlank { "None" }
-                val dxvkVersions = dxvks.map { if (it == "None") currentDxvkForRun else it }.distinct()
-                val vkd3dVersions = vkd3ds.map { if (it == "None") currentVkd3dForRun else it }.distinct()
+                val synthetic = testMode == "yurnbench"
+                val dxvkVersions = dxvks.benchVersions(synthetic, currentDxvkForRun)
+                val vkd3dVersions = vkd3ds.benchVersions(synthetic, currentVkd3dForRun)
+                // VKD3D still needs DXGI. This dependency must never enqueue a DX11 run.
+                val dxgi = if (synthetic && currentDxvkForRun.equals("None", true))
+                    com.winlator.cmod.core.DefaultVersion.DXVK else currentDxvkForRun
                 fun label(d: String) = ch.drivers.firstOrNull { it.first == d }?.second ?: d
                 val wrapperNames = com.winlator.cmod.contents.WrapperManager.installed(context).associate { it.id to it.name }
                 val ws = if (wrappers.isEmpty()) listOf("") else wrappers.toList()
@@ -576,7 +568,7 @@ private fun BenchScreen(
                     drivers.flatMap { d ->
                         dxvkVersions.filterNot { it.equals("None", true) }.map { x -> emus.map { e -> Combo(d, label(d), x, e.first, e.second) } }.flatten() +
                             vkd3dVersions.filterNot { it.equals("None", true) }.map { v ->
-                                emus.map { e -> Combo(d, label(d), currentDxvkForRun, e.first, e.second, Combo.API12, v) }
+                                emus.map { e -> Combo(d, label(d), dxgi, e.first, e.second, Combo.API12, v) }
                             }.flatten()
                     }
                 }
@@ -611,6 +603,8 @@ private fun BenchScreen(
                 val canLaunchAio = !aioMode || combos.size == 1
                 if (aioMode) Text(uiStr(R.string.l_bench_aio_one_bundle),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (synthetic && dxvkVersions.isEmpty() && vkd3dVersions.isEmpty())
+                    Text(uiStr(R.string.l_bench_choose_api), style = MaterialTheme.typography.bodyMedium)
                 else Text(uiStr(R.string.l_bench_bundles_1_s, combos.size) + (if (known > 0) uiStr(R.string.l_bench_known_skipped, known) else "") +
                         uiStr(R.string.l_bench_about_min, minutes) + if (combos.size - known > 24) uiStr(R.string.l_bench_large_series) else "",
                     style = MaterialTheme.typography.bodyMedium)

@@ -813,6 +813,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             overrideEnvVars.clear();
         }
         if (isSyntheticBenchmark()) {
+            log.accept("[YurNBench] driver=" + graphicsDriverConfig.get("version")
+                    + " wrapper=" + graphicsDriverConfig.get("wrapper")
+                    + " dxvk=" + dxwrapperConfig.get("version")
+                    + " vkd3d=" + dxwrapperConfig.get("vkd3dVersion"));
             envVars.remove("DXVK_HUD");
             envVars.remove("GALLIUM_HUD");
             envVars.put("MANGOHUD", "0");

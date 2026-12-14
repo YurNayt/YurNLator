@@ -52,18 +52,20 @@ public final class Watchdog {
                     long now = System.currentTimeMillis();
                     JSONObject sample = readReport(status);
                     current[0] = sample.optString("phase", "start");
+                    Telemetry.Live live = null;
+                    try { live = telemetry.sample(current[0]); } catch (RuntimeException ignored) {}
                     if (sample.has("phase")) {
                         String stage = current[0] + " GPU=" + sample.optInt("gpu_level")
                                 + "% CPU=" + sample.optInt("cpu_level") + "%";
                         if (!stage.equals(lastStage)) {
                             log.accept("[YurNBench] " + stage + " t=" + sample.optDouble("t")
                                     + " frames=" + sample.optInt("frames")
-                                    + " serial_mix=" + sample.optBoolean("serial_mix"));
+                                    + " serial_mix=" + sample.optBoolean("serial_mix")
+                                    + (live != null && live.getCpuTemp() > 0 ? " cpu_c=" + live.getCpuTemp() : "")
+                                    + " battery_c=" + Bench.INSTANCE.temperature(context));
                             lastStage = stage;
                         }
                     }
-                    Telemetry.Live live = null;
-                    try { live = telemetry.sample(current[0]); } catch (RuntimeException ignored) {}
                     onSample.accept(sample, live);
                     if (result.isFile()) {
                         JSONObject report = readReport(result);
