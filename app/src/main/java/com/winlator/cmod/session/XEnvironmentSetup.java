@@ -24,10 +24,15 @@ public final class XEnvironmentSetup {
     public static XEnvironment create(Context context, ImageFs imageFs, XServer xServer, String audioDriver, EnvVars envVars) {
         String root = imageFs.getRootDir().getPath();
         XEnvironment environment = new XEnvironment(context, imageFs);
-        environment.addComponent(new SysVSharedMemoryComponent(xServer,
-                UnixSocketConfig.createSocket(root, UnixSocketConfig.SYSVSHM_SERVER_PATH)));
-        environment.addComponent(new XServerComponent(xServer,
-                UnixSocketConfig.createSocket(root, UnixSocketConfig.XSERVER_PATH)));
+        if (xServer.getXServerView() instanceof com.winlator.cmod.widget.NativeX11View) {
+            environment.addComponent(new com.winlator.cmod.xenvironment.components.NativeX11Component(
+                    (com.winlator.cmod.widget.NativeX11View) xServer.getXServerView()));
+        } else {
+            environment.addComponent(new SysVSharedMemoryComponent(xServer,
+                    UnixSocketConfig.createSocket(root, UnixSocketConfig.SYSVSHM_SERVER_PATH)));
+            environment.addComponent(new XServerComponent(xServer,
+                    UnixSocketConfig.createSocket(root, UnixSocketConfig.XSERVER_PATH)));
+        }
         if ("alsa".equals(audioDriver)) {
             envVars.put("ANDROID_ALSA_SERVER", root + UnixSocketConfig.ALSA_SERVER_PATH);
             envVars.put("ANDROID_ASERVER_USE_SHM", "true");

@@ -130,7 +130,8 @@ data class LaunchConfig(
                 envVars = listOfNotNull(container.getEnvVars(), own("envVars")),
                 execArgs = shortcut?.getExtra("execArgs").orEmpty(),
                 fullscreenStretched = own("fullscreenStretched")?.let { it == "1" } ?: container.isFullscreenStretched(),
-                controlsProfileId = own("controlsProfile")?.toIntOrNull() ?: 0,
+                controlsProfileId = own("controlsProfile")?.toIntOrNull()
+                    ?: container.getExtra("controlsProfile", "3").toIntOrNull() ?: 3,
                 simulateTouchScreen = shortcut?.getExtra("simTouchScreen") == "1",
                 relativeMouse = shortcut?.getExtra("enableRelativeMouse") == "1",
                 mouseDisabled = shortcut?.getExtra("disableMouse") == "1",

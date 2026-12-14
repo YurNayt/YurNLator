@@ -66,12 +66,13 @@ public final class CpuAffinity {
 
     /** A window mapped: pins its process (by pid, else by window class) to the launch's cores. */
     public void apply(Window window, WinHandler winHandler) {
-        if (winHandler == null) return;
-        int affinity = maskFor(window.isWoW64());
+        apply(window.getProcessId(), window.getClassName(), window.isWoW64(), winHandler);
+    }
+
+    public void apply(int pid, String className, boolean wow64, WinHandler winHandler) {
+        if (winHandler == null || (pid > 0 && userMasks.containsKey(pid))) return;
+        int affinity = maskFor(wow64);
         if (affinity == 0) return;
-        int pid = window.getProcessId();
-        if (pid > 0 && userMasks.containsKey(pid)) return;
-        String className = window.getClassName();
         if (pid > 0) winHandler.setProcessAffinity(pid, affinity);
         else if (!className.isEmpty()) winHandler.setProcessAffinity(className, affinity);
     }

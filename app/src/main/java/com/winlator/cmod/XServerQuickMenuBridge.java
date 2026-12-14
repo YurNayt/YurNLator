@@ -114,6 +114,8 @@ import com.winlator.cmod.widget.MagnifierView;
 import com.winlator.cmod.widget.TouchpadView;
 import com.winlator.cmod.widget.XServerRendererView;
 import com.winlator.cmod.widget.VulkanXServerView;
+import com.winlator.cmod.widget.NativeX11View;
+import com.winlator.cmod.widget.ScreenEffects;
 import com.winlator.cmod.widget.EGLXServerView;
 import com.winlator.cmod.widget.DisplayXServerView;
 import com.winlator.cmod.winhandler.MouseEventFlags;
@@ -182,7 +184,9 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
                 colorBrightness, colorContrast, colorGamma);
     }
 
-    private VulkanXServerView vk() {
+    private ScreenEffects vk() {
+        if (a.xServerView instanceof NativeX11View && ((NativeX11View) a.xServerView).isVulkanBackend())
+            return (NativeX11View) a.xServerView;
         return a.xServerView instanceof VulkanXServerView ? (VulkanXServerView) a.xServerView : null;
     }
 
@@ -213,7 +217,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
         try { colorGamma = extra("screenGamma").isEmpty() ? 1f : Float.parseFloat(extra("screenGamma")); } catch (Exception e) { colorGamma = 1f; }
         if (shaderId >= 10) upscalerMode = -1;
         syncWayland();
-        VulkanXServerView vk = vk();
+        ScreenEffects vk = vk();
         if (vk == null) return;
         applyColor(vk);
         vk.setSharpness(sharp / 100f);
@@ -342,7 +346,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
     }
 
     @Override public void setUpscaler(int mode) {
-        VulkanXServerView vk = vk();
+        ScreenEffects vk = vk();
         if (vk == null) return;
         upscalerMode = mode;
         if (mode >= 0 && shaderId >= 10) {
@@ -360,7 +364,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
 
     @Override public void setSharpness(int value, boolean save) {
         sharp = Math.max(0, Math.min(100, value));
-        VulkanXServerView vk = vk();
+        ScreenEffects vk = vk();
         if (vk != null) vk.setSharpness(sharp / 100f);
         syncWayland();
         if (save) putExtra("graphicsSharpness", String.valueOf(sharp));
@@ -369,7 +373,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
     @Override public int shader() { return shaderId; }
 
     @Override public void setShader(int id) {
-        VulkanXServerView vk = vk();
+        ScreenEffects vk = vk();
         if (vk == null) return;
         shaderId = id;
         if (id >= 10) {
@@ -385,8 +389,9 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
         syncWayland();
     }
 
-    private void applyColor(VulkanXServerView vk) {
-        vk.setColorAdjust(colorBrightness / 200f, 1f + colorContrast / 100f, colorGamma);
+    private void applyColor(ScreenEffects vk) {
+        if (!(vk instanceof VulkanXServerView)) return;
+        ((VulkanXServerView) vk).setColorAdjust(colorBrightness / 200f, 1f + colorContrast / 100f, colorGamma);
     }
 
     @Override public int brightness() { return colorBrightness; }
@@ -397,7 +402,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
         colorBrightness = Math.max(-100, Math.min(100, brightness));
         colorContrast = Math.max(-100, Math.min(100, contrast));
         colorGamma = Math.max(0.5f, Math.min(2.5f, gamma));
-        VulkanXServerView vk = vk();
+        ScreenEffects vk = vk();
         if (vk != null) applyColor(vk);
         syncWayland();
         if (save && a.container != null) {
@@ -413,7 +418,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
         int preset = parseInt(a.frameGenSetting("frameGenPreset", "1"), 1);
         float flow;
         try { flow = Float.parseFloat(a.frameGenSetting("frameGenFlowScale", "0.6")); } catch (Exception e) { flow = 0.6f; }
-        return new QmFrameGen(a.xServerView instanceof VulkanXServerView, WinFrameGen.ON.equals(a.frameGenSetting("frameGen", WinFrameGen.OFF)), mult, preset, flow,
+        return new QmFrameGen(vk() != null, WinFrameGen.ON.equals(a.frameGenSetting("frameGen", WinFrameGen.OFF)), mult, preset, flow,
                 a.frameGenEngine(), com.winlator.cmod.core.LsfgNative.isDllAvailable(a),
                 parseInt(a.frameGenSetting("frameGenTarget", "0"), 0));
     }
@@ -466,7 +471,13 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
         ArrayList<ControlsProfile> profiles = a.inputControlsManager.getProfiles();
         int index = -1;
         for (int i = 0; i < profiles.size(); i++) if (profiles.get(i).id == id) index = i;
-        a.preferences.edit().putInt("selected_profile_index", index).apply();
+        if (a.shortcut != null) {
+            a.shortcut.putExtra("controlsProfile", String.valueOf(id));
+            a.shortcut.saveData();
+        } else if (a.container != null) {
+            a.container.putExtra("controlsProfile", String.valueOf(id));
+            a.container.saveData();
+        }
         if (index >= 0) a.showInputControls(profiles.get(index));
         else a.hideInputControls();
         applyTouchTimeout();
@@ -487,7 +498,9 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
         a.editInputControlsCallback = () -> {
             a.hideInputControls();
             a.inputControlsManager.loadProfiles(true);
-            if (current != 0) setControlProfile(current);
+            ControlsProfile profile = a.inputControlsManager.getProfile(current);
+            if (profile != null) a.showInputControls(profile);
+            applyTouchTimeout();
         };
         a.drawerLayout.closeDrawers();
         a.controlsEditorActivityResultLauncher.launch(intent);
@@ -636,10 +649,11 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
     @Override public java.util.List<QmInfo> sessionInfo() {
         ArrayList<QmInfo> out = new ArrayList<>();
         out.add(new QmInfo("Wine", a.wineInfo != null ? a.wineInfo.toString() : (a.container != null ? a.container.getWineVersion() : "")));
-        out.add(new QmInfo("Display backend", a.waylandMode ? "Wayland (compositor)" : "X11"
+        out.add(new QmInfo("Display backend", a.xServerView instanceof NativeX11View ? "X++" : a.waylandMode ? "Wayland (compositor)" : "X11"
                 + (a.launchConfig != null && a.launchConfig.getWayland() ? " (Wayland not available with this Proton)" : "")));
         out.add(new QmInfo("DX wrapper", dxWrapperFullName()));
-        String renderer = a.xServerView instanceof VulkanXServerView ? "Vulkan"
+        String renderer = a.xServerView instanceof NativeX11View ? ((NativeX11View) a.xServerView).getBackendName()
+                : a.xServerView instanceof VulkanXServerView ? "Vulkan"
                 : a.xServerView instanceof EGLXServerView ? "OpenGL (EGL)" : "Native display";
         out.add(new QmInfo("Renderer", renderer));
         if (a.graphicsDriverConfig != null) {

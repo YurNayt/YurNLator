@@ -125,7 +125,6 @@ import com.winlator.cmod.core.OpenGLDriverDefaults
 import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.store.GameMetadata
 import com.winlator.cmod.fexcore.FEXCorePresetManager
-import com.winlator.cmod.inputcontrols.InputControlsManager
 import com.winlator.cmod.midi.MidiManager
 import com.winlator.cmod.ui.settings.ContainersSettingsActivity
 import com.winlator.cmod.session.LaunchConfig
@@ -275,7 +274,7 @@ private class ShortcutEditorStateV2(
     var crossPreset by mutableStateOf(shortcut.getExtra("cross86Preset", container.cross86Preset))
     var boxPreset by mutableStateOf(shortcut.getExtra("box64Preset", container.getBox64Preset()))
 
-    var controlsProfile by mutableStateOf(shortcut.getExtra("controlsProfile", "0"))
+    var controlsProfile by mutableStateOf(shortcut.getExtra("controlsProfile", ""))
     var fullscreen by mutableStateOf(shortcut.getExtra("fullscreenStretched", "0") == "1")
     private var inputType by mutableIntStateOf(shortcut.getExtra("inputType", container.getInputType().toString()).toIntOrNull() ?: container.getInputType())
     var exclusive by mutableStateOf(shortcut.getExtra("exclusiveXInput").let { if (it.isBlank()) container.isExclusiveXInput() else it == "1" })
@@ -636,11 +635,6 @@ internal fun ShortcutEditorV2(
     val soundFonts = remember { loadShortcutSoundFontsV2(context) }
     val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
     val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
-    val profiles = remember {
-        linkedMapOf("0" to "None").apply {
-            InputControlsManager(context).getProfiles(true).forEach { put(it.id.toString(), it.name) }
-        }
-    }
     val catalog by produceState<SettingsCatalog?>(null, state.arm64, state.revision, state.dxvkVersion, state.vkd3dVersion, state.driverVersion, DriverSources.revision.intValue, ContentFileImport.revision.intValue) {
         // Saved data first (instant, offline), then refresh from the network in the background.
         value = loadSettingsCatalog(
@@ -815,7 +809,7 @@ internal fun ShortcutEditorV2(
                             ShortcutCategoryV2(
                                 category, state, catalog, graphicsEntries, audioEntries,
                                 wrapperEntries, localeEntries, soundFonts, fexPresets, boxPresets,
-                                profiles, containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
+                                containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
                                 runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver,
                                 onShortcutChanged, context
                             )
@@ -843,7 +837,7 @@ internal fun ShortcutEditorV2(
                         ShortcutCategoryV2(
                             category, state, catalog, graphicsEntries, audioEntries,
                             wrapperEntries, localeEntries, soundFonts, fexPresets, boxPresets,
-                            profiles, containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
+                            containers, ::environmentLabel, ::changeContainer, ::createContainer, ::enterContainer,
                             runtimeOptions, ::installWine, ::selectWineRuntime, ::installRuntime, ::installDriver,
                             onShortcutChanged, context
                         )
@@ -866,7 +860,6 @@ private fun ShortcutCategoryV2(
     soundFonts: List<String>,
     fexPresets: Map<String, String>,
     boxPresets: Map<String, String>,
-    profiles: Map<String, String>,
     containers: List<Container>,
     environmentLabel: (Container) -> String,
     changeContainer: (Int) -> Unit,
@@ -1019,7 +1012,7 @@ private fun ShortcutCategoryV2(
                 }
                 SettingsDivider()
                 SettingMappedChoice("Display backend", s.displayBackend,
-                    linkedMapOf("" to "Container default", "x11" to "X11", "wayland" to "Wayland (experimental)"), inline = true) {
+                    linkedMapOf("" to "Container default", "x11" to "X11", "xplus" to "X++", "wayland" to "Wayland (experimental)"), inline = true) {
                     s.displayBackend = it; s.extra("displayBackend", it)
                 }
                 if (s.displayBackend == "wayland") Text(
@@ -1231,7 +1224,10 @@ private fun ShortcutCategoryV2(
                         com.winlator.cmod.inputcontrols.PcInput.save(s.container, s.shortcut, it)
                     }
                 SettingsDivider()
-                SettingMappedChoice("Controls Profile", s.controlsProfile, profiles) { s.controlsProfile = it; s.extra("controlsProfile", it.takeUnless { id -> id == "0" }) }
+                com.winlator.cmod.ui.settings.ControlsLayoutSetting(s.controlsProfile, s.container.getExtra("controlsProfile", "3")) {
+                    s.controlsProfile = it
+                    s.extra("controlsProfile", it.takeIf { id -> id.isNotEmpty() })
+                }
                 SettingsDivider()
                 SettingToggle("Disable XInput", s.disableXInput) { s.disableXInput = it; s.extra("disableXinput", if (it) "1" else null) }
                 SettingsDivider()

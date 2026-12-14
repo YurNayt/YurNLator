@@ -59,6 +59,7 @@ import com.winlator.cmod.widget.InputControlsView;
 import com.winlator.cmod.widget.TouchpadView;
 import com.winlator.cmod.widget.XServerRendererView;
 import com.winlator.cmod.widget.VulkanXServerView;
+import com.winlator.cmod.widget.NativeX11View;
 import com.winlator.cmod.winhandler.MouseEventFlags;
 import com.winlator.cmod.winhandler.TaskManagerSidebar;
 import com.winlator.cmod.winhandler.WinHandler;
@@ -268,14 +269,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // The container's MIDI sound font is loaded in the background.
         com.winlator.cmod.session.SessionServices.loadMidi(this, midiSoundFont, h -> midiHandler = h);
 
-        String controlsProfile = shortcut != null ? shortcut.getExtra("controlsProfile", "") : "";
 
         Runnable runnable = () -> {
             setupUI();
             sidebar.setupInput();
-            if (controlsProfile.isEmpty()) {
-
-                touchControls.restoreSaved(inputControlsManager.getProfiles());
+            if (!isSyntheticBenchmark()) {
+                inputControlsManager.getProfiles(true);
+                int id = lc.getControlsProfileId();
+                ControlsProfile profile = id > 0 ? inputControlsManager.getProfile(id) : null;
+                if (id > 0 && profile == null) profile = inputControlsManager.getProfile(3);
+                touchControls.restoreSaved(profile);
             }
             // A gamepad connected before the game started: its notice now, and the on-screen
             // buttons step aside (once the controls above are in place).
@@ -659,7 +662,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     /** Stage 9: the X server and what its windows tell the screen (first picture, HUD, cores). */
     private void createXServer(String screenSize) {
-        xServer = new XServer(new ScreenInfo(screenSize), RendererSetup.xServerFormat(container, shortcut, surfaceFormat));
+        int format = RendererSetup.xServerFormat(container, shortcut, surfaceFormat);
+        ScreenInfo info = new ScreenInfo(screenSize);
+        xServer = "xplus".equals(launchConfig.getDisplayBackend())
+                ? new com.winlator.cmod.widget.NativeX11InputProxy(info, format)
+                : new XServer(info, format);
         xServer.setWinHandler(winHandler);
         xServer.setRelativeMouseMovement(isRelativeMouseMovement);
         com.winlator.cmod.session.RefreshRate.advertise(this, xServer, wineInfo);
@@ -940,6 +947,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     }
 
+    public void assignNativeTaskAffinity(int pid, String className, boolean wow64) {
+        cpuAffinity.apply(pid, className, wow64, winHandler);
+    }
+
     private void setupUI() {
         FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
 
@@ -948,6 +959,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         final XServerRendererView renderer = xServerView;
 
         rootView.addView(xServerView);
+        if (renderer instanceof NativeX11View) {
+            ((NativeX11View) renderer).setReadyCallback(() -> {
+                if (!simulateTouchScreen) renderer.setCursorVisible(true);
+                preloaderDialog.closeOnUiThread();
+            });
+        }
         if (xServerView instanceof com.winlator.cmod.widget.VulkanXServerView)
             timeoutHandler.post(checkRendererDevice);
         if (waylandMode) {
@@ -1006,11 +1023,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (launchConfig != null && launchConfig.getFullscreenStretched()) scaling.toggleFullscreen();
 
         if (shortcut != null && launchConfig != null) {
-            int profileId = launchConfig.getControlsProfileId();
-            if (profileId > 0) {
-                ControlsProfile profile = inputControlsManager.getProfile(profileId);
-                if (profile != null) showInputControls(profile);
-            }
             touchpadView.setSimTouchScreen(launchConfig.getSimulateTouchScreen());
         }
 
@@ -1049,7 +1061,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.session.GraphicsSetup.prepare(this, preferences, imageFs, envVars, container, graphicsDriver,
                 graphicsDriverConfig, dxwrapper, dxwrapperConfig, vkbasaltConfig, firstTimeBoot, waylandMode,
                 wineInfo.path, xServer.getSurfaceFormat() == Drawable.HAL_PIXEL_FORMAT_RGBA_8888,
-                xServerView instanceof VulkanXServerView);
+                xServerView instanceof VulkanXServerView ||
+                        (xServerView instanceof NativeX11View && ((NativeX11View) xServerView).isVulkanBackend()));
     }
 
     @Override
@@ -1183,6 +1196,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
             return;
         }
         if (xServerView instanceof VulkanXServerView) frameGen().apply(this, (VulkanXServerView) xServerView);
+        else if (xServerView instanceof NativeX11View) {
+            NativeX11View view = (NativeX11View) xServerView;
+            com.winlator.cmod.session.FrameGenSession fg = frameGen();
+            boolean lsfg = com.winlator.cmod.core.WinFrameGen.ENGINE_LSFG.equals(fg.engine(this));
+            File cache = com.winlator.cmod.core.LsfgNative.cacheFile(this);
+            view.setFrameGenerationEngine(lsfg ? "lsfg" : "wfg");
+            view.setFrameGenerationConfig(fg.on(), lsfg && cache.isFile() ? cache.getAbsolutePath() : null,
+                    fg.multiplier(), fg.target(), Math.round(fg.flowScale() * 100f),
+                    getWindowManager().getDefaultDisplay().getRefreshRate());
+        }
     }
 
     String frameGenEngine() {

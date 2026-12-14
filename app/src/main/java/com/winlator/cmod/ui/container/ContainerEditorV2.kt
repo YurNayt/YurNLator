@@ -295,6 +295,8 @@ private class ContainerEditorStateV2(
     var exclusive by mutableStateOf(source?.isExclusiveXInput ?: true)
     var xinput by mutableStateOf(source?.let { (it.inputType and WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt()) != 0 } ?: true)
     var dinput by mutableStateOf(source?.let { (it.inputType and WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()) != 0 } ?: false)
+    var controlsProfile by mutableStateOf(source?.getExtra("controlsProfile", "3")?.ifBlank { "3" } ?: "3")
+
     /** GamepadApi container choice: "" auto, "xinput", "both" (sets the old switches above). */
     var padApi by mutableStateOf(source?.let { com.winlator.cmod.session.GamepadApi.containerChoice(it) } ?: "")
     var pcSpeed by mutableStateOf(source?.let { com.winlator.cmod.inputcontrols.PcInput.containerSpeed(it) }
@@ -391,7 +393,7 @@ private class ContainerEditorStateV2(
         fullscreen, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp, rootScheduler, upscalerPower, upscalerNpuSync,
         renderer, rendererPresentMode, rendererDriver, rendererDriverFollowsVulkan, filterMode, upscalerMode, upscalerBackend, upscalerSharpness, useDisplayX, surfaceFormat, trueDisplayX, displayBackend,
         displayXPerformanceMode, displayXPresentAtRefreshRate, graphicsDriver, graphicsConfig,
-        wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, crossPreset, boxPreset, exclusive, xinput, dinput, padApi, runAsAdmin,
+        wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, crossPreset, boxPreset, exclusive, xinput, dinput, padApi, controlsProfile, runAsAdmin,
         syncCpu, forceSsbs, mangoPreload, startup, openGlDefaultInitialized, autoMesaGlVersionOverride, envVars,
         cpu64.joinToString(), cpu32.joinToString(), components.entries.sortedBy { it.key }.joinToString()
     ).joinToString("|")
@@ -620,6 +622,7 @@ internal fun ContainerEditorV2(
         if (state.xinput) inputType = inputType or WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt()
         if (state.dinput) inputType = inputType or WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()
         container.setInputType(inputType)
+        container.putExtra("controlsProfile", state.controlsProfile)
         container.putExtra(com.winlator.cmod.session.GamepadApi.KEY, state.padApi.ifEmpty { null })
         if (state.pcSpeed != com.winlator.cmod.inputcontrols.PcInput.DEFAULT_SPEED || container.getExtra(com.winlator.cmod.inputcontrols.PcInput.SPEED_KEY, "").isNotEmpty())
             container.putExtra(com.winlator.cmod.inputcontrols.PcInput.SPEED_KEY, String.format(java.util.Locale.ROOT, "%.1f", state.pcSpeed))
@@ -737,6 +740,7 @@ internal fun ContainerEditorV2(
             .put("oboeAdaptive", if (state.oboeAdaptive) "1" else "0")
             .put("oboeExclusive", if (state.oboeExclusive) "1" else "0")
             .put(com.winlator.cmod.session.GamepadApi.KEY, state.padApi)
+            .put("controlsProfile", state.controlsProfile)
             .put(com.winlator.cmod.session.AdminRun.KEY, if (state.runAsAdmin) "1" else "0")
             .put("openGlDefaultInitialized", if (state.openGlDefaultInitialized) "1" else "0")
             .put("autoMesaGlVersionOverride", if (state.autoMesaGlVersionOverride) "1" else "0")
@@ -1139,7 +1143,7 @@ private fun ContainerCategoryV2(
                 ResolutionSetting(s.screen) { s.screen = it }
                 SettingsDivider()
                 SettingMappedChoice("Display backend", s.displayBackend,
-                    linkedMapOf("x11" to "X11", "wayland" to "Wayland (experimental)"), inline = true) { s.displayBackend = it }
+                    linkedMapOf("x11" to "X11", "xplus" to "X++", "wayland" to "Wayland (experimental)"), inline = true) { s.displayBackend = it }
                 if (s.displayBackend == "wayland") Text(
                     uiStr(R.string.l_ed_needs_a_bannerlator_proton_layer_with),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1329,6 +1333,8 @@ private fun ContainerCategoryV2(
 
         "Input" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
+                com.winlator.cmod.ui.settings.ControlsLayoutSetting(s.controlsProfile) { s.controlsProfile = it }
+                SettingsDivider()
                 SettingMappedChoice("Gamepad API", s.padApi, linkedMapOf("" to "Auto", "xinput" to "XInput", "both" to "XInput + DirectInput", "pc" to "PC (keyboard + mouse)")) { s.choosePadApi(it) }
                 if (s.padApi == com.winlator.cmod.session.GamepadApi.PC)
                     com.winlator.cmod.ui.settings.PcStickSpeedSetting(s.pcSpeed) { s.pcSpeed = it }

@@ -87,6 +87,11 @@ public class InputControlsManager {
                 }
 
                 if (targetFile != null) {
+                    try {
+                        if (new org.json.JSONObject(FileUtils.readString(targetFile)).optBoolean("userEdited")) continue;
+                    } catch (org.json.JSONException ignored) {
+                        // Replace a damaged built-in profile with its bundled version.
+                    }
                     FileUtils.copy(context, assetPath, targetFile);
                 }
             }

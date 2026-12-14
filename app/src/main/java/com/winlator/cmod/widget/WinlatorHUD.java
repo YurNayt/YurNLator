@@ -1699,6 +1699,12 @@ public class WinlatorHUD extends View {
         });
     }
 
+    public void onNativeFrames(long delta) {
+        if (delta <= 0 || delta > Integer.MAX_VALUE) return;
+        frameAccum.addAndGet((int) delta);
+        ticksSinceSnapshot += (int) delta;
+    }
+
     public void onRendererDetected(String name) {
         rendererActive = true;
         uiHandler.post(() -> {

@@ -319,3 +319,6 @@ target_link_libraries(vulkan_renderer
         dl
         atomic
 )
+
+# X++ from Winlator Ludashi, independently selectable per session.
+add_subdirectory(xplus)

@@ -26,6 +26,11 @@ public final class RendererDriver {
 
     public static void apply(Activity activity, VulkanXServerView renderer, Container container, Shortcut shortcut,
                              String graphicsDriverVersion) {
+        String[] driver = resolve(activity, container, shortcut, graphicsDriverVersion);
+        if (!driver[1].isEmpty()) renderer.setDriverInfo(driver[0], driver[1], AppUtils.getNativeLibDir(activity));
+    }
+
+    static String[] resolve(Activity activity, Container container, Shortcut shortcut, String graphicsDriverVersion) {
         String id = shortcut != null ? shortcut.getRendererDriverId()
                 : (container != null ? container.getRendererDriverId() : "");
         if (id == null || id.isEmpty()) id = graphicsDriverVersion;
@@ -38,15 +43,16 @@ public final class RendererDriver {
             Toast.makeText(activity, com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.l_rd_blocked, id), Toast.LENGTH_LONG).show();
             id = null;
         }
-        if (!custom(id)) return;
+        if (!custom(id)) return new String[]{"", ""};
         RendererDriverGuard.arm(activity, id);
         try {
             String path = activity.getFilesDir().getAbsolutePath() + "/contents/adrenotools/" + id + "/";
             String library = new AdrenotoolsManager(activity).getLibraryName(id);
-            if (!library.isEmpty()) renderer.setDriverInfo(path, library, AppUtils.getNativeLibDir(activity));
+            if (!library.isEmpty()) return new String[]{path, library};
         } catch (Exception e) {
             Log.w(TAG, "renderer driver " + id, e);
         }
+        return new String[]{"", ""};
     }
 
     private static boolean custom(String id) {

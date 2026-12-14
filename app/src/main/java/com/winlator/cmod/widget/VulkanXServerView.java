@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit;
 import dalvik.annotation.optimization.FastNative;
 
 @SuppressLint("ViewConstructor")
-public class VulkanXServerView extends XServerRendererView implements SurfaceHolder.Callback,
+public class VulkanXServerView extends XServerRendererView implements ScreenEffects, SurfaceHolder.Callback,
         WindowManager.OnWindowModificationListener, Pointer.OnPointerMotionListener {
 
     private long nativeHandle = 0;

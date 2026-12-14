@@ -1,6 +1,8 @@
 package com.winlator.cmod.session;
 
 import android.app.Activity;
+import com.winlator.cmod.widget.NativeX11InputProxy;
+import com.winlator.cmod.widget.NativeX11View;
 import android.content.Context;
 
 import com.winlator.cmod.container.Container;
@@ -57,12 +59,23 @@ public final class RendererSetup {
                 : (container != null ? container.getRendererFilterMode() : 0);
 
         XServerRendererView renderer;
-        if (useDisplayX) {
+        boolean swapRB = shortcut != null ? shortcut.getRendererSwapRB() : container.getRendererSwapRB();
+        boolean performanceMode = shortcut != null ? shortcut.getDisplayXPerformanceMode()
+                : container == null || container.getDisplayXPerformanceMode();
+        boolean presentAtRefreshRate = shortcut != null ? shortcut.getDisplayXPresentAtRefreshRate()
+                : container == null || container.getDisplayXPresentAtRefreshRate();
+        if (xServer instanceof NativeX11InputProxy) {
+            String[] driver = useDisplayX || useEGL ? new String[]{"", ""}
+                    : RendererDriver.resolve(activity, container, shortcut, driverVersion);
+            String mode = shortcut != null ? shortcut.getRendererPresentMode() : container.getRendererPresentMode();
+            boolean direct = shortcut != null ? shortcut.getTrueDisplayX() : container.getTrueDisplayX();
+            NativeX11View view = new NativeX11View(activity, xServer, false, driver[0], driver[1],
+                    com.winlator.cmod.core.AppUtils.getNativeLibDir(activity), RendererOptionsDialog.toVkPresentMode(mode),
+                    swapRB, useDisplayX ? 2 : useEGL ? 1 : 0, (direct ? 1 : 0) | (performanceMode ? 2 : 0) | (presentAtRefreshRate ? 4 : 0));
+            view.setFilterMode(filter);
+            renderer = view;
+        } else if (useDisplayX) {
             DisplayXServerView.loadNativeLibrary();
-            boolean performanceMode = shortcut != null ? shortcut.getDisplayXPerformanceMode()
-                    : container == null || container.getDisplayXPerformanceMode();
-            boolean presentAtRefreshRate = shortcut != null ? shortcut.getDisplayXPresentAtRefreshRate()
-                    : container == null || container.getDisplayXPresentAtRefreshRate();
             renderer = new DisplayXServerView(activity, xServer, performanceMode, presentAtRefreshRate);
         } else if (useEGL) {
             EGLXServerView.loadNativeLibrary();
@@ -86,7 +99,6 @@ public final class RendererSetup {
 
         // Desktop drawables already have the correct channel order. BGRA compensates for
         // direct GPU frames only. The older explicit channel-swap switch still applies globally.
-        boolean swapRB = shortcut != null ? shortcut.getRendererSwapRB() : container.getRendererSwapRB();
         boolean swapDirectFrames = "bgra8".equals(surfaceFormat);
         if (renderer instanceof VulkanXServerView) ((VulkanXServerView) renderer).setSwapRB(swapRB, swapDirectFrames);
         else if (renderer instanceof EGLXServerView) ((EGLXServerView) renderer).setSwapRB(swapRB, swapDirectFrames);

@@ -129,6 +129,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
         try {
             JSONObject data = new JSONObject();
             data.put("id", id);
+            data.put("userEdited", true);
             data.put("name", name);
             data.put("cursorSpeed", Float.valueOf(cursorSpeed));
             if (themeColor != 0) data.put("themeColor", themeColor);

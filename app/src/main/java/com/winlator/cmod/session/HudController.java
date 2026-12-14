@@ -108,6 +108,8 @@ public final class HudController {
         if (mangoHudLaunched) MangoHud.setVisible(host.imageFsRoot(), mode == MANGOHUD, host.mangoHudLog());
         WinlatorHUD m = modern;
         if (mode == OFF || mode == MANGOHUD) {
+            if (host.renderer() instanceof com.winlator.cmod.widget.NativeX11View)
+                ((com.winlator.cmod.widget.NativeX11View) host.renderer()).setHudMode(0);
             if (m != null) m.disableByUser();
         } else {
             if (m != null) m.disableByUser(false);
