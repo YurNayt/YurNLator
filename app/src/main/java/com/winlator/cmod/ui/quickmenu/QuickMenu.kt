@@ -137,9 +137,9 @@ object QuickMenuHost {
 
 private enum class Section(val titleRes: Int, val icon: ImageVector) {
     HUD(R.string.l_qm_performance_hud, Icons.Outlined.QueryStats),
+    CONTROLS(R.string.l_qm_controls, Icons.Outlined.SportsEsports),
     PERF(R.string.l_qm_performance, Icons.Outlined.Speed),
     SCREEN(R.string.l_qm_screen_effects, Icons.Outlined.AutoFixHigh),
-    CONTROLS(R.string.l_qm_controls, Icons.Outlined.SportsEsports),
     TASKS(R.string.l_qm_task_manager, Icons.Outlined.ListAlt);
 
     val title: String get() = uiStr(titleRes)
@@ -193,9 +193,9 @@ private fun QuickMenu(bridge: QuickMenuBridge, opened: Int) {
                     Box(Modifier.fillMaxSize().padding(end = 14.dp)) {
                         when (section) {
                             Section.HUD -> HudSection(bridge, opened)
+                            Section.CONTROLS -> ControlsSection(bridge, opened)
                             Section.PERF -> PerformanceSection(bridge, opened)
                             Section.SCREEN -> ScreenSection(bridge, opened)
-                            Section.CONTROLS -> ControlsSection(bridge, opened)
                             Section.TASKS -> TasksSection(bridge, opened)
                         }
                     }

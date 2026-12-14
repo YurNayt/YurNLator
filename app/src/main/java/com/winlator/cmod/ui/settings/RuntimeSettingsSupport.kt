@@ -731,11 +731,22 @@ internal fun arm64TranslatorChoiceId(emulator: String, wineVersion: String): Str
 internal fun SettingArm64Translator(wineVersion: String, emulator: String, onSelected: (String) -> Unit) {
     val supported = Cross86Runtime.supported(wineVersion)
     val entries = linkedMapOf("FEXCore" to "FEXCore", "WOWBox64" to "WOWBox64")
-    if (supported) Cross86Runtime.REVISIONS.forEach { revision ->
-        entries[Cross86Runtime.selection(revision)] = uiStr(R.string.l_cross86_experimental, revision)
-    }
+    if (supported) entries[Cross86Runtime.EMULATOR] = uiStr(R.string.l_cross86_translator)
     val label = if (supported) uiStr(R.string.l_cpu_translator) else "32-bit Emulator"
-    SettingMappedChoice(label, arm64TranslatorChoiceId(emulator, wineVersion), entries, onSelectedId = onSelected)
+    val effective = arm64TranslatorChoiceId(emulator, wineVersion)
+    val revision = Cross86Runtime.revision(effective)
+    val translator = if (revision != null) Cross86Runtime.EMULATOR else effective
+    var lastRevision by remember(wineVersion) { mutableStateOf(revision ?: Cross86Runtime.REVISIONS.last()) }
+    SettingMappedChoice(label, translator, entries) { id ->
+        if (revision != null) lastRevision = revision
+        onSelected(if (id == Cross86Runtime.EMULATOR) Cross86Runtime.selection(lastRevision) else id)
+    }
+    if (revision != null) {
+        SettingsDivider()
+        SettingChoice(uiStr(R.string.l_cross86_version), revision, Cross86Runtime.REVISIONS) {
+            onSelected(Cross86Runtime.selection(it))
+        }
+    }
 }
 
 @Composable

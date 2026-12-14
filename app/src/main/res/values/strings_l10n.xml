@@ -1342,6 +1342,8 @@
     <string name="l_gpu_custom_name">Custom GPU name</string>
     <string name="l_cpu_translator">CPU Translator</string>
     <string name="l_cross86_experimental">Cross86 %1$s (experimental)</string>
+    <string name="l_cross86_translator">Cross86 (experimental)</string>
+    <string name="l_cross86_version">Cross86 Version</string>
     <string name="l_bench_aio_details">AIO Graphics Test 2.3.1 cube opens as a regular app and stays open until you exit.</string>
     <string name="l_bench_no_installed_dxvk">No DXVK versions are installed.</string>
     <string name="l_bench_aio_launch_failed">Could not start AIO Graphics Test.</string>

@@ -1342,6 +1342,8 @@
     <string name="l_gpu_custom_name">Своё имя GPU</string>
     <string name="l_cpu_translator">Транслятор CPU</string>
     <string name="l_cross86_experimental">Cross86 %1$s (экспериментально)</string>
+    <string name="l_cross86_translator">Cross86 (экспериментально)</string>
+    <string name="l_cross86_version">Версия Cross86</string>
     <string name="l_bench_aio_details">Куб AIO Graphics Test 2.3.1 запускается как обычное приложение и остаётся открытым до выхода.</string>
     <string name="l_bench_no_installed_dxvk">Нет установленных версий DXVK.</string>
     <string name="l_bench_aio_launch_failed">Не удалось запустить AIO Graphics Test.</string>
