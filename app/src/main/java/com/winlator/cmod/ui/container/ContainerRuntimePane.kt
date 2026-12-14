@@ -123,6 +123,7 @@ internal fun ContainerRuntimePane(
     var fexVersion by remember { mutableStateOf(container.getFEXCoreVersion().orEmpty()) }
     var boxVersion by remember { mutableStateOf(container.getBox64Version().orEmpty()) }
     var fexPreset by remember { mutableStateOf(container.getFEXCorePreset()) }
+    var crossPreset by remember { mutableStateOf(container.cross86Preset) }
     var boxPreset by remember { mutableStateOf(container.getBox64Preset()) }
 
     var revision by remember { mutableStateOf(0) }
@@ -315,7 +316,15 @@ internal fun ContainerRuntimePane(
                         container.saveData()
                     }
                 }
-                if (arm64 && !Cross86Runtime.selected(emulator)) {
+                if (arm64 && Cross86Runtime.selected(emulator)) {
+                    SettingsDivider()
+                    SettingPresetChoice(uiStr(R.string.l_cross86_preset), PresetKind.CROSS86, crossPreset,
+                        "container-${container.id}", crossRevision = Cross86Runtime.revision(emulator)) {
+                        crossPreset = it
+                        container.cross86Preset = it
+                        container.saveData()
+                    }
+                } else if (arm64) {
                     catalog?.let { c ->
                         SettingsDivider(); SettingInstallChoice("FEXCore Version", fexVersion, c.fex, installing, "FEXCore", { v -> installRuntime("FEXCore", v) { fexVersion = it; container.setFEXCoreVersion(it); container.saveData() } }) { fexVersion = it; container.setFEXCoreVersion(it); container.saveData() }
                     }

@@ -58,7 +58,16 @@ public final class Cross86Runtime {
     }
 
     public static boolean supported(String wineIdentifier) {
-        return "proton-11.0-1-arm64ec".equalsIgnoreCase(wineIdentifier);
+        if (wineIdentifier == null) return false;
+        // Content entries wrap the Valve name in "<type>-<name>-<version code>".
+        String name = wineIdentifier.trim().toLowerCase(Locale.ROOT).replace('_', '-');
+        return name.matches("(?:(?:wine|proton)-)?(?:valve[- ]+)?proton[- ]+11(?:[.-][0-9]+)*[- ]+arm64ec(?:-v[0-9]+|[- ]*\\(v[0-9]+\\))?(?:-[0-9]+)?");
+    }
+
+    /** WineInfo normalizes away catalog flavors. Check the original name as well as the loaded ABI. */
+    public static String launchEmulator(String emulator, String entry, WineInfo wine) {
+        boolean valid = wine.isArm64EC() && (wine.version.equals("11") || wine.version.startsWith("11."));
+        return effectiveEmulator(emulator, valid ? entry : null);
     }
 
     public static String effectiveEmulator(String emulator, String wineIdentifier) {

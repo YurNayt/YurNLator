@@ -759,7 +759,9 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
     }
 
     @Override public java.util.List<QmWindow> activeWindows() {
-        return a.waylandMode ? ActiveWindows.wayland() : ActiveWindows.x11(a.xServer);
+        java.util.List<QmWindow> windows = a.waylandMode ? ActiveWindows.wayland() : ActiveWindows.x11(a.xServer);
+        if (windows != null && !windows.isEmpty()) return windows;
+        return ActiveWindows.wine(a, processes);
     }
 
     @Override public void activateWindow(QmWindow window) {

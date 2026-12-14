@@ -272,6 +272,7 @@ private class ShortcutEditorStateV2(
     var fexVersion by mutableStateOf(shortcut.getExtra("fexcoreVersion", container.getFEXCoreVersion().orEmpty()))
     var boxVersion by mutableStateOf(shortcut.getExtra("box64Version", container.getBox64Version().orEmpty()))
     var fexPreset by mutableStateOf(shortcut.getExtra("fexcorePreset", container.getFEXCorePreset()))
+    var crossPreset by mutableStateOf(shortcut.getExtra("cross86Preset", container.cross86Preset))
     var boxPreset by mutableStateOf(shortcut.getExtra("box64Preset", container.getBox64Preset()))
 
     var controlsProfile by mutableStateOf(shortcut.getExtra("controlsProfile", "0"))
@@ -1164,7 +1165,14 @@ private fun ShortcutCategoryV2(
                         s.extra("emulator", if (it == "WOWBox64") "Box64" else it)
                     }
                 }
-                if (s.arm64 && !Cross86Runtime.selected(s.emulator)) {
+                if (s.arm64 && Cross86Runtime.selected(s.emulator)) {
+                    SettingsDivider()
+                    SettingPresetChoice(uiStr(R.string.l_cross86_preset), PresetKind.CROSS86, s.crossPreset,
+                        "game-${s.container.id}-${s.shortcut.name}", crossRevision = Cross86Runtime.revision(s.emulator)) {
+                        s.crossPreset = it
+                        s.extra("cross86Preset", it)
+                    }
+                } else if (s.arm64) {
                     catalog?.let { c ->
                         SettingsDivider()
                         SettingInstallChoice("FEXCore Version", s.fexVersion, c.fex, s.installing, "FEXCore",

@@ -2,6 +2,7 @@ package com.winlator.cmod.ui.quickmenu
 
 import com.winlator.cmod.core.Fsr4NpuManager
 import com.winlator.cmod.core.RootThermalManager
+import com.winlator.cmod.perf.TempWatchdog
 
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -449,6 +450,9 @@ private fun HudSection(bridge: QuickMenuBridge, opened: Int) {
                 mode = if (on) 2 else 0
                 bridge.setHudMode(mode)
             }
+            if (mode == 2) {
+                TextButton(onClick = { bridge.resetHud(); rev++ }) { Text(uiStr(R.string.l_qm_reset_hud_position)) }
+            }
             if (mode != 0) {
                 Label(uiStr(R.string.l_qm_style))
                 Chips(listOf(2 to "YurNLator", 4 to "Bannerlator", 3 to "MangoHud"), mode) { mode = it; bridge.setHudMode(it) }
@@ -513,7 +517,6 @@ private fun HudSection(bridge: QuickMenuBridge, opened: Int) {
                     4 to uiStr(R.string.l_qm_power), 6 to uiStr(R.string.l_qm_renderer), 14 to uiStr(R.string.l_qm_gpu_name),
                     13 to uiStr(R.string.l_hud_lows),
                 ), isOn = { idx -> remember(opened, rev, idx) { bridge.hudElement(idx) } }) { idx, on -> bridge.setHudElement(idx, on); rev++ }
-                TextButton(onClick = { bridge.resetHud(); rev++ }) { Text(uiStr(R.string.l_qm_reset_hud_position)) }
             }
         } else if (mode == 4) {
             StepSlider(uiStr(R.string.l_qm_hud_size), (scale - 0.5f) / 1.5f, "${(scale * 100).roundToInt()}%", onChange = { f ->
@@ -560,11 +563,21 @@ private fun PerformanceSection(bridge: QuickMenuBridge, opened: Int) {
             SwitchRow(uiStr(R.string.l_qm_temperature_guard), uiStr(R.string.l_qm_above_1_d_c_the_clock, ceiling), checked = wdOn) {
                 com.winlator.cmod.perf.TempWatchdog.setWatchdogEnabled(it)
             }
-            if (wdOn) Chips(listOf(
-                com.winlator.cmod.perf.TempWatchdog.ThresholdMode.CONSERVATIVE to uiStr(R.string.l_qm_cautious),
-                com.winlator.cmod.perf.TempWatchdog.ThresholdMode.BALANCED to uiStr(R.string.l_qm_balanced),
-                com.winlator.cmod.perf.TempWatchdog.ThresholdMode.AGGRESSIVE to uiStr(R.string.l_qm_late),
-            ), mode) { com.winlator.cmod.perf.TempWatchdog.setMode(it) }
+            if (wdOn) {
+                Chips(listOf(
+                    TempWatchdog.ThresholdMode.CONSERVATIVE to uiStr(R.string.l_qm_cautious),
+                    TempWatchdog.ThresholdMode.BALANCED to uiStr(R.string.l_qm_balanced),
+                    TempWatchdog.ThresholdMode.AGGRESSIVE to uiStr(R.string.l_qm_late),
+                ), mode) { TempWatchdog.setMode(it) }
+                val upper = minOf(TempWatchdog.MANUAL_MAX_C, TempWatchdog.topTripC ?: TempWatchdog.FALLBACK_CEILING_C)
+                if (upper > TempWatchdog.MANUAL_MIN_C) {
+                    TemperatureSlider(uiStr(R.string.l_qm_temperature_guard), ceiling,
+                        TempWatchdog.MANUAL_MIN_C..upper) {
+                        TempWatchdog.setManualCeilingC(it)
+                        TempWatchdog.setMode(TempWatchdog.ThresholdMode.MANUAL)
+                    }
+                }
+            }
         }
 
     }
@@ -685,6 +698,17 @@ private fun PerfStat(label: String, value: String) {
 }
 
 @Composable
+private fun TemperatureSlider(title: String, current: Int, range: IntRange, auto: Boolean = false, save: (Int) -> Unit) {
+    val first = if (auto) range.first - 1 else range.first
+    val span = (range.last - first).toFloat()
+    var target by remember(current, range) { mutableIntStateOf(if (auto && current == 0) first else current.coerceIn(range)) }
+    val value = if (auto && target == first) uiStr(R.string.l_neuralscale_auto_target) else "$target °C"
+    StepSlider(title, (target - first) / span, value, step = 1f / span,
+        onChange = { target = first + (it * span).roundToInt() },
+        onCommit = { save(if (auto && target == first) 0 else target) })
+}
+
+@Composable
 private fun NeuralScaleRootCard(perf: com.winlator.cmod.session.PerfSession, opened: Int) {
     var config by remember(opened) { mutableStateOf(perf.neuralScaleConfig()) }
     var status by remember(opened) { mutableStateOf(perf.neuralScaleStatus()) }
@@ -717,16 +741,14 @@ private fun NeuralScaleRootCard(perf: com.winlator.cmod.session.PerfSession, ope
             SwitchRow(uiStr(R.string.l_neuralscale_unstick), checked = config.antiSticky) { update(antiSticky = it) }
             SwitchRow(uiStr(R.string.l_neuralscale_walt), checked = config.waltPrime) { update(walt = it) }
             SwitchRow(uiStr(R.string.l_neuralscale_bypass), checked = config.bypassCharging) { update(bypass = it) }
-            Label(uiStr(R.string.l_neuralscale_cpu_target))
-            val cpuTargets = listOf(0) + (RootThermalManager.MIN_MANUAL_CPU_TARGET_C..
-                RootThermalManager.CPU_TARGET_SLIDER_MAX_C)
-            Chips(cpuTargets.map { it to if (it == 0) uiStr(R.string.l_neuralscale_auto_target) else "$it °C" },
-                RootThermalManager.effectiveManualCpuTarget(config.manualCpuTargetC)) { update(cpuTarget = it) }
-            Label(uiStr(R.string.l_neuralscale_battery_target))
-            val batteryTargets = listOf(0) + (RootThermalManager.BATT_TARGET_SLIDER_MIN_C..
-                RootThermalManager.BATT_TARGET_SLIDER_MAX_C)
-            Chips(batteryTargets.map { it to if (it == 0) uiStr(R.string.l_neuralscale_auto_target) else "$it °C" },
-                RootThermalManager.effectiveManualBattTarget(config.manualBattTargetC)) { update(batteryTarget = it) }
+            TemperatureSlider(uiStr(R.string.l_neuralscale_cpu_target),
+                RootThermalManager.effectiveManualCpuTarget(config.manualCpuTargetC),
+                RootThermalManager.MIN_MANUAL_CPU_TARGET_C..RootThermalManager.CPU_TARGET_SLIDER_MAX_C,
+                auto = true) { update(cpuTarget = it) }
+            TemperatureSlider(uiStr(R.string.l_neuralscale_battery_target),
+                RootThermalManager.effectiveManualBattTarget(config.manualBattTargetC),
+                RootThermalManager.BATT_TARGET_SLIDER_MIN_C..RootThermalManager.BATT_TARGET_SLIDER_MAX_C,
+                auto = true) { update(batteryTarget = it) }
             status?.let { sample ->
                 Text(sample.stateLabel, style = MaterialTheme.typography.bodySmall)
                 if (sample.active) {

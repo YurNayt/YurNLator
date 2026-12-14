@@ -208,6 +208,12 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                         visible = it
                         activity?.setContainersTabsVisible(it)
                     }
+                    GroupDivider()
+                    var benchmark by remember(activity) { mutableStateOf(activity?.isBenchmarkTabVisible() ?: false) }
+                    ToggleRow(uiStr(R.string.l_show_benchmark_tab), benchmark) {
+                        benchmark = it
+                        activity?.setBenchmarkTabVisible(it)
+                    }
                 }
             }
             item("open-containers") {
@@ -346,19 +352,9 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     NavigationRow(Icons.Outlined.Download, uiStr(R.string.l_set_save_gpu_drivers_to_storage),
                         uiStr(R.string.l_set_every_driver_author_s_builds_as, DeveloperOptions.FOLDER)) { showDriverSaver = true }
                 }
-                item("dev-bundles") {
-                    var on by remember { mutableStateOf(PreferenceManager.getDefaultSharedPreferences(context).getBoolean("yurn_bundle_finder", false)) }
-                    NavigationRow(Icons.Outlined.Speed, uiStr(if (on) R.string.l_set_benchmark_on else R.string.l_set_benchmark_off),
-                        uiStr(R.string.l_set_finds_the_best_gpu_driver_dxvk)) {
-                        on = !on
-                        DeveloperOptions.setBundleFinder(context, on)
-                        activity?.updateBenchTab()
-                    }
-                }
                 item("dev-off") {
                     NavigationRow(Icons.Outlined.Info, uiStr(R.string.l_set_hide_developer_options), null) {
                         DeveloperOptions.setEnabled(context, false); devOptions = false; versionTaps = 0
-                        activity?.updateBenchTab()
                     }
                 }
             }
@@ -367,7 +363,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("update") { AppUpdatePreferenceCard() }
             item("about") {
                 NavigationRow(Icons.Outlined.Info, uiStr(R.string.l_set_about_2), null) {
-                    activity?.showAboutDialog { devOptions = DeveloperOptions.enabled(context); activity?.updateBenchTab() }
+                    activity?.showAboutDialog { devOptions = DeveloperOptions.enabled(context) }
                 }
             }
         }

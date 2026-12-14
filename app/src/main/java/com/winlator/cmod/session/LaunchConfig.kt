@@ -38,6 +38,7 @@ data class LaunchConfig(
     val syncCpuTopology: Boolean,
     val box64Preset: String,
     val fexcorePreset: String,
+    val cross86Preset: String,
     val winComponents: String,
     val startupSelection: String,
     /** Container env vars, then the shortcut's on top ("A=1 B=2" form). */
@@ -123,6 +124,7 @@ data class LaunchConfig(
                     ?.equals("1") ?: container.isSyncCpuTopology(),
                 box64Preset = s("box64Preset", container.getBox64Preset()),
                 fexcorePreset = s("fexcorePreset", container.getFEXCorePreset()),
+                cross86Preset = s("cross86Preset", container.cross86Preset),
                 winComponents = s("wincomponents", container.getWinComponents()),
                 startupSelection = s("startupSelection", container.getStartupSelection().toString()),
                 envVars = listOfNotNull(container.getEnvVars(), own("envVars")),

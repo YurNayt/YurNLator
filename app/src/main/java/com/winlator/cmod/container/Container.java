@@ -67,6 +67,7 @@ public class Container {
     private String desktopTheme = WineThemeManager.DEFAULT_DESKTOP_THEME;
     private String fexcoreVersion;
     private String fexcorePreset = FEXCorePreset.INTERMEDIATE;
+    private String cross86Preset = "default";
     private String box64Preset = Box64Preset.COMPATIBILITY;
     private File rootDir;
     private JSONObject extraData;
@@ -320,6 +321,10 @@ public class Container {
         return this.fexcoreVersion;
     }
 
+    public String getCross86Preset() { return cross86Preset; }
+
+    public void setCross86Preset(String preset) { cross86Preset = preset; }
+
     public void setFEXCorePreset(String preset) {
         this.fexcorePreset = preset;
     }
@@ -499,6 +504,7 @@ public class Container {
             data.put("startupSelection", startupSelection);
             data.put("box64Version", box64Version);
             data.put("fexcorePreset", fexcorePreset);
+            data.put("cross86Preset", cross86Preset);
             data.put("fexcoreVersion", fexcoreVersion);
             data.put("box64Preset", box64Preset);
             data.put("desktopTheme", desktopTheme);
@@ -604,6 +610,9 @@ public class Container {
                     break;
                 case "fexcoreVersion":
                     setFEXCoreVersion(data.getString(key));
+                    break;
+                case "cross86Preset":
+                    setCross86Preset(data.getString(key));
                     break;
                 case "fexcorePreset":
                     setFEXCorePreset(data.getString(key));

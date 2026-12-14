@@ -86,6 +86,7 @@ import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.box64.Box64PresetManager
 import com.winlator.cmod.fexcore.FEXCorePresetManager
 import com.winlator.cmod.core.Cross86Runtime
+import com.winlator.cmod.core.Cross86Presets
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.ui.settings.SettingPresetChoice
 import com.winlator.cmod.ui.settings.PresetKind
@@ -234,6 +235,8 @@ private fun BenchScreen(
     val emus = remember { mutableStateListOf<Pair<String, String>>() }
     val vkd3ds = remember { mutableStateListOf<String>() }
     var fexPreset by remember(container?.id) { mutableStateOf("") }
+    var crossPreset by remember(container?.id) { mutableStateOf("") }
+    val crossName = Cross86Presets.builtins[crossPreset] ?: crossPreset
     var boxPreset by remember(container?.id) { mutableStateOf("") }
     var testOptionsOpen by remember { mutableStateOf(false) }
     var driversOpen by remember { mutableStateOf(false) }
@@ -538,10 +541,19 @@ private fun BenchScreen(
                     }
                 }
             }
-            if (emus.any { it.first == "FEXCore" || it.first == "Box64" }) item {
+            if (emus.isNotEmpty()) item {
                 CollapsibleSection(uiStr(R.string.l_bench_translator_presets),
-                    listOfNotNull(fexPresets[fexPreset]?.let { "FEX: $it" }, boxPresets[boxPreset]?.let { "Box64: $it" }).joinToString(" · ").ifBlank { uiStr(R.string.l_bench_from_container) },
+                    listOfNotNull(crossName.takeIf { it.isNotBlank() }?.let { "Cross86: $it" }, fexPresets[fexPreset]?.let { "FEX: $it" }, boxPresets[boxPreset]?.let { "Box64: $it" }).joinToString(" · ").ifBlank { uiStr(R.string.l_bench_from_container) },
                     presetsOpen, onToggle = { presetsOpen = !presetsOpen }) {
+                    if (emus.any { it.first == Cross86Runtime.EMULATOR }) {
+                        SettingPresetChoice(uiStr(R.string.l_cross86_preset), PresetKind.CROSS86,
+                            crossPreset.ifBlank { container?.cross86Preset ?: Cross86Presets.DEFAULT },
+                            "benchmark-cross86", crossRevision = emus.firstOrNull {
+                                it.first == Cross86Runtime.EMULATOR && it.second == "c250de87"
+                            }?.second) { crossPreset = it }
+                        SelectionFilterChip(selected = crossPreset.isBlank(), onClick = { crossPreset = "" },
+                            label = { Text(uiStr(R.string.l_bench_container_preset)) })
+                    }
                     if (emus.any { it.first == "FEXCore" }) {
                         SettingPresetChoice(uiStr(R.string.l_bench_fex_preset), PresetKind.FEXCORE,
                             fexPreset.ifBlank { container?.getFEXCorePreset().orEmpty().ifBlank { FEXCorePreset.INTERMEDIATE } },
@@ -598,14 +610,17 @@ private fun BenchScreen(
                 val configured = base.map { combo ->
                     val fex = fexPreset.takeIf { arm64 && combo.emulator == "FEXCore" }.orEmpty()
                     val box = boxPreset.takeIf { combo.emulator == "Box64" }.orEmpty()
+                    val cross = if (combo.emulator == Cross86Runtime.EMULATOR)
+                        crossPreset.ifBlank { container?.cross86Preset ?: Cross86Presets.DEFAULT } else ""
                     val presetLabel = listOfNotNull(
+                        cross.takeIf { it.isNotEmpty() }?.let { "Cross86 ${Cross86Presets.builtins[it] ?: it}" },
                         fexPresets[fex]?.let { "FEX $it" },
                         boxPresets[box]?.let { (if (arm64) "WOWBox64 " else "Box64 ") + it },
                     ).joinToString(" · ")
                     combo.copy(
                         sceneRepeats = if (testMode != "yurnbench") 0 else 1,
                         sceneVersion = if (testMode != "yurnbench") 0 else Combo.SCENE_VERSION,
-                        fexPreset = fex, boxPreset = box, presetLabel = presetLabel,
+                        fexPreset = fex, boxPreset = box, crossPreset = cross, presetLabel = presetLabel,
                     )
                 }
                 val withWrappers = ws.flatMap { w ->

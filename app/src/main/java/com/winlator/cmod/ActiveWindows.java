@@ -13,6 +13,12 @@ import com.winlator.cmod.xserver.XServer;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import com.winlator.cmod.winhandler.ProcessInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -38,13 +44,20 @@ final class ActiveWindows {
 
     private static void collect(XServer server, Window parent, List<QmWindow> result) {
         for (Window w : parent.getChildren()) {
-            if (!w.attributes.isMapped()) continue;
-            String title = w.getName();
+            if (!w.attributes.isMapped()) {
+                collect(server, w, result);
+                continue;
+            }
+            Property netName = w.getProperty(Atom.getId("_NET_WM_NAME"));
+            String title = netName == null ? "" : netName.toString();
+            if (title.isEmpty()) title = w.getName();
             String exe = w.getClassName();
             String cls = exe.toLowerCase(Locale.ROOT);
             boolean shell = cls.contains("progman") || cls.contains("shell_traywnd")
                     || cls.equals("explorer.exe") || title.equalsIgnoreCase("Default - Wine desktop");
-            if (shell || (title.isEmpty() && exe.isEmpty()) || w.attributes.isOverrideRedirect()
+            // Wine also maps real fullscreen game windows with override_redirect.
+            if (shell || (title.isEmpty() && exe.isEmpty())
+                    || (w.attributes.isOverrideRedirect() && title.isEmpty() && handle(w) == 0 && !cls.endsWith(".exe"))
                     || w.getWidth() <= 1 || w.getHeight() <= 1 || !w.isInputOutput()) {
                 collect(server, w, result);
                 continue;
@@ -57,6 +70,56 @@ final class ActiveWindows {
             }
             result.add(new QmWindow(title, exe, handle(w), icon, preview(w.getContent())));
         }
+    }
+
+    /** Wine can keep its own list even when the display exposes only a desktop surface. */
+    static List<QmWindow> wine(XServerDisplayActivity activity, List<ProcessInfo> processes) {
+        if (activity.winHandler == null || activity.isPaused || activity.container == null) return null;
+        File dir = new File(activity.container.getRootDir(), ".wine/drive_c/windows/temp");
+        if (!dir.isDirectory() && !dir.mkdirs()) return null;
+        String base = "yw" + java.util.UUID.randomUUID().toString().substring(0, 12);
+        File exe = new File(dir, base + ".exe"), output = new File(dir, base + ".win");
+        try {
+            try (InputStream input = activity.getAssets().open("yurnwindows.exe")) {
+                Files.copy(input, exe.toPath());
+            }
+            activity.winHandler.exec("C:\\windows\\temp\\" + exe.getName());
+            for (int i = 0; i < 50; i++) {
+                Thread.sleep(60);
+                long size = output.length();
+                if (size < 4 || size > 1024 * 1024) continue;
+                List<QmWindow> rows = decode(Files.readAllBytes(output.toPath()), processes);
+                if (rows != null) return rows;
+            }
+        } catch (IOException e) {
+            android.util.Log.w("ActiveWindows", "Wine window list unavailable", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            output.delete();
+            exe.delete();
+        }
+        return null;
+    }
+
+    /** A zero handle terminates a complete response. Never publish a partial file. */
+    static List<QmWindow> decode(byte[] bytes, List<ProcessInfo> processes) {
+        ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        List<QmWindow> rows = new ArrayList<>();
+        while (data.remaining() >= 4) {
+            long hwnd = Integer.toUnsignedLong(data.getInt());
+            if (hwnd == 0) return rows;
+            if (data.remaining() < 8) return null;
+            int pid = data.getInt(), length = data.getInt();
+            if (length <= 0 || length > 511 || data.remaining() < length * 2) return null;
+            String title = new String(bytes, data.position(), length * 2, StandardCharsets.UTF_16LE);
+            data.position(data.position() + length * 2);
+            String name = "";
+            for (ProcessInfo p : processes) if (p.pid == pid) { name = p.name; break; }
+            if (!title.equalsIgnoreCase("Program Manager") && !title.equalsIgnoreCase("Default - Wine desktop"))
+                rows.add(new QmWindow(title, name, hwnd, null, null));
+        }
+        return null;
     }
 
     private static long handle(Window window) {

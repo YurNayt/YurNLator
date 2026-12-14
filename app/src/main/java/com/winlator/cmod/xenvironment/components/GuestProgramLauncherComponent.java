@@ -61,6 +61,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String surfaceFormat = "rgba8";
     private String box64Preset = Box64Preset.COMPATIBILITY;
     private String fexcorePreset = FEXCorePreset.INTERMEDIATE;
+    private String cross86Preset = "default";
     private Callback<Integer> terminationCallback;
     private static final Object lock = new Object();
     private static Cross86Runtime activeCross86Runtime;
@@ -279,7 +280,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         synchronized (lock) {
             String configured = shortcut == null ? container.getEmulator()
                     : shortcut.getExtra("emulator", container.getEmulator());
-            String emulator = Cross86Runtime.effectiveEmulator(configured, wineInfo.identifier());
+            String emulator = Cross86Runtime.launchEmulator(configured,
+                    shortcut == null ? container.getWineVersion() : shortcut.getWineVersion(), wineInfo);
             boolean useCross86 = wineInfo.isArm64EC() && Cross86Runtime.selected(emulator);
             try {
                 if (activeCross86Runtime != null) restoreActiveCross86();
@@ -453,6 +455,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     }
 
     public void setFEXCorePreset (String fexcorePreset) { this.fexcorePreset = fexcorePreset; }
+    public void setCross86Preset(String preset) { cross86Preset = preset; }
 
     /**
      * Wayland (Bannerlator's fix): when the prefix is stale (new container, layer changed) Wine
@@ -529,7 +532,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         EnvVars execEnvVars = new EnvVars();
 
         addBox64EnvVars(execEnvVars, enableBox64Logs);
-        if (!Cross86Runtime.selected(emulator))
+        if (Cross86Runtime.selected(emulator))
+            execEnvVars.putAll(com.winlator.cmod.core.Cross86Presets.environment(context, cross86Preset, emulator));
+        else
             execEnvVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
 
         String renderer = GPUInformation.getRenderer(null, null);

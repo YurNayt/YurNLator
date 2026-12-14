@@ -68,6 +68,7 @@ data class Combo(
     val boxPreset: String = "",
     val presetLabel: String = "",
     val sceneVersion: Int = 0,
+    val crossPreset: String = "",
 ) {
     val dx12: Boolean get() = api == API12
     /** DXVK for DX11 runs, VKD3D for DX12 runs: the translation layer the run compares. */
@@ -82,12 +83,13 @@ data class Combo(
         (if (wrapper.isNotEmpty()) "|w=$wrapper" else "") + (if (freq.isNotEmpty()) "|f=$freq" else "") +
         (if (sceneVersion > 0) "|scene=$sceneVersion" else if (sceneRepeats > 0) "|reps=$sceneRepeats" else "") +
         (if (fexPreset.isNotEmpty()) "|fex=$fexPreset" else "") +
+        (if (crossPreset.isNotEmpty()) "|cross=$crossPreset" else "") +
         (if (boxPreset.isNotEmpty()) "|box=$boxPreset" else "")
 
     fun toJson(): JSONObject = JSONObject().put("driver", driverId).put("driverLabel", driverLabel).put("dxvk", dxvk)
         .put("emulator", emulator).put("emulatorVersion", emulatorVersion).put("api", api).put("vkd3d", vkd3d)
         .put("wrapper", wrapper).put("wrapperLabel", wrapperLabel).put("freq", freq).put("freqLabel", freqLabel)
-        .put("sceneRepeats", sceneRepeats).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("presetLabel", presetLabel).put("sceneVersion", sceneVersion)
+        .put("sceneRepeats", sceneRepeats).put("crossPreset", crossPreset).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("presetLabel", presetLabel).put("sceneVersion", sceneVersion)
 
     companion object {
         const val SCENE_VERSION = 10
@@ -98,7 +100,7 @@ data class Combo(
             o.optString("emulator"), o.optString("emulatorVersion"), o.optString("api").ifEmpty { API11 }, o.optString("vkd3d"),
             o.optString("wrapper"), o.optString("wrapperLabel"), o.optString("freq"), o.optString("freqLabel"),
             o.optInt("sceneRepeats").takeIf { it in 1..24 } ?: 0, o.optString("fexPreset"),
-            o.optString("boxPreset"), o.optString("presetLabel"), o.optInt("sceneVersion"))
+            o.optString("boxPreset"), o.optString("presetLabel"), o.optInt("sceneVersion"), o.optString("crossPreset"))
     }
 }
 
@@ -384,12 +386,13 @@ data class Conflict(
     val reason: String, val date: Long, val api: String = Combo.API11, val vkd3d: String = "",
     val sceneRepeats: Int = 0, val fexPreset: String = "", val boxPreset: String = "", val sceneVersion: Int = 0,
     val gpuDeviceError: Boolean = false, val source: String = "", val wrapper: String = "",
+    val crossPreset: String = "",
 ) {
     fun matches(proton: String, c: Combo): Boolean = !gpuDeviceError && this.proton == proton && api == c.api && sceneVersion == c.sceneVersion &&
         (driver.isEmpty() || driver == c.driverId) &&
         (if (c.dx12) vkd3d.isEmpty() || vkd3d == c.vkd3d else dxvk.isEmpty() || dxvk == c.dxvk) &&
         (emulator.isEmpty() || (emulator == c.emulator && emulatorVersion == c.emulatorVersion &&
-            sceneRepeats == c.sceneRepeats && fexPreset == c.fexPreset && boxPreset == c.boxPreset))
+            sceneRepeats == c.sceneRepeats && fexPreset == c.fexPreset && boxPreset == c.boxPreset && crossPreset == c.crossPreset))
 
     val label: String get() = listOfNotNull(
         source.takeIf { it.isNotBlank() },
@@ -403,7 +406,7 @@ data class Conflict(
     fun toJson(): JSONObject = JSONObject().put("proton", proton).put("driver", driver).put("dxvk", dxvk)
         .put("emulator", emulator).put("emulatorVersion", emulatorVersion).put("reason", reason).put("date", date)
         .put("api", api).put("vkd3d", vkd3d)
-        .put("sceneRepeats", sceneRepeats).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("sceneVersion", sceneVersion)
+        .put("sceneRepeats", sceneRepeats).put("crossPreset", crossPreset).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("sceneVersion", sceneVersion)
         .put("gpuDeviceError", gpuDeviceError).put("source", source).put("wrapper", wrapper)
 
     companion object {
@@ -411,7 +414,7 @@ data class Conflict(
             o.optString("emulator"), o.optString("emulatorVersion"), o.optString("reason"), o.optLong("date"),
             o.optString("api").ifEmpty { Combo.API11 }, o.optString("vkd3d"),
             o.optInt("sceneRepeats"), o.optString("fexPreset"), o.optString("boxPreset"), o.optInt("sceneVersion"),
-            o.optBoolean("gpuDeviceError"), o.optString("source"), o.optString("wrapper"))
+            o.optBoolean("gpuDeviceError"), o.optString("source"), o.optString("wrapper"), o.optString("crossPreset"))
     }
 }
 
@@ -501,7 +504,7 @@ object Bench {
         val conflict = if (pair) Conflict(proton, c.driverId, dxvk, "", "", run.detail, now, c.api, c.vkd3d, sceneVersion = c.sceneVersion)
         else Conflict(proton, c.driverId, dxvk, c.emulator, c.emulatorVersion,
             "${run.status}${run.phase.takeIf { it.isNotBlank() }?.let { " in $it" } ?: ""}: ${run.detail}", now, c.api, c.vkd3d,
-            c.sceneRepeats, c.fexPreset, c.boxPreset, c.sceneVersion)
+            c.sceneRepeats, c.fexPreset, c.boxPreset, c.sceneVersion, crossPreset = c.crossPreset)
         val list = conflicts(context)
         if (list.none { it.matches(proton, c) && it.emulator.isEmpty() == conflict.emulator.isEmpty() }) saveConflicts(context, list + conflict)
     }
@@ -588,6 +591,7 @@ object Bench {
         )
         putEmulator(extras, combo)
         if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
+        if (combo.crossPreset.isNotEmpty()) extras["cross86Preset"] = combo.crossPreset
         if (combo.boxPreset.isNotEmpty()) extras["box64Preset"] = combo.boxPreset
         putFreq(extras, combo)
         extras.putAll(logs.shortcutExtras())
@@ -648,6 +652,7 @@ object Bench {
         // The live Bannerlator cube is a normal app session; keep the benchmark HUD for games only.
         extras["hudMode"] = if (game.isAio) "0" else "2"
         if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
+        if (combo.crossPreset.isNotEmpty()) extras["cross86Preset"] = combo.crossPreset
         if (combo.boxPreset.isNotEmpty()) extras["box64Preset"] = combo.boxPreset
         putFreq(extras, combo)
         extras.putAll(logs.shortcutExtras())
@@ -748,6 +753,7 @@ object Bench {
         }
         if (combo.fexPreset.isNotEmpty()) set("fexcorePreset", combo.fexPreset)
         if (combo.boxPreset.isNotEmpty()) set("box64Preset", combo.boxPreset)
+        if (combo.crossPreset.isNotEmpty()) set("cross86Preset", combo.crossPreset)
         set("emulator", combo.emulatorSelection())
         when (combo.emulator) {
             "FEXCore" -> set("fexcoreVersion", combo.emulatorVersion)
@@ -1097,6 +1103,7 @@ object Bench {
         })
         if (combo.fexPreset.isNotEmpty()) c.setFEXCorePreset(combo.fexPreset)
         if (combo.boxPreset.isNotEmpty()) c.setBox64Preset(combo.boxPreset)
+        if (combo.crossPreset.isNotEmpty()) c.cross86Preset = combo.crossPreset
         c.setEmulator(combo.emulatorSelection())
         when (combo.emulator) {
             "FEXCore" -> c.setFEXCoreVersion(combo.emulatorVersion)

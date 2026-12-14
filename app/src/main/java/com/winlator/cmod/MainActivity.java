@@ -169,7 +169,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
 
         bottomNavigation = findViewById(R.id.BottomNavigation);
-        com.winlator.cmod.ui.LandscapeNavRail.setBenchVisible(com.winlator.cmod.ui.settings.DeveloperOptions.bundleFinder(this));
+        com.winlator.cmod.ui.LandscapeNavRail.setBenchVisible(isBenchmarkTabVisible());
         getSupportFragmentManager().addOnBackStackChangedListener(this::updateNavRail);
         updateNavRail();
         bottomNavigation.setOnItemSelectedListener(item -> {
@@ -499,11 +499,20 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         com.winlator.cmod.ui.LandscapeNavRail.setContainersVisible(visible);
     }
 
-    public void updateBenchTab() {
+    public boolean isBenchmarkTabVisible() {
+        return sharedPreferences.getBoolean("yurn_bundle_finder", false);
+    }
+
+    public void setBenchmarkTabVisible(boolean visible) {
+        sharedPreferences.edit().putBoolean("yurn_bundle_finder", visible).apply();
+        updateBenchTab();
+    }
+
+    private void updateBenchTab() {
         if (bottomNavigation == null) return;
         MenuItem item = bottomNavigation.getMenu().findItem(R.id.bottom_nav_bench);
-        if (item != null) item.setVisible(com.winlator.cmod.ui.settings.DeveloperOptions.bundleFinder(this));
-        com.winlator.cmod.ui.LandscapeNavRail.setBenchVisible(com.winlator.cmod.ui.settings.DeveloperOptions.bundleFinder(this));
+        if (item != null) item.setVisible(isBenchmarkTabVisible());
+        com.winlator.cmod.ui.LandscapeNavRail.setBenchVisible(isBenchmarkTabVisible());
     }
 
     private boolean navRailInstalled;

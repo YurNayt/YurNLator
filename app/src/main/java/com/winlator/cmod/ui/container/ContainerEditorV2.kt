@@ -288,6 +288,8 @@ private class ContainerEditorStateV2(
     var fexVersion by mutableStateOf(source?.fexCoreVersion ?: DefaultVersion.FEXCORE)
     var boxVersion by mutableStateOf(source?.box64Version ?: DefaultVersion.BOX64)
     var fexPreset by mutableStateOf(source?.fexCorePreset ?: FEXCorePreset.INTERMEDIATE)
+    var crossPreset by mutableStateOf(source?.cross86Preset ?: "default")
+    val crossScope = "container-${editing?.id ?: java.util.UUID.randomUUID()}"
     var boxPreset by mutableStateOf(source?.box64Preset ?: Box64Preset.COMPATIBILITY)
 
     var exclusive by mutableStateOf(source?.isExclusiveXInput ?: true)
@@ -389,7 +391,7 @@ private class ContainerEditorStateV2(
         fullscreen, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp, rootScheduler, upscalerPower, upscalerNpuSync,
         renderer, rendererPresentMode, rendererDriver, rendererDriverFollowsVulkan, filterMode, upscalerMode, upscalerBackend, upscalerSharpness, useDisplayX, surfaceFormat, trueDisplayX, displayBackend,
         displayXPerformanceMode, displayXPresentAtRefreshRate, graphicsDriver, graphicsConfig,
-        wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, boxPreset, exclusive, xinput, dinput, padApi, runAsAdmin,
+        wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, crossPreset, boxPreset, exclusive, xinput, dinput, padApi, runAsAdmin,
         syncCpu, forceSsbs, mangoPreload, startup, openGlDefaultInitialized, autoMesaGlVersionOverride, envVars,
         cpu64.joinToString(), cpu32.joinToString(), components.entries.sortedBy { it.key }.joinToString()
     ).joinToString("|")
@@ -627,6 +629,7 @@ internal fun ContainerEditorV2(
         container.setBox64Preset(state.boxPreset)
         container.setFEXCoreVersion(state.fexVersion)
         container.setFEXCorePreset(state.fexPreset)
+        container.cross86Preset = state.crossPreset
         container.setDesktopTheme(containerDesktopThemeValueV2(state.desktopTheme, state.desktopBackground, state.wallpaperStamp))
         container.setMidiSoundFont(state.soundFont)
         container.setLC_ALL(state.locale)
@@ -690,6 +693,7 @@ internal fun ContainerEditorV2(
         put("box64Preset", state.boxPreset)
         put("fexcoreVersion", state.fexVersion)
         put("fexcorePreset", state.fexPreset)
+        put("cross86Preset", state.crossPreset)
         put("desktopTheme", containerDesktopThemeValueV2(state.desktopTheme, state.desktopBackground, state.wallpaperStamp))
         put("wineVersion", state.runtime)
         put("midiSoundFont", state.soundFont)
@@ -1279,7 +1283,11 @@ private fun ContainerCategoryV2(
                 if (arm64) {
                     SettingArm64Translator(s.runtime, translator) { s.emulator = it }
                 }
-                if (arm64 && !Cross86Runtime.selected(translator)) {
+                if (arm64 && Cross86Runtime.selected(translator)) {
+                    SettingsDivider()
+                    SettingPresetChoice(uiStr(R.string.l_cross86_preset), PresetKind.CROSS86, s.crossPreset,
+                        s.crossScope, crossRevision = Cross86Runtime.revision(translator)) { s.crossPreset = it }
+                } else if (arm64) {
                     catalog?.let { c ->
                         SettingsDivider()
                         SettingInstallChoice("FEXCore Version", s.fexVersion, c.fex, installing, "FEXCore", { v ->

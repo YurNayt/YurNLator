@@ -97,6 +97,7 @@ public final class GuestLaunch {
         launcher.setBindingPaths(bindingPaths.toArray(new String[0]));
         launcher.setBox64Preset(lc.getBox64Preset());
         launcher.setFEXCorePreset(lc.getFexcorePreset());
+        launcher.setCross86Preset(lc.getCross86Preset());
         launcher.setWaylandRuntimeDir(wayland ? WaylandSession.runtimeDir(context).getPath() : null);
         return launcher;
     }
@@ -106,10 +107,12 @@ public final class GuestLaunch {
                                        WineInfo wineInfo, LaunchConfig lc) {
         if (wineInfo == null || !wineInfo.isArm64EC())
             return "emulator: Box64 (whole Wine), preset " + lc.getBox64Preset();
-        String emulator = com.winlator.cmod.core.Cross86Runtime.effectiveEmulator(lc.getEmulator(), wineInfo.identifier());
+        String emulator = com.winlator.cmod.core.Cross86Runtime.launchEmulator(lc.getEmulator(),
+                    shortcut == null ? container.getWineVersion() : shortcut.getWineVersion(), wineInfo);
         if (com.winlator.cmod.core.Cross86Runtime.selected(emulator))
             return "x86 emulator: Cross86 " + com.winlator.cmod.core.Cross86Runtime.revision(emulator)
-                    + " (experimental, 64-bit ARM64EC and 32-bit WoW64)";
+                    + " (experimental, 64-bit ARM64EC and 32-bit WoW64), preset " + lc.getCross86Preset()
+                    + " (" + com.winlator.cmod.core.Cross86Presets.environment(context, lc.getCross86Preset(), emulator) + ")";
         if ("fexcore".equalsIgnoreCase(emulator)) {
             String ver = shortcut != null ? shortcut.getExtra("fexcoreVersion", container.getFEXCoreVersion()) : container.getFEXCoreVersion();
             EnvVars preset = com.winlator.cmod.fexcore.FEXCorePresetManager.getEnvVars(context, lc.getFexcorePreset());

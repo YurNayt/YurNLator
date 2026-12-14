@@ -65,6 +65,7 @@ import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.fexcore.FEXCorePreset
 import com.winlator.cmod.fexcore.FEXCorePresetManager
+import com.winlator.cmod.core.Cross86Presets
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import com.winlator.cmod.ui.components.selectionTileBorder
 import org.json.JSONArray
@@ -73,11 +74,12 @@ import java.util.Locale
 /** Name prefix of the per-container / per-game Custom presets. */
 private const val CUSTOM_PREFIX = "Custom · "
 
-private fun displayName(p: PresetInfo, slotName: String) = if (p.name == slotName) uiStr(R.string.l_qm_custom) else p.name
+private fun displayName(p: PresetInfo, slotName: String) = if (p.name == slotName || p.name.startsWith(CUSTOM_PREFIX)) uiStr(R.string.l_qm_custom) else p.name
 
-/** Which emulator's presets: FEXCore, or Box64 (also used for WOWBox64). */
+/** Box64 and WOWBox64 share their profiles. */
 enum class PresetKind(val prefix: String, val defaultId: String) {
     FEXCORE("fexcore", FEXCorePreset.INTERMEDIATE),
+    CROSS86(Cross86Presets.PREFIX, Cross86Presets.DEFAULT),
     BOX64("box64", Box64Preset.COMPATIBILITY)
 }
 
@@ -95,29 +97,32 @@ private data class PresetVar(
 /** Read / write presets of one kind through the existing managers. */
 private class PresetStore(val context: Context, val kind: PresetKind) {
     fun list(): List<PresetInfo> = when (kind) {
+        PresetKind.CROSS86 -> Cross86Presets.builtins.map { PresetInfo(it.key, it.value, false) } +
+            Box64PresetManager.getPresets(kind.prefix, context).filter { it.isCustom }.map { PresetInfo(it.id, it.name, true) }
         PresetKind.FEXCORE -> FEXCorePresetManager.getPresets(context).map { PresetInfo(it.id, it.name, it.id.startsWith(FEXCorePreset.CUSTOM)) }
         PresetKind.BOX64 -> Box64PresetManager.getPresets(kind.prefix, context).map { PresetInfo(it.id, it.name, it.isCustom) }
     }
 
     fun values(id: String): EnvVars = when (kind) {
+        PresetKind.CROSS86 -> Cross86Presets.values(context, id)
         PresetKind.FEXCORE -> FEXCorePresetManager.getEnvVars(context, id)
         PresetKind.BOX64 -> Box64PresetManager.getEnvVars(kind.prefix, context, id)
     }
 
     fun nextId(): String = when (kind) {
         PresetKind.FEXCORE -> FEXCorePreset.CUSTOM + "-" + FEXCorePresetManager.getNextPresetId(context)
-        PresetKind.BOX64 -> Box64Preset.CUSTOM + "-" + Box64PresetManager.getNextPresetId(context, kind.prefix)
+        PresetKind.CROSS86, PresetKind.BOX64 -> Box64Preset.CUSTOM + "-" + Box64PresetManager.getNextPresetId(context, kind.prefix)
     }
 
     /** id = null creates a new custom preset (its id is [nextId] taken just before). */
     fun save(id: String?, name: String, env: EnvVars) = when (kind) {
         PresetKind.FEXCORE -> FEXCorePresetManager.editPreset(context, id, name, env)
-        PresetKind.BOX64 -> Box64PresetManager.editPreset(kind.prefix, context, id, name, env)
+        PresetKind.CROSS86, PresetKind.BOX64 -> Box64PresetManager.editPreset(kind.prefix, context, id, name, env)
     }
 
     fun remove(id: String) = when (kind) {
         PresetKind.FEXCORE -> FEXCorePresetManager.removePreset(context, id)
-        PresetKind.BOX64 -> Box64PresetManager.removePreset(kind.prefix, context, id)
+        PresetKind.CROSS86, PresetKind.BOX64 -> Box64PresetManager.removePreset(kind.prefix, context, id)
     }
 
     fun variables(): List<PresetVar> = runCatching {
@@ -128,6 +133,7 @@ private class PresetStore(val context: Context, val kind: PresetKind) {
             val arr = o.getJSONArray("values")
             val suffix = when (kind) {
                 PresetKind.FEXCORE -> name.replace("FEX_", "")
+                PresetKind.CROSS86 -> name.removePrefix("CROSS86_")
                 PresetKind.BOX64 -> name.replace("BOX64_", "")
             }.lowercase(Locale.ENGLISH)
             PresetVar(
@@ -157,6 +163,7 @@ fun SettingPresetChoice(
     scope: String,
     /** Keep the auto-generated per-scope edit copy usable, but out of the selectable preset list. */
     hideAutoScopedCustom: Boolean = false,
+    crossRevision: String? = null,
     onSelected: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -165,8 +172,8 @@ fun SettingPresetChoice(
     // "," and "|" separate stored presets, so they can't be part of the name.
     val slotName = remember(scope) { CUSTOM_PREFIX + scope.replace(Regex("[,|]+"), "") }
     // Other containers' / games' Custom presets are hidden here.
-    val presets = remember(revision, slotName) {
-        store.list().filter { !it.name.startsWith(CUSTOM_PREFIX) || it.name == slotName }
+    val presets = remember(kind, revision, slotName, selectedId) {
+        store.list().filter { !it.name.startsWith(CUSTOM_PREFIX) || it.name == slotName || (kind == PresetKind.CROSS86 && it.id == selectedId) }
     }
     val current = presets.firstOrNull { it.id == selectedId }
     var open by remember { mutableStateOf(false) }
@@ -199,6 +206,7 @@ fun SettingPresetChoice(
     if (open) {
         PresetSheet(label, store, presets, current?.id ?: kind.defaultId, slotName, revision,
             hideAutoScopedCustom,
+            crossRevision,
             onChanged = { revision++ },
             onSelected = onSelected,
             onDismiss = { open = false })
@@ -214,12 +222,13 @@ private fun PresetSheet(
     slotName: String,
     revision: Int,
     hideAutoScopedCustom: Boolean,
+    crossRevision: String?,
     onChanged: () -> Unit,
     onSelected: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val variables = remember { store.variables() }
+    val variables = remember(store) { store.variables() }
     val preset = presets.firstOrNull { it.id == selectedId } ?: presets.firstOrNull()
     // Values of the shown preset: all known variables, the preset's value or the default.
     val values = remember(preset?.id, revision) {
@@ -231,7 +240,9 @@ private fun PresetSheet(
     var confirmDelete by remember { mutableStateOf(false) }
     val selectablePresets = if (hideAutoScopedCustom) presets.filterNot { it.name == slotName } else presets
 
-    fun envOf(map: Map<String, String>) = EnvVars().apply { map.forEach { (k, v) -> put(k, v) } }
+    fun envOf(map: Map<String, String>) = EnvVars().apply {
+        map.forEach { (k, v) -> if (store.kind != PresetKind.CROSS86 || v != "Auto") put(k, v) }
+    }
 
     /**
      * Apply one change. Your presets (and Custom) save directly. A built-in preset is
@@ -241,7 +252,7 @@ private fun PresetSheet(
     fun change(varName: String, value: String) {
         val p = preset ?: return
         val updated = values + (varName to value)
-        if (p.custom) {
+        if (p.custom && (!p.name.startsWith(CUSTOM_PREFIX) || p.name == slotName)) {
             store.save(p.id, if (p.name == slotName) slotName else name.ifBlank { p.name }, envOf(updated))
         } else {
             val slot = presets.firstOrNull { it.name == slotName }
@@ -321,7 +332,7 @@ private fun PresetSheet(
                     modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
                 )
             }
-            if (preset?.custom == true && preset.name != slotName) {
+            if (preset?.custom == true && !preset.name.startsWith(CUSTOM_PREFIX)) {
                 item(key = "name") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
@@ -338,7 +349,9 @@ private fun PresetSheet(
                     }
                 }
             }
-            items(variables, key = { it.name }) { v ->
+            val visibleVariables = if (crossRevision == "c250de87") variables
+                else variables.filterNot { it.name == "CROSS86_USE_HARDWARE_APFLG" }
+            items(visibleVariables, key = { it.name }) { v ->
                 VariableCard(v, values[v.name] ?: v.default, onHelp = { help = v.help }) { change(v.name, it) }
             }
         }
@@ -378,7 +391,7 @@ private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChan
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    v.name.removePrefix("FEX_").removePrefix("BOX64_"),
+                    v.name.removePrefix("FEX_").removePrefix("BOX64_").removePrefix("CROSS86_"),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
@@ -423,7 +436,7 @@ private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChan
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                c,
+                                if (c == "Auto" && v.name.startsWith("CROSS86_")) uiStr(R.string.l_qm_auto) else c,
                                 Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 color = if (sel) scheme.onPrimary else scheme.onSurface,
                                 style = MaterialTheme.typography.labelLarge
