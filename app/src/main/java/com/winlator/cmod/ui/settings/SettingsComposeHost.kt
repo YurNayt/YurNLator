@@ -101,7 +101,6 @@ data class SettingsModel(
     val soundFonts: List<SettingChoice>,
     val winlatorPath: String,
     val shortcutPath: String,
-    val bigPicture: Boolean,
     val cursorSpeedPercent: Int,
     val cursorLock: Boolean,
     val xInput: Boolean,
@@ -275,11 +274,9 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("winlator-path") { NavigationRow(Icons.Outlined.Storage, uiStr(R.string.l_set_yurnlator_folder), model.winlatorPath, callbacks::onChooseWinlatorPath) }
             item("shortcut-path") { NavigationRow(Icons.Outlined.FolderOpen, uiStr(R.string.l_set_shortcut_export_path), model.shortcutPath, callbacks::onChooseShortcutPath) }
 
-            item("big-picture-title") { SectionTitle(uiStr(R.string.l_set_big_picture_mode)) }
-            item("big-picture") {
+            item("steamgriddb-title") { SectionTitle("SteamGridDB") }
+            item("steamgriddb") {
                 GroupCard {
-                    ToggleRow(uiStr(R.string.l_set_enable_big_picture_mode_on_app), model.bigPicture) { callbacks.onBooleanChanged("enable_big_picture_mode", it) }
-                    GroupDivider()
                     ToggleRow(uiStr(R.string.l_set_set_steamgrid_api_key_cover_art), model.customApiKeyEnabled) { callbacks.onBooleanChanged("enable_custom_api_key", it) }
                 }
             }

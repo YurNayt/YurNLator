@@ -246,8 +246,6 @@
     <string name="l_set_path_settings">Пути</string>
     <string name="l_set_yurnlator_folder">Папка YurNLator</string>
     <string name="l_set_shortcut_export_path">Папка экспорта ярлыков</string>
-    <string name="l_set_big_picture_mode">Режим Big Picture</string>
-    <string name="l_set_enable_big_picture_mode_on_app">Открывать Big Picture при запуске</string>
     <string name="l_set_set_steamgrid_api_key_cover_art">Свой ключ API SteamGrid (обложки)</string>
     <string name="l_set_steamgriddb_api_key">Ключ API SteamGridDB</string>
     <string name="l_set_capture_external_pointer">Захватывать внешний указатель</string>

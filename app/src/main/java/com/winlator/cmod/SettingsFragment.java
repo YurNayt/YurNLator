@@ -92,7 +92,6 @@ public class SettingsFragment extends Fragment {
     // Disable or enable Xinput Processing
     private CheckBox cbXinputToggle;
 
-    private CheckBox cbEnableBigPictureMode;
     private CheckBox cbEnableCustomApiKey;
     private EditText etCustomApiKey;
 
@@ -174,10 +173,6 @@ public class SettingsFragment extends Fragment {
             // Update the UI or activity theme if necessary
             updateTheme(isChecked);
         });
-
-        // Initialize Big Picture Mode Checkbox
-        cbEnableBigPictureMode = view.findViewById(R.id.CBEnableBigPictureMode);
-        cbEnableBigPictureMode.setChecked(preferences.getBoolean("enable_big_picture_mode", false));
 
         initCustomApiKeySettings(view);
 
@@ -381,8 +376,6 @@ public class SettingsFragment extends Fragment {
             }
             else if (preferences.contains("wine_debug_channels")) editor.remove("wine_debug_channels");
 
-            // Save Big Picture Mode setting
-            editor.putBoolean("enable_big_picture_mode", ((CheckBox) view.findViewById(R.id.CBEnableBigPictureMode)).isChecked());
             saveCustomApiKeySettings(editor);
 
             if (editor.commit()) {
@@ -454,7 +447,6 @@ public class SettingsFragment extends Fragment {
                 soundFontChoices,
                 winlatorPath,
                 shortcutPath,
-                preferences.getBoolean("enable_big_picture_mode", false),
                 Math.round(preferences.getFloat("cursor_speed", 1.0f) * 100.0f),
                 preferences.getBoolean("cursor_lock", true),
                 preferences.getBoolean("xinput_toggle", false),
@@ -738,9 +730,6 @@ public class SettingsFragment extends Fragment {
 
         TextView shortcutSettingsLabel = view.findViewById(R.id.TVShortcutSettings);
         applyFieldSetLabelStyle(shortcutSettingsLabel, isDarkMode);
-
-        TextView bigPictureModeLabel = view.findViewById(R.id.TVBigPictureMode);
-        applyFieldSetLabelStyle(bigPictureModeLabel, isDarkMode);
 
         TextView tvCustomApiKey = view.findViewById(R.id.TVCustomApiKey);
         applyFieldSetLabelStyle(tvCustomApiKey, isDarkMode);

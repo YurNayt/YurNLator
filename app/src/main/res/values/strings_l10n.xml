@@ -246,8 +246,6 @@
     <string name="l_set_path_settings">PATH SETTINGS</string>
     <string name="l_set_yurnlator_folder">YurNLator folder</string>
     <string name="l_set_shortcut_export_path">Shortcut Export Path</string>
-    <string name="l_set_big_picture_mode">BIG PICTURE MODE</string>
-    <string name="l_set_enable_big_picture_mode_on_app">Enable Big Picture Mode on App Launch</string>
     <string name="l_set_set_steamgrid_api_key_cover_art">Set SteamGrid API Key? (Cover Art)</string>
     <string name="l_set_steamgriddb_api_key">SteamGridDB API Key</string>
     <string name="l_set_capture_external_pointer">Capture External Pointer</string>
