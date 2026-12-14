@@ -240,6 +240,7 @@ private class ContainerEditorStateV2(
     )
     var rendererPresentMode by mutableStateOf(source?.rendererPresentMode ?: "fifo")
     /** "x11" / "wayland" (experimental, Bannerlator's compositor). */
+    var preload by mutableStateOf(source?.getExtra("preload", "off") ?: "off")
     var displayBackend by mutableStateOf(source?.getExtra("displayBackend", "x11")?.ifBlank { "x11" } ?: "x11")
     var rendererDriver by mutableStateOf(source?.rendererDriverId ?: "system")
     var filterMode by mutableIntStateOf(source?.rendererFilterMode ?: 0)
@@ -391,7 +392,7 @@ private class ContainerEditorStateV2(
     fun fingerprint(): String = listOf(
         name, screen, audio, oboeProfile, oboeApi, oboeAdaptive, oboeExclusive, hudMode, showFps, showCpu, showGpu, showBatt, showRam, showRenderer, showGpuName, showCpuTemp, showBatteryTemp, showChargeState, showCpuClock, showGpuTemp, showGpuClock, showLows, locale, soundFont,
         fullscreen, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp, rootScheduler, upscalerPower, upscalerNpuSync,
-        renderer, rendererPresentMode, rendererDriver, rendererDriverFollowsVulkan, filterMode, upscalerMode, upscalerBackend, upscalerSharpness, useDisplayX, surfaceFormat, trueDisplayX, displayBackend,
+        renderer, rendererPresentMode, rendererDriver, rendererDriverFollowsVulkan, filterMode, upscalerMode, upscalerBackend, upscalerSharpness, useDisplayX, surfaceFormat, trueDisplayX, displayBackend, preload,
         displayXPerformanceMode, displayXPresentAtRefreshRate, graphicsDriver, graphicsConfig,
         wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, crossPreset, boxPreset, exclusive, xinput, dinput, padApi, controlsProfile, runAsAdmin,
         syncCpu, forceSsbs, mangoPreload, startup, openGlDefaultInitialized, autoMesaGlVersionOverride, envVars,
@@ -609,6 +610,7 @@ internal fun ContainerEditorV2(
         container.setAudioDriver(state.audio)
         container.putExtra("oboeProfile", state.oboeProfile)
         container.putExtra("displayBackend", state.displayBackend)
+        container.putExtra("preload", state.preload)
         container.putExtra("oboeApi", state.oboeApi)
         container.putExtra("oboeAdaptive", if (state.oboeAdaptive) "1" else "0")
         container.putExtra("oboeExclusive", if (state.oboeExclusive) "1" else "0")
@@ -736,6 +738,7 @@ internal fun ContainerEditorV2(
             .put("displayXPresentAtRefreshRate", if (state.displayXPresentAtRefreshRate) "1" else "0")
             .put("oboeProfile", state.oboeProfile)
             .put("displayBackend", state.displayBackend)
+            .put("preload", state.preload)
             .put("oboeApi", state.oboeApi)
             .put("oboeAdaptive", if (state.oboeAdaptive) "1" else "0")
             .put("oboeExclusive", if (state.oboeExclusive) "1" else "0")
@@ -1141,6 +1144,10 @@ private fun ContainerCategoryV2(
         "Video" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
                 ResolutionSetting(s.screen) { s.screen = it }
+                SettingsDivider()
+                com.winlator.cmod.ui.settings.PreloadSetting(s.preload, false) {
+                    s.preload = it
+                }
                 SettingsDivider()
                 SettingMappedChoice("Display backend", s.displayBackend,
                     linkedMapOf("x11" to "X11", "xplus" to "X++", "wayland" to "Wayland (experimental)"), inline = true) { s.displayBackend = it }

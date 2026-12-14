@@ -461,12 +461,14 @@ public class WinlatorHUD extends View {
         com.winlator.cmod.widget.banner.BannerHud b = banner;
         if (b != null) b.tick();
         frameTimes.tick();
+        if (benchMeasuring) gameIntervals.frame(System.nanoTime());
         ticksSinceSnapshot++;
     }
 
     // ---- Benchmark of a game (bundle finder): the game's frames over a measuring window ----
     private final Object benchLock = new Object();
     private volatile boolean benchMeasuring;
+    private com.winlator.cmod.bench.GameIntervals gameIntervals;
     private double benchFrames;
     private long benchStartNs;
     /** Seconds of the measuring the game was rendering (loading screens and result screens left out). */
@@ -483,6 +485,7 @@ public class WinlatorHUD extends View {
             benchFrames = 0;
             benchActiveSecs = 0;
             benchStartNs = System.nanoTime();
+            gameIntervals = new com.winlator.cmod.bench.GameIntervals();
             benchMeasuring = true;
         }
     }
@@ -499,7 +502,8 @@ public class WinlatorHUD extends View {
             if (stop) benchMeasuring = false;
             com.winlator.cmod.widget.banner.FpsCounter.FrametimeLows l = frameTimes.getFrametimeLows();
             double avg = secs > 0 ? benchFrames / secs : 0;
-            return new double[]{avg, l.sampleCount >= 50 ? l.low1Fps : 0, l.sampleCount >= 500 ? l.low01Fps : 0, benchFrames, secs};
+            return gameIntervals.snapshot(avg, l.sampleCount >= 50 ? l.low1Fps : 0,
+                    l.sampleCount >= 500 ? l.low01Fps : 0, benchFrames, secs);
         }
     }
 

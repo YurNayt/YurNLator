@@ -731,6 +731,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public void onPause() {
+        if (inputControlsView != null) inputControlsView.cancelLayoutTouches();
         lifecycle.beforePause();
         super.onPause();
         lifecycle.afterPause();
@@ -915,6 +916,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         new File(imageFs.getRootDir(), "dev/input").mkdirs();
 
+        if (componentCommand == null && !isSyntheticBenchmark()) {
+            guestProgramLauncherComponent.setPreload(() -> com.winlator.cmod.session.ResourcePreload.run(
+                    this, container, shortcut, wineInfo.path, imageFs.getRootDir(), log));
+        }
         environment.startEnvironmentComponents();
         if (perf != null) perf.start();
 
@@ -984,6 +989,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 cursorLock ? (view, event) -> { handleCapturedPointer(event); return true; } : null);
         touchpadView = touchViews.touchpad;
         inputControlsView = touchViews.controls;
+        inputControlsView.configureLayouts(inputControlsManager, globalCursorSpeed, () -> {
+            if (winHandler != null) winHandler.sendGamepadState();
+        });
         if (launchConfig != null) inputControlsView.setPcInput(com.winlator.cmod.session.GamepadApi.PC.equals(launchConfig.getPadApi()));
         inputControlsView.setPcMouseSpeed(com.winlator.cmod.inputcontrols.PcInput.speed(container, shortcut));
 

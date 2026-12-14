@@ -101,7 +101,10 @@ public final class GameWatchdog {
                     .put("phase", "game").put("telemetry", telemetry.toJson())
                     .put("root", new JSONObject().put("enabled", rootMode).put("sources", telemetry.getSources()));
             if (r != null) o.put("game", new JSONObject().put("avg", r[0]).put("low1", r[1]).put("low01", r[2])
-                    .put("frames", (int) r[3]).put("measured", r[4]));
+                    .put("frames", (int) r[3]).put("measured", r[4])
+                    .put("timing", new JSONObject().put("samples", (int) r[5]).put("p95", (int) r[6])
+                            .put("p99", (int) r[7]).put("over50", (int) r[8]).put("over100", (int) r[9])
+                            .put("over250", (int) r[10]).put("worst", r[11])));
             w.write(o.toString());
         } catch (Exception e) {
             Log.w(TAG, "outcome", e);

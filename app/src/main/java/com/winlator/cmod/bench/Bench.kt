@@ -536,6 +536,7 @@ object Bench {
                 combo.wrapperLabel.ifBlank { combo.wrapper.ifBlank { s.wrapper } }, combo.dxvk, combo.vkd3d,
                 s.game?.name ?: "YurNBench", detail)
         }
+        s.game?.let { run.telemetry.put("gameName", it.name).put("game", true) }
         logRun(context, run, proton, container?.getName().orEmpty(), s.long)
         return true
     }
@@ -936,6 +937,10 @@ object Bench {
             (outcome?.optJSONObject("telemetry") ?: JSONObject()).also { t ->
                 outcome?.optJSONObject("root")?.let { t.put("root", it) }
                 g?.optDouble("low01", 0.0)?.let { t.put("game_low01", it) }
+                g?.optJSONObject("timing")?.let { t.put("timing", it) }
+                t.put("measured", measured)
+                t.put("gameName", s.game?.name)
+                t.put("partial", st == "partial")
                 t.put("game", true)
             }, "game")
     }

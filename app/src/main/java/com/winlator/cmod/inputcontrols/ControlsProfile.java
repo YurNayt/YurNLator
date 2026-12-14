@@ -28,6 +28,9 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
     private boolean elementsLoaded = false;
     private boolean controllersLoaded = false;
     private boolean virtualGamepad = false;
+    private float layoutOpacity = 1f;
+    public float getLayoutOpacity() { return layoutOpacity; }
+    public void setLayoutOpacity(float value) { layoutOpacity = Math.max(.1f, Math.min(1f, value)); }
     private final Context context;
     private GamepadState gamepadState;
 
@@ -130,6 +133,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             JSONObject data = new JSONObject();
             data.put("id", id);
             data.put("userEdited", true);
+            data.put("layoutOpacity", layoutOpacity);
             data.put("name", name);
             data.put("cursorSpeed", Float.valueOf(cursorSpeed));
             if (themeColor != 0) data.put("themeColor", themeColor);
@@ -240,6 +244,14 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 JSONObject elementJSONObject = elementsJSONArray.getJSONObject(i);
                 ControlElement element = new ControlElement(inputControlsView);
                 element.setType(ControlElement.Type.valueOf(elementJSONObject.getString("type")));
+                if (element.getType() == ControlElement.Type.LAYOUT) {
+                    element.layoutMode = elementJSONObject.optInt("layoutMode");
+                    JSONArray ids = elementJSONObject.optJSONArray("layoutIds");
+                    if (ids != null) {
+                        element.layoutIds = new int[ids.length()];
+                        for (int k = 0; k < ids.length(); k++) element.layoutIds[k] = ids.optInt(k);
+                    }
+                }
                 try { element.setShape(ControlElement.Shape.valueOf(elementJSONObject.getString("shape"))); } catch (IllegalArgumentException ignored) {}
                 element.setToggleSwitch(elementJSONObject.getBoolean("toggleSwitch"));
                 element.setX((int)(elementJSONObject.getDouble("x") * inputControlsView.getMaxWidth()));

@@ -63,6 +63,79 @@ public class InputControlsView extends View {
     private float offsetY;
     private ControlElement selectedElement;
     private ControlsProfile profile;
+    private com.winlator.cmod.inputcontrols.InputControlsManager layoutManager;
+    private ControlsProfile previousLayout, heldLayout, cycleStart;
+    private ControlElement cycleButton;
+    private int layoutPointer = -1;
+    private float baseCursorSpeed;
+    private Runnable onLayoutChanged;
+    private android.widget.Toast layoutToast;
+
+    public void configureLayouts(com.winlator.cmod.inputcontrols.InputControlsManager manager, float speed, Runnable changed) {
+        layoutManager = manager;
+        baseCursorSpeed = speed;
+        onLayoutChanged = changed;
+    }
+
+    private void releaseElements() {
+        if (profile != null && !editMode)
+            for (ControlElement element : profile.getElements()) element.releaseForLayoutChange();
+    }
+
+    private void displayLayout(ControlsProfile next) {
+        releaseElements();
+        profile = next;
+        if (!next.isElementsLoaded()) next.loadElements(this);
+        touchpadView.setSensitivity(next.getCursorSpeed() * baseCursorSpeed);
+        invalidate();
+        onLayoutChanged.run();
+        if (layoutToast != null) layoutToast.cancel();
+        layoutToast = android.widget.Toast.makeText(getContext(), next.getName(), android.widget.Toast.LENGTH_SHORT);
+        layoutToast.show();
+    }
+
+    private void pressLayout(ControlElement button, int pointer) {
+        if (layoutPointer >= 0 || layoutManager == null) return;
+        layoutPointer = pointer;
+        ControlsProfile next = null;
+        if (button.layoutMode == ControlElement.BACK) next = previousLayout;
+        else if (button.layoutMode == ControlElement.CYCLE) {
+            if (cycleButton != button) cycleStart = profile;
+            int start = 0;
+            for (int i = 0; i < button.layoutIds.length; i++)
+                if (button.layoutIds[i] == profile.id) start = i + 1;
+            for (int i = start; i < button.layoutIds.length && next == null; i++)
+                next = layoutManager.getProfile(button.layoutIds[i]);
+            if (next == null) next = cycleStart;
+        } else if (button.layoutIds.length > 0) next = layoutManager.getProfile(button.layoutIds[0]);
+        if (next == null || next.id == profile.id) {
+            android.widget.Toast.makeText(getContext(), button.layoutMode == ControlElement.BACK
+                    ? com.winlator.cmod.R.string.layout_none : com.winlator.cmod.R.string.layout_missing,
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (button.layoutMode == ControlElement.HOLD) heldLayout = profile;
+        else {
+            previousLayout = profile;
+            cycleButton = button.layoutMode == ControlElement.CYCLE && next != cycleStart ? button : null;
+        }
+        displayLayout(next);
+    }
+
+    private void releaseLayout() {
+        layoutPointer = -1;
+        if (heldLayout != null) {
+            ControlsProfile restore = heldLayout;
+            heldLayout = null;
+            displayLayout(restore);
+        }
+    }
+
+    public void cancelLayoutTouches() {
+        releaseLayout();
+        releaseElements();
+        swipeFingers.clear();
+    }
     private float overlayOpacity = DEFAULT_OVERLAY_OPACITY;
     private TouchpadView touchpadView;
     private XServer xServer;
@@ -153,7 +226,7 @@ public class InputControlsView extends View {
     }
 
     public float getOverlayOpacity() {
-        return overlayOpacity;
+        return overlayOpacity * (profile != null ? profile.getLayoutOpacity() : 1f);
     }
 
     public void invalidateElement(Rect rect) {
@@ -206,6 +279,7 @@ public class InputControlsView extends View {
             for (ControlElement element : profile.getElements()) {
                 element.draw(canvas);
             }
+            if (cycleButton != null && heldLayout == null) cycleButton.draw(canvas);
         }
 
         super.onDraw(canvas);
@@ -338,6 +412,11 @@ public class InputControlsView extends View {
     }
 
     public synchronized void setProfile(ControlsProfile profile) {
+        releaseElements();
+        previousLayout = heldLayout = cycleStart = null;
+        cycleButton = null;
+        layoutPointer = -1;
+        swipeFingers.clear();
         if (profile != null) {
             this.profile = profile;
             deselectAllElements();
@@ -615,6 +694,12 @@ public class InputControlsView extends View {
                     float x = event.getX(actionIndex);
                     float y = event.getY(actionIndex);
 
+                    ControlElement button = cycleButton != null && heldLayout == null && cycleButton.containsPoint(x, y)
+                            ? cycleButton : intersectElement(x, y);
+                    if (button != null && button.getType() == ControlElement.Type.LAYOUT) {
+                        pressLayout(button, pointerId);
+                        return true;
+                    }
                     touchpadView.setPointerButtonLeftEnabled(true);
                     for (ControlElement element : profile.getElements()) {
                         if (element.handleTouchDown(pointerId, x, y)) {
@@ -647,6 +732,7 @@ public class InputControlsView extends View {
                         float x = event.getX(i);
                         float y = event.getY(i);
                         int pid = event.getPointerId(i);
+                        if (pid == layoutPointer) continue;
 
                         // Swipe across buttons: off a plain button releases it, onto another presses it.
                         if (swipeFingers.contains(pid)) {
@@ -679,6 +765,15 @@ public class InputControlsView extends View {
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_POINTER_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    if (actionMasked == MotionEvent.ACTION_CANCEL) {
+                        cancelLayoutTouches();
+                        touchpadView.onTouchEvent(event);
+                        break;
+                    }
+                    if (pointerId == layoutPointer) {
+                        releaseLayout();
+                        return true;
+                    }
                     for (ControlElement element : profile.getElements()) if (element.handleTouchUp(pointerId)) handled = true;
                     if (swipeFingers.remove(pointerId)) handled = true;
                     if (actionMasked != MotionEvent.ACTION_POINTER_UP) swipeFingers.clear();

@@ -78,6 +78,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         return this.wineInfo;
     }
 
+    private Runnable preload;
+    public void setPreload(Runnable preload) { this.preload = preload; }
+
     public void setSurfaceFormat(String surfaceFormat) {
         this.surfaceFormat = surfaceFormat;
     }
@@ -302,6 +305,10 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                     extractBox64Files();
                 }
                 checkDependencies();
+                if (preload != null) {
+                    preload.run();
+                    if (Thread.currentThread().isInterrupted()) throw new IOException("Launch interrupted");
+                }
                 pid = execGuestProgram(fexcoreVersion, emulator);
                 if (useCross86 && pid < 0) throw new IOException("Unable to start Cross86 guest process");
             } catch (IOException | RuntimeException e) {

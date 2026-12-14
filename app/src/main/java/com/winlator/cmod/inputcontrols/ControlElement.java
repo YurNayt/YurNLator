@@ -37,7 +37,7 @@ public class ControlElement {
     public static final byte TRACKPAD_ACCELERATION_THRESHOLD = 4;
     public static final short BUTTON_MIN_TIME_TO_KEEP_PRESSED = 300;
     public enum Type {
-        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD;
+        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD, LAYOUT;
 
         public static String[] names() {
             Type[] types = values();
@@ -100,6 +100,17 @@ public class ControlElement {
     }
     private final InputControlsView inputControlsView;
     private Type type = Type.BUTTON;
+    public static final int GO = 0, CYCLE = 1, HOLD = 2, BACK = 3;
+    public int layoutMode;
+    public int[] layoutIds = new int[0];
+
+    public void releaseForLayoutChange() {
+        if (currentPointerId >= 0) handleTouchUp(currentPointerId);
+        if (type == Type.BUTTON && selected) {
+            setButtonBindingsActive(false);
+            selected = false;
+        }
+    }
     private Shape shape = Shape.CIRCLE;
     private Binding[] bindings = {Binding.NONE, Binding.NONE, Binding.NONE, Binding.NONE};
     private float scale = 1.0f;
@@ -373,6 +384,7 @@ public class ControlElement {
         int halfHeight = 0;
 
         switch (type) {
+            case LAYOUT:
             case BUTTON:
                 switch (shape) {
                     case RECT:
@@ -458,6 +470,7 @@ public class ControlElement {
         if (text != null && !text.isEmpty()) {
             return text;
         }
+        else if (type == Type.LAYOUT) return layoutMode == BACK ? "↩" : "⇄";
         else if (type == Type.BUTTON) {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < bindings.length; i++) {
@@ -696,6 +709,7 @@ public class ControlElement {
         boolean active = isVisuallyPressed();
 
         switch (type) {
+            case LAYOUT:
             case BUTTON: {
                 float cx = boundingBox.centerX();
                 float cy = boundingBox.centerY();
@@ -958,6 +972,12 @@ public class ControlElement {
         try {
             JSONObject elementJSONObject = new JSONObject();
             elementJSONObject.put("type", type.name());
+            if (type == Type.LAYOUT) {
+                elementJSONObject.put("layoutMode", layoutMode);
+                JSONArray ids = new JSONArray();
+                for (int id : layoutIds) ids.put(id);
+                elementJSONObject.put("layoutIds", ids);
+            }
             elementJSONObject.put("shape", shape.name());
 
             JSONArray bindingsJSONArray = new JSONArray();
@@ -1022,6 +1042,7 @@ public class ControlElement {
     }
 
     public boolean handleTouchDown(int pointerId, float x, float y) {
+        if (type == Type.LAYOUT) return false;
         if (currentPointerId == -1 && containsPoint(x, y)) {
             currentPointerId = pointerId;
             invalidateSelf();

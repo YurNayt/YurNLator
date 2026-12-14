@@ -204,12 +204,15 @@ public class LogView extends View {
     /** The lines on screen as text (the newest [maxChars] at most), for copying. */
     public String getText(int maxChars) {
         synchronized (lock) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = lines.size() - 1; i >= 0; i--) {
-                String l = lines.get(i);
-                if (sb.length() + l.length() + 1 > maxChars) break;
-                sb.insert(0, l + "\n");
+            int size = 0, first = lines.size();
+            while (first > 0) {
+                int next = lines.get(first - 1).length() + 1;
+                if (size + next > maxChars) break;
+                size += next;
+                first--;
             }
+            StringBuilder sb = new StringBuilder(size);
+            for (int i = first; i < lines.size(); i++) sb.append(lines.get(i)).append('\n');
             return sb.toString();
         }
     }

@@ -29,6 +29,33 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
     private int unflushed = 0;
     private long lastFlushMs = 0;
 
+    private static String summarize(String snapshot) {
+        StringBuilder report = new StringBuilder(com.winlator.cmod.ui.UiStrings.get(R.string.diagnose_note));
+        java.util.Map<String, Integer> groups = LogSummary.group(snapshot);
+        if (groups.isEmpty()) return com.winlator.cmod.ui.UiStrings.get(R.string.diagnose_empty);
+        for (java.util.Map.Entry<String, Integer> entry : groups.entrySet()) {
+            String line = entry.getKey();
+            int id;
+            switch (LogSummary.classify(line)) {
+                case DRIVER: id = R.string.diagnose_driver; break;
+                case VRAM: id = R.string.diagnose_vram; break;
+                case RAM: id = R.string.diagnose_ram; break;
+                case DLL: id = R.string.diagnose_dll; break;
+                case ARCH: id = R.string.diagnose_arch; break;
+                case ACCESS: id = R.string.diagnose_access; break;
+                case STORAGE: id = R.string.diagnose_storage; break;
+                case CRASH: id = R.string.diagnose_crash; break;
+                case VULKAN: id = R.string.diagnose_vulkan; break;
+                case FILE: id = R.string.diagnose_file; break;
+                default: id = R.string.diagnose_other;
+            }
+            report.append("\n\n").append(com.winlator.cmod.ui.UiStrings.get(id));
+            if (entry.getValue() > 1) report.append(" ×").append(entry.getValue());
+            report.append("\n").append(line.length() > 360 ? line.substring(0, 360) + "…" : line);
+        }
+        return report.toString();
+    }
+
     public DebugDialog(@NonNull Context context) {
         super(context, R.layout.debug_dialog);
         setIcon(R.drawable.icon_debug);
@@ -45,6 +72,22 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         llBottomBarPanel.setVisibility(View.VISIBLE);
 
         View toolbarView = LayoutInflater.from(context).inflate(R.layout.debug_toolbar, llBottomBarPanel, false);
+        android.widget.Button explain = new android.widget.Button(context);
+        explain.setText(com.winlator.cmod.ui.UiStrings.get(R.string.diagnose_title));
+        ((LinearLayout) toolbarView).addView(explain, 0);
+        explain.setOnClickListener(v -> {
+            explain.setEnabled(false);
+            new Thread(() -> {
+                String report = summarize(logView.getText(96000));
+                explain.post(() -> {
+                    explain.setEnabled(true);
+                    if (!isShowing() || !explain.isAttachedToWindow()) return;
+                    new android.app.AlertDialog.Builder(context)
+                            .setTitle(com.winlator.cmod.ui.UiStrings.get(R.string.diagnose_title))
+                            .setMessage(report).setPositiveButton(android.R.string.ok, null).show();
+                });
+            }, "LogSummary").start();
+        });
         for (int id : new int[]{R.id.BTCopy, R.id.BTClear, R.id.BTPause})
             com.winlator.cmod.ui.theme.AccentButtons.square((ImageButton) toolbarView.findViewById(id));
         if (getPaused()) ((ImageButton) toolbarView.findViewById(R.id.BTPause)).setImageResource(R.drawable.ui_ic_m_play);

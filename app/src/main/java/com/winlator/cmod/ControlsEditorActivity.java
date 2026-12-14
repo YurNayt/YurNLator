@@ -163,6 +163,25 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         subtitle.setLayoutParams(subtitleParams);
         popupContent.addView(subtitle);
 
+        TextView opacity = new TextView(this);
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(100);
+        slider.setMin(10);
+        slider.setProgress(Math.round(profile.getLayoutOpacity() * 100));
+        String label = UiStrings.get(R.string.layout_alpha) + " · ";
+        opacity.setText(label + slider.getProgress() + "%");
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
+                opacity.setText(label + value + "%");
+                profile.setLayoutOpacity(value / 100f);
+                inputControlsView.invalidate();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) { profile.save(); }
+        });
+        popupContent.addView(opacity);
+        popupContent.addView(slider);
+
         ScrollView scrollView = new ScrollView(this);
         scrollView.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -195,7 +214,12 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
             view.findViewById(R.id.LLCustomTextIcon).setVisibility(View.GONE);
             view.findViewById(R.id.LLRangeOptions).setVisibility(View.GONE);
 
-            if (type == ControlElement.Type.BUTTON) {
+            view.findViewById(R.id.CBMouseMoveMode).setVisibility(type == ControlElement.Type.LAYOUT ? View.GONE : View.VISIBLE);
+            if (type == ControlElement.Type.LAYOUT) {
+                view.findViewById(R.id.LLShape).setVisibility(View.VISIBLE);
+                view.findViewById(R.id.LLCustomTextIcon).setVisibility(View.VISIBLE);
+            }
+            else if (type == ControlElement.Type.BUTTON) {
                 view.findViewById(R.id.LLShape).setVisibility(View.VISIBLE);
                 view.findViewById(R.id.CBToggleSwitch).setVisibility(View.VISIBLE);
                 view.findViewById(R.id.CBTurbo).setVisibility(View.VISIBLE);
@@ -424,11 +448,14 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
     }
 
     private void loadTypeSpinner(final ControlElement element, Spinner spinner, Runnable callback) {
-        spinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, ControlElement.Type.names()));
+        String[] names = ControlElement.Type.names();
+        names[ControlElement.Type.LAYOUT.ordinal()] = UiStrings.get(R.string.layout_switch);
+        spinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
         spinner.setSelection(element.getType().ordinal(), false);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position == element.getType().ordinal()) { callback.run(); return; }
                 element.setType(ControlElement.Type.values()[position]);
                 profile.save();
                 callback.run();
@@ -452,12 +479,63 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         });
     }
 
+    private void saveLayout(ControlElement element, View view, int mode, int[] ids) {
+        element.layoutMode = mode;
+        element.layoutIds = ids;
+        profile.save();
+        loadBindingSpinners(element, view);
+        inputControlsView.invalidate();
+    }
+
     private void loadBindingSpinners(ControlElement element, View view) {
         LinearLayout container = view.findViewById(R.id.LLBindings);
         container.removeAllViews();
 
         ControlElement.Type type = element.getType();
-        if (type == ControlElement.Type.BUTTON) {
+        if (type == ControlElement.Type.LAYOUT) {
+            android.widget.Button button = new android.widget.Button(this);
+            String[] modes = {UiStrings.get(R.string.layout_jump), UiStrings.get(R.string.layout_cycle),
+                    UiStrings.get(R.string.layout_hold), UiStrings.get(R.string.layout_back)};
+            java.util.List<ControlsProfile> list = new java.util.ArrayList<>(new InputControlsManager(this).getProfiles(true));
+            list.removeIf(p -> p.id == profile.id);
+            String[] names = new String[list.size()];
+            boolean[] checked = new boolean[list.size()];
+            StringBuilder label = new StringBuilder(modes[Math.max(0, Math.min(3, element.layoutMode))]);
+            for (int i = 0; i < list.size(); i++) {
+                ControlsProfile p = list.get(i);
+                names[i] = p.getName();
+                for (int id : element.layoutIds) if (p.id == id) {
+                    checked[i] = true;
+                    label.append(" · ").append(p.getName());
+                }
+            }
+            button.setText(label);
+            container.addView(button);
+            button.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                    .setTitle(R.string.layout_switch).setItems(modes, (dialog, mode) -> {
+                        if (mode == ControlElement.BACK) {
+                            saveLayout(element, view, mode, new int[0]);
+                            return;
+                        }
+                        if (names.length == 0) {
+                            android.widget.Toast.makeText(this, R.string.layout_missing, android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        android.app.AlertDialog.Builder picker = new android.app.AlertDialog.Builder(this).setTitle(modes[mode]);
+                        if (mode == ControlElement.CYCLE) {
+                            boolean[] selected = checked.clone();
+                            picker.setMultiChoiceItems(names, selected, (d, i, on) -> selected[i] = on)
+                                    .setPositiveButton(android.R.string.ok, (d, which) -> {
+                                        int[] ids = new int[list.size()];
+                                        int n = 0;
+                                        for (int i = 0; i < selected.length; i++) if (selected[i]) ids[n++] = list.get(i).id;
+                                        if (n > 0) saveLayout(element, view, mode, java.util.Arrays.copyOf(ids, n));
+                                    });
+                        } else picker.setItems(names, (d, i) -> saveLayout(element, view, mode, new int[]{list.get(i).id}));
+                        picker.setNegativeButton(android.R.string.cancel, null).show();
+                    }).show());
+        }
+        else if (type == ControlElement.Type.BUTTON) {
             loadBindingSpinner(element, container, 0, R.string.binding);
             loadBindingSpinner(element, container, 1, R.string.binding_secondary);
         }

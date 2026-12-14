@@ -854,6 +854,7 @@ private fun ResultCard(r: RunResult, best: Boolean, agg: Bench.Aggregate?, tie: 
                 (if (agg.ok.size < agg.runs.size) uiStr(R.string.l_bench_failed_n, agg.runs.size - agg.ok.size) else "") + uiStr(R.string.l_bench_details_best),
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFF58A6FF))
             if (r.ok && game) {
+                GameTiming(r)
                 Text(uiStr(R.string.l_bench_game_1_s_fps_1_low, f(r.mix.avg), f(r.mix.low1)) +
                     (r.telemetry.optDouble("game_low01", 0.0).takeIf { it > 0 }?.let { uiStr(R.string.l_bench_0_1_low_1_s, f(it)) } ?: "") + ")",
                     style = MaterialTheme.typography.bodySmall)
@@ -984,11 +985,12 @@ private fun TestLogSection() {
     if (log.isEmpty()) return
     val filters = remember { mutableStateMapOf<String, Set<String>>() }
     val dims: List<Pair<String, (Bench.LoggedRun) -> String>> = listOf(
+        uiStr(R.string.bench_game_label) to { e -> e.run.telemetry.optString("gameName").ifBlank { if (e.run.telemetry.optBoolean("game")) "—" else "YurNBench" } },
         "API" to { e -> if (e.run.combo.dx12) "DX12" else "DX11" },
         uiStr(R.string.l_bench_driver) to { e -> e.run.combo.driverLabel },
         uiStr(R.string.l_bench_wrapper) to { e -> e.run.combo.wrapperLabel.ifEmpty { uiStr(R.string.l_bench_container_s) } },
         "DXVK / VKD3D" to { e -> e.run.combo.layer },
-        "FEX / Box64" to { e -> (if (e.run.combo.emulator == "FEXCore") "FEX " else "Box64 ") + e.run.combo.emulatorVersion },
+        "FEX / Cross86 / Box64" to { e -> translatorLabelForUi(e.run.combo.emulator, e.run.combo.emulatorVersion) },
         "Proton" to { e -> e.proton.ifEmpty { "?" } },
         uiStr(R.string.l_bench_container) to { e -> e.container.ifEmpty { "?" } },
     )
@@ -1016,7 +1018,12 @@ private fun TestLogSection() {
                 (failed || e.run.ok) && dims.all { (name, key) -> filters[name].orEmpty().let { it.isEmpty() || key(e) in it } }
             }
             // Bundles averaged over their runs, best first; each line shows how many runs and the spread.
-            val groups = shown.groupBy { it.run.combo.key + "|" + it.proton }.values.map { runs ->
+            fun key(e: Bench.LoggedRun) = listOf(e.run.combo.key, e.proton, e.device, e.run.resolution,
+                e.run.telemetry.optBoolean("game").toString(), e.run.telemetry.optString("gameName"))
+            val allRuns = log.groupBy(::key)
+            if (shown.any { it.run.telemetry.has("gameName") })
+                Text(uiStr(R.string.bench_rule), style = MaterialTheme.typography.bodySmall)
+            val groups = shown.groupBy(::key).values.map { runs ->
                 val ok = runs.filter { it.run.ok }.map { it.run.score }
                 Triple(runs, if (ok.isEmpty()) -1 else ok.average().toInt(), ok)
             }.sortedByDescending { it.second }
@@ -1025,6 +1032,12 @@ private fun TestLogSection() {
             groups.take(100).forEach { (runs, avg, ok) ->
                 val last = runs.maxBy { it.date }
                 Column(Modifier.padding(vertical = 4.dp)) {
+                    val title = last.run.telemetry.optString("gameName")
+                    if (title.isNotBlank()) {
+                        Text(title, fontWeight = FontWeight.Bold)
+                        Compatibility(allRuns.getValue(key(last)))
+                        if (last.run.ok) GameTiming(last.run)
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text((if (last.run.combo.dx12) "DX12 · " else "DX11 · ") + last.run.combo.label, Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -1043,4 +1056,34 @@ private fun TestLogSection() {
             TextButton(onClick = { Bench.clearRunLog(context); log = emptyList() }) { Text(uiStr(R.string.l_bench_clear_test_history)) }
         }
     }
+}
+
+@Composable
+private fun GameTiming(run: RunResult) {
+    val t = run.telemetry.optJSONObject("timing") ?: return
+    if (t.optInt("samples") < 100) {
+        Text(uiStr(R.string.bench_no_timing), style = MaterialTheme.typography.bodySmall)
+        return
+    }
+    Text(uiStr(R.string.bench_timing, t.optInt("p95"), t.optInt("p99"), f(t.optDouble("worst"))),
+        style = MaterialTheme.typography.bodySmall)
+    Text(uiStr(R.string.bench_stalls, t.optInt("over50"), t.optInt("over100"), t.optInt("over250")),
+        style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun Compatibility(history: List<Bench.LoggedRun>) {
+    val attempts = history.map { it.run }.filter { it.status !in listOf("skipped", "interrupted") }
+    val complete = attempts.filter { it.ok && !it.telemetry.optBoolean("partial") }
+    val measured = complete.filter { it.telemetry.optDouble("measured", 0.0) >= 10 && it.mix.avg > 0 && it.mix.low1 > 0 }
+    val estimate = when {
+        attempts.size < 2 -> R.string.bench_unknown
+        complete.size < attempts.size -> R.string.bench_unstable
+        measured.size < 2 -> R.string.bench_unknown
+        measured.all { it.mix.avg >= 30 && it.mix.low1 >= 20 } -> R.string.bench_smooth
+        else -> R.string.bench_slow
+    }
+    Text(uiStr(R.string.bench_local, uiStr(estimate), complete.size, attempts.size), style = MaterialTheme.typography.bodySmall)
+    if (measured.isNotEmpty()) Text("AVG ${f(measured.map { it.mix.avg }.average())} FPS · 1% Low ${f(measured.map { it.mix.low1 }.average())} FPS",
+        style = MaterialTheme.typography.bodySmall)
 }
