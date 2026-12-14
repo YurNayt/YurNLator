@@ -83,7 +83,6 @@ fun GpuProfileOptions(
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GpuProfile.values().forEach { profile ->
-            if (profile == GpuProfile.UNIVERSAL && detected.recommendedProfile == GpuProfile.MALI) return@forEach
             ProfileOption(
                 profile = profile,
                 selected = profile == selected,

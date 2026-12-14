@@ -201,7 +201,20 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("gpu-profile") { GpuProfilePreferenceCard() }
 
             item("environment-title") { SectionTitle(uiStr(R.string.l_set_environments)) }
-            // Containers live in the bottom bar; Settings links to Input Controls instead.
+            item("containers-tab") {
+                var visible by remember(activity) { mutableStateOf(activity?.areContainersTabsVisible() ?: true) }
+                GroupCard {
+                    ToggleRow(uiStr(R.string.l_set_show_containers_tab), visible) {
+                        visible = it
+                        activity?.setContainersTabsVisible(it)
+                    }
+                }
+            }
+            item("open-containers") {
+                NavigationRow(Icons.Outlined.FolderOpen, uiStr(R.string.containers), uiStr(R.string.l_set_open_containers)) {
+                    activity?.navigateToMainDestination(R.id.main_menu_containers)
+                }
+            }
             item("input-controls") {
                 NavigationRow(Icons.Outlined.SportsEsports, uiStr(R.string.l_set_input_controls), uiStr(R.string.l_set_on_screen_controls_and_controller_profiles)) {
                     activity?.navigateToMainDestination(R.id.main_menu_input_controls)

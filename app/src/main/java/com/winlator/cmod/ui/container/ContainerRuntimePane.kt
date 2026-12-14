@@ -47,12 +47,11 @@ import com.winlator.cmod.ui.settings.DxvkConfigurationSetting
 import com.winlator.cmod.ui.settings.GpuNameSetting
 import com.winlator.cmod.ui.settings.SettingChoice
 import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
-import com.winlator.cmod.ui.settings.SettingDriverChoice
-import com.winlator.cmod.ui.settings.SettingWrapperChoice
 import com.winlator.cmod.ui.settings.SettingInstallChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
 import com.winlator.cmod.ui.settings.SettingToggle
+import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
 import com.winlator.cmod.ui.settings.SettingsCard
 import com.winlator.cmod.ui.settings.SettingsCatalog
 import com.winlator.cmod.ui.settings.SettingsDivider
@@ -244,13 +243,16 @@ internal fun ContainerRuntimePane(
                 }
             }
             SettingsCard {
-                catalog?.let { c ->
-                    SettingDriverChoice("Driver Version", driverVersion, c.drivers, installing, ::installDriver) {
-                        driverVersion = it; saveGraphics("version", it)
-                    }
-                    SettingsDivider(); SettingWrapperChoice(readConfig(graphicsConfig, "wrapper", ';')) { saveGraphics("wrapper", it) }
-                    SettingsDivider()
-                }
+                DriverAndWrapperSettings(
+                    driver = driverVersion,
+                    wrapper = readConfig(graphicsConfig, "wrapper", ';'),
+                    catalog = catalog,
+                    installing = installing,
+                    onInstallDriver = ::installDriver,
+                    onDriverSelected = { driverVersion = it; saveGraphics("version", it) },
+                    onWrapperSelected = { saveGraphics("wrapper", it) },
+                )
+                SettingsDivider()
                 VideoMemoryLimitSetting(maxDeviceMemory) { maxDeviceMemory = it; saveGraphics("maxDeviceMemory", it) }
                 SettingsDivider(); SettingChoice("Driver Present Mode", graphicsPresentMode, listOf("mailbox", "fifo", "immediate", "relaxed")) { graphicsPresentMode = it; saveGraphics("presentMode", it) }
                 SettingsDivider(); SettingToggle("Sync Frame", syncFrame) { syncFrame = it; saveGraphics("syncFrame", if (it) "1" else "0") }

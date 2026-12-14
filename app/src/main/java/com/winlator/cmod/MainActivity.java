@@ -188,6 +188,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         });
         updateStorageFooter();
         updateBenchTab();
+        updateContainersTab();
         mainToolbar = findViewById(R.id.Toolbar);
         setSupportActionBar((androidx.appcompat.widget.Toolbar) mainToolbar);
         ActionBar actionBar = getSupportActionBar();
@@ -222,7 +223,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 menuItemId = selectedMenuItemId;
             } else {
                 List<Shortcut> shortcuts = containerManager.loadShortcuts();
-                menuItemId = (shortcuts != null && !shortcuts.isEmpty())
+                menuItemId = !areContainersTabsVisible() || (shortcuts != null && !shortcuts.isEmpty())
                         ? R.id.main_menu_shortcuts
                         : R.id.main_menu_containers;
             }
@@ -303,7 +304,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
         // Through the tab switch, so the bottom bar / top bar show Containers too.
         if (!editInputControls)
-            navigateToMainDestination(R.id.main_menu_containers);
+            navigateToMainDestination(areContainersTabsVisible() ? R.id.main_menu_containers : R.id.main_menu_shortcuts);
         else
             super.onBackPressed();
     }
@@ -410,6 +411,11 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
         setDetailMode(false);
         int id = item.getItemId();
+        Fragment current = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
+        if (current instanceof com.winlator.cmod.bench.BenchFragment && id != R.id.main_menu_about) {
+            if (id == R.id.main_menu_bench) return true;
+            ((com.winlator.cmod.bench.BenchFragment) current).leaveBenchmark();
+        }
         boolean subScreen = id == R.id.main_menu_input_controls || id == R.id.main_menu_file_manager;
         if (subScreen) {
             // Opened from a tab: that tab stays the selected one (Settings when nothing else).
@@ -477,6 +483,22 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     /** The bundle finder's tab (hidden developer option), rightmost in the bottom bar. */
+    public boolean areContainersTabsVisible() {
+        return sharedPreferences.getBoolean("show_containers_tab", true);
+    }
+
+    public void setContainersTabsVisible(boolean visible) {
+        sharedPreferences.edit().putBoolean("show_containers_tab", visible).apply();
+        updateContainersTab();
+    }
+
+    private void updateContainersTab() {
+        boolean visible = areContainersTabsVisible();
+        bottomNavigation.getMenu().findItem(R.id.bottom_nav_containers).setVisible(visible);
+        navigationView.getMenu().findItem(R.id.main_menu_containers).setVisible(visible);
+        com.winlator.cmod.ui.LandscapeNavRail.setContainersVisible(visible);
+    }
+
     public void updateBenchTab() {
         if (bottomNavigation == null) return;
         MenuItem item = bottomNavigation.getMenu().findItem(R.id.bottom_nav_bench);

@@ -47,9 +47,11 @@ object LandscapeNavRail {
     /** The selected tab (a main_menu_* id), set by MainActivity with the bottom bar's. */
     private val selected = mutableIntStateOf(0)
     private val bench = mutableStateOf(false)
+    private val containers = mutableStateOf(true)
     private val artworkBehindRail = mutableStateOf(false)
 
     @JvmStatic fun select(menuItemId: Int) { selected.intValue = menuItemId }
+    @JvmStatic fun setContainersVisible(visible: Boolean) { containers.value = visible }
     @JvmStatic fun setBenchVisible(visible: Boolean) { bench.value = visible }
     @JvmStatic fun setOnArtwork(onArtwork: Boolean) { artworkBehindRail.value = onArtwork }
 
@@ -66,7 +68,7 @@ object LandscapeNavRail {
         val tabs = buildList {
             add(Tab(R.id.main_menu_stores, R.drawable.ui_nav_store, R.string.l_st_stores))
             add(Tab(R.id.main_menu_shortcuts, R.drawable.ui_nav_home, R.string.library))
-            add(Tab(R.id.main_menu_containers, R.drawable.ui_nav_grid, R.string.containers))
+            if (containers.value) add(Tab(R.id.main_menu_containers, R.drawable.ui_nav_grid, R.string.containers))
             add(Tab(R.id.main_menu_settings, R.drawable.ui_nav_settings, R.string.settings))
             if (bench.value) add(Tab(R.id.main_menu_bench, R.drawable.ui_nav_speed, R.string.l_nav_benchmark))
         }

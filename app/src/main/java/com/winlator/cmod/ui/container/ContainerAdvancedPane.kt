@@ -134,6 +134,15 @@ internal fun ContainerAdvancedPane(containerId: Int) {
                     syncCpu = it
                     saveCpu()
                 }
+                if (com.winlator.cmod.core.GPUInformation.isAdrenoGPU(context)) {
+                    var forceSsbs by remember(container.id) { mutableStateOf(container.getExtra("forceSsbs", "1") != "0") }
+                    SettingsDivider()
+                    SettingToggle("Force SSBS (CPU speed fix, arm64ec)", forceSsbs) {
+                        forceSsbs = it
+                        container.putExtra("forceSsbs", if (it) "1" else "0")
+                        container.saveData()
+                    }
+                }
                 SettingsDivider()
                 CpuAffinitySelectors(
                     cpu64, cpu32,

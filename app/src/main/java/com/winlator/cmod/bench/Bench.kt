@@ -344,13 +344,14 @@ data class BenchState(
     /** Identifies the app process that launched the pending test. */
     val runProcess: String = "",
     val logs: SessionLogs = SessionLogs.DISABLED,
+    val historyRecorded: Boolean = false,
 ) {
     internal fun lostRunProcess(currentProcess: String): Boolean = awaiting && runProcess != currentProcess
 
     fun toJson(): JSONObject = JSONObject().put("containerId", containerId).put("next", next).put("running", running)
         .put("awaiting", awaiting).put("tempBefore", tempBefore.toDouble()).put("long", long)
         .put("baseBattery", baseBattery.toDouble()).put("baseCpu", baseCpu).put("wrapper", wrapper)
-        .put("game", game?.toJson()).put("runProcess", runProcess).put("logs", logs.toJson())
+        .put("game", game?.toJson()).put("runProcess", runProcess).put("logs", logs.toJson()).put("historyRecorded", historyRecorded)
         .put("combos", JSONArray().apply { combos.forEach { put(it.toJson()) } })
         .put("results", JSONArray().apply { results.forEach { put(it.toJson()) } })
 
@@ -364,7 +365,7 @@ data class BenchState(
                 o.optDouble("tempBefore", 0.0).toFloat(), o.optBoolean("long"),
                 o.optDouble("baseBattery", 0.0).toFloat(), o.optInt("baseCpu", -1), o.optString("wrapper"),
                 BenchGame.from(o.optJSONObject("game")), o.optString("runProcess"),
-                SessionLogs.fromJson(o.optJSONObject("logs")),
+                SessionLogs.fromJson(o.optJSONObject("logs")), o.optBoolean("historyRecorded"),
             )
         }
     }
@@ -444,7 +445,29 @@ object Bench {
         }
     }
 
-    fun clear(context: Context) { stateFile(context).delete(); outcomeFile(context).delete() }
+    fun stopSeries(context: Context) {
+        load(context)?.let { finishSeries(context, it) }
+    }
+
+    fun clear(context: Context) {
+        stopSeries(context)
+        AtomicFile(stateFile(context)).delete()
+        outcomeFile(context).delete()
+    }
+
+    private fun finishSeries(context: Context, state: BenchState) {
+        if (!state.historyRecorded) recordHistory(context, state)
+        save(context, state.copy(running = false, awaiting = false, runProcess = "", historyRecorded = true))
+    }
+
+    private fun advanceSeries(context: Context, state: BenchState): Boolean {
+        if (state.running && state.next < state.combos.size) {
+            save(context, state)
+            return true
+        }
+        finishSeries(context, state)
+        return false
+    }
 
     // ── known conflicts (kept across series; "Clear results" doesn't touch them) ──────────────
 
@@ -752,8 +775,7 @@ object Bench {
             saved.copy(combos = prefix + remaining)
         } else saved
         if (!s.running || s.next >= s.combos.size) {
-            if (s.running && s.next >= s.combos.size) recordHistory(activity, s)
-            save(activity, s.copy(running = false, awaiting = false))
+            finishSeries(activity, s)
             return false
         }
         val container = ContainerManager(activity).getContainerById(s.containerId) ?: run {
@@ -799,7 +821,10 @@ object Bench {
     /** Back from a run: records its outcome. True when another run should start. */
     fun onReturn(context: Context): Boolean {
         val s = load(context) ?: return false
-        if (!s.awaiting) return s.running && s.next < s.combos.size
+        if (!s.awaiting) {
+            if (s.running && s.next >= s.combos.size) finishSeries(context, s)
+            return s.running && s.next < s.combos.size
+        }
         val container = ContainerManager(context).getContainerById(s.containerId)
         val combo = s.combos.getOrNull(s.next) ?: return false
         val outcome = runCatching { JSONObject(outcomeFile(context).readText()) }.getOrNull()
@@ -823,8 +848,7 @@ object Bench {
             val run = gameRun(context, s, combo, outcome)
             logRun(context, run, container?.getWineVersion().orEmpty(), container?.getName().orEmpty(), s.long)
             val next = s.copy(results = s.results + run, next = s.next + 1, awaiting = false, runProcess = "")
-            save(context, next)
-            return next.running && next.next < next.combos.size
+            return advanceSeries(context, next)
         }
         val gpuResult = result?.optJSONObject("gpu")
         val gpu = Phase.from(gpuResult)
@@ -872,8 +896,7 @@ object Bench {
         }
         logRun(context, run, container?.getWineVersion().orEmpty(), container?.getName().orEmpty(), s.long)
         val next = s.copy(results = s.results + run, next = s.next + 1, awaiting = false, runProcess = "")
-        save(context, next)
-        return next.running && next.next < next.combos.size
+        return advanceSeries(context, next)
     }
 
     /**
@@ -1044,7 +1067,7 @@ object Bench {
         }
         if (entries.isEmpty()) return
         val all = (entries + history(context)).take(100)
-        historyFile(context).writeText(JSONArray().apply { all.forEach { put(it.toJson()) } }.toString())
+        writeJson(historyFile(context), JSONArray().apply { all.forEach { put(it.toJson()) } }.toString())
     }
 
     /** Top [n] working bundles per API of [s], as a confirmation series: each [repeats] times, long phases. */

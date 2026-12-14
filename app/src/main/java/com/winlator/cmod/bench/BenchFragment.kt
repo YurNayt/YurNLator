@@ -168,13 +168,20 @@ class BenchFragment : Fragment() {
         pendingLaunch = null
         cooling.value = null
         coolSince = 0L
-        Bench.load(ctx)?.let { Bench.save(ctx, it.copy(running = false)) }
+        Bench.stopSeries(ctx)
         state.value = Bench.load(ctx)
+    }
+
+    fun leaveBenchmark() {
+        reset()
     }
 
     private fun reset() {
         val ctx = context ?: return
-        stop()
+        pendingLaunch?.let(handler::removeCallbacks)
+        pendingLaunch = null
+        cooling.value = null
+        coolSince = 0L
         Bench.clear(ctx)
         state.value = null
     }
@@ -642,7 +649,7 @@ private fun BenchScreen(
         }
         if (s != null && (s.running || s.results.isNotEmpty())) {
             item { Progress(s, cooling.value, stop, reset) }
-            if (!s.running && !s.long && Bench.confirmation(s).isNotEmpty()) item {
+            if (!s.running && !s.long && s.next == s.combos.size && Bench.confirmation(s).isNotEmpty()) item {
                 Section(uiStr(R.string.l_bench_confirm_the_best)) {
                     Text(uiStr(if (s.game != null) R.string.l_bench_runs_every_working_bundle_3_times else R.string.l_bench_confirm_api, Bench.confirmation(s).size * (if (s.game != null) 4 else 5) / 2),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

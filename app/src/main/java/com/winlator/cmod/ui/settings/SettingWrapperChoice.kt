@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,13 +54,14 @@ import com.winlator.cmod.ui.components.rememberWrapperItems
  * on Wrapper with the author selector. Writes "wrapper=<id>" via [onSelected].
  */
 @Composable
-internal fun SettingWrapperChoice(selected: String, onSelected: (String) -> Unit) {
+internal fun SettingWrapperChoice(selected: String, openRequest: Int = 0, onSelected: (String) -> Unit) {
     val context = LocalContext.current
     val rev = WrapperManager.revision.intValue
     val installed = remember(rev) { WrapperManager.installed(context) }
     val current = selected.ifBlank { WrapperManager.BUILTIN_ID }
     val currentItem = installed.firstOrNull { it.id == current }
     var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(openRequest) { if (openRequest > 0) expanded = true }
     var downloads by remember { mutableStateOf(false) }
     // Picking a freshly installed wrapper right away is what people expect.
     val wrappers = rememberWrapperItems(onInstalled = onSelected)

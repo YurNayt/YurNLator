@@ -69,6 +69,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1013,9 +1014,11 @@ internal fun SettingDriverChoice(
     options: List<DriverOption>,
     installing: Set<String>,
     onInstall: (DriverOption) -> Unit,
+    openRequest: Int = 0,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(openRequest) { if (openRequest > 0) expanded = true }
     var importing by remember { mutableStateOf(false) }
     var showDownloads by remember { mutableStateOf(false) }
     val choose = rememberPanVkChoice()

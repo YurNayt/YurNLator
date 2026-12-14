@@ -1397,4 +1397,12 @@
     <string name="l_log_add_channel">Add channel %1$s</string>
     <string name="l_log_system">Emulator system logs (Logcat)</string>
     <string name="l_log_benchmark">Enable for this benchmark</string>
+    <string name="l_set_show_containers_tab">Show Containers tab</string>
+    <string name="l_set_open_containers">Open the list of containers</string>
+    <string name="l_ob_first_container">First container</string>
+    <string name="l_ob_retry_preparation">Retry setup</string>
+    <string name="l_mali_pair_title">Vulkan on Mali</string>
+    <string name="l_mali_pair_wrapper">You selected a FristOneRR driver. You can also choose a Vulkan wrapper with its own BCn decoder. Wrappers with this support are labeled own BCn.</string>
+    <string name="l_mali_pair_driver">You can choose a GPU driver for this Vulkan wrapper. The FristOneRR builds are listed under PanVK · FristOneRR.</string>
+    <string name="l_mali_pair_driver_own_bcn">This Vulkan wrapper has its own BCn decoder. You can also choose a GPU driver from PanVK · FristOneRR.</string>
 </resources>

@@ -138,8 +138,7 @@ import com.winlator.cmod.ui.settings.GpuNameSetting
 import com.winlator.cmod.ui.settings.SettingChoice
 import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
 import com.winlator.cmod.ui.settings.SettingWineRuntimeChoice
-import com.winlator.cmod.ui.settings.SettingDriverChoice
-import com.winlator.cmod.ui.settings.SettingWrapperChoice
+import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
 import com.winlator.cmod.ui.settings.SettingInstallChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
@@ -1126,14 +1125,16 @@ private fun ShortcutCategoryV2(
             SettingsCard {
                 val shown = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
                 SettingChoice("DX Wrapper", shown, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it); s.extra("dxwrapper", s.wrapper) }
-                catalog?.let { c ->
-                    SettingsDivider()
-                    SettingDriverChoice("Driver Version", s.driverVersion, c.drivers, s.installing, installDriver) {
-                        s.selectVulkanDriver(it, c.rendererDrivers.keys)
-                    }
-                }
                 SettingsDivider()
-                SettingWrapperChoice(readConfig(s.graphicsConfig, "wrapper", ';')) { s.graphics("wrapper", it) }
+                DriverAndWrapperSettings(
+                    driver = s.driverVersion,
+                    wrapper = readConfig(s.graphicsConfig, "wrapper", ';'),
+                    catalog = catalog,
+                    installing = s.installing,
+                    onInstallDriver = installDriver,
+                    onDriverSelected = { s.selectVulkanDriver(it, catalog?.rendererDrivers?.keys.orEmpty()) },
+                    onWrapperSelected = { s.graphics("wrapper", it) },
+                )
                 if (s.wrapper.contains("dxvk", true)) {
                     SettingsDivider()
                     DxvkConfigurationSetting(
@@ -1184,6 +1185,13 @@ private fun ShortcutCategoryV2(
             RootSchedulerSetting(context, s.rootScheduler, allowInherit = true, onApply = s::saveRootScheduler)
             SettingsCard {
                 SettingToggle("Sync CPU Topology", s.syncCpu) { s.syncCpu = it; s.saveCpuTopology() }
+                if (GPUInformation.isAdrenoGPU(context)) {
+                    SettingsDivider()
+                    SettingToggle("Force SSBS (CPU speed fix, arm64ec)", s.forceSsbs) {
+                        s.forceSsbs = it
+                        s.extra("forceSsbs", if (it) "1" else "0")
+                    }
+                }
                 SettingsDivider()
                 CpuAffinitySelectors(
                     s.cpu64, s.cpu32,
@@ -1217,14 +1225,6 @@ private fun ShortcutCategoryV2(
                 SettingToggle("Disable Mouse", s.disableMouse) { s.disableMouse = it; s.extra("disableMouse", if (it) "1" else null) }
                 SettingsDivider()
                 SettingToggle("Simulated Touchscreen", s.simulatedTouch) { s.simulatedTouch = it; s.extra("simTouchScreen", if (it) "1" else "0") }
-            }
-            if (GPUInformation.isAdrenoGPU(context)) {
-                SettingsCard {
-                    SettingToggle("Force SSBS (CPU speed fix, arm64ec)", s.forceSsbs) {
-                        s.forceSsbs = it
-                        s.extra("forceSsbs", if (it) "1" else "0")
-                    }
-                }
             }
         }
 

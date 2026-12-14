@@ -9,12 +9,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.winlator.cmod.OnboardingActivity
 import com.winlator.cmod.contents.DriverSources
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
@@ -68,8 +75,7 @@ class OnboardingComposeController internal constructor(
     private val installingId: MutableState<String?>,
     private val installingLabel: MutableState<String?>,
     private val installingProgress: MutableState<Int>,
-    private val initialContainerPreparing: MutableState<Boolean>,
-    private val initialContainerReady: MutableState<Boolean>
+    private val preparationFailed: MutableState<Boolean>
 ) {
     fun updateCore(ready: Boolean, progress: Int) {
         coreReady.value = ready
@@ -101,9 +107,8 @@ class OnboardingComposeController internal constructor(
         installingProgress.value = progress.coerceIn(-1, 100)
     }
 
-    fun updateInitialContainer(preparing: Boolean, ready: Boolean) {
-        initialContainerPreparing.value = preparing
-        initialContainerReady.value = ready
+    fun setPreparationFailed(failed: Boolean) {
+        preparationFailed.value = failed
     }
 }
 
@@ -128,6 +133,7 @@ object OnboardingComposeHost {
         val installProgress = mutableStateOf(-1)
         val containerPreparing = mutableStateOf(false)
         val containerReady = mutableStateOf(false)
+        val preparationFailed = mutableStateOf(false)
         val controller = OnboardingComposeController(
             ready,
             progress,
@@ -137,28 +143,46 @@ object OnboardingComposeHost {
             installing,
             installLabel,
             installProgress,
-            containerPreparing,
-            containerReady
+            preparationFailed
         )
 
         applyAppFullscreen(activity)
         activity.setContent {
             WinZTheme {
-                OnboardingFlow(
-                    activity,
-                    ready,
-                    progress,
-                    bundledInstalled,
-                    bundledInUse,
-                    components,
-                    installing,
-                    installLabel,
-                    installProgress,
-                    containerPreparing,
-                    containerReady,
-                    componentManagerMode,
-                    callbacks
-                )
+                if (componentManagerMode) {
+                    LaunchedEffect(DriverSources.revision.intValue) { callbacks.onDriverSourcesChanged() }
+                    OnboardingComponentsScreen(
+                        ready = ready,
+                        progress = progress,
+                        bundledInstalled = bundledInstalled,
+                        bundledInUse = bundledInUse,
+                        all = components.value,
+                        installing = installing.value,
+                        installingLabel = installLabel.value,
+                        installingProgress = installProgress.value,
+                        managerMode = true,
+                        onBack = callbacks::onCloseComponents,
+                        onContinue = callbacks::onCloseComponents,
+                        cb = callbacks,
+                    )
+                } else {
+                    val runtimeReady = ready.value && bundledInstalled.value
+                    val prepare = {
+                        prepareInitialContainer(activity, OnboardingActivity.DEFAULT_INITIAL_RUNTIME_IDENTIFIER,
+                            containerPreparing, containerReady, preparationFailed)
+                    }
+                    LaunchedEffect(runtimeReady) {
+                        if (runtimeReady && !containerReady.value) prepare()
+                    }
+                    InitialContainerDialog(
+                        coreReady = ready.value,
+                        coreProgress = progress.value,
+                        containerReady = containerReady.value,
+                        failed = preparationFailed.value,
+                        retry = { if (runtimeReady) prepare() else callbacks.onRetryCore() },
+                        continueToApp = callbacks::onRequestPermissions,
+                    )
+                }
             }
         }
         AppWindowMode.installContentInsets(activity.findViewById(android.R.id.content))
@@ -166,16 +190,16 @@ object OnboardingComposeHost {
     }
 }
 
-private enum class OnboardingPage { Welcome, Theme, Gpu, Components, Runtime, Access }
-
 private fun prepareInitialContainer(
     activity: ComponentActivity,
     runtimeIdentifier: String,
     preparing: MutableState<Boolean>,
-    ready: MutableState<Boolean>
+    ready: MutableState<Boolean>,
+    failed: MutableState<Boolean>,
 ) {
     if (preparing.value || ready.value || runtimeIdentifier.isBlank()) return
 
+    failed.value = false
     val manager = ContainerManager(activity)
     if (manager.containers.isNotEmpty()) {
         ready.value = true
@@ -185,6 +209,7 @@ private fun prepareInitialContainer(
     val contents = ContentsManager(activity).apply { syncContents() }
     val wineInfo = WineInfo.fromIdentifier(activity, contents, runtimeIdentifier)
     if (wineInfo.path.isNullOrBlank()) {
+        failed.value = true
         Toast.makeText(activity, uiStr(R.string.l_ob_the_selected_wine_proton_layer_is), Toast.LENGTH_LONG).show()
         return
     }
@@ -221,7 +246,7 @@ private fun prepareInitialContainer(
         manager.createContainerAsync(data, contents) { created ->
             preparing.value = false
             if (created == null) {
-                ready.value = false
+                failed.value = true
                 Toast.makeText(activity, uiStr(R.string.l_ob_unable_to_create_the_first_container), Toast.LENGTH_LONG).show()
             } else {
                 ready.value = true
@@ -229,120 +254,42 @@ private fun prepareInitialContainer(
         }
     } catch (_: Exception) {
         preparing.value = false
-        ready.value = false
+        failed.value = true
         Toast.makeText(activity, uiStr(R.string.l_ob_unable_to_prepare_the_first_container), Toast.LENGTH_LONG).show()
     }
 }
 
 @Composable
-private fun OnboardingFlow(
-    activity: ComponentActivity,
-    ready: State<Boolean>,
-    progress: State<Int>,
-    bundledInstalled: State<Boolean>,
-    bundledInUse: State<Boolean>,
-    components: State<List<OnboardingComponent>>,
-    installing: State<String?>,
-    installingLabel: State<String?>,
-    installingProgress: State<Int>,
-    containerPreparing: MutableState<Boolean>,
-    containerReady: MutableState<Boolean>,
-    managerMode: Boolean,
-    cb: OnboardingCallbacks
+private fun InitialContainerDialog(
+    coreReady: Boolean,
+    coreProgress: Int,
+    containerReady: Boolean,
+    failed: Boolean,
+    retry: () -> Unit,
+    continueToApp: () -> Unit,
 ) {
-    var page by rememberSaveable(managerMode) {
-        mutableStateOf(if (managerMode) OnboardingPage.Components else OnboardingPage.Theme)
-    }
-
-    if (managerMode) {
-        LaunchedEffect(DriverSources.revision.intValue) { cb.onDriverSourcesChanged() }
-    }
-
-    val hasInstalledRuntime = if (managerMode) {
-        components.value.any {
-            it.installed && (it.type == "Wine" || it.type == "Proton") && !it.runtimeIdentifier.isNullOrBlank()
-        }
-    } else {
-        bundledInstalled.value || components.value.any {
-            it.installed && (it.type == "Wine" || it.type == "Proton") &&
-                    !it.runtimeIdentifier.isNullOrBlank() &&
-                    it.runtimeIdentifier != WineInfo.MAIN_WINE_VERSION.identifier()
-        }
-    }
-
-    val runtimeReady = ready.value && hasInstalledRuntime
-
-    // First launch only: the components screen is a waiting room while the bundled
-    // runtime installs, and moves on by itself once a Wine/Proton is ready.
-    LaunchedEffect(runtimeReady, page) {
-        if (!managerMode && page == OnboardingPage.Components && runtimeReady) {
-            page = OnboardingPage.Runtime
-        }
-    }
-
-    LaunchedEffect(containerReady.value, page) {
-        if (!managerMode && page == OnboardingPage.Runtime && containerReady.value) {
-            page = OnboardingPage.Access
-        }
-    }
-
-    when (page) {
-        OnboardingPage.Welcome -> ClassicWinlatorWelcome(
-            ready,
-            progress,
-            start = { page = OnboardingPage.Theme },
-            skip = { page = OnboardingPage.Runtime },
-            retry = { cb.onRetryCore() }
-        )
-
-        OnboardingPage.Theme -> OnboardingThemeScreen(
-            onContinue = { page = OnboardingPage.Gpu }
-        )
-
-        OnboardingPage.Gpu -> OnboardingGpuScreen(
-            onBack = { page = OnboardingPage.Theme },
-            // Downloads are not part of first launch: with a Wine/Proton already installed
-            // (bundled Proton) go straight to the runtime choice.
-            onContinue = { page = if (runtimeReady) OnboardingPage.Runtime else OnboardingPage.Components }
-        )
-
-        OnboardingPage.Components -> OnboardingComponentsScreen(
-            ready = ready,
-            progress = progress,
-            bundledInstalled = bundledInstalled,
-            bundledInUse = bundledInUse,
-            all = components.value,
-            installing = installing.value,
-            installingLabel = installingLabel.value,
-            installingProgress = installingProgress.value,
-            managerMode = managerMode,
-            onBack = {
-                if (managerMode) cb.onCloseComponents()
-                else page = OnboardingPage.Gpu
-            },
-            onContinue = {
-                if (managerMode) cb.onCloseComponents()
-                else if (runtimeReady) page = OnboardingPage.Runtime
-            },
-            cb = cb
-        )
-
-        OnboardingPage.Runtime -> OnboardingRuntimeSelectionScreen(
-            components = components.value,
-            bundledInstalled = bundledInstalled.value,
-            preparing = containerPreparing.value,
-            onBack = { page = if (runtimeReady) OnboardingPage.Gpu else OnboardingPage.Components },
-            onContinue = { runtime ->
-                if (runtimeReady && !containerPreparing.value) {
-                    cb.onRuntimeSelected(runtime)
-                    prepareInitialContainer(activity, runtime, containerPreparing, containerReady)
+    AlertDialog(
+        onDismissRequest = {},
+        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text(uiStr(R.string.l_ob_first_container)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    containerReady -> Text(uiStr(R.string.l_ob_yurnlator_needs_storage_and_notification_access))
+                    failed -> Text(uiStr(R.string.l_ob_unable_to_prepare_the_first_container))
+                    else -> {
+                        Text(uiStr(R.string.l_ob_preparing_environment))
+                        if (coreReady) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(progress = { coreProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                    }
                 }
             }
-        )
-
-        OnboardingPage.Access -> OnboardingAccessScreen(
-            back = { page = OnboardingPage.Runtime },
-            next = { cb.onRequestPermissions() }
-        )
-    }
+        },
+        confirmButton = {
+            when {
+                containerReady -> TextButton(onClick = continueToApp) { Text(uiStr(R.string.l_ob_grant_permissions)) }
+                failed -> TextButton(onClick = retry) { Text(uiStr(R.string.l_ob_retry_preparation)) }
+            }
+        },
+    )
 }

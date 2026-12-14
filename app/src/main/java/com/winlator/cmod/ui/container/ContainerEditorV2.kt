@@ -124,8 +124,7 @@ import com.winlator.cmod.ui.settings.GameFolderDllPreference
 import com.winlator.cmod.ui.settings.GpuNameSetting
 import com.winlator.cmod.ui.settings.SettingChoice
 import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
-import com.winlator.cmod.ui.settings.SettingDriverChoice
-import com.winlator.cmod.ui.settings.SettingWrapperChoice
+import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
 import com.winlator.cmod.ui.settings.SettingInstallChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
@@ -1244,14 +1243,16 @@ private fun ContainerCategoryV2(
             SettingsCard {
                 val shownWrapper = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
                 SettingChoice("DX Wrapper", shownWrapper, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it) }
-                catalog?.let { c ->
-                    SettingsDivider()
-                    SettingDriverChoice("Driver Version", s.driverVersion, c.drivers, installing, installDriver) {
-                        s.selectVulkanDriver(it, c.rendererDrivers.keys)
-                    }
-                }
                 SettingsDivider()
-                SettingWrapperChoice(readConfig(s.graphicsConfig, "wrapper", ';')) { s.graphics("wrapper", it) }
+                DriverAndWrapperSettings(
+                    driver = s.driverVersion,
+                    wrapper = readConfig(s.graphicsConfig, "wrapper", ';'),
+                    catalog = catalog,
+                    installing = installing,
+                    onInstallDriver = installDriver,
+                    onDriverSelected = { s.selectVulkanDriver(it, catalog?.rendererDrivers?.keys.orEmpty()) },
+                    onWrapperSelected = { s.graphics("wrapper", it) },
+                )
                 if (s.wrapper.contains("dxvk", true)) {
                     SettingsDivider()
                     DxvkConfigurationSetting(
@@ -1297,6 +1298,10 @@ private fun ContainerCategoryV2(
             RootSchedulerSetting(context, s.rootScheduler) { s.rootScheduler = it }
             SettingsCard {
                 SettingToggle("Sync CPU Topology", s.syncCpu) { s.syncCpu = it }
+                if (GPUInformation.isAdrenoGPU(context)) {
+                    SettingsDivider()
+                    SettingToggle("Force SSBS (CPU speed fix, arm64ec)", s.forceSsbs) { s.forceSsbs = it }
+                }
                 SettingsDivider()
                 CpuAffinitySelectors(
                     s.cpu64, s.cpu32,
@@ -1312,11 +1317,6 @@ private fun ContainerCategoryV2(
                 SettingMappedChoice("Gamepad API", s.padApi, linkedMapOf("" to "Auto", "xinput" to "XInput", "both" to "XInput + DirectInput", "pc" to "PC (keyboard + mouse)")) { s.choosePadApi(it) }
                 if (s.padApi == com.winlator.cmod.session.GamepadApi.PC)
                     com.winlator.cmod.ui.settings.PcStickSpeedSetting(s.pcSpeed) { s.pcSpeed = it }
-            }
-            if (GPUInformation.isAdrenoGPU(context)) {
-                SettingsCard {
-                    SettingToggle("Force SSBS (CPU speed fix, arm64ec)", s.forceSsbs) { s.forceSsbs = it }
-                }
             }
         }
 

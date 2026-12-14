@@ -193,6 +193,7 @@ public class OnboardingActivity extends AppCompatActivity {
                     @Override
                     public void onRetryCore() {
                         if (!coreReady) startCoreInstallation();
+                        else if (!componentManagerMode) installBundledRuntime();
                     }
 
                     @Override
@@ -203,7 +204,6 @@ public class OnboardingActivity extends AppCompatActivity {
         );
 
         syncComposeCatalog();
-        if (!componentManagerMode) loadCatalog();
         if (!coreReady) startCoreInstallation();
         else if (!componentManagerMode && !isDefaultInitialRuntimeInstalled()) installBundledRuntime();
     }
@@ -216,6 +216,7 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private void startCoreInstallation() {
         if (installBusy) return;
+        composeController.setPreparationFailed(false);
         ImageFsInstaller.installFromAssetsSilently(this, new ImageFsInstaller.InstallationProgressListener() {
             @Override
             public void onProgress(int progress) {
@@ -232,6 +233,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 syncComposeCatalog();
                 if (success && !componentManagerMode && !isDefaultInitialRuntimeInstalled()) installBundledRuntime();
                 if (!success) {
+                    composeController.setPreparationFailed(true);
                     Toast.makeText(OnboardingActivity.this,
                             "WinZ core installation failed. Tap retry to try again.", Toast.LENGTH_LONG).show();
                 }
@@ -254,6 +256,7 @@ public class OnboardingActivity extends AppCompatActivity {
     private void installBundledRuntime() {
         if (installBusy || !coreReady || isDefaultInitialRuntimeInstalled()) return;
         installBusy = true;
+        composeController.setPreparationFailed(false);
         composeController.setInstallBusy(BUNDLED_RUNTIME_ID, true);
         composeController.updateInstallProgress("Preparing " + BUNDLED_RUNTIME_NAME, 0);
         BUNDLED_RUNTIME_IO.execute(() -> {
@@ -276,6 +279,7 @@ public class OnboardingActivity extends AppCompatActivity {
                 refreshBundledRuntimeState();
                 syncComposeCatalog();
                 if (!installSucceeded) {
+                    composeController.setPreparationFailed(true);
                     Toast.makeText(this, UiStrings.get(R.string.l_ed_unable_to_install_1_s, BUNDLED_RUNTIME_NAME),
                             Toast.LENGTH_LONG).show();
                 }
@@ -914,7 +918,7 @@ public class OnboardingActivity extends AppCompatActivity {
                     }
                 });
             });
-        } else if (requestCode == REQUEST_ALL_FILES) {
+        } else if (requestCode == REQUEST_ALL_FILES && Environment.isExternalStorageManager()) {
             continuePermissionFlow();
         }
     }
