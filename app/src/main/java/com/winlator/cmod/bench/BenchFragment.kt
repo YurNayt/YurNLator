@@ -895,11 +895,6 @@ private fun HistorySection() {
             TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }) {
                 Text(uiStr(R.string.l_bench_import_comparison))
             }
-            TextButton(enabled = history.isNotEmpty(), onClick = {
-                val share = Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, Bench.exportHistory(context))
-                context.startActivity(Intent.createChooser(share, uiStr(R.string.l_bench_share_comparison)))
-            }) { Text(uiStr(R.string.l_bench_share_comparison)) }
             if (history.isNotEmpty()) TextButton(onClick = { open = !open }) {
                 Text(if (open) uiStr(R.string.l_bench_hide) else uiStr(R.string.l_bench_show))
             }
@@ -945,8 +940,6 @@ private fun TestLogSection() {
         "FEX / Box64" to { e -> (if (e.run.combo.emulator == "FEXCore") "FEX " else "Box64 ") + e.run.combo.emulatorVersion },
         "Proton" to { e -> e.proton.ifEmpty { "?" } },
         uiStr(R.string.l_bench_container) to { e -> e.container.ifEmpty { "?" } },
-        uiStr(R.string.l_bench_device) to { e -> e.device.ifEmpty { "?" } },
-        uiStr(R.string.l_bench_resolution) to { e -> e.run.resolution.ifEmpty { "?" } },
     )
     Section(uiStr(R.string.l_bench_test_history_1_s_runs, log.size)) {
         TextButton(onClick = { open = !open }) { Text(if (open) uiStr(R.string.l_bench_hide) else uiStr(R.string.l_bench_show)) }
@@ -972,7 +965,7 @@ private fun TestLogSection() {
                 (failed || e.run.ok) && dims.all { (name, key) -> filters[name].orEmpty().let { it.isEmpty() || key(e) in it } }
             }
             // Bundles averaged over their runs, best first; each line shows how many runs and the spread.
-            val groups = shown.groupBy { it.run.combo.key + "|" + it.proton + "|" + it.device + "|" + it.run.resolution }.values.map { runs ->
+            val groups = shown.groupBy { it.run.combo.key + "|" + it.proton }.values.map { runs ->
                 val ok = runs.filter { it.run.ok }.map { it.run.score }
                 Triple(runs, if (ok.isEmpty()) -1 else ok.average().toInt(), ok)
             }.sortedByDescending { it.second }

@@ -271,7 +271,7 @@
     <string name="l_set_save">Save</string>
     <string name="l_ctr_update_available_1_s_edit_to">Update available: %1$s · Edit to switch</string>
     <string name="l_rt_update">Update</string>
-    <string name="l_ctr_update_available_1_s">Update available: %1$s</string>
+    <string name="l_ctr_update_available_1_s">Update available (%1$s)</string>
     <string name="l_ctr_runtime_update_done">Container runtime updated.</string>
     <string name="l_ctr_runtime_update_failed">Could not update the container runtime.</string>
     <string name="l_ctr_containers">Containers</string>
@@ -528,7 +528,7 @@
     <string name="l_wrp_wrapper_tzst_from_your_storage_works">Wrapper .tzst from your storage, works offline</string>
     <string name="l_wrp_download_wrappers">Download wrappers</string>
     <string name="l_wrp_pick_an_author_then_a_wrapper">Pick an author, then a wrapper</string>
-    <string name="l_rt_update_available_1_s">Update available: %1$s</string>
+    <string name="l_rt_update_available_1_s">Update available (%1$s)</string>
     <string name="l_rt_1_s_newer_build_of_your">%1$s · Newer build of your current one</string>
     <string name="l_rt_1_s_package_wcp_from_your">%1$s package (.wcp) from your phone, works offline</string>
     <string name="l_rt_installed_1_s">Installed: %1$s</string>

@@ -72,7 +72,7 @@ public abstract class ProtonPackageManager {
             new PackageInfo(DEFAULT_IDENTIFIER, "Proton 11.0-1 arm64ec", "proton-wine-11.0-1-arm64ec.wcp.xz",
                     new long[]{127896076L}, RELEASE_D_BASE_URL + "proton-wine-11.0-1-arm64ec.wcp.xz",
                     "a360f849f0ce3a808dacec854f25a641735a62ecc0eca8e09b7b7f7ff44041ff"),
-            new PackageInfo("proton-10-arm64ec", "Valve Proton 10 Legacy arm64ec", "proton-10-arm64ec.tar.zst",
+            new PackageInfo("proton-10-arm64ec", "Proton 10 arm64ec (Legacy)", "proton-10-arm64ec.tar.zst",
                     new long[]{52428800L, 52428800L, 52428800L, 52428800L, 7195940L})
     );
 

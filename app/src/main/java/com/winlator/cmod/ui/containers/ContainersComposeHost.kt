@@ -31,7 +31,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -268,15 +268,20 @@ private fun ContainerCard(
                         )
                     }
                     container.updateLabel?.takeIf { container.configurationValid }?.let { newer ->
-                        val runtimeId = container.updateRuntimeId
-                        if (runtimeId != null) IconButton(
-                            onClick = { callbacks.onUpdateWine(container.id, runtimeId) },
-                            enabled = !container.updatingRuntime,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Icon(Icons.Outlined.SystemUpdate, uiStr(R.string.l_ctr_update_available_1_s, newer),
-                                tint = MaterialTheme.colorScheme.primary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(uiStr(R.string.l_ctr_update_available_1_s, newer), Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val runtimeId = container.updateRuntimeId
+                            if (runtimeId != null) IconButton(
+                                onClick = { callbacks.onUpdateWine(container.id, runtimeId) },
+                                enabled = !container.updatingRuntime,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Icon(Icons.Outlined.CloudDownload, uiStr(R.string.l_ctr_update_available_1_s, newer),
+                                    tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }

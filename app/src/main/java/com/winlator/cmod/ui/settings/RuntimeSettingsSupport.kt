@@ -752,12 +752,15 @@ internal fun SettingWineRuntimeChoice(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (update != null) Text(uiStr(R.string.l_rt_update_available_1_s, update.label),
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (update != null) IconButton(
                     onClick = { if (update.installed) onSelected(update.id) else onInstall(update) },
                     modifier = Modifier.size(36.dp)
                 ) {
-                    Icon(Icons.Outlined.SystemUpdate, uiStr(R.string.l_rt_update_available_1_s, update.label),
+                    Icon(Icons.Outlined.CloudDownload, uiStr(R.string.l_rt_update_available_1_s, update.label),
                         tint = MaterialTheme.colorScheme.primary)
                 }
                 GlossaryHelpIcon(label)
@@ -796,7 +799,7 @@ internal fun SettingWineRuntimeChoice(
                         .thenBy { if ("arm64ec" in (it.id + it.label).lowercase()) 0 else if ("x86" in (it.id + it.label).lowercase()) 1 else 2 }
                         .thenBy { it.label.lowercase() }
                 ),
-                { runtimeGroup(it) }, { it.label }, { it.installed }
+                { runtimeGroup(it) }, { runtimeGroupingLabel(it) }, { it.installed }
             ).flatMap { (family, members) ->
                 members.map { o ->
                     ChoiceOption(
@@ -844,6 +847,9 @@ private fun runtimeFlavorOrder(option: WineRuntimeOption): Int {
         else -> 4
     }
 }
+
+private fun runtimeGroupingLabel(option: WineRuntimeOption): String =
+    option.label.replace(Regex("\\s*\\(Legacy\\)$", RegexOption.IGNORE_CASE), "")
 
 @Composable
 internal fun rememberRuntimeFileImporter(
