@@ -220,6 +220,7 @@ static int g_swap_fail_logged;
 
 /* Implemented in waylandcomp_jni.c — notifies Java (dismiss launch overlay). */
 extern void banner_on_first_frame(void);
+extern void banner_on_device_lost(void);
 
 static char g_gpu_name[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
 const char *vkp_gpu_name(void) { return g_gpu_name; }
@@ -1542,6 +1543,7 @@ int vkp_frame_wait_fd(void) {
 static void device_lost(const char *where) {
     if (g_dev_state == -2) return;
     g_dev_state = -2;
+    banner_on_device_lost();
     g_base_black = 0;
     frames_abandon(); /* nothing will signal now: the compositor gets every frame back as is */
     vkp_framegen_device_lost();

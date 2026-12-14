@@ -43,6 +43,7 @@ extern volatile int g_output_w, g_output_h;
 
 static JavaVM *g_jvm;
 static jclass g_compositor_cls;      /* global ref */
+static jmethodID g_on_device_lost;
 static jmethodID g_on_first_frame;   /* static void onFirstFramePresented() */
 static jmethodID g_on_game_surface;  /* static void onGameSurface(String, String) */
 static jmethodID g_on_game_frame;    /* static void onGameFrame() */
@@ -61,6 +62,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
         jclass c = (*env)->FindClass(env, "com/winlator/cmod/wayland/WaylandCompositor");
         if (c) {
             g_compositor_cls = (*env)->NewGlobalRef(env, c);
+            g_on_device_lost = (*env)->GetStaticMethodID(env, g_compositor_cls, "onDeviceLost", "()V");
+            if ((*env)->ExceptionCheck(env)) { (*env)->ExceptionClear(env); g_on_device_lost = NULL; }
             g_on_first_frame = (*env)->GetStaticMethodID(env, g_compositor_cls,
                                                          "onFirstFramePresented", "()V");
             g_on_game_surface = (*env)->GetStaticMethodID(env, g_compositor_cls, "onGameSurface",
@@ -176,6 +179,13 @@ void banner_on_clipboard_request(void) {
     JNIEnv *env;
     if (!g_compositor_cls || !g_on_clipboard_request || !(env = thread_env())) return;
     (*env)->CallStaticVoidMethod(env, g_compositor_cls, g_on_clipboard_request);
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+}
+
+void banner_on_device_lost(void) {
+    JNIEnv *env;
+    if (!g_compositor_cls || !g_on_device_lost || !(env = thread_env())) return;
+    (*env)->CallStaticVoidMethod(env, g_compositor_cls, g_on_device_lost);
     if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 }
 

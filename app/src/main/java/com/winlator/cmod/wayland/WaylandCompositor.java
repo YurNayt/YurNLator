@@ -18,6 +18,17 @@ public final class WaylandCompositor {
 
     private WaylandCompositor() {}
 
+    private static volatile Runnable deviceLostListener;
+
+    public static void setDeviceLostListener(Runnable listener) { deviceLostListener = listener; }
+
+    /** Invoked on the compositor thread. */
+    @SuppressWarnings("unused")
+    static void onDeviceLost() {
+        Runnable listener = deviceLostListener;
+        if (listener != null) listener.run();
+    }
+
     private static volatile Runnable firstFrameListener;
 
     /** Register a callback fired once, when the compositor presents the first client

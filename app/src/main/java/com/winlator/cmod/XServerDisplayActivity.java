@@ -97,6 +97,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     ImageFs imageFs;
     private com.winlator.cmod.bench.BenchOverlay benchOverlay;
     private Thread benchWatchdog;
+    private final java.util.concurrent.atomic.AtomicBoolean gpuDeviceError = new java.util.concurrent.atomic.AtomicBoolean();
+    private final Runnable checkRendererDevice = this::checkRendererDevice;
 
     private boolean isSyntheticBenchmark() {
         return getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)
@@ -332,7 +334,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     android.util.Log.i("XServerDisplayActivity", "Container preparation wait interrupted for " + container.id);
-                    runOnUiThread(this::finish);
+                    if (!gpuDeviceError.get()) runOnUiThread(this::finish);
                 } catch (Exception e) {
                     android.util.Log.e("XServerDisplayActivity", "Container preparation failed for " + container.id, e);
                     runOnUiThread(() -> {
@@ -531,6 +533,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         debugDialog = com.winlator.cmod.session.SessionLog.install(this, enableLogs, shortcut, lc.getDxwrapperConfig(),
                 () -> graphicsDriverConfig != null ? graphicsDriverConfig.get("version") : null,
                 new com.winlator.cmod.session.SessionLog.Host() {
+                    @Override public void gpuDeviceError(String detail) { reportGpuDeviceError(detail); }
                     @Override public void dxvkBuild(String build) { dxvkBuild = build; }
                     @Override public void api(String label) {
                         actualApi = label;
@@ -545,6 +548,46 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         if (isSyntheticBenchmark()) runOnUiThread(() -> { if (benchOverlay != null) benchOverlay.graphics(null, label); });
                     }
                 });
+    }
+
+    private void checkRendererDevice() {
+        if (isFinishing() || isDestroyed() || gpuDeviceError.get()) return;
+        if (xServerView instanceof com.winlator.cmod.widget.VulkanXServerView) {
+            com.winlator.cmod.widget.VulkanXServerView renderer = (com.winlator.cmod.widget.VulkanXServerView) xServerView;
+            if (renderer.hasLostDevice()) reportGpuDeviceError("X11 Vulkan: VK_ERROR_DEVICE_LOST");
+            else timeoutHandler.postDelayed(checkRendererDevice, 250);
+        }
+    }
+
+    private void reportGpuDeviceError(String detail) {
+        if (!gpuDeviceError.compareAndSet(false, true)) return;
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
+            final com.winlator.cmod.bench.Bench bench = com.winlator.cmod.bench.Bench.INSTANCE;
+            final boolean benchmark = getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false);
+            final String message = detail.substring(0, Math.min(detail.length(), 400));
+            try {
+                if (benchmark) {
+                    bench.stopForGpuDeviceError(this, container, message);
+                } else {
+                    String source = getIntent().getStringExtra("shortcut_name");
+                    if (source == null || source.isEmpty()) source = shortcut != null ? shortcut.name : container.getName();
+                    String driver = actualDriver != null ? actualDriver : graphicsDriverConfig.get("version");
+                    String api = actualApi != null ? actualApi : message;
+                    boolean dx12 = api.contains("DX12") || api.contains("D3D12");
+                    boolean dx11 = api.contains("DX11") || api.contains("D3D11");
+                    bench.recordGpuDeviceError(this, wineVersion, driver == null ? "" : driver,
+                            graphicsDriverConfig.getOrDefault("wrapper", ""),
+                            dx11 ? dxwrapperConfig.getOrDefault("version", "") : "",
+                            dx12 ? dxwrapperConfig.getOrDefault("vkd3dVersion", "") : "", source, message);
+                }
+            } catch (Exception e) {
+                Log.e("XServerDisplayActivity", "Could not save GPU device error", e);
+            }
+            Toast.makeText(this, UiStrings.get(benchmark ? R.string.l_gpu_device_error_bench
+                    : R.string.l_gpu_device_error_notice), Toast.LENGTH_LONG).show();
+            exit();
+        });
     }
 
     /** Stage 8: the launch's drivers, emulator, wrapper and input options into the screen's fields. */
@@ -683,6 +726,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        timeoutHandler.removeCallbacks(checkRendererDevice);
+        if (waylandMode) com.winlator.cmod.wayland.WaylandCompositor.setDeviceLostListener(null);
         if (benchWatchdog != null) {
             benchWatchdog.interrupt();
             benchWatchdog = null;
@@ -746,8 +791,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         catch (Throwable t) { return null; }
     }
 
-    private static void checkPreparationInterrupted() throws InterruptedException {
-        if (Thread.currentThread().isInterrupted()) throw new InterruptedException("Container preparation interrupted");
+    private void checkPreparationInterrupted() throws InterruptedException {
+        if (Thread.currentThread().isInterrupted() || gpuDeviceError.get())
+            throw new InterruptedException("Container preparation interrupted");
     }
 
     /** Reload persisted setup markers after waiting for another session to finish preparing this container. */
@@ -872,7 +918,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         final XServerRendererView renderer = xServerView;
 
         rootView.addView(xServerView);
+        if (xServerView instanceof com.winlator.cmod.widget.VulkanXServerView)
+            timeoutHandler.post(checkRendererDevice);
         if (waylandMode) {
+            com.winlator.cmod.wayland.WaylandCompositor.setDeviceLostListener(
+                    () -> reportGpuDeviceError("Wayland Vulkan: VK_ERROR_DEVICE_LOST"));
             // The embedded Wayland compositor: session/WaylandLaunch.
             waylandSession = com.winlator.cmod.session.WaylandLaunch.start(this, xServer, rootView, xServerView,
                     graphicsDriverConfig != null ? graphicsDriverConfig.get("version") : null, container, shortcut,

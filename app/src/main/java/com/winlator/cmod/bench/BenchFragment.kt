@@ -663,17 +663,23 @@ private fun BenchScreen(
         item { HistorySection() }
         item { TestLogSection() }
         val proton = container?.getWineVersion().orEmpty()
-        val mine = conflicts.filter { it.proton == proton }
+        val mine = conflicts.filter { it.proton == proton || it.gpuDeviceError }
         if (mine.isNotEmpty()) item {
-            CollapsibleSection(uiStr(R.string.l_bench_known_conflicts_with_this_proton_1, mine.size),
+            CollapsibleSection(uiStr(if (mine.any { it.proton != proton }) R.string.l_gpu_device_error_conflicts
+                else R.string.l_bench_known_conflicts_with_this_proton_1, mine.size),
                 "${mine.size}", conflictsOpen, onToggle = { conflictsOpen = !conflictsOpen }) {
                 mine.forEach { c ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(c.label, style = MaterialTheme.typography.bodyMedium)
+                            if (c.gpuDeviceError) {
+                                Text(uiStr(R.string.l_gpu_device_error_title), style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error)
+                            }
+                            Text(if (c.gpuDeviceError) listOf(c.label, c.proton).filter(String::isNotBlank).joinToString(" · ")
+                                else c.label, style = MaterialTheme.typography.bodyMedium)
                             Text(c.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                         }
-                        TextButton(onClick = { Bench.forgetConflict(context, c); conflicts = Bench.conflicts(context) }) { Text(uiStr(R.string.l_bench_retry)) }
+                        TextButton(onClick = { Bench.forgetConflict(context, c); conflicts = Bench.conflicts(context) }) { Text(uiStr(if (c.gpuDeviceError) R.string.l_gpu_device_error_forget else R.string.l_bench_retry)) }
                     }
                 }
                 TextButton(onClick = { Bench.forgetConflicts(context); conflicts = emptyList() }) { Text(uiStr(R.string.l_bench_forget_all_conflicts)) }
@@ -742,6 +748,8 @@ private fun Progress(s: BenchState, cooling: String?, stop: () -> Unit, reset: (
         if (s.running) uiStr(R.string.l_bench_running_1_s_of_2_s, minOf(s.next + 1, s.combos.size), s.combos.size) else uiStr(R.string.l_bench_series_done, s.results.size, s.combos.size)) {
         cooling?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFF58A6FF)) }
         LinearProgressIndicator(progress = { if (s.combos.isEmpty()) 0f else s.results.size.toFloat() / s.combos.size }, modifier = Modifier.fillMaxWidth())
+        if (!s.running && s.results.lastOrNull()?.status == com.winlator.cmod.session.GpuDeviceError.STATUS)
+            Text(uiStr(R.string.l_gpu_device_error_bench), color = MaterialTheme.colorScheme.error)
         if (s.running) s.combos.getOrNull(s.next)?.let { Text(uiStr(R.string.l_bench_next_1_s, it.label), style = MaterialTheme.typography.bodySmall) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (s.running) OutlinedButton(onClick = stop) { Text(uiStr(R.string.l_bench_stop)) }

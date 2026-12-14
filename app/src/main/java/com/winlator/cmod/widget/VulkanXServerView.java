@@ -165,6 +165,12 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
     }
 
     private native void nativeDumpRendererInfo(long handle);
+
+    private native boolean nativeHasLostDevice(long handle);
+
+    public boolean hasLostDevice() {
+        synchronized (lock) { return nativeHandle != 0 && nativeHasLostDevice(nativeHandle); }
+    }
     private native void nativeSetFilterMode(long handle, int mode);
     private native void nativeSetStretchMode(long handle, int mode);
     private native void nativeSetPostFXMode(long handle, int mode);

@@ -29,6 +29,7 @@ public final class SessionLog {
         void dxvkBuild(String build);
         void api(String label);
         void driver(String label);
+        void gpuDeviceError(String detail);
     }
 
     private static final Pattern DXVK_BANNER = Pattern.compile("^info:\\s+DXVK:\\s+v?(\\S+)");
@@ -58,6 +59,9 @@ public final class SessionLog {
                 if (xo != null) log.call(xo);
             });
         }
+        ProcessHelper.addDebugCallback(line -> {
+            if (GpuDeviceError.matches(line)) host.gpuDeviceError(line);
+        });
         final boolean[] dxvkFound = {false};
         ProcessHelper.addDebugCallback(line -> {
             if (dxvkFound[0] || line == null) return;

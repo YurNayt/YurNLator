@@ -1104,8 +1104,14 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
     }
 }
 
+bool VulkanRendererContext::checkDeviceLost(VkResult result) {
+    if (result != VK_ERROR_DEVICE_LOST) return false;
+    deviceLost.store(true);
+    return true;
+}
+
 void VulkanRendererContext::renderLoop() {
-    while (isRunning) {
+    while (isRunning && !hasLostDevice()) {
         { std::unique_lock<std::mutex> lk(dirtyMutex);
           if (fgHasPending()) {
               // Frame generation has frames due: wake at the next one, or at once for a new game frame.
@@ -1122,7 +1128,7 @@ void VulkanRendererContext::renderLoop() {
             bool newGameFrame = contentSerial.load(std::memory_order_relaxed) != fgLastSerial;
             try { std::shared_lock<std::shared_mutex> fl(frameMutex); fgServicePending(newGameFrame); } catch(...) {}
             // Still frames to show: don't render over the composite yet.
-            if (fgHasPending()) continue;
+            if (hasLostDevice() || fgHasPending()) continue;
         }
         // A failed frame / swapchain recreate is retried every 50 ms, not in a busy loop, and the
         // swapchain is rebuilt (Ludashi 5.0: recover swapchain failures without spinning).
@@ -1208,9 +1214,11 @@ void VulkanRendererContext::renderFrame() {
     }
     bool currentFenceWaited = false;
     VkResult fenceState=vk_.GetFenceStatus ? vk_.GetFenceStatus(device,inFlightFences[currentFrame]) : VK_NOT_READY;
+    if (checkDeviceLost(fenceState)) return;
     if (fenceState==VK_NOT_READY) {
-        if (vk_.WaitForFences(device,1,&inFlightFences[currentFrame],VK_TRUE,UINT64_MAX)!=VK_SUCCESS)
-            throw std::runtime_error("frame fence wait");
+        fenceState = vk_.WaitForFences(device,1,&inFlightFences[currentFrame],VK_TRUE,UINT64_MAX);
+        if (checkDeviceLost(fenceState)) return;
+        if (fenceState != VK_SUCCESS) throw std::runtime_error("frame fence wait");
         currentFenceWaited = true;
     } else if (fenceState!=VK_SUCCESS) throw std::runtime_error("frame fence status");
     // This slot's previous frame is done on the GPU: textures retired before it can go now.
@@ -1230,6 +1238,7 @@ void VulkanRendererContext::renderFrame() {
 
     uint32_t imgIdx;
     VkResult res=vk_.AcquireNextImageKHR(device,swapchain,UINT64_MAX,imgAvailSems[currentFrame],VK_NULL_HANDLE,&imgIdx);
+    if (checkDeviceLost(res)) return;
     if (res==VK_ERROR_OUT_OF_DATE_KHR||res==VK_ERROR_SURFACE_LOST_KHR){fbResized.store(true);return;}
     if (res!=VK_SUCCESS&&res!=VK_SUBOPTIMAL_KHR) return;
     if (imgIdx >= swapchainFBs.size() || imgIdx >= swapchainImages.size() || imgIdx >= renderDoneSems.size()) {
@@ -1242,8 +1251,10 @@ void VulkanRendererContext::renderFrame() {
     if (imgInFlight.size()!=swapchainImages.size()) imgInFlight.assign(swapchainImages.size(),VK_NULL_HANDLE);
     if (imgInFlight[imgIdx]!=VK_NULL_HANDLE &&
         (!currentFenceWaited || imgInFlight[imgIdx] != inFlightFences[currentFrame])) {
-        if (!vk_.GetFenceStatus || vk_.GetFenceStatus(device, imgInFlight[imgIdx]) == VK_NOT_READY)
-            vk_.WaitForFences(device,1,&imgInFlight[imgIdx],VK_TRUE,UINT64_MAX);
+        VkResult imageFence = vk_.GetFenceStatus ? vk_.GetFenceStatus(device, imgInFlight[imgIdx]) : VK_NOT_READY;
+        if (imageFence == VK_NOT_READY)
+            imageFence = vk_.WaitForFences(device,1,&imgInFlight[imgIdx],VK_TRUE,UINT64_MAX);
+        if (checkDeviceLost(imageFence)) return;
     }
     imgInFlight[imgIdx]=inFlightFences[currentFrame];
 
@@ -1347,7 +1358,9 @@ void VulkanRendererContext::renderFrame() {
     si.signalSemaphoreCount=1; si.pSignalSemaphores=sSem;
 
     vk_.ResetFences(device,1,&inFlightFences[currentFrame]);
-    if (vk_.QueueSubmit(graphicsQueue,1,&si,inFlightFences[currentFrame])!=VK_SUCCESS) {
+    res = vk_.QueueSubmit(graphicsQueue,1,&si,inFlightFences[currentFrame]);
+    if (checkDeviceLost(res)) return;
+    if (res != VK_SUCCESS) {
         { std::lock_guard<std::mutex> lk(renderMutex);
           pendingFrameSerial=0;
           if (hasCurUpload) isCursorImageDirty.store(true);
@@ -1380,6 +1393,7 @@ void VulkanRendererContext::renderFrame() {
     pi.waitSemaphoreCount=1; pi.pWaitSemaphores=sSem; pi.swapchainCount=1; pi.pSwapchains=scs; pi.pImageIndices=&imgIdx;
 
     res = vk_.QueuePresentKHR(graphicsQueue, &pi);
+    if (checkDeviceLost(res)) return;
 
     if (res==VK_ERROR_OUT_OF_DATE_KHR||res==VK_ERROR_SURFACE_LOST_KHR||res==VK_SUBOPTIMAL_KHR) fbResized.store(true);
     // HUD: what reached the screen (the first present is a generated frame while generating).

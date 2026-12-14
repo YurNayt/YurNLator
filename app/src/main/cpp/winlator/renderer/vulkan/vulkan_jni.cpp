@@ -82,6 +82,14 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeInit(
     }
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_winlator_cmod_widget_VulkanXServerView_nativeHasLostDevice(
+    JNIEnv*, jobject, jlong handle)
+{
+    auto* renderer = reinterpret_cast<VulkanRendererContext*>(handle);
+    return renderer && renderer->hasLostDevice() ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_cmod_widget_VulkanXServerView_nativeResize(
     JNIEnv*, jobject, jlong h, jint w, jint ht)

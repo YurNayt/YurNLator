@@ -179,6 +179,7 @@ public:
     VulkanRendererContext(ANativeWindow* window, int cWidth, int cHeight,
                           void* adrenotoolsHandle = nullptr);
     ~VulkanRendererContext();
+    bool hasLostDevice() const { return deviceLost.load(); }
 
     void onSurfaceResized(int width, int height);
     void setTransform(float ox, float oy, float sx, float sy);
@@ -398,6 +399,8 @@ public:
     std::atomic<bool> needsRender{false};
     std::thread       renderThread;
     std::atomic<bool> isRunning{false};
+    std::atomic<bool> deviceLost{false};
+    bool checkDeviceLost(VkResult result);
     std::atomic<bool> fbResized{false};
     std::atomic<bool> swapchainRetryPending{false};
     std::mutex        renderMutex;

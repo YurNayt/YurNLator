@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
+import android.util.AtomicFile
 import android.util.Log
 import com.winlator.cmod.XServerDisplayActivity
 import com.winlator.cmod.container.Container
@@ -14,6 +15,7 @@ import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.uiStr
+import com.winlator.cmod.session.GpuDeviceError
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -120,7 +122,7 @@ data class Phase(
 
 data class RunResult(
     val combo: Combo,
-    /** ok | failed | crash | timeout | skipped */
+    /** ok | failed | crash | timeout | skipped | gpu_device_error */
     val status: String,
     val detail: String,
     val adapter: String,
@@ -368,30 +370,35 @@ data class Conflict(
     val proton: String, val driver: String, val dxvk: String, val emulator: String, val emulatorVersion: String,
     val reason: String, val date: Long, val api: String = Combo.API11, val vkd3d: String = "",
     val sceneRepeats: Int = 0, val fexPreset: String = "", val boxPreset: String = "", val sceneVersion: Int = 0,
+    val gpuDeviceError: Boolean = false, val source: String = "", val wrapper: String = "",
 ) {
-    fun matches(proton: String, c: Combo): Boolean = this.proton == proton && api == c.api && sceneVersion == c.sceneVersion &&
+    fun matches(proton: String, c: Combo): Boolean = !gpuDeviceError && this.proton == proton && api == c.api && sceneVersion == c.sceneVersion &&
         (driver.isEmpty() || driver == c.driverId) &&
         (if (c.dx12) vkd3d.isEmpty() || vkd3d == c.vkd3d else dxvk.isEmpty() || dxvk == c.dxvk) &&
         (emulator.isEmpty() || (emulator == c.emulator && emulatorVersion == c.emulatorVersion &&
             sceneRepeats == c.sceneRepeats && fexPreset == c.fexPreset && boxPreset == c.boxPreset))
 
     val label: String get() = listOfNotNull(
+        source.takeIf { it.isNotBlank() },
         if (api == Combo.API12) "DX12" else null,
         driver.takeIf { it.isNotEmpty() },
+        wrapper.takeIf { it.isNotBlank() },
         if (api == Combo.API12) vkd3d.takeIf { it.isNotEmpty() }?.let { "VKD3D $it" } else dxvk.takeIf { it.isNotEmpty() }?.let { "DXVK $it" },
         emulator.takeIf { it.isNotEmpty() }?.let { translatorLabel(it, emulatorVersion) },
-    ).joinToString(" · ") + if (emulator.isEmpty()) " (any FEX / Box64)" else ""
+    ).joinToString(" · ") + if (!gpuDeviceError && emulator.isEmpty()) " (any FEX / Box64)" else ""
 
     fun toJson(): JSONObject = JSONObject().put("proton", proton).put("driver", driver).put("dxvk", dxvk)
         .put("emulator", emulator).put("emulatorVersion", emulatorVersion).put("reason", reason).put("date", date)
         .put("api", api).put("vkd3d", vkd3d)
         .put("sceneRepeats", sceneRepeats).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("sceneVersion", sceneVersion)
+        .put("gpuDeviceError", gpuDeviceError).put("source", source).put("wrapper", wrapper)
 
     companion object {
         fun from(o: JSONObject) = Conflict(o.optString("proton"), o.optString("driver"), o.optString("dxvk"),
             o.optString("emulator"), o.optString("emulatorVersion"), o.optString("reason"), o.optLong("date"),
             o.optString("api").ifEmpty { Combo.API11 }, o.optString("vkd3d"),
-            o.optInt("sceneRepeats"), o.optString("fexPreset"), o.optString("boxPreset"), o.optInt("sceneVersion"))
+            o.optInt("sceneRepeats"), o.optString("fexPreset"), o.optString("boxPreset"), o.optInt("sceneVersion"),
+            o.optBoolean("gpuDeviceError"), o.optString("source"), o.optString("wrapper"))
     }
 }
 
@@ -409,11 +416,18 @@ object Bench {
 
     fun load(context: Context): BenchState? = runCatching { BenchState.from(JSONObject(stateFile(context).readText())) }.getOrNull()
 
-    fun save(context: Context, s: BenchState) {
-        val f = stateFile(context)
-        val tmp = File(f.parentFile, "state.tmp")
-        tmp.writeText(s.toJson().toString())
-        tmp.renameTo(f)
+    fun save(context: Context, s: BenchState) = writeJson(stateFile(context), s.toJson().toString())
+
+    private fun writeJson(file: File, json: String) {
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        try {
+            stream.write(json.toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(stream)
+        } catch (e: Exception) {
+            atomic.failWrite(stream)
+            throw e
+        }
     }
 
     fun clear(context: Context) { stateFile(context).delete(); outcomeFile(context).delete() }
@@ -428,7 +442,7 @@ object Bench {
     }.getOrDefault(emptyList())
 
     private fun saveConflicts(context: Context, list: List<Conflict>) =
-        conflictFile(context).writeText(JSONArray().apply { list.forEach { put(it.toJson()) } }.toString())
+        writeJson(conflictFile(context), JSONArray().apply { list.forEach { put(it.toJson()) } }.toString())
 
     fun forgetConflicts(context: Context) { conflictFile(context).delete() }
 
@@ -450,6 +464,31 @@ object Bench {
             c.sceneRepeats, c.fexPreset, c.boxPreset, c.sceneVersion)
         val list = conflicts(context)
         if (list.none { it.matches(proton, c) && it.emulator.isEmpty() == conflict.emulator.isEmpty() }) saveConflicts(context, list + conflict)
+    }
+
+    fun recordGpuDeviceError(context: Context, proton: String, driver: String, wrapper: String,
+                             dxvk: String, vkd3d: String, source: String, detail: String) {
+        val conflict = Conflict(proton, driver, dxvk, "", "", detail, System.currentTimeMillis() / 1000,
+            api = if (vkd3d.isNotBlank()) Combo.API12 else Combo.API11, vkd3d = vkd3d,
+            gpuDeviceError = true, source = source, wrapper = wrapper)
+        runCatching { saveConflicts(context, conflicts(context) + conflict) }
+            .onFailure { Log.e(TAG, "Could not save GPU conflict", it) }
+    }
+
+    /** Stop before the activity returns so a watchdog outcome cannot restart the queue. */
+    fun stopForGpuDeviceError(context: Context, container: Container?, detail: String): Boolean {
+        val s = load(context) ?: return false
+        if (!s.awaiting) return false
+        val combo = s.combos.getOrNull(s.next) ?: return false
+        val run = RunResult(combo, GpuDeviceError.STATUS, detail, "", 0.0, 0.0,
+            Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, s.tempBefore, temperature(context))
+        save(context, s.copy(running = false, awaiting = false, next = s.next + 1, results = s.results + run))
+        val proton = container?.getWineVersion().orEmpty()
+        recordGpuDeviceError(context, proton, combo.driverLabel.ifBlank { combo.driverId },
+            combo.wrapperLabel.ifBlank { combo.wrapper.ifBlank { s.wrapper } }, combo.dxvk, combo.vkd3d,
+            s.game?.name ?: "YurNBench", detail)
+        logRun(context, run, proton, container?.getName().orEmpty(), s.long)
+        return true
     }
 
     /** The folder YurNBench runs from and writes into: the container's C:\yurnbench. */
@@ -749,6 +788,14 @@ object Bench {
             return next.running && next.next < next.combos.size
         }
         val result = container?.let { runCatching { JSONObject(File(benchFolder(it), "result.json").readText()) }.getOrNull() }
+        val deviceError = listOf(result?.optString("error"), outcome?.optString("detail"))
+            .firstOrNull { GpuDeviceError.matches(it) }
+        if (deviceError != null) {
+            stopForGpuDeviceError(context, container, deviceError)
+            android.widget.Toast.makeText(context, uiStr(R.string.l_gpu_device_error_bench),
+                android.widget.Toast.LENGTH_LONG).show()
+            return false
+        }
         val gpuResult = result?.optJSONObject("gpu")
         val gpu = Phase.from(gpuResult)
         val mix = Phase.from(result?.optJSONObject("mix"))
