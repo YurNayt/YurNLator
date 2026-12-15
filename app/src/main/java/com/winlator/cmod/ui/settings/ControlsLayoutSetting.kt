@@ -58,6 +58,7 @@ private fun createProfile(context: Context, base: String): Int {
     return p.id
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, inherited: String? = null, onSelect: (String) -> Unit) {
     val context = LocalContext.current
@@ -83,16 +84,22 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
     val entries = linkedMapOf<String, String>()
     if (inherited != null) entries[""] = uiStr(R.string.l_lbl_as_container) + " · " + choices[parent]
     entries.putAll(choices)
-    LayoutChoices(uiStr(R.string.l_lbl_controls_profile), if (inherit) "" else effective, entries, onSelect = onSelect)
     val set = sets.find { it.id.toString() == effective }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { state.draft = LayoutDraft(null) }) {
-            Icon(Icons.Outlined.Add, null)
-            Text(uiStr(R.string.layout_set_new))
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        LayoutChoices(uiStr(R.string.l_lbl_controls_profile), if (inherit) "" else effective, entries, onSelect = onSelect)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { state.draft = LayoutDraft(null) }) {
+                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(uiStr(R.string.layout_set_new))
+            }
+            TextButton(enabled = effective != "0", onClick = {
+                if (set != null) state.draft = LayoutDraft(set) else edit(effective.toInt())
+            }) { Text(uiStr(if (set == null) R.string.l_ic_controls_editor else R.string.layout_set_edit)) }
         }
-        TextButton(enabled = effective != "0", onClick = {
-            if (set != null) state.draft = LayoutDraft(set) else edit(effective.toInt())
-        }) { Text(uiStr(if (set == null) R.string.l_ic_controls_editor else R.string.layout_set_edit)) }
     }
     LayoutEditorDialog(state, onSaved = { id, created ->
         if (created) onSelect(id.toString())

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
@@ -230,6 +231,12 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
         ) {
             when (page) {
                 null -> {
+                    item("input-controls") {
+                        NavigationRow(Icons.Outlined.SportsEsports, uiStr(R.string.l_set_input_controls),
+                            uiStr(R.string.l_set_on_screen_controls_and_controller_profiles)) {
+                            activity?.navigateToMainDestination(R.id.main_menu_input_controls)
+                        }
+                    }
                     SettingsPage.values().forEach { section ->
                         item(section.name) {
                             NavigationRow(section.icon, uiStr(section.title), uiStr(section.hint)) { state.page = section }

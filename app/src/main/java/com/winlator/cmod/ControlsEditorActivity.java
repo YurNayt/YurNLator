@@ -11,7 +11,12 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.ScaleDrawable;
+import android.view.Gravity;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -124,10 +129,45 @@ public class ControlsEditorActivity extends AppCompatActivity {
         }, 500);
     }
 
-    private void tintSlider(SeekBar slider) {
-        android.content.res.ColorStateList tint = android.content.res.ColorStateList.valueOf(WinlatorLegacyTheme.primary(this));
-        slider.setProgressTintList(tint);
-        slider.setThumbTintList(tint);
+    private static GradientDrawable roundedFill(int color, int radiusDp) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(UnitUtils.dpToPx(radiusDp));
+        return shape;
+    }
+
+    private void styleSlider(SeekBar slider, TextView value) {
+        int accent = WinlatorLegacyTheme.primary(this);
+        int rail = 0xff404c5e;
+        int trackHeight = Math.round(UnitUtils.dpToPx(8));
+        // Scale the filled segment so its moving end stays rounded at every value.
+        LayerDrawable track = new LayerDrawable(new Drawable[] {
+                roundedFill(rail, 4),
+                new ScaleDrawable(roundedFill(accent, 4), Gravity.LEFT, 1f, -1f)
+        });
+        track.setId(0, android.R.id.background);
+        track.setId(1, android.R.id.progress);
+        for (int i = 0; i < track.getNumberOfLayers(); i++) {
+            track.setLayerHeight(i, trackHeight);
+            track.setLayerGravity(i, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL);
+        }
+        slider.setProgressDrawable(track);
+        slider.setProgressBackgroundTintList(ColorStateList.valueOf(rail));
+        slider.setProgressTintList(ColorStateList.valueOf(accent));
+        GradientDrawable thumb = roundedFill(accent, 5);
+        thumb.setSize(trackHeight, Math.round(UnitUtils.dpToPx(28)));
+        slider.setThumb(thumb);
+        slider.setThumbTintList(ColorStateList.valueOf(accent));
+        slider.setSplitTrack(false);
+        int inset = Math.round(UnitUtils.dpToPx(6));
+        slider.setPadding(inset, 0, inset, 0);
+        slider.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.round(UnitUtils.dpToPx(48))));
+        value.setTextColor(accent);
+        value.setBackground(roundedFill(0xff262f3e, 10));
+        int horizontal = Math.round(UnitUtils.dpToPx(10));
+        int vertical = Math.round(UnitUtils.dpToPx(3));
+        value.setPadding(horizontal, vertical, horizontal, vertical);
     }
 
     private PopupWindow showEditorPanel(View anchor, View content, int widthDp) {
@@ -181,9 +221,8 @@ public class ControlsEditorActivity extends AppCompatActivity {
         popupContent.addView(subtitle);
 
         TextView opacity = new TextView(this);
-        opacity.setTextColor(WinlatorLegacyTheme.primary(this));
         SeekBar slider = new SeekBar(this);
-        tintSlider(slider);
+        styleSlider(slider, opacity);
         slider.setMax(100);
         slider.setMin(10);
         slider.setProgress(Math.round(profile.getLayoutOpacity() * 100));
@@ -289,7 +328,8 @@ public class ControlsEditorActivity extends AppCompatActivity {
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
         });
-        sbScale.setProgress((int)(element.getScale() * 100));
+        sbScale.setProgress(Math.round(element.getScale() * 100));
+        tvScale.setText(sbScale.getProgress() + "%");
 
         CheckBox cbToggleSwitch = view.findViewById(R.id.CBToggleSwitch);
         cbToggleSwitch.setChecked(element.isToggleSwitch());
@@ -320,7 +360,8 @@ public class ControlsEditorActivity extends AppCompatActivity {
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
         });
-        sbOpacity.setProgress((int)(element.getOpacity() * 100));
+        sbOpacity.setProgress(Math.round(element.getOpacity() * 100));
+        tvOpacity.setText(sbOpacity.getProgress() + "%");
 
         final LinearLayout llColorList = view.findViewById(R.id.LLColorList);
         loadColorSwatches(llColorList, element.getCustomColor(), color -> {
@@ -355,8 +396,8 @@ public class ControlsEditorActivity extends AppCompatActivity {
         view.findViewById(R.id.BTIconZip).setOnClickListener(v -> pickIcon(element, -1, true));
 
         updateLayout.run();
-        tintSlider(sbScale);
-        tintSlider(sbOpacity);
+        styleSlider(sbScale, tvScale);
+        styleSlider(sbOpacity, tvOpacity);
 
         settingsPanel = showEditorPanel(anchorView, view, 340);
         settingsPanel.setOnDismissListener(() -> {
