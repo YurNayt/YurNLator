@@ -129,7 +129,6 @@ private fun LayoutChoices(label: String, selected: String, entries: Map<String, 
 @Composable
 internal fun CopyLayoutDialog(name: String, onDismiss: () -> Unit, onCopy: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.ContentCopy, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(name) },
         text = { Text(uiStr(R.string.do_you_want_to_duplicate_this_profile)) },
         confirmButton = { Button(onClick = { onDismiss(); onCopy() }) { Text(uiStr(R.string.l_ic_duplicate_profile)) } },

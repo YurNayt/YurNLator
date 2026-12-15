@@ -238,7 +238,6 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
         val colors = MaterialTheme.colorScheme
         AlertDialog(
             onDismissRequest = { deleting = false },
-            icon = { Icon(Icons.Outlined.DeleteOutline, null, tint = colors.error) },
             title = { Text(group?.name ?: selectedName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = { Text(uiStr(if (group == null) R.string.do_you_want_to_remove_this_profile else R.string.layout_set_delete)) },
             confirmButton = {

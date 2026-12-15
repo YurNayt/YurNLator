@@ -2,6 +2,7 @@ package com.winlator.cmod;
 
 import com.winlator.cmod.ui.UiStrings;
 import com.winlator.cmod.ui.settings.AboutComposeDialog;
+import com.winlator.cmod.ui.settings.SettingsComposeHost;
 import android.Manifest;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -284,6 +285,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         Fragment current = fragmentManager.findFragmentById(R.id.FLFragmentContainer);
         if (current instanceof ShortcutsFragment && current.isVisible()
                 && ((ShortcutsFragment) current).handleLibraryBack()) return;
+        if (current instanceof SettingsFragment && current.isVisible()
+                && SettingsComposeHost.handleBack(current.getView())) return;
         // File manager: back goes up a folder (to the drive's root) before leaving the screen.
         if (current instanceof FileManagerFragment && current.isVisible() && ((FileManagerFragment) current).handleBack()) return;
         if (fragmentManager.getBackStackEntryCount() > 0) {

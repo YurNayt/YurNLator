@@ -1493,4 +1493,20 @@
     <string name="layout_save">Save</string>
     <string name="icons_imported">Imported icons: %1$d</string>
     <string name="import_icon_zip">Import ZIP</string>
+    <string name="settings_group_quick">Quick access</string>
+    <string name="settings_group_interface">Interface</string>
+    <string name="settings_group_interface_hint">Language, theme, navigation</string>
+    <string name="settings_group_graphics">Graphics</string>
+    <string name="settings_group_graphics_hint">GPU profile, HUD, frame generation</string>
+    <string name="settings_group_emulation">Emulation</string>
+    <string name="settings_group_emulation_hint">Box64, FEX, XServer</string>
+    <string name="settings_group_audio_hint">SoundFonts</string>
+    <string name="settings_group_files">Files and downloads</string>
+    <string name="settings_group_files_hint">Paths, cover art, content source</string>
+    <string name="settings_group_diagnostics">Diagnostics</string>
+    <string name="settings_group_diagnostics_hint">Wine, Box64 and system logs</string>
+    <string name="settings_group_advanced">Advanced</string>
+    <string name="settings_group_advanced_hint">Android integration, ImageFS</string>
+    <string name="settings_group_about">About</string>
+    <string name="settings_group_about_hint">Version and updates</string>
 </resources>

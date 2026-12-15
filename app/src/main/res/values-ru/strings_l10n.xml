@@ -1493,4 +1493,20 @@
     <string name="layout_save">Сохранить</string>
     <string name="icons_imported">Импортировано значков: %1$d</string>
     <string name="import_icon_zip">Импорт ZIP</string>
+    <string name="settings_group_quick">Быстрый доступ</string>
+    <string name="settings_group_interface">Интерфейс</string>
+    <string name="settings_group_interface_hint">Язык, тема, навигация</string>
+    <string name="settings_group_graphics">Графика</string>
+    <string name="settings_group_graphics_hint">Профиль GPU, HUD, генерация кадров</string>
+    <string name="settings_group_emulation">Эмуляция</string>
+    <string name="settings_group_emulation_hint">Box64, FEX, XServer</string>
+    <string name="settings_group_audio_hint">SoundFonts</string>
+    <string name="settings_group_files">Файлы и загрузки</string>
+    <string name="settings_group_files_hint">Пути, обложки, источник контента</string>
+    <string name="settings_group_diagnostics">Диагностика</string>
+    <string name="settings_group_diagnostics_hint">Логи Wine, Box64 и системы</string>
+    <string name="settings_group_advanced">Дополнительно</string>
+    <string name="settings_group_advanced_hint">Интеграция Android, ImageFS</string>
+    <string name="settings_group_about">О приложении</string>
+    <string name="settings_group_about_hint">Версия и обновления</string>
 </resources>
