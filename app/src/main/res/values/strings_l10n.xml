@@ -1488,4 +1488,6 @@
     <string name="layout_draw_hint">Name each layout and open its editor. Edited profiles are kept even if you cancel the set.</string>
     <string name="layout_use_existing">Choose existing</string>
     <string name="layout_separate">Edit layout</string>
+    <string name="layout_member_name">Layout %1$d</string>
+    <string name="layout_add_then_edit">Tap “Create and edit” to set up the new layout.</string>
 </resources>

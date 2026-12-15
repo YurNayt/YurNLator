@@ -176,6 +176,16 @@ public class InputControlsFragment extends Fragment {
 
             @Override
             public void onProfilesChanged(int selected) {
+                if (selected == -1) {
+                    ContentDialog.prompt(requireContext(), R.string.profile_name, null, name -> {
+                        ControlsProfile created = manager.createProfile(name);
+                        currentProfile = created;
+                        selectedProfileId = created.id;
+                        refreshCompose();
+                        openControlsEditor();
+                    });
+                    return;
+                }
                 manager.loadProfiles(false);
                 onProfileSelected(selected);
             }

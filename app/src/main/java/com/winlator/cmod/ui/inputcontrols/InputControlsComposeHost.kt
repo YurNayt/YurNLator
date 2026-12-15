@@ -233,7 +233,7 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
             }
             Text(uiStr(R.string.layout_existing), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { editor.draft = LayoutDraft(null) }
+                RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { callbacks.onProfilesChanged(-1) }
                 OutlinedButton(onClick = { editor.draft = LayoutDraft(group) }) {
                     Text(uiStr(R.string.layout_set_edit))
                 }

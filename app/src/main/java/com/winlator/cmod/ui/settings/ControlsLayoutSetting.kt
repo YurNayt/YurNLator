@@ -223,10 +223,11 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                     }
                 }
                 if (duplicates) Text(uiStr(R.string.layout_unique), color = MaterialTheme.colorScheme.error)
-                if (slots.size < LayoutSet.LIMIT) TextButton(onClick = { slots.add(LayoutSlot(0, "")) }) {
+                if (slots.size < LayoutSet.LIMIT) TextButton(onClick = { slots.add(LayoutSlot(0, uiStr(R.string.layout_member_name, slots.size + 1))) }) {
                     Icon(Icons.Outlined.Add, null)
                     Text(uiStr(R.string.layout_more))
                 }
+                if (slots.any { it.id == 0 }) Text(uiStr(R.string.layout_add_then_edit), style = MaterialTheme.typography.bodySmall)
             }
             if (original != null) TextButton(onClick = { deleting = true }) {
                 Text(uiStr(R.string.l_set_delete), color = MaterialTheme.colorScheme.error)

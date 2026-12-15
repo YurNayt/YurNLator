@@ -1488,4 +1488,6 @@
     <string name="layout_draw_hint">Введите название раскладки и откройте её редактор. Созданные профили сохранятся даже при отмене набора.</string>
     <string name="layout_use_existing">Выбрать готовый</string>
     <string name="layout_separate">Настроить раскладку</string>
+    <string name="layout_member_name">Раскладка %1$d</string>
+    <string name="layout_add_then_edit">Нажмите «Создать и настроить», чтобы настроить новую раскладку.</string>
 </resources>
