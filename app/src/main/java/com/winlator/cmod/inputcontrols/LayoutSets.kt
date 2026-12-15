@@ -50,7 +50,10 @@ object LayoutSets {
 
     // A subsequently created profile may reuse a deleted numeric ID.
     @JvmStatic fun forgetProfile(context: Context, id: Int) {
-        for (set in all(context)) if (set.slots.any { it.id == id })
-            write(context, set.copy(slots = set.slots.filterNot { it.id == id }))
+        for (set in all(context)) if (set.slots.any { it.id == id }) {
+            val remaining = set.slots.filterNot { it.id == id }
+            if (remaining.size < 2) remove(context, set.id)
+            else write(context, set.copy(slots = remaining))
+        }
     }
 }

@@ -104,6 +104,8 @@ interface InputControlsCallbacks {
     fun onExportProfile()
     fun onOpenEditor()
     fun onOpenLayout(profileId: Int)
+    fun onDuplicateLayout(profileId: Int)
+    fun onRemoveLayout(profileId: Int)
     fun onOpenController(index: Int)
     fun onRemoveController(index: Int)
 }
@@ -225,19 +227,31 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
         val group = model.selectedSet
         if (group != null) {
             group.slots.forEachIndexed { index, member ->
-                OutlinedButton(onClick = { callbacks.onOpenLayout(member.id) },
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Text("${index + 1} · ${member.label}", Modifier.weight(1f))
-                    Icon(Icons.Outlined.Edit, uiStr(R.string.layout_separate))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { callbacks.onOpenLayout(member.id) },
+                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        Text("${index + 1} · ${member.label}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(Icons.Outlined.Edit, uiStr(R.string.layout_separate))
+                    }
+                    if (group.slots.size < com.winlator.cmod.inputcontrols.LayoutSet.LIMIT) {
+                        RoundAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile)) {
+                            callbacks.onDuplicateLayout(member.id)
+                        }
+                    }
+                    RoundAction(Icons.Outlined.Delete, uiStr(R.string.l_ic_remove_profile)) {
+                        callbacks.onRemoveLayout(member.id)
+                    }
                 }
             }
-            Text(uiStr(R.string.layout_existing), style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { callbacks.onProfilesChanged(-1) }
+                if (group.slots.size < com.winlator.cmod.inputcontrols.LayoutSet.LIMIT) {
+                    RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { callbacks.onProfilesChanged(-1) }
+                }
                 OutlinedButton(onClick = { editor.draft = LayoutDraft(group) }) {
                     Text(uiStr(R.string.layout_set_edit))
                 }
             }
+            Text(uiStr(R.string.layout_existing), style = MaterialTheme.typography.bodySmall)
             return@SettingsCard
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {

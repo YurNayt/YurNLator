@@ -176,6 +176,106 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Prepare release APK names and delta patches
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.release }}
+          DEV_RELEASES_TOKEN: ${{ secrets.DEV_RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          IS_DEV=false
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            IS_DEV=true
+            GH_TOKEN="$DEV_RELEASES_TOKEN"
+            GH_REPO='YurNayt/YurNLator_test_build'
+            TARGET_TAG=dev
+            if [ -z "$GH_TOKEN" ]; then echo "::error::DEV_RELEASES_TOKEN is not set"; exit 1; fi
+            SHORT="${GITHUB_SHA::7}"
+            for f in dist/*.apk; do
+              variant="${f##*-}"; variant="${variant%.apk}"
+              if [ "$variant" = standard ]; then mv "$f" "dist/YurNLator-dev-${GITHUB_RUN_NUMBER}-${SHORT}.apk"
+              else mv "$f" "dist/YurNLator-dev-${GITHUB_RUN_NUMBER}-${SHORT}-${variant}.apk"; fi
+            done
+          else
+            TAG="$RELEASE_TAG"
+            [ -n "$TAG" ] || TAG="$GITHUB_REF_NAME"
+            for f in dist/*.apk; do
+              renamed="${f/-$GITHUB_REF_NAME-/-$TAG-}"
+              [ "$f" = "$renamed" ] || mv "$f" "$renamed"
+            done
+            GH_REPO="$GITHUB_REPOSITORY"
+            TARGET_TAG="$TAG"
+          fi
+
+          # Publish a patch only when it is at least 10% smaller than the full APK.
+          CLI="$RUNNER_TEMP/smartappupdates-cli.jar"
+          if ! curl --fail --location --retry 3 \
+            https://github.com/cundong/SmartAppUpdates/releases/download/v2.0.0/smartappupdates-2.0.0-cli-linux-x86_64.jar \
+            -o "$CLI" || ! echo '5d03c99b25eb62ff5c350f8a67ca2960dc8793967f80611b6fa7a5e8f9d446b0  '"$CLI" | sha256sum --check; then
+            echo "::warning::Delta tool unavailable or failed checksum; publishing full APKs only"
+            exit 0
+          fi
+
+          BASE_TAG=""
+          if [ "$IS_DEV" = true ]; then
+            BASE_TAG=dev
+          else
+            BASE_TAG=$(gh release list --repo "$GH_REPO" --limit 100 --json tagName,isDraft,isPrerelease \
+              --jq '[.[] | select(.isDraft == false and .isPrerelease == false and (.tagName | startswith("v")))][0].tagName // empty' || true)
+            [ "$BASE_TAG" = "$TARGET_TAG" ] && BASE_TAG=""
+          fi
+
+          if [ -n "$BASE_TAG" ]; then
+            mkdir -p "$RUNNER_TEMP/delta-base"
+            BASE_ASSETS=$(gh release view "$BASE_TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name | select(endswith(".apk"))' || true)
+            for target in dist/*.apk; do
+              name=${target##*/}
+              if [ "$IS_DEV" = true ]; then
+                if [[ "$name" == *-ludashi2.apk ]]; then variant=ludashi2
+                else variant=standard; fi
+                if [ "$variant" = standard ]; then pattern='^YurNLator-dev-[0-9]+-[0-9a-f]+\.apk$'
+                else pattern='^YurNLator-dev-[0-9]+-[0-9a-f]+-ludashi2\.apk$'; fi
+                base_name=$(printf '%s\n' "$BASE_ASSETS" | grep -E "$pattern" | sort -t- -k3,3nr | head -n 1 || true)
+              else
+                variant="${name##*-}"; variant="${variant%.apk}"
+                base_name=$(printf '%s\n' "$BASE_ASSETS" | grep -E -- "-$variant\.apk$" | head -n 1 || true)
+              fi
+              [ -n "$base_name" ] || continue
+              rm -f "$RUNNER_TEMP/delta-base"/*
+              if ! gh release download "$BASE_TAG" --repo "$GH_REPO" --pattern "$base_name" --dir "$RUNNER_TEMP/delta-base"; then
+                echo "::warning::Previous APK $base_name could not be downloaded; keeping the full APK"
+                continue
+              fi
+              base="$RUNNER_TEMP/delta-base/$base_name"
+              patch="$RUNNER_TEMP/delta-base/$name.patch"
+              if ! java -jar "$CLI" diff "$base" "$target" "$patch"; then
+                echo "::warning::Delta generation failed for $name; keeping the full APK"
+                rm -f "$patch"
+                continue
+              fi
+              patch_size=$(stat -c '%s' "$patch")
+              apk_size=$(stat -c '%s' "$target")
+              if [ "$patch_size" -ge $((apk_size * 9 / 10)) ]; then
+                echo "Delta for $name is not sufficiently smaller; keeping full APK only"
+                rm -f "$patch"
+                continue
+              fi
+              base_sha=$(sha256sum "$base" | cut -d' ' -f1)
+              target_sha=$(sha256sum "$target" | cut -d' ' -f1)
+              patch_sha=$(sha256sum "$patch" | cut -d' ' -f1)
+              metadata="$patch.json"
+              jq -n --arg variant "$variant" --arg base "$base_sha" --arg target "$target_sha" --arg patch "$patch_sha" \
+                '{variant:$variant,base_sha256:$base,target_sha256:$target,patch_sha256:$patch}' > "$metadata"
+              mv "$patch" "dist/$name.patch"
+              mv "$metadata" "dist/$name.patch.json"
+              echo "Created delta for $name ($patch_size bytes versus $apk_size bytes)"
+            done
+          fi
+
       - name: Test build release (YurNayt/YurNLator_test_build)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -191,10 +291,6 @@ jobs:
           # its own file, and a browser can't resume one build with bytes of another.
           NAME="YurNLator-dev-${GITHUB_RUN_NUMBER}-${SHORT}.apk"
           # standard -> YurNLator-dev-N-sha.apk; other variants get their name at the end.
-          for f in dist/*.apk; do
-            V="${f##*-}"; V="${V%.apk}"
-            if [[ "$V" == "standard" ]]; then mv "$f" "dist/$NAME"; else mv "$f" "dist/${NAME%.apk}-$V.apk"; fi
-          done
           TITLE="Test build ${GITHUB_RUN_NUMBER} ($SHORT)"
           NOTES="Automatic test build of YurNLator from main, build ${GITHUB_RUN_NUMBER}, commit https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}. May be unstable. Main versions: https://github.com/${GITHUB_REPOSITORY}/releases
 
@@ -202,15 +298,15 @@ jobs:
 
           Тестовая сборка YurNLator, может быть нестабильной. Варианты: обычный и Ludashi 2."
           if gh release view dev >/dev/null 2>&1; then
-            gh release upload dev dist/*.apk --clobber
+            gh release upload dev dist/* --clobber
             gh release edit dev --title "$TITLE" --notes "$NOTES" --latest
           else
-            gh release create dev dist/*.apk --title "$TITLE" --notes "$NOTES" --latest
+            gh release create dev dist/* --title "$TITLE" --notes "$NOTES" --latest
           fi
           # Keep this build and the three before it (all their variants); delete older APKs.
-          KEEP=$(gh release view dev --json assets -q '.assets[].name' | grep '\.apk$' \
+          KEEP=$(gh release view dev --json assets -q '.assets[].name' | grep -E '\.apk(\.patch(\.json)?)?$' \
             | cut -d- -f3 | sort -n -r -u | head -n 4 | tr '\n' ' ')
-          gh release view dev --json assets -q '.assets[].name' | grep '\.apk$' | while read -r old; do
+          gh release view dev --json assets -q '.assets[].name' | grep -E '\.apk(\.patch(\.json)?)?$' | while read -r old; do
             N=$(echo "$old" | cut -d- -f3)
             [[ " $KEEP " == *" $N "* ]] || gh release delete-asset dev "$old" -y || true
           done
@@ -226,5 +322,5 @@ jobs:
           for f in dist/*.apk; do mv "$f" "${f/-$GITHUB_REF_NAME-/-$TAG-}" 2>/dev/null || true; done
           # Hand-written notes in release-notes/<tag>.md when there are any.
           if [ -f "src/release-notes/$TAG.md" ]; then NOTES=(--notes-file "src/release-notes/$TAG.md"); else NOTES=(--generate-notes); fi
-          gh release create "$TAG" dist/*.apk $PRE --target "$GITHUB_SHA" \
+          gh release create "$TAG" dist/* $PRE --target "$GITHUB_SHA" \
             --title "YurNLator $TAG" "${NOTES[@]}"

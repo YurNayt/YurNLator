@@ -179,10 +179,26 @@ public class InputControlsFragment extends Fragment {
                 if (selected == -1) {
                     ContentDialog.prompt(requireContext(), R.string.profile_name, null, name -> {
                         ControlsProfile created = manager.createProfile(name);
-                        currentProfile = created;
-                        selectedProfileId = created.id;
+                        if (selectedProfileId < -1) {
+                            LayoutSet set = LayoutSets.find(requireContext(), selectedProfileId, manager);
+                            if (set != null && set.getSlots().size() < LayoutSet.LIMIT) {
+                                ArrayList<LayoutSlot> slots = new ArrayList<>(set.getSlots());
+                                String requestedLabel = created.getName().trim();
+                                if (requestedLabel.isEmpty()) requestedLabel = getString(R.string.layout_member_name, slots.size() + 1);
+                                String label = uniqueLayoutLabel(slots, requestedLabel);
+                                slots.add(new LayoutSlot(created.id, label));
+                                LayoutSets.save(requireContext(), new LayoutSet(set.getId(), set.getName(), slots));
+                                currentProfile = null;
+                            } else {
+                                currentProfile = created;
+                                selectedProfileId = created.id;
+                            }
+                        } else {
+                            currentProfile = created;
+                            selectedProfileId = created.id;
+                        }
                         refreshCompose();
-                        openControlsEditor();
+                        launchEditor(created.id);
                     });
                     return;
                 }
@@ -264,6 +280,34 @@ public class InputControlsFragment extends Fragment {
             }
 
             @Override
+            public void onDuplicateLayout(int profileId) {
+                LayoutSet set = LayoutSets.find(requireContext(), selectedProfileId, manager);
+                ControlsProfile source = manager.getProfile(profileId);
+                if (set == null || source == null || set.getSlots().size() >= LayoutSet.LIMIT) return;
+                ContentDialog.confirm(requireContext(), R.string.do_you_want_to_duplicate_this_profile, () -> {
+                    ControlsProfile duplicate = manager.duplicateProfile(source);
+                    ArrayList<LayoutSlot> slots = new ArrayList<>(set.getSlots());
+                    String label = uniqueLayoutLabel(slots, duplicate.getName());
+                    slots.add(new LayoutSlot(duplicate.id, label));
+                    LayoutSets.save(requireContext(), new LayoutSet(set.getId(), set.getName(), slots));
+                    currentProfile = null;
+                    selectedProfileId = set.getId();
+                    refreshCompose();
+                });
+            }
+
+            @Override
+            public void onRemoveLayout(int profileId) {
+                ControlsProfile member = manager.getProfile(profileId);
+                if (member == null) return;
+                ContentDialog.confirm(requireContext(), R.string.do_you_want_to_remove_this_profile, () -> {
+                    manager.removeProfile(member);
+                    currentProfile = null;
+                    refreshCompose();
+                });
+            }
+
+            @Override
             public void onOpenController(int index) {
                 openController(index);
             }
@@ -273,6 +317,18 @@ public class InputControlsFragment extends Fragment {
                 removeController(index);
             }
         };
+    }
+
+    private static String uniqueLayoutLabel(ArrayList<LayoutSlot> slots, String requested) {
+        String label = requested;
+        int suffix = 2;
+        while (hasLayoutLabel(slots, label)) label = requested + " (" + suffix++ + ")";
+        return label;
+    }
+
+    private static boolean hasLayoutLabel(ArrayList<LayoutSlot> slots, String label) {
+        for (LayoutSlot slot : slots) if (slot.getLabel().equalsIgnoreCase(label)) return true;
+        return false;
     }
 
     private InputControlsModel buildModel() {

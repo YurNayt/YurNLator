@@ -16,6 +16,7 @@ It contains code from these projects, under their own licenses:
 | [libwayland](https://gitlab.freedesktop.org/wayland/wayland) | MIT | Wayland server library (prebuilt, bionic) |
 | [lsfg-vk](https://github.com/PancakeTAS/lsfg-vk), Eden Emulator Project | GPL-3.0-or-later | LSFG frame generation (needs the user's own Lossless.dll, not bundled) |
 | [Winlator NeuralScale](https://github.com/michaelisomer-cyber/Winlator-NeuralScale) | GPL-3.0 | Adreno Vulkan FSR / DLSS compatibility layer and Windows bridge sources |
+| [SmartAppUpdates](https://github.com/cundong/SmartAppUpdates) v2.0.0 | Apache-2.0; bundled bsdiff/bspatch and bzip2 notices | APK delta reconstruction library (`app/libs/SmartAppUpdates-2.0.0.aar`); license texts and checksum are in `app/libs/` |
 | [Qualcomm Snapdragon Game Super Resolution](https://github.com/quic/snapdragon-gsr) | BSD-3-Clause (`LICENSE-SGSR2-BSD`) | SGSR 2 compute shaders adapted by Winlator NeuralScale |
 
 The MIT notices of the Winlator base are kept as required by that license.

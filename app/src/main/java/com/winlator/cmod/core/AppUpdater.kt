@@ -33,7 +33,15 @@ object AppUpdater {
         val notes: String,
         val fileName: String,
         /** "sha256:…" of the APK as GitHub reports it (empty on old releases). */
-        val digest: String = ""
+        val digest: String = "",
+        val delta: DeltaPatch? = null
+    )
+
+    data class DeltaPatch(
+        val url: String,
+        val size: Long,
+        val digest: String,
+        val baseDigest: String
     )
 
     sealed class Check {
@@ -97,7 +105,7 @@ object AppUpdater {
         val asset = assets(release).firstOrNull { it.optString("name").endsWith("-$flavor.apk") }
             ?: return Check.Failed("no $flavor APK in $tag")
         if (!Version.parse(tag).newerThan(Version.parse(installedVersion(context)))) return Check.UpToDate
-        return Check.Available(update(asset, tag, release.optString("body")))
+        return Check.Available(update(asset, tag, release.optString("body"), assets(release), context))
     }
 
     private fun checkDev(context: Context): Check {
@@ -112,7 +120,7 @@ object AppUpdater {
                 if (flavor != "standard" && flavor != "ludashi2") "test builds: standard and Ludashi 2 only" else "no $flavor APK")
         // A build's versionCode is its CI run number, the number in the APK name.
         if (best.first <= installedBuild(context)) return Check.UpToDate
-        return Check.Available(update(best.second, "dev ${best.first}", release.optString("body")))
+        return Check.Available(update(best.second, "dev ${best.first}", release.optString("body"), assets(release), context))
     }
 
     private fun assets(release: JSONObject): List<JSONObject> {
@@ -120,14 +128,30 @@ object AppUpdater {
         return (0 until arr.length()).map { arr.getJSONObject(it) }
     }
 
-    private fun update(asset: JSONObject, version: String, notes: String) = Update(
-        version = version,
-        url = asset.optString("browser_download_url"),
-        size = asset.optLong("size"),
-        notes = notes.trim(),
-        fileName = asset.optString("name"),
-        digest = asset.optString("digest")
-    )
+    private fun update(asset: JSONObject, version: String, notes: String, assets: List<JSONObject>, context: Context): Update {
+        val fullName = asset.optString("name")
+        val fullDigest = asset.optString("digest")
+        val fullSize = asset.optLong("size")
+        val metadataAsset = assets.firstOrNull { it.optString("name") == "$fullName.patch.json" }
+        val patchAsset = assets.firstOrNull { it.optString("name") == "$fullName.patch" }
+        val delta = if (metadataAsset != null && patchAsset != null && fullDigest.startsWith("sha256:") &&
+            patchAsset.optLong("size") > 0 && patchAsset.optLong("size") * 10 < fullSize * 9) {
+            runCatching {
+                val (code, raw) = get(metadataAsset.getString("browser_download_url"))
+                if (code !in 200..299) return@runCatching null
+                val metadata = JSONObject(raw)
+                val baseDigest = metadata.getString("base_sha256")
+                val targetDigest = metadata.getString("target_sha256")
+                val patchDigest = metadata.getString("patch_sha256")
+                if (metadata.optString("variant") != flavor ||
+                    !targetDigest.equals(fullDigest.substringAfter(':'), true) ||
+                    !patchDigest.equals(patchAsset.optString("digest").substringAfter(':'), true)) return@runCatching null
+                DeltaPatch(patchAsset.getString("browser_download_url"), patchAsset.getLong("size"),
+                    patchAsset.optString("digest"), baseDigest)
+            }.getOrNull()
+        } else null
+        return Update(version, asset.optString("browser_download_url"), fullSize, notes.trim(), fullName, fullDigest, delta)
+    }
 
     private fun dir(context: Context) = File(context.cacheDir, "updates").apply { mkdirs() }
 
@@ -154,6 +178,30 @@ object AppUpdater {
         val file = File(dir(context), update.fileName)
         DownloadTracker.begin(DOWNLOAD_KEY)
         return try {
+            update.delta?.takeIf {
+                val installed = File(context.applicationInfo.sourceDir)
+                installed.isFile && sha256(installed).equals(it.baseDigest, true)
+            }?.let { delta ->
+                val patch = File(dir(context), "${update.fileName}.patch")
+                val reconstructed = File(dir(context), "${update.fileName}.rebuilt.apk")
+                dir(context).listFiles()?.filter { it != patch && it != reconstructed }?.forEach { it.delete() }
+                if (patch.length() > delta.size) patch.delete()
+                val downloaded = DownloadTracker.download(DOWNLOAD_KEY, delta.url, patch, true, expectedSize = delta.size)
+                if (downloaded && patch.length() == delta.size && digestMatches(patch, delta.digest)) {
+                    reconstructed.delete()
+                    DownloadTracker.installing(DOWNLOAD_KEY)
+                    val result = com.cundong.utils.PatchUtils.patch(
+                        context.applicationInfo.sourceDir, reconstructed.absolutePath, patch.absolutePath
+                    )
+                    if (result == com.cundong.utils.PatchUtils.SUCCESS &&
+                        (update.size <= 0 || reconstructed.length() == update.size) && digestMatches(reconstructed, update.digest)) {
+                        patch.delete()
+                        return reconstructed
+                    }
+                    reconstructed.delete()
+                }
+                patch.delete()
+            }
             dir(context).listFiles()?.filter { it.name != file.name }?.forEach { it.delete() }
             // A partial file longer than the APK is broken: start that one over.
             if (update.size > 0 && file.length() > update.size) file.delete()
@@ -170,13 +218,17 @@ object AppUpdater {
     private fun digestMatches(file: File, digest: String): Boolean {
         if (!digest.startsWith("sha256:", ignoreCase = true)) return true
         DownloadTracker.installing(DOWNLOAD_KEY)
+        val hex = sha256(file)
+        return hex.equals(digest.substringAfter(':'), ignoreCase = true)
+    }
+
+    private fun sha256(file: File): String {
         val md = java.security.MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buf = ByteArray(256 * 1024)
             while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
         }
-        val hex = md.digest().joinToString("") { "%02x".format(it) }
-        return hex.equals(digest.substringAfter(':'), ignoreCase = true)
+        return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** Android 8+: the user allows this app to install apps once. */
