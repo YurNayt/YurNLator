@@ -1469,4 +1469,19 @@
     <string name="bench_unknown">Insufficient data</string>
     <string name="bench_rule">Estimate for this configuration. Requires two completed tests of at least 10 s, average ≥30 FPS and 1% low ≥20 FPS.</string>
     <string name="layout_alpha">Layout opacity</string>
+    <string name="layout_set">Layout set</string>
+    <string name="layout_set_tip">2–5 layouts. The first opens at launch. Tap the floating gamepad to switch.</string>
+    <string name="layout_set_name">Set name</string>
+    <string name="layout_member">Layout %1$d</string>
+    <string name="layout_source">Use profile</string>
+    <string name="layout_blank">New empty profile</string>
+    <string name="layout_unique">Choose different profiles and unique names.</string>
+    <string name="layout_more">Add layout</string>
+    <string name="layout_switch_title">Select a layout</string>
+    <string name="layout_set_delete">Remove the set? Individual control profiles will be kept.</string>
+    <string name="layout_set_edit">Edit set</string>
+    <string name="layout_set_new">New profile</string>
+    <string name="layout_new_failed">Could not save the profile. Check free space.</string>
+    <string name="layout_existing">Changes to existing profiles apply wherever they are used.</string>
+    <string name="layout_template_name">The word template is reserved for profile templates.</string>
 </resources>

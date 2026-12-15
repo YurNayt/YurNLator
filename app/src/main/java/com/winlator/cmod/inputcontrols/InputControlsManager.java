@@ -80,7 +80,7 @@ public class InputControlsManager {
                 File targetFile = null;
                 for (File file : files) {
                     ControlsProfile targetProfile = loadProfile(context, file);
-                    if (originProfile.id == targetProfile.id && originProfile.getName().equals(targetProfile.getName())) {
+                    if (targetProfile != null && originProfile.id == targetProfile.id && originProfile.getName().equals(targetProfile.getName())) {
                         targetFile = file;
                         break;
                     }
@@ -133,6 +133,7 @@ public class InputControlsManager {
         if (files != null) {
             for (File file : files) {
                 ControlsProfile profile = loadProfile(context, file);
+                if (profile == null || profile.getName() == null) continue;
                 if (!(ignoreTemplates && profile.isTemplate())) profiles.add(profile);
                 maxProfileId = Math.max(maxProfileId, profile.id);
             }
@@ -144,6 +145,7 @@ public class InputControlsManager {
     }
 
     public ControlsProfile createProfile(String name) {
+        while (ControlsProfile.getProfileFile(context, maxProfileId + 1).exists()) maxProfileId++;
         ControlsProfile profile = new ControlsProfile(context, ++maxProfileId);
         profile.setName(name);
         profile.save();
@@ -184,7 +186,10 @@ public class InputControlsManager {
 
     public void removeProfile(ControlsProfile profile) {
         File file = ControlsProfile.getProfileFile(context, profile.id);
-        if (file.isFile() && file.delete()) profiles.remove(profile);
+        if (file.isFile() && file.delete()) {
+            profiles.remove(profile);
+            LayoutSets.forgetProfile(context, profile.id);
+        }
     }
 
     public ControlsProfile importProfile(JSONObject data) {

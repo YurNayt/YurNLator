@@ -456,11 +456,14 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
     @Override public java.util.List<QmOption> controlProfiles() {
         ArrayList<QmOption> out = new ArrayList<>();
         if (a.inputControlsManager == null) return out;
+        for (com.winlator.cmod.inputcontrols.LayoutSet set : com.winlator.cmod.inputcontrols.LayoutSets.all(a))
+            out.add(new QmOption(set.getId(), "▤  " + set.getName()));
         for (ControlsProfile p : a.inputControlsManager.getProfiles(true)) out.add(new QmOption(p.id, p.getName()));
         return out;
     }
 
     @Override public int controlProfile() {
+        if (a.layoutSwitcher != null && a.layoutSwitcher.getSetId() != 0) return a.layoutSwitcher.getSetId();
         if (a.inputControlsView == null || a.inputControlsView.getProfile() == null) return 0;
         return a.inputControlsView.getVisibility() == View.VISIBLE || a.inputControlsView.isShowTouchscreenControls()
                 ? a.inputControlsView.getProfile().id : 0;
@@ -468,9 +471,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
 
     @Override public void setControlProfile(int id) {
         if (a.inputControlsManager == null || a.inputControlsView == null) return;
-        ArrayList<ControlsProfile> profiles = a.inputControlsManager.getProfiles();
-        int index = -1;
-        for (int i = 0; i < profiles.size(); i++) if (profiles.get(i).id == id) index = i;
+        if (a.layoutSwitcher == null) return;
         if (a.shortcut != null) {
             a.shortcut.putExtra("controlsProfile", String.valueOf(id));
             a.shortcut.saveData();
@@ -478,8 +479,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
             a.container.putExtra("controlsProfile", String.valueOf(id));
             a.container.saveData();
         }
-        if (index >= 0) a.showInputControls(profiles.get(index));
-        else a.hideInputControls();
+        a.layoutSwitcher.select(id, false, 0);
         applyTouchTimeout();
     }
 
@@ -492,14 +492,15 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
     @Override public void editControls() {
         if (a.inputControlsManager == null) return;
         final int current = controlProfile();
+        final int member = a.inputControlsView != null && a.inputControlsView.getProfile() != null
+                ? a.inputControlsView.getProfile().id : 0;
         Intent intent = new Intent(a, MainActivity.class);
         intent.putExtra("edit_input_controls", true);
-        intent.putExtra("selected_profile_id", current);
+        intent.putExtra("selected_profile_id", current < 0 ? member : current);
         a.editInputControlsCallback = () -> {
             a.hideInputControls();
             a.inputControlsManager.loadProfiles(true);
-            ControlsProfile profile = a.inputControlsManager.getProfile(current);
-            if (profile != null) a.showInputControls(profile);
+            if (a.layoutSwitcher != null) a.layoutSwitcher.select(current, false, member);
             applyTouchTimeout();
         };
         a.drawerLayout.closeDrawers();

@@ -16,6 +16,7 @@ import androidx.annotation.Nullable;
 import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.R;
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import com.winlator.cmod.SettingsFragment;
 import com.winlator.cmod.contentdialog.DebugDialog;
 import com.winlator.cmod.core.FileUtils;
@@ -33,11 +34,7 @@ public class LogView extends View {
     private final float rowHeight = UnitUtils.dpToPx(22);
     private final float defaultTextSize = UnitUtils.dpToPx(12.5f);
     private final float padX = UnitUtils.dpToPx(8);
-    // The emulator's dark look: near-black rows, light text, the accent for the time, red / amber for
-    // errors / warnings.
-    private static final int BG = 0xFF0C0E13, BG_ALT = 0xFF12151B, TEXT = 0xFFE4E6EB, MUTED = 0xFF9699A3;
-    private static final int ERROR = 0xFFF26672, WARN = 0xFFE5B85C;
-    private int accent = 0;
+    private final int BG, BG_ALT, TEXT, MUTED, ERROR, WARN, accent;
     private final float minScrollThumbSize = UnitUtils.dpToPx(6);
     private final PointF lastPoint = new PointF();
     private final PointF scrollPosition = new PointF();
@@ -62,6 +59,14 @@ public class LogView extends View {
 
     public LogView(Context context, @Nullable AttributeSet attrs, int defStyleAttr, int defStyleRes) {
         super(context, attrs, defStyleAttr, defStyleRes);
+        BG = WinlatorLegacyTheme.background(context);
+        BG_ALT = androidx.core.graphics.ColorUtils.blendARGB(BG, WinlatorLegacyTheme.surfaceVariant(context), .35f);
+        TEXT = WinlatorLegacyTheme.onSurface(context);
+        MUTED = WinlatorLegacyTheme.onSurfaceVariant(context);
+        accent = WinlatorLegacyTheme.primary(context);
+        boolean light = WinlatorLegacyTheme.isLight(context);
+        ERROR = light ? 0xFFB3261E : 0xFFF26672;
+        WARN = light ? 0xFF885400 : 0xFFE5B85C;
     }
 
     @Override
@@ -95,11 +100,6 @@ public class LogView extends View {
             paint.setTextSize(defaultTextSize);
             paint.setTypeface(android.graphics.Typeface.MONOSPACE);
             float textHeight = paint.getFontSpacing();
-            if (accent == 0) {
-                int a = 0;
-                try { a = com.winlator.cmod.ui.theme.WinlatorThemeManager.INSTANCE.accent(getContext()); } catch (Throwable ignored) {}
-                accent = a != 0 ? (a | 0xFF000000) : 0xFF7AB8FF;
-            }
             canvas.drawColor(BG);
 
             float rowY = -scrollPosition.y;
@@ -144,7 +144,7 @@ public class LogView extends View {
         float scrollThumbWidth = getScrollThumbWidth();
         float scrollThumbHeight = getScrollThumbHeight();
 
-        paint.setColor(0x55FFFFFF);
+        paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(MUTED, 128));
         float radius = minScrollThumbSize * 0.5f;
 
         canvas.drawRoundRect(scrollThumbX, getHeight() - minScrollThumbSize, scrollThumbX + scrollThumbWidth, getHeight(), radius, radius, paint);

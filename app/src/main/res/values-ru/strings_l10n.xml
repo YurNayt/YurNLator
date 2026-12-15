@@ -1469,4 +1469,19 @@
     <string name="bench_unknown">Недостаточно данных</string>
     <string name="bench_rule">Оценка для этой конфигурации. Для отметки «Играбельно» нужны два теста от 10 с, средний FPS ≥30 и 1% Low ≥20.</string>
     <string name="layout_alpha">Непрозрачность раскладки</string>
+    <string name="layout_set">Набор раскладок</string>
+    <string name="layout_set_tip">От 2 до 5 раскладок. При запуске откроется первая. Для переключения нажмите на плавающий геймпад.</string>
+    <string name="layout_set_name">Название набора</string>
+    <string name="layout_member">Раскладка %1$d</string>
+    <string name="layout_source">Использовать профиль</string>
+    <string name="layout_blank">Новый пустой профиль</string>
+    <string name="layout_unique">Выберите разные профили и неповторяющиеся названия.</string>
+    <string name="layout_more">Добавить раскладку</string>
+    <string name="layout_switch_title">Выбрать раскладку</string>
+    <string name="layout_set_delete">Удалить набор? Сами профили управления сохранятся.</string>
+    <string name="layout_set_edit">Изменить набор</string>
+    <string name="layout_set_new">Новый профиль</string>
+    <string name="layout_new_failed">Не удалось сохранить профиль. Проверьте свободное место.</string>
+    <string name="layout_existing">Правки существующего профиля действуют везде, где он используется.</string>
+    <string name="layout_template_name">Слово template зарезервировано для шаблонов профилей.</string>
 </resources>

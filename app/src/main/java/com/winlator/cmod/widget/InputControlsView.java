@@ -424,12 +424,22 @@ public class InputControlsView extends View {
         else this.profile = null;
     }
 
+    private Runnable layoutVisibilityListener;
+
+    public void setLayoutVisibilityListener(Runnable listener) { layoutVisibilityListener = listener; }
+
+    @Override protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (layoutVisibilityListener != null) layoutVisibilityListener.run();
+    }
+
     public boolean isShowTouchscreenControls() {
         return showTouchscreenControls;
     }
 
     public void setShowTouchscreenControls(boolean showTouchscreenControls) {
         this.showTouchscreenControls = showTouchscreenControls;
+        if (layoutVisibilityListener != null) layoutVisibilityListener.run();
     }
 
     public int getPrimaryColor() {

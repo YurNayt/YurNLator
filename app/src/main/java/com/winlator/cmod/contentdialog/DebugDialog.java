@@ -5,6 +5,10 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.ScrollView;
+import com.winlator.cmod.ui.theme.AccentButtons;
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 
 import androidx.annotation.NonNull;
 
@@ -56,17 +60,62 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         return report.toString();
     }
 
+    private static void theme(ContentDialog dialog) {
+        Context c = dialog.getContext();
+        AccentButtons.card(dialog.getContentView());
+        TextView title = dialog.findViewById(R.id.TVTitle);
+        title.setTextColor(WinlatorLegacyTheme.onSurface(c));
+        android.widget.ImageView icon = dialog.findViewById(R.id.IVIcon);
+        icon.setColorFilter(WinlatorLegacyTheme.primary(c));
+        TextView ok = dialog.findViewById(R.id.BTConfirm);
+        TextView cancel = dialog.findViewById(R.id.BTCancel);
+        ok.setBackgroundTintList(null);
+        cancel.setBackgroundTintList(null);
+        AccentButtons.filled(ok);
+        AccentButtons.outlined(cancel);
+        ok.setAllCaps(false);
+        cancel.setAllCaps(false);
+    }
+
+    private void showReport(String report) {
+        Context c = getContext();
+        ContentDialog dialog = new ContentDialog(c);
+        dialog.setTitle(com.winlator.cmod.ui.UiStrings.get(R.string.diagnose_title));
+        dialog.setIcon(R.drawable.icon_debug);
+        theme(dialog);
+        dialog.findViewById(R.id.BTCancel).setVisibility(View.GONE);
+        android.widget.FrameLayout frame = dialog.findViewById(R.id.FrameLayout);
+        frame.setVisibility(View.VISIBLE);
+        ScrollView scroll = new ScrollView(c);
+        TextView body = new TextView(c);
+        body.setText(report);
+        body.setTextIsSelectable(true);
+        body.setTextColor(WinlatorLegacyTheme.onSurface(c));
+        body.setTextSize(15);
+        body.setLineSpacing(0, 1.15f);
+        int pad = (int)UnitUtils.dpToPx(12);
+        body.setPadding(pad, pad, pad, pad);
+        scroll.addView(body);
+        frame.addView(scroll, logView.getWidth(), logView.getHeight());
+        dialog.show();
+    }
+
     public DebugDialog(@NonNull Context context) {
         super(context, R.layout.debug_dialog);
         setIcon(R.drawable.icon_debug);
         setTitle(context.getString(R.string.logs));
+        theme(this);
         logView = findViewById(R.id.LogView);
         
         android.util.DisplayMetrics dm = context.getResources().getDisplayMetrics();
         logView.getLayoutParams().width = (int)(dm.widthPixels * 0.86f);
         logView.getLayoutParams().height = (int)(dm.heightPixels * (dm.widthPixels > dm.heightPixels ? 0.58f : 0.62f));
 
-       // findViewById(R.id.BTCancel).setVisibility(View.GONE);
+        logView.setClipToOutline(true);
+        android.graphics.drawable.GradientDrawable panel = new android.graphics.drawable.GradientDrawable();
+        panel.setColor(WinlatorLegacyTheme.background(context));
+        panel.setCornerRadius(UnitUtils.dpToPx(12));
+        logView.setBackground(panel);
 
         LinearLayout llBottomBarPanel = findViewById(R.id.LLBottomBarPanel);
         llBottomBarPanel.setVisibility(View.VISIBLE);
@@ -74,7 +123,16 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         View toolbarView = LayoutInflater.from(context).inflate(R.layout.debug_toolbar, llBottomBarPanel, false);
         android.widget.Button explain = new android.widget.Button(context);
         explain.setText(com.winlator.cmod.ui.UiStrings.get(R.string.diagnose_title));
-        ((LinearLayout) toolbarView).addView(explain, 0);
+        explain.setAllCaps(false);
+        explain.setTextSize(14);
+        explain.setBackgroundTintList(null);
+        AccentButtons.filled(explain);
+        int pad = (int)UnitUtils.dpToPx(12);
+        explain.setPadding(pad, 0, pad, 0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, (int)UnitUtils.dpToPx(40));
+        params.setMarginEnd((int)UnitUtils.dpToPx(8));
+        ((LinearLayout) toolbarView).addView(explain, 0, params);
         explain.setOnClickListener(v -> {
             explain.setEnabled(false);
             new Thread(() -> {
@@ -82,9 +140,7 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
                 explain.post(() -> {
                     explain.setEnabled(true);
                     if (!isShowing() || !explain.isAttachedToWindow()) return;
-                    new android.app.AlertDialog.Builder(context)
-                            .setTitle(com.winlator.cmod.ui.UiStrings.get(R.string.diagnose_title))
-                            .setMessage(report).setPositiveButton(android.R.string.ok, null).show();
+                    showReport(report);
                 });
             }, "LogSummary").start();
         });
@@ -104,7 +160,10 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
             setPaused(!paused);
             ((ImageButton)v).setImageResource(getPaused() ? R.drawable.ui_ic_m_play : R.drawable.ui_ic_m_pause);
         });
-        llBottomBarPanel.addView(toolbarView);
+        android.widget.HorizontalScrollView actions = new android.widget.HorizontalScrollView(context);
+        actions.setHorizontalScrollBarEnabled(false);
+        actions.addView(toolbarView);
+        llBottomBarPanel.addView(actions);
         try {
             writer = new BufferedWriter(new FileWriter(logView.getLogFile(context)));
             // The tail (what the game printed before it closed) reaches the file within 0.5 s.

@@ -206,6 +206,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private Handler timeoutHandler = new Handler(Looper.getMainLooper());
     com.winlator.cmod.ui.ingame.TouchControls touchControls;
+    com.winlator.cmod.ui.ingame.LayoutSwitcher layoutSwitcher;
 
     private GuestProgramLauncherComponent guestProgramLauncherComponent;
     private EnvVars overrideEnvVars;
@@ -274,11 +275,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             setupUI();
             sidebar.setupInput();
             if (!isSyntheticBenchmark()) {
-                inputControlsManager.getProfiles(true);
-                int id = lc.getControlsProfileId();
-                ControlsProfile profile = id > 0 ? inputControlsManager.getProfile(id) : null;
-                if (id > 0 && profile == null) profile = inputControlsManager.getProfile(3);
-                touchControls.restoreSaved(profile);
+                layoutSwitcher.select(lc.getControlsProfileId(), true, 0);
             }
             // A gamepad connected before the game started: its notice now, and the on-screen
             // buttons step aside (once the controls above are in place).
@@ -732,6 +729,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onPause() {
         if (inputControlsView != null) inputControlsView.cancelLayoutTouches();
+        if (layoutSwitcher != null) layoutSwitcher.dismiss();
         lifecycle.beforePause();
         super.onPause();
         lifecycle.afterPause();
@@ -989,6 +987,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 cursorLock ? (view, event) -> { handleCapturedPointer(event); return true; } : null);
         touchpadView = touchViews.touchpad;
         inputControlsView = touchViews.controls;
+        layoutSwitcher = new com.winlator.cmod.ui.ingame.LayoutSwitcher(rootView, inputControlsView, inputControlsManager, touchControls);
+        inputControlsView.setLayoutVisibilityListener(layoutSwitcher::syncVisibility);
         inputControlsView.configureLayouts(inputControlsManager, globalCursorSpeed, () -> {
             if (winHandler != null) winHandler.sendGamepadState();
         });
