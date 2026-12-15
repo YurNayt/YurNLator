@@ -215,26 +215,13 @@ public class InputControlsFragment extends Fragment {
             @Override
             public void onRemoveProfile() {
                 LayoutSet set = selectedLayoutSet();
-                if (set != null) {
-                    ContentDialog.confirm(requireContext(), R.string.layout_set_delete, () -> {
-                        LayoutSets.INSTANCE.remove(requireContext(), set.getId());
-                        onProfileSelected(0);
-                    });
-                    return;
-                }
-                if (currentProfile == null) {
+                if (set != null) LayoutSets.INSTANCE.remove(requireContext(), set.getId());
+                else if (currentProfile != null) manager.removeProfile(currentProfile);
+                else {
                     showNoProfileToast();
                     return;
                 }
-                ContentDialog.confirm(
-                        requireContext(),
-                        R.string.do_you_want_to_remove_this_profile,
-                        () -> {
-                            manager.removeProfile(currentProfile);
-                            currentProfile = null;
-                            refreshCompose();
-                        }
-                );
+                onProfileSelected(0);
             }
 
             @Override
@@ -377,7 +364,7 @@ public class InputControlsFragment extends Fragment {
     }
 
     private void showImportOptions() {
-        String[] options = {"Open local profile", "Download profiles"};
+        String[] options = {getString(R.string.ic_open_local_profile), getString(R.string.ic_download_profiles)};
         new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.import_profile)
                 .setItems(options, (dialog, which) -> {

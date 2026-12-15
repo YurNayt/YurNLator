@@ -17,12 +17,15 @@
 
         <Spinner
             style="@style/ComboBox"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="6dp"
             android:id="@+id/SType"
             android:layout_width="match_parent"
             android:spinnerMode="dropdown" />
 
         <LinearLayout
             android:id="@+id/LLShape"
+            android:layout_marginTop="10dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
@@ -34,6 +37,8 @@
 
             <Spinner
                 style="@style/ComboBox"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
                 android:id="@+id/SShape"
                 android:layout_width="match_parent"
                 android:spinnerMode="dropdown" />
@@ -103,6 +108,7 @@
 
         <LinearLayout
             android:id="@+id/LLRangeOptions"
+            android:layout_marginTop="10dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">
@@ -114,6 +120,8 @@
 
             <Spinner
                 style="@style/ComboBox"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
                 android:id="@+id/SRange"
                 android:layout_width="match_parent"
                 android:spinnerMode="dropdown" />
@@ -175,6 +183,8 @@
 
             <Spinner
                 style="@style/ComboBox"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
                 android:id="@+id/SBindingUp"
                 android:layout_width="match_parent"
                 android:spinnerMode="dropdown" />
@@ -186,6 +196,8 @@
 
             <Spinner
                 style="@style/ComboBox"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
                 android:id="@+id/SBindingRight"
                 android:layout_width="match_parent"
                 android:spinnerMode="dropdown" />
@@ -197,6 +209,8 @@
 
             <Spinner
                 style="@style/ComboBox"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
                 android:id="@+id/SBindingDown"
                 android:layout_width="match_parent"
                 android:spinnerMode="dropdown" />
@@ -208,6 +222,8 @@
 
             <Spinner
                 style="@style/ComboBox"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
                 android:id="@+id/SBindingLeft"
                 android:layout_width="match_parent"
                 android:spinnerMode="dropdown" />
@@ -217,13 +233,13 @@
             android:id="@+id/CBToggleSwitch"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/toggle_switch" />
+            android:text="@string/editor_toggle_hint" />
 
         <CheckBox
             android:id="@+id/CBTurbo"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/l_xml_turbo_autofire_while_held" />
+            android:text="@string/editor_turbo_hint" />
 
         <LinearLayout
             android:id="@+id/LLCustomTextIcon"
@@ -237,8 +253,15 @@
                 android:text="@string/custom_text" />
 
             <EditText
-                style="@style/EditText"
                 android:id="@+id/ETCustomText"
+                android:layout_height="48dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="6dp"
+                android:paddingHorizontal="12dp"
+                android:gravity="center_vertical|start"
+                android:textSize="15sp"
+                android:singleLine="true"
+                android:imeOptions="actionDone"
                 android:maxLength="8"
                 android:layout_width="match_parent"
                 android:hint="@string/none"

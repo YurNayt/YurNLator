@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ic_open_local_profile">Open local profile</string>
+    <string name="ic_download_profiles">Download profiles</string>
+    <string name="editor_toggle_hint">Toggle · tap to hold, tap again to release</string>
+    <string name="editor_turbo_hint">Turbo · repeat while held</string>
+    <!-- Keep the order of ControlElement.Type, Shape, Range and the binding device indices. -->
+    <string-array name="editor_types">
+        <item>Button</item>
+        <item>D-pad</item>
+        <item>Key strip</item>
+        <item>Stick</item>
+        <item>Trackpad</item>
+        <item>@string/layout_switch</item>
+    </string-array>
+    <string-array name="editor_shapes">
+        <item>Circle</item>
+        <item>Rectangle</item>
+        <item>Rounded rectangle</item>
+        <item>Square</item>
+        <item>Wide bar</item>
+        <item>Pedal (analog)</item>
+        <item>Hexagon</item>
+        <item>Diamond</item>
+        <item>Pill</item>
+        <item>Touch area</item>
+    </string-array>
+    <string-array name="editor_ranges">
+        <item>A – Z</item>
+        <item>0 – 9</item>
+        <item>F1 – F12</item>
+        <item>NP0 – NP9</item>
+    </string-array>
+    <string-array name="editor_devices">
+        <item>Keyboard</item>
+        <item>Mouse</item>
+        <item>Gamepad</item>
+    </string-array>
+</resources>

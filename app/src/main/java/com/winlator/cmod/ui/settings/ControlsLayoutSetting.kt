@@ -97,9 +97,6 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
     LayoutEditorDialog(state, onSaved = { id, created ->
         if (created) onSelect(id.toString())
         revision++
-    }, onRemoved = {
-        if (!inherit) onSelect(if (inherited == null) "3" else "")
-        revision++
     }, onProfilesChanged = { revision++ })
 }
 
@@ -141,7 +138,7 @@ internal fun CopyLayoutDialog(name: String, onDismiss: () -> Unit, onCopy: () ->
 
 @Composable
 internal fun LayoutEditorDialog(state: LayoutEditorState, onSaved: (Int, Boolean) -> Unit,
-                                onRemoved: () -> Unit, onProfilesChanged: () -> Unit) {
+                                onProfilesChanged: () -> Unit) {
     val context = LocalContext.current
     state.draft?.let { draft ->
         var revision by remember(draft) { mutableIntStateOf(0) }
@@ -179,10 +176,6 @@ internal fun LayoutEditorDialog(state: LayoutEditorState, onSaved: (Int, Boolean
                 revision++
                 onProfilesChanged()
             }.onFailure { failed() }
-        }, onDelete = {
-            LayoutSets.remove(context, it.id)
-            onRemoved()
-            close()
         }) {
             val title = draft.title.trim()
             val result = runCatching {
@@ -208,13 +201,12 @@ internal fun LayoutEditorDialog(state: LayoutEditorState, onSaved: (Int, Boolean
 
 @Composable
 private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: List<LayoutSet>,
-                         onDismiss: () -> Unit, onEdit: (Int) -> Unit, onCopy: (Int) -> Unit, onDelete: (LayoutSet) -> Unit,
+                         onDismiss: () -> Unit, onEdit: (Int) -> Unit, onCopy: (Int) -> Unit,
                          onSave: () -> Unit) {
     val original = draft.original
     val title = draft.title
     val grouped = draft.grouped
     val slots = draft.slots
-    var deleting by remember { mutableStateOf(false) }
     var copying by remember(draft) { mutableIntStateOf(-1) }
     var choosing by remember { mutableIntStateOf(-1) }
     val sources = linkedMapOf("0" to uiStr(R.string.layout_blank))
@@ -288,17 +280,10 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                 }
                 if (slots.any { it.id == 0 }) Text(uiStr(R.string.layout_add_then_edit), style = MaterialTheme.typography.bodySmall)
             }
-            if (original != null) TextButton(onClick = { deleting = true }) {
-                Text(uiStr(R.string.l_set_delete), color = MaterialTheme.colorScheme.error)
-            }
         }
     }, confirmButton = {
         Button(enabled = valid, onClick = onSave) { Text(uiStr(if (original == null) R.string.l_cc_create else R.string.layout_save)) }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } })
     val copyIndex = copying
     if (copyIndex in slots.indices) CopyLayoutDialog(slots[copyIndex].label, { copying = -1 }) { onCopy(copyIndex) }
-    if (deleting && original != null) AlertDialog(onDismissRequest = { deleting = false },
-        text = { Text(uiStr(R.string.layout_set_delete)) },
-        confirmButton = { TextButton(onClick = { onDelete(original) }) { Text(uiStr(R.string.l_set_delete)) } },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text(uiStr(R.string.cancel)) } })
 }

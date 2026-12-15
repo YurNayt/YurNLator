@@ -2,6 +2,10 @@ package com.winlator.cmod.ui.inputcontrols
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
+import android.widget.EditText
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -26,18 +30,37 @@ import com.winlator.cmod.ui.uiStr
 import kotlin.math.roundToInt
 
 object EditorChoices {
+    private fun field(context: Context, color: Int, stroke: Int = 0xff404b5b.toInt()) =
+        GradientDrawable().apply {
+            val density = context.resources.displayMetrics.density
+            setColor(color)
+            cornerRadius = 12f * density
+            setStroke(density.roundToInt(), stroke)
+        }
+
+    @JvmStatic fun styleTextField(input: EditText) {
+        val accent = WinlatorLegacyTheme.primary(input.context)
+        val fill = 0xff262e3b.toInt()
+        input.backgroundTintList = null
+        input.background = StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), field(input.context, fill, accent))
+            addState(intArrayOf(), field(input.context, fill))
+        }
+        input.setTextColor(0xffedf2fa.toInt())
+        input.setHintTextColor(0xffa4afbf.toInt())
+    }
+
     @JvmStatic fun install(spinner: Spinner, names: Array<String>) {
         val context = spinner.context
         val accent = WinlatorLegacyTheme.primary(context)
         fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
-        fun panel(color: Int) = GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = dp(12).toFloat()
-            setStroke(dp(1), 0xff404b5b.toInt())
+        val arrow = requireNotNull(context.getDrawable(R.drawable.editor_chevron_down))
+        spinner.background = LayerDrawable(arrayOf(field(context, 0xff262e3b.toInt()), arrow)).apply {
+            setLayerGravity(1, Gravity.END or Gravity.CENTER_VERTICAL)
+            setLayerInsetEnd(1, dp(10))
         }
-        spinner.background = panel(0xff262e3b.toInt())
-        spinner.setPadding(dp(10), 0, dp(8), 0)
-        spinner.setPopupBackgroundDrawable(panel(0xff1a202a.toInt()))
+        spinner.setPaddingRelative(dp(12), 0, dp(34), 0)
+        spinner.setPopupBackgroundDrawable(field(context, 0xff1a202a.toInt()))
         spinner.dropDownWidth = dp(232)
         spinner.adapter = object : ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, names) {
             private fun row(position: Int, recycled: View?, dropdown: Boolean): TextView {
@@ -51,11 +74,7 @@ object EditorChoices {
                     val pad = if (dropdown) dp(12) else 0
                     setPadding(pad, 0, pad, 0)
                     setTextColor(if (active) accent else 0xffedf2fa.toInt())
-                    text = when {
-                        active -> "✓  " + names[position]
-                        dropdown -> names[position]
-                        else -> names[position] + "  ⌄"
-                    }
+                    text = if (active) "✓  " + names[position] else names[position]
                 }
             }
             override fun getView(position: Int, convertView: View?, parent: ViewGroup) = row(position, convertView, false)

@@ -19,6 +19,8 @@ import android.content.SharedPreferences;
 import android.provider.MediaStore;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -136,11 +138,23 @@ public class ControlsEditorActivity extends AppCompatActivity {
         panel.setCornerRadius(UnitUtils.dpToPx(18));
         int width = Math.min((int) UnitUtils.dpToPx(widthDp),
                 anchor.getRootView().getWidth() - (int) UnitUtils.dpToPx(16));
-        PopupWindow popup = new PopupWindow(content, width, LinearLayout.LayoutParams.WRAP_CONTENT, true);
+        // Keep the last scrollable row clear of the system home gesture, even in immersive mode.
+        int gap = (int) UnitUtils.dpToPx(6);
+        int bottomSpace = (int) UnitUtils.dpToPx(32);
+        WindowInsets insets = anchor.getRootWindowInsets();
+        if (insets != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            bottomSpace = Math.max(bottomSpace, insets.getMandatorySystemGestureInsets().bottom
+                    + (int) UnitUtils.dpToPx(12));
+        }
+        int[] location = new int[2];
+        anchor.getLocationInWindow(location);
+        int height = anchor.getRootView().getHeight() - location[1] - anchor.getHeight() - gap - bottomSpace;
+        PopupWindow popup = new PopupWindow(content, width, Math.max(1, height), true);
+        popup.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         popup.setBackgroundDrawable(panel);
         popup.setElevation(UnitUtils.dpToPx(8));
         popup.setOutsideTouchable(true);
-        popup.showAsDropDown(anchor, (anchor.getWidth() - width) / 2, (int) UnitUtils.dpToPx(6));
+        popup.showAsDropDown(anchor, (anchor.getWidth() - width) / 2, gap);
         return popup;
     }
 
@@ -324,6 +338,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
         });
 
         final EditText etCustomText = view.findViewById(R.id.ETCustomText);
+        EditorChoices.styleTextField(etCustomText);
         etCustomText.setText(element.getText());
 
         RecyclerView grid = view.findViewById(R.id.LLIconList);
@@ -418,9 +433,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
     }
 
     private void loadTypeSpinner(final ControlElement element, Spinner spinner, Runnable callback) {
-        String[] names = ControlElement.Type.names();
-        names[ControlElement.Type.LAYOUT.ordinal()] = UiStrings.get(R.string.layout_switch);
-        EditorChoices.install(spinner, names);
+        EditorChoices.install(spinner, getResources().getStringArray(R.array.editor_types));
         spinner.setSelection(element.getType().ordinal(), false);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -436,7 +449,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
     }
 
     private void loadShapeSpinner(final ControlElement element, Spinner spinner) {
-        EditorChoices.install(spinner, ControlElement.Shape.names());
+        EditorChoices.install(spinner, getResources().getStringArray(R.array.editor_shapes));
         spinner.setSelection(element.getShape().ordinal(), false);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -517,7 +530,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
         final Spinner sBindingType = view.findViewById(R.id.SBindingType);
         final Spinner sBinding = view.findViewById(R.id.SBinding);
 
-        EditorChoices.install(sBindingType, getResources().getStringArray(R.array.binding_type_entries));
+        EditorChoices.install(sBindingType, getResources().getStringArray(R.array.editor_devices));
         Runnable update = () -> {
             String[] bindingEntries = null;
             switch (sBindingType.getSelectedItemPosition()) {
@@ -563,7 +576,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
     }
 
     private void loadRangeSpinner(final ControlElement element, Spinner spinner) {
-        EditorChoices.install(spinner, ControlElement.Range.names());
+        EditorChoices.install(spinner, getResources().getStringArray(R.array.editor_ranges));
         spinner.setSelection(element.getRange().ordinal(), false);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override

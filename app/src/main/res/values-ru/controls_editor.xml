@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ic_open_local_profile">Открыть профиль из файла</string>
+    <string name="ic_download_profiles">Скачать профили</string>
+    <string name="editor_toggle_hint">Переключатель · удерживать до следующего касания</string>
+    <string name="editor_turbo_hint">Турбо · повторять нажатия при удержании</string>
+    <!-- Keep the order of ControlElement.Type, Shape, Range and the binding device indices. -->
+    <string-array name="editor_types">
+        <item>Кнопка</item>
+        <item>Крестовина</item>
+        <item>Ряд клавиш</item>
+        <item>Стик</item>
+        <item>Тачпад</item>
+        <item>@string/layout_switch</item>
+    </string-array>
+    <string-array name="editor_shapes">
+        <item>Круг</item>
+        <item>Прямоугольник</item>
+        <item>Скруглённый прямоугольник</item>
+        <item>Квадрат</item>
+        <item>Широкая полоса</item>
+        <item>Аналоговая педаль</item>
+        <item>Шестиугольник</item>
+        <item>Ромб</item>
+        <item>Капсула</item>
+        <item>Сенсорная область</item>
+    </string-array>
+    <string-array name="editor_ranges">
+        <item>A – Z</item>
+        <item>0 – 9</item>
+        <item>F1 – F12</item>
+        <item>NP0 – NP9</item>
+    </string-array>
+    <string-array name="editor_devices">
+        <item>Клавиатура</item>
+        <item>Мышь</item>
+        <item>Геймпад</item>
+    </string-array>
+</resources>

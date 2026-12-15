@@ -49,6 +49,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import com.winlator.cmod.inputcontrols.LayoutSet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -144,7 +145,6 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
     }
     LayoutEditorDialog(editor,
         onSaved = { id, _ -> callbacks.onProfilesChanged(id) },
-        onRemoved = { callbacks.onProfilesChanged(0) },
         onProfilesChanged = { callbacks.onProfilesChanged(model.selectedProfileId) })
     val selectedName = model.profiles.firstOrNull { it.id == model.selectedProfileId }?.name ?: uiStr(R.string.l_ic_select_profile)
     val configuration = LocalConfiguration.current
@@ -232,6 +232,24 @@ private fun PortraitContent(model: InputControlsModel, selectedName: String, cal
 @Composable
 private fun ProfileSection(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks,
                            editor: LayoutEditorState, openEditor: () -> Unit) {
+    var deleting by remember(model.selectedProfileId) { mutableStateOf(false) }
+    if (deleting) {
+        val group = model.selectedSet
+        val colors = MaterialTheme.colorScheme
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            icon = { Icon(Icons.Outlined.DeleteOutline, null, tint = colors.error) },
+            title = { Text(group?.name ?: selectedName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = { Text(uiStr(if (group == null) R.string.do_you_want_to_remove_this_profile else R.string.layout_set_delete)) },
+            confirmButton = {
+                Button(onClick = { deleting = false; callbacks.onRemoveProfile() },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError)) {
+                    Text(uiStr(R.string.l_set_delete))
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text(uiStr(R.string.cancel)) } }
+        )
+    }
     var copying by remember(model.selectedProfileId) { mutableStateOf(false) }
     if (copying) CopyLayoutDialog(model.selectedSet?.name ?: selectedName, { copying = false }, callbacks::onDuplicateProfile)
     var renaming by rememberSaveable(model.selectedProfileId) { mutableStateOf(false) }
@@ -254,13 +272,15 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { editor.draft = LayoutDraft(null) }
             Spacer(Modifier.width(10.dp))
-            RoundAction(Icons.Outlined.Edit, uiStr(R.string.l_ic_controls_editor), openEditor)
+            RoundAction(Icons.Outlined.Edit, uiStr(R.string.l_ic_controls_editor), onClick = openEditor)
             Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile)) {
                 if (model.selectedProfileId == 0) callbacks.onDuplicateProfile() else copying = true
             }
             Spacer(Modifier.width(10.dp))
-            RoundAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_profile), callbacks::onRemoveProfile)
+            RoundAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_profile), enabled = model.selectedProfileId != 0) {
+                deleting = true
+            }
         }
     }
 }
@@ -370,13 +390,14 @@ private fun ProfilePicker(model: InputControlsModel, selectedName: String, callb
 }
 
 @Composable
-private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String,
+                        enabled: Boolean = true, onClick: () -> Unit) {
     Surface(
-        onClick = onClick,
+        onClick = onClick, enabled = enabled,
         modifier = Modifier.size(44.dp),
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary
+        color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, description) }
     }
