@@ -143,42 +143,62 @@ jobs:
           path: build.log
 
       - name: Rename APK
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.release }}
+          VARIANT: ${{ matrix.variant }}
         run: |
+          set -euo pipefail
           mkdir -p out
-          cp app/build/outputs/apk/${{ matrix.variant }}/release/*.apk \
-             "out/YurNLator-${{ github.ref_name }}-${{ matrix.variant }}.apk"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            name="YurNLator-dev-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+            if [ "$VARIANT" != standard ]; then name="$name-$VARIANT"; fi
+          else
+            name="YurNLator-${RELEASE_TAG:-$GITHUB_REF_NAME}-$VARIANT"
+          fi
+          cp app/build/outputs/apk/"$VARIANT"/release/*.apk "out/$name.apk"
 
-      # Each matrix runner prepares only its own patch, in parallel with the other variants.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YurNLator-${{ matrix.variant }}
+          path: out/*.apk
+          if-no-files-found: error
+
+  # Native diff is memory intensive. Keep Gradle off these runners and retain the original APKs.
+  patch:
+    needs: [matrix, build]
+    if: >-
+      startsWith(github.ref, 'refs/tags/') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.release != '') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJson(needs.matrix.outputs.variants) }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: YurNLator-${{ matrix.variant }}
+          path: out
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
       - name: Prepare APK and delta for ${{ matrix.variant }}
-        if: >-
-          startsWith(github.ref, 'refs/tags/') ||
-          (github.event_name == 'workflow_dispatch' && github.event.inputs.release != '') ||
-          (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           RELEASE_TAG: ${{ github.event.inputs.release }}
           GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
         run: |
           set -euo pipefail
           IS_DEV=false
+          GH_REPO="$GITHUB_REPOSITORY"
+          TARGET_TAG="${RELEASE_TAG:-$GITHUB_REF_NAME}"
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
             IS_DEV=true
             GH_REPO='YurNayt/YurNLator_test_build'
-            TARGET_TAG=dev
-            SHORT="${GITHUB_SHA::7}"
-            for f in out/*.apk; do
-              variant="${f##*-}"; variant="${variant%.apk}"
-              if [ "$variant" = standard ]; then mv "$f" "out/YurNLator-dev-${GITHUB_RUN_NUMBER}-${SHORT}.apk"
-              else mv "$f" "out/YurNLator-dev-${GITHUB_RUN_NUMBER}-${SHORT}-${variant}.apk"; fi
-            done
-          else
-            TAG="$RELEASE_TAG"
-            [ -n "$TAG" ] || TAG="$GITHUB_REF_NAME"
-            for f in out/*.apk; do
-              renamed="${f/-$GITHUB_REF_NAME-/-$TAG-}"
-              [ "$f" = "$renamed" ] || mv "$f" "$renamed"
-            done
-            GH_REPO="$GITHUB_REPOSITORY"
-            TARGET_TAG="$TAG"
           fi
 
           # Publish a patch only when it is at least 10% smaller than the full APK.
@@ -204,14 +224,12 @@ jobs:
             BASE_ASSETS=$(gh release view "$BASE_TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name | select(endswith(".apk"))' || true)
             for target in out/*.apk; do
               name=${target##*/}
+              variant="$VARIANT"
               if [ "$IS_DEV" = true ]; then
-                if [[ "$name" == *-ludashi2.apk ]]; then variant=ludashi2
-                else variant=standard; fi
                 if [ "$variant" = standard ]; then pattern='^YurNLator-dev-[0-9]+-[0-9a-f]+\.apk$'
                 else pattern='^YurNLator-dev-[0-9]+-[0-9a-f]+-ludashi2\.apk$'; fi
                 base_name=$(printf '%s\n' "$BASE_ASSETS" | grep -E "$pattern" | sort -t- -k3,3nr | head -n 1 || true)
               else
-                variant="${name##*-}"; variant="${variant%.apk}"
                 base_name=$(printf '%s\n' "$BASE_ASSETS" | grep -E -- "-$variant\.apk$" | head -n 1 || true)
               fi
               [ -n "$base_name" ] || continue
@@ -248,12 +266,12 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: YurNLator-${{ matrix.variant }}
-          path: out/*.apk*
-          if-no-files-found: error
+          name: YurNLator-delta-${{ matrix.variant }}
+          path: out/*.apk.patch*
+          if-no-files-found: ignore
 
   release:
-    needs: build
+    needs: patch
     if: >-
       startsWith(github.ref, 'refs/tags/') ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.release != '') ||
