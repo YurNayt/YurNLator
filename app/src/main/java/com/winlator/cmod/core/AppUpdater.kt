@@ -9,10 +9,8 @@ import androidx.core.content.FileProvider
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.BuildConfig
 import org.json.JSONObject
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -70,16 +68,19 @@ object AppUpdater {
                else installedVersion(context).contains("dev", ignoreCase = true)
     }
 
-    internal var channelRevision by Snapshot.global { mutableStateOf(0L) }
-        private set
+    // The first reader may be a lazy settings item inside an existing Compose snapshot.
+    // Keep process-wide state independent of that snapshot and collect it in each UI.
+    internal data class UpdateState(val channelRevision: Long = 0, val transfer: Transfer? = null)
+    private val mutableState = MutableStateFlow(UpdateState())
+    internal val state = mutableState.asStateFlow()
+    internal val transfer: Transfer? get() = state.value.transfer
 
+    @androidx.annotation.MainThread
     fun setDevChannel(context: Context, on: Boolean) {
+        if (transfer is Transfer.Downloading) return
         val changed = devChannel(context) != on
         PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(PREF_DEV, on).apply()
-        if (changed) {
-            channelRevision++
-            clearResult()
-        }
+        if (changed) mutableState.value = UpdateState(state.value.channelRevision + 1)
     }
 
     fun installedVersion(context: Context): String = runCatching {
@@ -176,12 +177,10 @@ object AppUpdater {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    var transfer by Snapshot.global { mutableStateOf<Transfer?>(null) }
-        private set
 
     @androidx.annotation.MainThread
     fun clearResult() {
-        if (transfer !is Transfer.Downloading) transfer = null
+        if (transfer !is Transfer.Downloading) mutableState.value = state.value.copy(transfer = null)
     }
 
     /** Only the file work runs off the main thread. Closing either UI leaves it running. */
@@ -190,7 +189,7 @@ object AppUpdater {
         val current = transfer
         if (current is Transfer.Downloading || current is Transfer.Ready && current.update.url == update.url) return
         val app = context.applicationContext
-        transfer = Transfer.Downloading(update)
+        mutableState.value = state.value.copy(transfer = Transfer.Downloading(update))
         scope.launch {
             val apk = withContext(Dispatchers.IO) {
                 try {
@@ -200,7 +199,8 @@ object AppUpdater {
                     null
                 }
             }
-            transfer = if (apk != null) Transfer.Ready(update, apk) else Transfer.Failed(update)
+            val result = if (apk != null) Transfer.Ready(update, apk) else Transfer.Failed(update)
+            mutableState.value = state.value.copy(transfer = result)
         }
     }
 

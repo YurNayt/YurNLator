@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,7 +78,7 @@ fun AppUpdatePreferenceCard() {
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Text(uiStr(R.string.l_upd_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                when (val transfer = AppUpdater.transfer) {
+                when (AppUpdater.state.collectAsState().value.transfer) {
                     is Transfer.Downloading -> DownloadProgress(AppUpdater.DOWNLOAD_KEY)
                     is Transfer.Ready -> Text(uiStr(R.string.l_upd_ready), style = MaterialTheme.typography.bodySmall)
                     is Transfer.Failed -> Text(uiStr(R.string.l_upd_download_failed), style = MaterialTheme.typography.bodySmall,
@@ -97,7 +98,7 @@ fun AppUpdatePreferenceCard() {
 internal fun AppUpdateSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
     var dev by remember { mutableStateOf(AppUpdater.devChannel(context)) }
-    val transfer = AppUpdater.transfer
+    val transfer = AppUpdater.state.collectAsState().value.transfer
     var check by remember { mutableStateOf<AppUpdater.Check?>(null) }
     var checkRevision by remember { mutableStateOf(0) }
 

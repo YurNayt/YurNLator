@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,14 +104,14 @@ object UpdateNotice {
         checking = true
         val app = activity.applicationContext
         val dev = AppUpdater.devChannel(app)
-        val revision = AppUpdater.channelRevision
-        val isCurrent = { revision == AppUpdater.channelRevision && dev == AppUpdater.devChannel(app) }
+        val revision = AppUpdater.state.value.channelRevision
+        val isCurrent = { revision == AppUpdater.state.value.channelRevision && dev == AppUpdater.devChannel(app) }
         Thread({
             try {
                 val update = (AppUpdater.check(app, dev) as? AppUpdater.Check.Available)?.update ?: return@Thread
                 activity.runOnUiThread {
                     if (!done && !showing && AppUpdater.transfer == null && !activity.isFinishing && !activity.isDestroyed && isCurrent()) {
-                        show(activity, update, isCurrent)
+                        show(activity, update, revision)
                     }
                 }
             } finally {
@@ -139,7 +140,7 @@ object UpdateNotice {
      * width it has on an upright phone (90 % of the short side; on a tablet at most 460 dp), never
      * stretched across a wide screen.
      */
-    private fun show(activity: Activity, update: AppUpdater.Update, isCurrent: () -> Boolean) {
+    private fun show(activity: Activity, update: AppUpdater.Update, revision: Long) {
         val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
         val look = Look.FINAL
         val view = ComposeView(activity)
@@ -148,7 +149,7 @@ object UpdateNotice {
         handler.removeCallbacks(tick)
         view.setContent {
             com.winlator.cmod.ui.theme.WinZOverlayTheme {
-                Banner(update, look, isCurrent) {
+                Banner(update, look, revision) {
                     root.post {
                         root.removeView(view)
                         showing = false
@@ -194,8 +195,8 @@ object UpdateNotice {
         val activity = front?.get() ?: return
         val update = AppUpdater.transfer?.update ?: return
         if (showing || activity.isFinishing || activity.isDestroyed) return
-        val revision = AppUpdater.channelRevision
-        show(activity, update) { revision == AppUpdater.channelRevision }
+        val revision = AppUpdater.state.value.channelRevision
+        show(activity, update, revision)
     }
 
     /**
@@ -204,7 +205,7 @@ object UpdateNotice {
      * third of its size sends it off with a spring at the finger's speed, otherwise it springs back.
      */
     @Composable
-    private fun Banner(offer: AppUpdater.Update, look: Look, isCurrent: () -> Boolean, onGone: () -> Unit) {
+    private fun Banner(offer: AppUpdater.Update, look: Look, revision: Long, onGone: () -> Unit) {
         val context = androidx.compose.ui.platform.LocalContext.current
         val density = androidx.compose.ui.platform.LocalDensity.current
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -218,10 +219,11 @@ object UpdateNotice {
         }
         val hidden = { toEdge * (if (sizePx > 0) sizePx + with(density) { (look.marginDp + 48).dp.toPx() } else screenPx) }
         val offset = remember { androidx.compose.animation.core.Animatable(toEdge * screenPx) }
-        val step = AppUpdater.transfer
+        val state by AppUpdater.state.collectAsState()
+        val step = state.transfer
         val update = step?.update ?: offer
         var trackedDownload by remember { mutableStateOf(false) }
-        val current = isCurrent() && (!trackedDownload || step != null)
+        val current = state.channelRevision == revision && (!trackedDownload || step != null)
         androidx.compose.runtime.LaunchedEffect(step, current) {
             if (!current) onGone()
             else if (step != null) {
@@ -331,7 +333,7 @@ object UpdateNotice {
                         Spacer(Modifier.width(6.dp))
                         when (st) {
                             null, is Transfer.Failed -> Button(onClick = {
-                                if (!isCurrent()) {
+                                if (AppUpdater.state.value.channelRevision != revision) {
                                     leave()
                                     return@Button
                                 }
@@ -343,7 +345,7 @@ object UpdateNotice {
                                     Spacer(Modifier.width(6.dp))
                                 }
                                 Button(onClick = {
-                                    if (isCurrent() && AppUpdater.transfer === st) AppUpdater.install(context, st.apk) else leave()
+                                    if (AppUpdater.state.value.channelRevision == revision && AppUpdater.transfer === st) AppUpdater.install(context, st.apk) else leave()
                                 }) { Text(uiStr(R.string.l_upd_install), fontSize = (15 * t).sp) }
                             }
                             else -> {}
