@@ -2,7 +2,6 @@ package com.winlator.cmod.session;
 
 import android.content.Context;
 
-import com.winlator.cmod.BuildConfig;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.core.EnvVars;
@@ -102,7 +101,6 @@ final class Rdr2LaunchFix {
 
     static synchronized String prepare(Context context, Container container, Shortcut shortcut,
                                        EnvVars overrides, Consumer<String> log) {
-        if (!BuildConfig.DEV_FEATURES) return null;
         File registry = new File(container.getRootDir(), ".wine/user.reg");
         if (!registry.isFile()) return null;
 
