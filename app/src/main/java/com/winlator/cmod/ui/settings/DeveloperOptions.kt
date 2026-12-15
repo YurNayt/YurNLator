@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.preference.PreferenceManager
 import com.winlator.cmod.contents.RemoteDriverCatalog
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import com.winlator.cmod.ui.components.SelectionFilterChip
@@ -68,21 +67,8 @@ import java.io.File
 import java.io.OutputStream
 import java.util.concurrent.TimeUnit
 
-/**
- * Hidden developer options: unlocked by tapping the version row in Settings five times.
- * For now: saving GPU drivers from every driver author to the phone's storage
- * (Download/YurNLator/drivers), for tools that load custom drivers themselves (a modded 3DMark…).
- */
+/** Downloads GPU driver archives to shared storage without installing them. */
 object DeveloperOptions {
-    private const val KEY = "yurn_developer_options"
-    const val TAPS = 5
-
-    fun enabled(context: Context): Boolean =
-        PreferenceManager.getDefaultSharedPreferences(context).getBoolean(KEY, false)
-
-    fun setEnabled(context: Context, on: Boolean) =
-        PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(KEY, on).apply()
-
     const val FOLDER = "Download/YurNLator/drivers"
 
     /** Streams [url] into Download/YurNLator/drivers/[name]; progress 0..1 (-1 = unknown size). Null on success, else why not. */

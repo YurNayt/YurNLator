@@ -44,7 +44,6 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
@@ -154,7 +153,6 @@ private enum class SettingsPage(val icon: ImageVector, val title: Int, val hint:
     Files(Icons.Outlined.FolderOpen, R.string.settings_group_files, R.string.settings_group_files_hint),
     Diagnostics(Icons.Outlined.Description, R.string.settings_group_diagnostics, R.string.settings_group_diagnostics_hint),
     Advanced(Icons.Outlined.Settings, R.string.settings_group_advanced, R.string.settings_group_advanced_hint),
-    About(Icons.Outlined.Info, R.string.settings_group_about, R.string.settings_group_about_hint),
 }
 
 private class SettingsState(initial: SettingsModel) {
@@ -198,7 +196,6 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = context as? MainActivity
-    var devOptions by remember { mutableStateOf(DeveloperOptions.enabled(context)) }
     var showDriverSaver by remember { mutableStateOf(false) }
     if (showDriverSaver) DriverSaverDialog { showDriverSaver = false }
 
@@ -233,41 +230,15 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
         ) {
             when (page) {
                 null -> {
-                    item("quick") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionTitle(uiStr(R.string.settings_group_quick))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                QuickTile(Icons.Outlined.FolderOpen, R.string.containers, Modifier.weight(1f)) {
-                                    activity?.navigateToMainDestination(R.id.main_menu_containers)
-                                }
-                                QuickTile(Icons.Outlined.SportsEsports, R.string.l_set_input_controls, Modifier.weight(1f)) {
-                                    activity?.navigateToMainDestination(R.id.main_menu_input_controls)
-                                }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                QuickTile(Icons.Outlined.Apps, R.string.l_set_components, Modifier.weight(1f), callbacks::onOpenComponents)
-                                QuickTile(Icons.Outlined.Storage, R.string.l_set_file_manager, Modifier.weight(1f)) {
-                                    activity?.navigateToMainDestination(R.id.main_menu_file_manager)
-                                }
-                            }
-                        }
-                    }
-                    item("sections") { SectionTitle(uiStr(R.string.l_set_settings)) }
                     SettingsPage.values().forEach { section ->
                         item(section.name) {
                             NavigationRow(section.icon, uiStr(section.title), uiStr(section.hint)) { state.page = section }
                         }
                     }
-                    if (devOptions) {
-                        item("dev-title") { SectionTitle(uiStr(R.string.l_set_developer)) }
-                        item("dev-drivers") {
-                            NavigationRow(Icons.Outlined.Download, uiStr(R.string.l_set_save_gpu_drivers_to_storage),
-                                uiStr(R.string.l_set_every_driver_author_s_builds_as, DeveloperOptions.FOLDER)) { showDriverSaver = true }
-                        }
-                        item("dev-off") {
-                            NavigationRow(Icons.Outlined.Info, uiStr(R.string.l_set_hide_developer_options), null) {
-                                DeveloperOptions.setEnabled(context, false); devOptions = false
-                            }
+                    item("update") { AppUpdatePreferenceCard() }
+                    item("about") {
+                        NavigationRow(Icons.Outlined.Info, uiStr(R.string.l_set_about_2), null) {
+                            activity?.showAboutDialog()
                         }
                     }
                 }
@@ -307,6 +278,10 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     item("framegen") { FrameGenPreferenceCard() }
                 }
                 SettingsPage.Emulation -> {
+                    item("components") {
+                        NavigationRow(Icons.Outlined.Apps, uiStr(R.string.l_set_components),
+                            uiStr(R.string.l_set_wine_proton_dxvk_vkd3d_and_runtimes), callbacks::onOpenComponents)
+                    }
                     item("presets-title") { SectionTitle(uiStr(R.string.l_set_presets)) }
                     item("presets") {
                         GroupCard {
@@ -394,6 +369,10 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     }
                 }
                 SettingsPage.Advanced -> {
+                    item("gpu-drivers") {
+                        NavigationRow(Icons.Outlined.Download, uiStr(R.string.l_set_save_gpu_drivers_to_storage),
+                            uiStr(R.string.l_set_every_driver_author_s_builds_as, DeveloperOptions.FOLDER)) { showDriverSaver = true }
+                    }
                     item("experimental-title") { SectionTitle(stringResource(R.string.experimental)) }
                     item("experimental") {
                         GroupCard {
@@ -407,26 +386,7 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     item("imagefs-title") { SectionTitle(stringResource(R.string.imagefs)) }
                     item("imagefs") { NavigationRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs) }
                 }
-                SettingsPage.About -> {
-                    item("update") { AppUpdatePreferenceCard() }
-                    item("about") {
-                        NavigationRow(Icons.Outlined.Info, uiStr(R.string.l_set_about_2), null) {
-                            activity?.showAboutDialog { devOptions = DeveloperOptions.enabled(context) }
-                        }
-                    }
-                }
             }
-        }
-    }
-}
-
-@Composable
-private fun QuickTile(icon: ImageVector, title: Int, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Text(uiStr(title), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

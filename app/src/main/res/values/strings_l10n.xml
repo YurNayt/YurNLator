@@ -230,7 +230,6 @@
     <string name="l_set_benchmark_off">Benchmark: off</string>
     <string name="l_set_every_driver_author_s_builds_as">Every driver author\'s builds as .zip in %1$s</string>
     <string name="l_set_benchmark_on">Benchmark: on</string>
-    <string name="l_set_1_d_more">%1$d more</string>
     <string name="l_set_settings">Settings</string>
     <string name="l_set_appearance">APPEARANCE</string>
     <string name="l_set_environments">ENVIRONMENTS</string>
@@ -253,12 +252,8 @@
     <string name="l_set_downloadable_contents_url">Downloadable Contents URL</string>
     <string name="l_set_about">ABOUT</string>
     <string name="l_set_about_2">About</string>
-    <string name="l_set_developer">DEVELOPER</string>
     <string name="l_set_save_gpu_drivers_to_storage">Save GPU drivers to storage</string>
     <string name="l_set_finds_the_best_gpu_driver_dxvk">Finds the best GPU driver, DXVK and FEX / Box64 for this phone; a tab at the right of the bottom bar</string>
-    <string name="l_set_hide_developer_options">Hide developer options</string>
-    <string name="l_set_developer_options_are_already_on">Developer options are already on</string>
-    <string name="l_set_developer_options_are_on">Developer options are on</string>
     <string name="l_set_cursor_speed">Cursor speed</string>
     <string name="l_set_preset_actions">Preset actions</string>
     <string name="l_set_create_new">Create new</string>
@@ -1493,20 +1488,17 @@
     <string name="layout_save">Save</string>
     <string name="icons_imported">Imported icons: %1$d</string>
     <string name="import_icon_zip">Import ZIP</string>
-    <string name="settings_group_quick">Quick access</string>
     <string name="settings_group_interface">Interface</string>
     <string name="settings_group_interface_hint">Language, theme, navigation</string>
     <string name="settings_group_graphics">Graphics</string>
     <string name="settings_group_graphics_hint">GPU profile, HUD, frame generation</string>
     <string name="settings_group_emulation">Emulation</string>
-    <string name="settings_group_emulation_hint">Box64, FEX, XServer</string>
+    <string name="settings_group_emulation_hint">Components, Box64, FEX, XServer</string>
     <string name="settings_group_audio_hint">SoundFonts</string>
     <string name="settings_group_files">Files and downloads</string>
     <string name="settings_group_files_hint">Paths, cover art, content source</string>
     <string name="settings_group_diagnostics">Diagnostics</string>
     <string name="settings_group_diagnostics_hint">Wine, Box64 and system logs</string>
     <string name="settings_group_advanced">Advanced</string>
-    <string name="settings_group_advanced_hint">Android integration, ImageFS</string>
-    <string name="settings_group_about">About</string>
-    <string name="settings_group_about_hint">Version and updates</string>
+    <string name="settings_group_advanced_hint">GPU drivers, Android integration, ImageFS</string>
 </resources>

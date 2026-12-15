@@ -6,9 +6,7 @@ import android.graphics.drawable.ColorDrawable
 import android.view.Window
 import android.view.WindowManager
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.activity.ComponentDialog
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,31 +38,15 @@ import com.winlator.cmod.ui.uiStr
 
 object AboutComposeDialog {
     @JvmStatic
-    fun show(context: Context, onDevOptionsChanged: Runnable?) {
+    fun show(context: Context) {
         val version = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull()
-        var taps = 0
-        val onDeveloperTap: () -> Unit = {
-            if (DeveloperOptions.enabled(context)) {
-                Toast.makeText(context, uiStr(R.string.l_set_developer_options_are_already_on), Toast.LENGTH_SHORT).show()
-            } else {
-                val left = DeveloperOptions.TAPS - ++taps
-                if (left <= 0) {
-                    DeveloperOptions.setEnabled(context, true)
-                    Toast.makeText(context, uiStr(R.string.l_set_developer_options_are_on), Toast.LENGTH_SHORT).show()
-                    onDevOptionsChanged?.run()
-                } else if (left <= 2) {
-                    Toast.makeText(context, uiStr(R.string.l_set_1_d_more, left), Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-
         val dialog = ComponentDialog(context)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.setContentView(ComposeView(context).apply {
             setContent {
-                WinZOverlayTheme { AboutContent(version, onDeveloperTap, dialog::dismiss) }
+                WinZOverlayTheme { AboutContent(version, dialog::dismiss) }
             }
         })
         dialog.window?.apply {
@@ -77,7 +59,7 @@ object AboutComposeDialog {
 }
 
 @Composable
-private fun AboutContent(version: String?, onDeveloperTap: () -> Unit, onClose: () -> Unit) {
+private fun AboutContent(version: String?, onClose: () -> Unit) {
     Column(Modifier.widthIn(max = 440.dp).fillMaxWidth()) {
         SettingsCard {
             Column(
@@ -93,7 +75,7 @@ private fun AboutContent(version: String?, onDeveloperTap: () -> Unit, onClose: 
                         version?.let {
                             Text(
                                 "${uiStr(R.string.version)} $it",
-                                modifier = Modifier.clickable(onClick = onDeveloperTap).heightIn(min = 40.dp)
+                                modifier = Modifier.heightIn(min = 40.dp)
                                     .padding(vertical = 9.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -105,7 +87,6 @@ private fun AboutContent(version: String?, onDeveloperTap: () -> Unit, onClose: 
                             ImageView(context).apply {
                                 contentDescription = "YurNLator"
                                 setImageResource(R.mipmap.ic_launcher)
-                                setOnClickListener { onDeveloperTap() }
                             }
                         }
                     )

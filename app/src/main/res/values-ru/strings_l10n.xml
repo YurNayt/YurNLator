@@ -230,7 +230,6 @@
     <string name="l_set_benchmark_off">Бенчмарк: выключен</string>
     <string name="l_set_every_driver_author_s_builds_as">Сборки всех авторов драйверов в .zip в %1$s</string>
     <string name="l_set_benchmark_on">Бенчмарк: включён</string>
-    <string name="l_set_1_d_more">Ещё %1$d</string>
     <string name="l_set_settings">Настройки</string>
     <string name="l_set_appearance">Оформление</string>
     <string name="l_set_environments">Окружение</string>
@@ -253,12 +252,8 @@
     <string name="l_set_downloadable_contents_url">Адрес загружаемого контента</string>
     <string name="l_set_about">О программе</string>
     <string name="l_set_about_2">О программе</string>
-    <string name="l_set_developer">Для разработчиков</string>
     <string name="l_set_save_gpu_drivers_to_storage">Сохранить драйверы GPU в память</string>
     <string name="l_set_finds_the_best_gpu_driver_dxvk">Подбирает лучший драйвер GPU, DXVK и FEX / Box64 для этого телефона; вкладка справа на нижней панели</string>
-    <string name="l_set_hide_developer_options">Скрыть параметры разработчика</string>
-    <string name="l_set_developer_options_are_already_on">Параметры разработчика уже включены</string>
-    <string name="l_set_developer_options_are_on">Параметры разработчика включены</string>
     <string name="l_set_cursor_speed">Скорость курсора</string>
     <string name="l_set_preset_actions">Действия с пресетом</string>
     <string name="l_set_create_new">Создать</string>
@@ -1493,20 +1488,17 @@
     <string name="layout_save">Сохранить</string>
     <string name="icons_imported">Импортировано значков: %1$d</string>
     <string name="import_icon_zip">Импорт ZIP</string>
-    <string name="settings_group_quick">Быстрый доступ</string>
     <string name="settings_group_interface">Интерфейс</string>
     <string name="settings_group_interface_hint">Язык, тема, навигация</string>
     <string name="settings_group_graphics">Графика</string>
     <string name="settings_group_graphics_hint">Профиль GPU, HUD, генерация кадров</string>
     <string name="settings_group_emulation">Эмуляция</string>
-    <string name="settings_group_emulation_hint">Box64, FEX, XServer</string>
+    <string name="settings_group_emulation_hint">Компоненты, Box64, FEX, XServer</string>
     <string name="settings_group_audio_hint">SoundFonts</string>
     <string name="settings_group_files">Файлы и загрузки</string>
     <string name="settings_group_files_hint">Пути, обложки, источник контента</string>
     <string name="settings_group_diagnostics">Диагностика</string>
     <string name="settings_group_diagnostics_hint">Логи Wine, Box64 и системы</string>
     <string name="settings_group_advanced">Дополнительно</string>
-    <string name="settings_group_advanced_hint">Интеграция Android, ImageFS</string>
-    <string name="settings_group_about">О приложении</string>
-    <string name="settings_group_about_hint">Версия и обновления</string>
+    <string name="settings_group_advanced_hint">Драйверы GPU, интеграция Android, ImageFS</string>
 </resources>

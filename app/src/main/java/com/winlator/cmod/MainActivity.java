@@ -773,12 +773,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     public void showAboutDialog() {
-        showAboutDialog(null);
-    }
-
-    /** Refreshes settings when the version or app icon enables developer options. */
-    public void showAboutDialog(Runnable onDevOptionsChanged) {
-        AboutComposeDialog.show(this, onDevOptionsChanged);
+        AboutComposeDialog.show(this);
     }
 
     private void setNavigationViewItemTextColor(NavigationView navigationView, int color) {
