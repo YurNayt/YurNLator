@@ -52,6 +52,9 @@ public class InputControlsView extends View {
     private static final byte MOUSE_WHEEL_DELTA = 120;
     private static final boolean AUTO_HIDE_CONTROLS = true;
     private boolean editMode = false;
+    private int editorAccent;
+    private float[] gridPoints;
+    private int gridWidth, gridHeight;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
     private final ColorFilter colorFilter = new PorterDuffColorFilter(0xff2184ff, PorterDuff.Mode.SRC_IN);
@@ -215,6 +218,7 @@ public class InputControlsView extends View {
 
     public void setEditMode(boolean editMode) {
         this.editMode = editMode;
+        if (editMode) editorAccent = com.winlator.cmod.ui.theme.WinlatorLegacyTheme.primary(getContext());
     }
 
     public boolean isEditMode() {
@@ -261,7 +265,7 @@ public class InputControlsView extends View {
             return;
         }
 
-        snappingSize = width / 100;
+        snappingSize = Math.max(1, width / 100);
         readyToDraw = true;
 
         if (editMode) {
@@ -323,44 +327,43 @@ public class InputControlsView extends View {
     }
 
     private void drawGrid(Canvas canvas) {
-        paint.setStyle(Paint.Style.FILL);
-        paint.setStrokeWidth(snappingSize * 0.0625f);
-        paint.setColor(0xff000000);
-        canvas.drawColor(Color.BLACK);
-
-        paint.setAntiAlias(false);
-        paint.setColor(0xff303030);
-
         int width = getMaxWidth();
         int height = getMaxHeight();
-
-        for (int i = 0; i < width; i += snappingSize) {
-            canvas.drawLine(i, 0, i, height, paint);
-            canvas.drawLine(0, i, width, i, paint);
+        canvas.drawColor(0xff10141b);
+        if (gridPoints == null || width != gridWidth || height != gridHeight) {
+            gridWidth = width;
+            gridHeight = height;
+            gridPoints = new float[2 * (width / snappingSize + 1) * (height / snappingSize + 1)];
+            int offset = 0;
+            for (int y = 0; y <= height; y += snappingSize) {
+                for (int x = 0; x <= width; x += snappingSize) {
+                    gridPoints[offset++] = x;
+                    gridPoints[offset++] = y;
+                }
+            }
         }
-
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0xff46505e);
+        paint.setStrokeWidth(Math.max(1.5f, snappingSize * 0.12f));
+        canvas.drawPoints(gridPoints, paint);
         float cx = Mathf.roundTo(width * 0.5f, snappingSize);
         float cy = Mathf.roundTo(height * 0.5f, snappingSize);
-        paint.setColor(0xff424242);
-
-        for (int i = 0; i < width; i += snappingSize * 2) {
-            canvas.drawLine(cx, i, cx, i + snappingSize, paint);
-            canvas.drawLine(i, cy, i + snappingSize, cy, paint);
-        }
-
-        paint.setAntiAlias(true);
+        paint.setColor(0x66869bb4);
+        paint.setStrokeWidth(Math.max(1f, snappingSize * 0.06f));
+        canvas.drawLine(cx, 0, cx, height, paint);
+        canvas.drawLine(0, cy, width, cy, paint);
     }
 
     private void drawCursor(Canvas canvas) {
-        paint.setStyle(Paint.Style.FILL);
-        paint.setStrokeWidth(snappingSize * 0.0625f);
-        paint.setColor(0xffc62828);
-
-        paint.setAntiAlias(false);
+        paint.setColor(editorAccent);
+        paint.setAlpha(150);
         canvas.drawLine(0, cursor.y, getMaxWidth(), cursor.y, paint);
         canvas.drawLine(cursor.x, 0, cursor.x, getMaxHeight(), paint);
-
-        paint.setAntiAlias(true);
+        paint.setAlpha(255);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(2f, snappingSize * 0.12f));
+        canvas.drawCircle(cursor.x, cursor.y, snappingSize * 0.55f, paint);
+        paint.setStyle(Paint.Style.FILL);
     }
 
     public synchronized boolean addElement() {

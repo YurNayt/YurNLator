@@ -207,44 +207,23 @@ public class InputControlsFragment extends Fragment {
             }
 
             @Override
-            public void onEditProfile() {
+            public void onRenameProfile(String name) {
                 LayoutSet set = selectedLayoutSet();
                 if (set != null) {
-                    ContentDialog.prompt(requireContext(), R.string.layout_set_name, set.getName(), name -> {
-                        String title = name.trim();
-                        if (title.isEmpty() || title.equals(set.getName())) return;
-                        if (title.toLowerCase(java.util.Locale.ROOT).contains("template")) {
-                            AppUtils.showToast(requireContext(), R.string.layout_template_name);
-                            return;
-                        }
-                        if (layoutNameTaken(title, set.getId())) {
-                            AppUtils.showToast(requireContext(), R.string.l_ed_container_name_taken);
-                            return;
-                        }
-                        LayoutSet renamed = set.copy(set.getId(), title, set.getSlots());
-                        if (!renamed.valid()) {
-                            AppUtils.showToast(requireContext(), R.string.layout_new_failed);
-                            return;
-                        }
-                        LayoutSets.save(requireContext(), renamed);
-                        refreshCompose();
-                    });
-                    return;
-                }
-                if (currentProfile == null) {
+                    LayoutSet renamed = set.copy(set.getId(), name, set.getSlots());
+                    if (!renamed.valid()) {
+                        AppUtils.showToast(requireContext(), R.string.layout_new_failed);
+                        return;
+                    }
+                    LayoutSets.save(requireContext(), renamed);
+                } else if (currentProfile != null) {
+                    currentProfile.setName(name);
+                    currentProfile.save();
+                } else {
                     showNoProfileToast();
                     return;
                 }
-                ContentDialog.prompt(
-                        requireContext(),
-                        R.string.profile_name,
-                        currentProfile.getName(),
-                        name -> {
-                            currentProfile.setName(name);
-                            currentProfile.save();
-                            refreshCompose();
-                        }
-                );
+                refreshCompose();
             }
 
             @Override

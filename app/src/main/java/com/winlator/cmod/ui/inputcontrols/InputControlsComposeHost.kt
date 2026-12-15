@@ -31,18 +31,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Gamepad
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import com.winlator.cmod.inputcontrols.LayoutSet
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -102,7 +107,7 @@ interface InputControlsCallbacks {
     fun onProfileSelected(profileId: Int)
     fun onOpacityChanged(percent: Int)
     fun onProfilesChanged(selected: Int)
-    fun onEditProfile()
+    fun onRenameProfile(name: String)
     fun onDuplicateProfile()
     fun onRemoveProfile()
     fun onImportProfile()
@@ -181,10 +186,9 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                     contentPadding = PaddingValues(bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item { ProfileSection(model, selectedName, callbacks, editor) }
+                    item { ProfileSection(model, selectedName, callbacks, editor, openEditor) }
                     item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
                     item { TransferActions(callbacks) }
-                    item { EditorButton(openEditor) }
                 }
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -218,10 +222,9 @@ private fun PortraitContent(model: InputControlsModel, selectedName: String, cal
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp + bottomNavigationContentInset()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { ProfileSection(model, selectedName, callbacks, editor) }
+        item { ProfileSection(model, selectedName, callbacks, editor, openEditor) }
         item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
         item { TransferActions(callbacks) }
-        item { EditorButton(openEditor) }
         item {
             Text(
                 uiStr(R.string.l_ic_external_controllers),
@@ -237,18 +240,33 @@ private fun PortraitContent(model: InputControlsModel, selectedName: String, cal
 }
 
 @Composable
-private fun ProfileSection(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks, editor: LayoutEditorState) {
+private fun ProfileSection(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks,
+                           editor: LayoutEditorState, openEditor: () -> Unit) {
+    var renaming by rememberSaveable(model.selectedProfileId) { mutableStateOf(false) }
+    if (renaming && model.selectedProfileId != 0) {
+        RenameProfileDialog(model, model.selectedSet?.name ?: selectedName, onDismiss = { renaming = false }) {
+            renaming = false
+            callbacks.onRenameProfile(it)
+        }
+    }
     SettingsCard(title = uiStr(R.string.l_ic_profile)) {
-        ProfilePicker(model, selectedName, callbacks)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f)) { ProfilePicker(model, selectedName, callbacks) }
+            IconButton(onClick = { renaming = true }, enabled = model.selectedProfileId != 0) {
+                Icon(Icons.Outlined.DriveFileRenameOutline, uiStr(R.string.l_fm_rename),
+                    tint = if (model.selectedProfileId != 0) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
             RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { editor.draft = LayoutDraft(null) }
             Spacer(Modifier.width(10.dp))
-            RoundAction(Icons.Outlined.Edit, uiStr(R.string.l_ic_edit_profile), callbacks::onEditProfile)
+            RoundAction(Icons.Outlined.Edit, uiStr(R.string.l_ic_controls_editor), openEditor)
             Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile), callbacks::onDuplicateProfile)
             Spacer(Modifier.width(10.dp))
-            RoundAction(Icons.Outlined.Delete, uiStr(R.string.l_ic_remove_profile), callbacks::onRemoveProfile)
+            RoundAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_profile), callbacks::onRemoveProfile)
         }
     }
 }
@@ -256,7 +274,9 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
 @Composable
 private fun LayoutMenu(group: LayoutSet, callbacks: InputControlsCallbacks,
                        onDismiss: () -> Unit, onEditSet: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(group.name) }, text = {
+    AlertDialog(onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.Layers, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text(group.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             group.slots.forEachIndexed { index, member ->
@@ -272,7 +292,7 @@ private fun LayoutMenu(group: LayoutSet, callbacks: InputControlsCallbacks,
                             callbacks.onDuplicateLayout(member.id)
                         }
                     }
-                    RoundAction(Icons.Outlined.Delete, uiStr(R.string.l_ic_remove_profile)) {
+                    RoundAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_profile)) {
                         callbacks.onRemoveLayout(member.id)
                     }
                 }
@@ -281,13 +301,17 @@ private fun LayoutMenu(group: LayoutSet, callbacks: InputControlsCallbacks,
                 if (group.slots.size < LayoutSet.LIMIT) {
                     RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { callbacks.onProfilesChanged(-1) }
                 }
-                Button(onClick = onEditSet) {
+                Button(onClick = onEditSet, modifier = Modifier.weight(1f).height(44.dp),
+                    shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Icon(Icons.Outlined.Tune, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
                     Text(uiStr(R.string.layout_set_edit))
                 }
             }
-            Text(uiStr(R.string.layout_existing), style = MaterialTheme.typography.bodySmall)
+            Text(uiStr(R.string.layout_existing), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } })
+    }, confirmButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.l_qm_close)) } })
 }
 
 @Composable
@@ -309,17 +333,41 @@ private fun TransferActions(callbacks: InputControlsCallbacks) {
 }
 
 @Composable
-private fun EditorButton(openEditor: () -> Unit) {
-    Button(
-        onClick = openEditor,
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-    ) {
-        Icon(Icons.Outlined.SportsEsports, null)
-        Spacer(Modifier.width(10.dp))
-        Text(uiStr(R.string.l_ic_controls_editor), style = MaterialTheme.typography.titleMedium)
+private fun RenameProfileDialog(model: InputControlsModel, initial: String,
+                                onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var value by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(initial, selection = TextRange(0, initial.length)))
     }
+    val name = value.text.trim()
+    val taken = model.profiles.any {
+        it.id != model.selectedProfileId && it.name.removePrefix("▤  ").equals(name, true)
+    }
+    val reserved = model.selectedSet != null && name.contains("template", true)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.DriveFileRenameOutline, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text(uiStr(R.string.l_fm_rename)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = value, onValueChange = { value = it }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                    label = { Text(uiStr(if (model.selectedSet == null) R.string.profile_name else R.string.layout_set_name)) },
+                    isError = taken || reserved
+                )
+                if (taken || reserved) Text(
+                    uiStr(if (taken) R.string.l_ed_container_name_taken else R.string.layout_template_name),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(name) }, enabled = name.isNotEmpty() && name != initial && !taken && !reserved) {
+                Text(uiStr(R.string.layout_save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } }
+    )
 }
 
 @Composable
@@ -430,7 +478,7 @@ private fun ControllerCard(controller: InputControllerItem, callbacks: InputCont
                 Text(controller.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(uiStr(R.string.l_ic_bindings_1_s, controller.bindings), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (controller.bindings > 0) IconButton(onClick = { callbacks.onRemoveController(controller.index) }) { Icon(Icons.Outlined.Delete, uiStr(R.string.l_ic_remove_controller)) }
+            if (controller.bindings > 0) IconButton(onClick = { callbacks.onRemoveController(controller.index) }) { Icon(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_controller)) }
             Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(8.dp))
         }

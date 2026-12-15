@@ -1,6 +1,9 @@
 package com.winlator.cmod;
 
 import com.winlator.cmod.ui.UiStrings;
+import com.winlator.cmod.ui.inputcontrols.ControlsEditorToolbar;
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
+import androidx.compose.ui.platform.ComposeView;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -56,7 +59,7 @@ import com.winlator.cmod.core.UnitUtils;
 import com.winlator.cmod.widget.InputControlsView;
 import com.winlator.cmod.widget.NumberPicker;
 
-public class ControlsEditorActivity extends AppCompatActivity implements View.OnClickListener {
+public class ControlsEditorActivity extends AppCompatActivity {
     private InputControlsView inputControlsView;
     private ControlsProfile profile;
     private ControlElement pendingIconElement = null;
@@ -90,16 +93,20 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
             finish();
             return;
         }
-        ((TextView)findViewById(R.id.TVProfileName)).setText(profile.getName());
         inputControlsView.setProfile(profile);
 
         FrameLayout container = findViewById(R.id.FLContainer);
         container.addView(inputControlsView, 0);
 
-        container.findViewById(R.id.BTAddElement).setOnClickListener(this);
-        container.findViewById(R.id.BTRemoveElement).setOnClickListener(this);
-        container.findViewById(R.id.BTElementSettings).setOnClickListener(this);
-        container.findViewById(R.id.BTSchemeColor).setOnClickListener(this);
+        ComposeView toolbar = findViewById(R.id.editor_toolbar);
+        ControlsEditorToolbar.bind(toolbar, profile.getName(), () -> {
+            if (!inputControlsView.addElement()) AppUtils.showToast(this, R.string.no_profile_selected);
+        }, () -> {
+            if (inputControlsView.getSelectedElement() != null) showControlElementSettings(toolbar);
+            else AppUtils.showToast(this, R.string.no_control_element_selected);
+        }, () -> showSchemeColorPicker(toolbar), () -> {
+            if (!inputControlsView.removeElement()) AppUtils.showToast(this, R.string.no_control_element_selected);
+        }, this::finish);
     }
 
     @Override
@@ -115,30 +122,26 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         }, 500);
     }
 
-    @Override
-    public void onClick(View v) {
-        switch (v.getId()) {
-            case R.id.BTAddElement:
-                if (!inputControlsView.addElement()) {
-                    AppUtils.showToast(this, R.string.no_profile_selected);
-                }
-                break;
-            case R.id.BTRemoveElement:
-                if (!inputControlsView.removeElement()) {
-                    AppUtils.showToast(this, R.string.no_control_element_selected);
-                }
-                break;
-            case R.id.BTElementSettings:
-                ControlElement selectedElement = inputControlsView.getSelectedElement();
-                if (selectedElement != null) {
-                    showControlElementSettings(v);
-                }
-                else AppUtils.showToast(this, R.string.no_control_element_selected);
-                break;
-            case R.id.BTSchemeColor:
-                showSchemeColorPicker(v);
-                break;
-        }
+    private void tintSlider(SeekBar slider) {
+        android.content.res.ColorStateList tint = android.content.res.ColorStateList.valueOf(WinlatorLegacyTheme.primary(this));
+        slider.setProgressTintList(tint);
+        slider.setThumbTintList(tint);
+    }
+
+    private PopupWindow showEditorPanel(View anchor, View content, int widthDp) {
+        // Legacy spinner and checkbox labels are white in every application theme.
+        GradientDrawable panel = new GradientDrawable();
+        panel.setColor(0xff1a202a);
+        panel.setStroke((int) UnitUtils.dpToPx(1), 0xff384454);
+        panel.setCornerRadius(UnitUtils.dpToPx(18));
+        int width = Math.min((int) UnitUtils.dpToPx(widthDp),
+                anchor.getRootView().getWidth() - (int) UnitUtils.dpToPx(16));
+        PopupWindow popup = new PopupWindow(content, width, LinearLayout.LayoutParams.WRAP_CONTENT, true);
+        popup.setBackgroundDrawable(panel);
+        popup.setElevation(UnitUtils.dpToPx(8));
+        popup.setOutsideTouchable(true);
+        popup.showAsDropDown(anchor, (anchor.getWidth() - width) / 2, (int) UnitUtils.dpToPx(6));
+        return popup;
     }
 
     private void showSchemeColorPicker(View anchorView) {
@@ -149,14 +152,14 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
 
         TextView title = new TextView(this);
         title.setText(UiStrings.get(R.string.l_ce_scheme_color));
-        title.setTextColor(0xffffffff);
-        title.setTextSize(14);
+        title.setTextColor(0xfff2f5fa);
+        title.setTextSize(17);
         popupContent.addView(title);
 
         TextView subtitle = new TextView(this);
         subtitle.setText(UiStrings.get(R.string.l_ce_applies_to_every_control_that_doesn));
-        subtitle.setTextColor(0xffaaaaaa);
-        subtitle.setTextSize(11);
+        subtitle.setTextColor(0xffb7c2d1);
+        subtitle.setTextSize(13);
         LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         subtitleParams.topMargin = (int)UnitUtils.dpToPx(2);
         subtitleParams.bottomMargin = (int)UnitUtils.dpToPx(8);
@@ -164,7 +167,9 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         popupContent.addView(subtitle);
 
         TextView opacity = new TextView(this);
+        opacity.setTextColor(WinlatorLegacyTheme.primary(this));
         SeekBar slider = new SeekBar(this);
+        tintSlider(slider);
         slider.setMax(100);
         slider.setMin(10);
         slider.setProgress(Math.round(profile.getLayoutOpacity() * 100));
@@ -197,7 +202,7 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
             inputControlsView.invalidate();
         });
 
-        PopupWindow popupWindow = AppUtils.showPopupWindow(anchorView, popupContent, 320, 0);
+        showEditorPanel(anchorView, popupContent, 320);
     }
 
     private void showControlElementSettings(View anchorView) {
@@ -348,8 +353,10 @@ public class ControlsEditorActivity extends AppCompatActivity implements View.On
         }
 
         updateLayout.run();
+        tintSlider(sbScale);
+        tintSlider(sbOpacity);
 
-        PopupWindow popupWindow = AppUtils.showPopupWindow(anchorView, view, 340, 0);
+        PopupWindow popupWindow = showEditorPanel(anchorView, view, 340);
         popupWindow.setOnDismissListener(() -> {
             String text = etCustomText.getText().toString().trim();
             byte iconId = 0;
