@@ -2,6 +2,7 @@ package com.winlator.cmod.ui.settings
 
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
+import com.winlator.cmod.ui.AppWindowMode
 import androidx.preference.PreferenceManager
 import android.widget.Toast
 import androidx.compose.material.icons.outlined.Download
@@ -253,6 +254,15 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     item("appearance-title") { SectionTitle(uiStr(R.string.l_set_appearance)) }
                     item("language") { AppLanguagePreferenceCard() }
                     item("theme") { WinlatorThemePreferenceCard() }
+                    item("fullscreen") {
+                        var enabled by remember(activity) { mutableStateOf(AppWindowMode.isFullscreen(context)) }
+                        GroupCard {
+                            ToggleRow(uiStr(R.string.settings_interface_fullscreen), enabled) {
+                                activity?.setInterfaceFullscreen(it)
+                                enabled = it
+                            }
+                        }
+                    }
                     item("containers-tab") {
                         var visible by remember(activity) { mutableStateOf(activity?.areContainersTabsVisible() ?: true) }
                         GroupCard {

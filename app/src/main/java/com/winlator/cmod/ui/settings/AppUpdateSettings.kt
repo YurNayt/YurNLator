@@ -36,7 +36,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,14 +44,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.core.AppUpdater
+import com.winlator.cmod.core.AppUpdater.Transfer
 import com.winlator.cmod.ui.components.DownloadProgress
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.components.SelectionFilterChip
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.Locale
 
 /**
@@ -79,8 +77,14 @@ fun AppUpdatePreferenceCard() {
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Text(uiStr(R.string.l_upd_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                Text(uiStr(R.string.l_upd_installed, version, AppUpdater.flavor), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                when (val transfer = AppUpdater.transfer) {
+                    is Transfer.Downloading -> DownloadProgress(AppUpdater.DOWNLOAD_KEY)
+                    is Transfer.Ready -> Text(uiStr(R.string.l_upd_ready), style = MaterialTheme.typography.bodySmall)
+                    is Transfer.Failed -> Text(uiStr(R.string.l_upd_download_failed), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error)
+                    null -> Text(uiStr(R.string.l_upd_installed, version, AppUpdater.flavor), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface)
         }
@@ -88,59 +92,37 @@ fun AppUpdatePreferenceCard() {
     if (open) AppUpdateSheet { open = false }
 }
 
-private sealed class UiState {
-    object Idle : UiState()
-    object Checking : UiState()
-    class Result(val check: AppUpdater.Check) : UiState()
-    object Downloading : UiState()
-    class Ready(val apk: File) : UiState()
-    object DownloadFailed : UiState()
-}
-
-/** [start]: download and install this update at once (from the "new version" notice). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> Unit) {
+internal fun AppUpdateSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var dev by remember { mutableStateOf(AppUpdater.devChannel(context)) }
-    var state by remember { mutableStateOf<UiState>(UiState.Idle) }
-
+    val transfer = AppUpdater.transfer
+    var check by remember { mutableStateOf<AppUpdater.Check?>(null) }
     var checkRevision by remember { mutableStateOf(0) }
 
     fun checkAgain() {
-        state = UiState.Checking
+        AppUpdater.clearResult()
+        check = null
         checkRevision++
     }
 
     fun selectChannel(next: Boolean) {
-        if (dev == next || state == UiState.Downloading || AppUpdater.runningDownload() != null) return
-        state = UiState.Checking
-        dev = next
-        checkRevision++
+        if (dev == next || AppUpdater.transfer is Transfer.Downloading) return
         AppUpdater.setDevChannel(context, next)
+        dev = next
+        checkAgain()
     }
 
-    fun finished(apk: File?) {
-        state = if (apk != null) UiState.Ready(apk) else UiState.DownloadFailed
-        if (apk != null && AppUpdater.canInstall(context)) AppUpdater.install(context, apk)
-    }
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(dev, checkRevision) {
-        val requestedDev = dev
-        val requestedRevision = checkRevision
-        // Reopened while the update is downloading: show that download, don't start another.
-        val running = AppUpdater.runningDownload()
-        if (running != null) { state = UiState.Downloading; finished(running.await()) }
-        else if (start != null && !started) {
-            started = true
-            state = UiState.Downloading
-            finished(AppUpdater.startDownload(context, start).await())
-        }
-        else {
-            state = UiState.Checking
-            val result = withContext(Dispatchers.IO) { AppUpdater.check(context, requestedDev) }
-            if (requestedRevision == checkRevision && requestedDev == dev) state = UiState.Result(result)
+    LaunchedEffect(dev, checkRevision, transfer) {
+        when (transfer) {
+            is Transfer.Ready -> AppUpdater.installOnce(context, transfer)
+            null -> {
+                val revision = checkRevision
+                val result = withContext(Dispatchers.IO) { AppUpdater.check(context, dev) }
+                if (revision == checkRevision && AppUpdater.transfer == null) check = result
+            }
+            else -> Unit
         }
     }
 
@@ -155,7 +137,7 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val canSwitchChannel = state != UiState.Downloading
+                val canSwitchChannel = transfer !is Transfer.Downloading
                 SelectionFilterChip(accentFill = false, selected = !dev, enabled = canSwitchChannel,
                     onClick = { selectChannel(false) }, label = { Text(uiStr(R.string.l_upd_stable)) })
                 SelectionFilterChip(accentFill = false, selected = dev, enabled = canSwitchChannel,
@@ -166,13 +148,13 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
             if (dev) Text(uiStr(R.string.l_upd_dev_variants), style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
 
-            when (val s = state) {
-                UiState.Idle, UiState.Checking -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(uiStr(R.string.l_upd_checking))
-                }
-                is UiState.Result -> when (val c = s.check) {
+            when (transfer) {
+                null -> when (val c = check) {
+                    null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(uiStr(R.string.l_upd_checking))
+                    }
                     is AppUpdater.Check.UpToDate -> {
                         Text(uiStr(R.string.l_upd_up_to_date), fontWeight = FontWeight.SemiBold)
                         OutlinedButton(onClick = { checkAgain() }) { Text(uiStr(R.string.l_upd_check_again)) }
@@ -199,21 +181,21 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         Button(onClick = {
-                            if ((state as? UiState.Result)?.check !== c) return@Button
-                            state = UiState.Downloading
-                            scope.launch { finished(AppUpdater.startDownload(context, u).await()) }
+                            if (check !== c || AppUpdater.transfer != null) return@Button
+                            AppUpdater.startDownload(context, u)
+                            UpdateNotice.showProgress()
                         }, modifier = Modifier.fillMaxWidth()) { Text(uiStr(R.string.l_upd_download_install)) }
                     }
                 }
-                UiState.Downloading -> {
+                is Transfer.Downloading -> {
                     Text(uiStr(R.string.l_upd_downloading), fontWeight = FontWeight.SemiBold)
                     DownloadProgress(AppUpdater.DOWNLOAD_KEY)
                 }
-                UiState.DownloadFailed -> {
+                is Transfer.Failed -> {
                     Text(uiStr(R.string.l_upd_download_failed), color = MaterialTheme.colorScheme.error)
                     OutlinedButton(onClick = { checkAgain() }) { Text(uiStr(R.string.l_upd_check_again)) }
                 }
-                is UiState.Ready -> {
+                is Transfer.Ready -> {
                     Text(uiStr(R.string.l_upd_ready), fontWeight = FontWeight.SemiBold)
                     if (!AppUpdater.canInstall(context)) {
                         Text(uiStr(R.string.l_upd_need_permission), style = MaterialTheme.typography.bodySmall,
@@ -221,10 +203,11 @@ internal fun AppUpdateSheet(start: AppUpdater.Update? = null, onDismiss: () -> U
                         OutlinedButton(onClick = { AppUpdater.openInstallPermission(context) }) { Text(uiStr(R.string.l_upd_allow)) }
                     }
                     Button(onClick = {
-                        if (state === s) AppUpdater.install(context, s.apk)
+                        if (AppUpdater.transfer === transfer) AppUpdater.install(context, transfer.apk)
                     }, modifier = Modifier.fillMaxWidth()) {
                         Text(uiStr(R.string.l_upd_install))
                     }
+                    OutlinedButton(onClick = { checkAgain() }) { Text(uiStr(R.string.l_upd_check_again)) }
                 }
             }
         }

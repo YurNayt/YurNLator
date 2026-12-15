@@ -1,6 +1,6 @@
 name: Build YurNLator
 
-# - push to main: builds "standard" and refreshes the rolling "dev" pre-release
+# - push to main: builds "standard" and "ludashi2" and refreshes the rolling "dev" pre-release
 # - pull request: builds "standard" only (check)
 # - manual run (Actions -> Build YurNLator -> Run workflow):
 #     variant = one variant or "all"; release = a version like v0.1.0 to publish
@@ -148,62 +148,32 @@ jobs:
           cp app/build/outputs/apk/${{ matrix.variant }}/release/*.apk \
              "out/YurNLator-${{ github.ref_name }}-${{ matrix.variant }}.apk"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: YurNLator-${{ matrix.variant }}
-          path: out/*.apk
-          if-no-files-found: error
-
-  release:
-    needs: build
-    if: >-
-      startsWith(github.ref, 'refs/tags/') ||
-      (github.event_name == 'workflow_dispatch' && github.event.inputs.release != '') ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main')
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: src
-          sparse-checkout: release-notes
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: YurNLator-*
-          path: dist
-          merge-multiple: true
-
-      - uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-
-      - name: Prepare release APK names and delta patches
+      # Each matrix runner prepares only its own patch, in parallel with the other variants.
+      - name: Prepare APK and delta for ${{ matrix.variant }}
+        if: >-
+          startsWith(github.ref, 'refs/tags/') ||
+          (github.event_name == 'workflow_dispatch' && github.event.inputs.release != '') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           RELEASE_TAG: ${{ github.event.inputs.release }}
-          DEV_RELEASES_TOKEN: ${{ secrets.DEV_RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           IS_DEV=false
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
             IS_DEV=true
-            GH_TOKEN="$DEV_RELEASES_TOKEN"
             GH_REPO='YurNayt/YurNLator_test_build'
             TARGET_TAG=dev
-            if [ -z "$GH_TOKEN" ]; then echo "::error::DEV_RELEASES_TOKEN is not set"; exit 1; fi
             SHORT="${GITHUB_SHA::7}"
-            for f in dist/*.apk; do
+            for f in out/*.apk; do
               variant="${f##*-}"; variant="${variant%.apk}"
-              if [ "$variant" = standard ]; then mv "$f" "dist/YurNLator-dev-${GITHUB_RUN_NUMBER}-${SHORT}.apk"
-              else mv "$f" "dist/YurNLator-dev-${GITHUB_RUN_NUMBER}-${SHORT}-${variant}.apk"; fi
+              if [ "$variant" = standard ]; then mv "$f" "out/YurNLator-dev-${GITHUB_RUN_NUMBER}-${SHORT}.apk"
+              else mv "$f" "out/YurNLator-dev-${GITHUB_RUN_NUMBER}-${SHORT}-${variant}.apk"; fi
             done
           else
             TAG="$RELEASE_TAG"
             [ -n "$TAG" ] || TAG="$GITHUB_REF_NAME"
-            for f in dist/*.apk; do
+            for f in out/*.apk; do
               renamed="${f/-$GITHUB_REF_NAME-/-$TAG-}"
               [ "$f" = "$renamed" ] || mv "$f" "$renamed"
             done
@@ -232,7 +202,7 @@ jobs:
           if [ -n "$BASE_TAG" ]; then
             mkdir -p "$RUNNER_TEMP/delta-base"
             BASE_ASSETS=$(gh release view "$BASE_TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name | select(endswith(".apk"))' || true)
-            for target in dist/*.apk; do
+            for target in out/*.apk; do
               name=${target##*/}
               if [ "$IS_DEV" = true ]; then
                 if [[ "$name" == *-ludashi2.apk ]]; then variant=ludashi2
@@ -270,11 +240,39 @@ jobs:
               metadata="$patch.json"
               jq -n --arg variant "$variant" --arg base "$base_sha" --arg target "$target_sha" --arg patch "$patch_sha" \
                 '{variant:$variant,base_sha256:$base,target_sha256:$target,patch_sha256:$patch}' > "$metadata"
-              mv "$patch" "dist/$name.patch"
-              mv "$metadata" "dist/$name.patch.json"
+              mv "$patch" "out/$name.patch"
+              mv "$metadata" "out/$name.patch.json"
               echo "Created delta for $name ($patch_size bytes versus $apk_size bytes)"
             done
           fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YurNLator-${{ matrix.variant }}
+          path: out/*.apk*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: >-
+      startsWith(github.ref, 'refs/tags/') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.release != '') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: release-notes
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: YurNLator-*
+          path: dist
+          merge-multiple: true
 
       - name: Test build release (YurNayt/YurNLator_test_build)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -319,7 +317,6 @@ jobs:
           TAG="${{ github.event.inputs.release }}"
           [ -z "$TAG" ] && TAG="${GITHUB_REF_NAME}"
           PRE=""; [[ "$TAG" == *-* ]] && PRE="--prerelease"
-          for f in dist/*.apk; do mv "$f" "${f/-$GITHUB_REF_NAME-/-$TAG-}" 2>/dev/null || true; done
           # Hand-written notes in release-notes/<tag>.md when there are any.
           if [ -f "src/release-notes/$TAG.md" ]; then NOTES=(--notes-file "src/release-notes/$TAG.md"); else NOTES=(--generate-notes); fi
           gh release create "$TAG" dist/* $PRE --target "$GITHUB_SHA" \

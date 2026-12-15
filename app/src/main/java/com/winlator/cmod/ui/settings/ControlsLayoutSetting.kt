@@ -10,6 +10,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Gamepad
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -70,7 +73,7 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
     val sets = remember(manager) { LayoutSets.all(context).map { it.available(profiles.keys) } }
     val disabled = uiStr(R.string.disabled)
     val choices = linkedMapOf("0" to disabled)
-    sets.forEach { choices[it.id.toString()] = "▤  " + it.name }
+    sets.forEach { choices[it.id.toString()] = it.name }
     val visible = remember(manager) { manager.visibleProfiles(true) }
     visible.forEach { choices[it.id.toString()] = it.name }
     // Preserve direct assignments saved by older builds until the user picks a different profile.
@@ -89,7 +92,7 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        LayoutChoices(uiStr(R.string.l_lbl_controls_profile), if (inherit) "" else effective, entries, onSelect = onSelect)
+        LayoutChoices(uiStr(R.string.l_lbl_controls_profile), if (inherit) "" else effective, entries, inheritedId = parent, onSelect = onSelect)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { state.draft = LayoutDraft(null) }) {
                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
@@ -108,13 +111,27 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
 }
 
 @Composable
+private fun LayoutIcon(key: String, inheritedId: String?) {
+    if (inheritedId == null) return // The layout source picker also includes a blank template.
+    val id = key.ifEmpty { inheritedId }.toIntOrNull() ?: return
+    val icon = when {
+        id < 0 -> Icons.Outlined.Layers
+        id == 0 -> Icons.Outlined.Block
+        else -> Icons.Outlined.Gamepad
+    }
+    Icon(icon, null, Modifier.size(20.dp))
+    Spacer(Modifier.width(10.dp))
+}
+
+@Composable
 private fun LayoutChoices(label: String, selected: String, entries: Map<String, String>,
-                          initiallyExpanded: Boolean = false, onSelect: (String) -> Unit) {
+                          initiallyExpanded: Boolean = false, inheritedId: String? = null, onSelect: (String) -> Unit) {
     var expanded by remember(selected) { mutableStateOf(initiallyExpanded) }
     Column(Modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.medium) {
+            LayoutIcon(selected, inheritedId)
             Text(entries[selected].orEmpty(), Modifier.weight(1f))
             Icon(Icons.Outlined.KeyboardArrowDown, null)
         }
@@ -123,6 +140,7 @@ private fun LayoutChoices(label: String, selected: String, entries: Map<String, 
                 Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
                     entries.forEach { (id, name) ->
                         TextButton(onClick = { expanded = false; onSelect(id) }, modifier = Modifier.fillMaxWidth()) {
+                            LayoutIcon(id, inheritedId)
                             Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
                             if (id == selected) Icon(Icons.Outlined.Check, null)
                         }

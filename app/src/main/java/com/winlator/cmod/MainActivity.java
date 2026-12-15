@@ -611,6 +611,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         onNavigationItemSelected(destination);
     }
 
+    public void setInterfaceFullscreen(boolean enabled) {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+                .edit().putBoolean(AppWindowMode.FULLSCREEN, enabled).apply();
+        updateSystemBars(false);
+    }
+
     private void updateSystemBars(boolean deferStatusBarHide) {
         AppWindowMode.applyEdgeToEdge(getWindow(), deferStatusBarHide);
         View content = findViewById(R.id.MainWindowContent);

@@ -1501,4 +1501,5 @@
     <string name="settings_group_diagnostics_hint">Логи Wine, Box64 и системы</string>
     <string name="settings_group_advanced">Дополнительно</string>
     <string name="settings_group_advanced_hint">Драйверы GPU, интеграция Android, ImageFS</string>
+    <string name="settings_interface_fullscreen">Полноэкранный режим</string>
 </resources>

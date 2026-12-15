@@ -9,7 +9,15 @@ import androidx.core.content.FileProvider
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.BuildConfig
 import org.json.JSONObject
-import kotlinx.coroutines.async
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -62,13 +70,16 @@ object AppUpdater {
                else installedVersion(context).contains("dev", ignoreCase = true)
     }
 
-    private val channelChanges = java.util.concurrent.atomic.AtomicLong()
-    internal val channelRevision: Long get() = channelChanges.get()
+    internal var channelRevision by Snapshot.global { mutableStateOf(0L) }
+        private set
 
     fun setDevChannel(context: Context, on: Boolean) {
         val changed = devChannel(context) != on
         PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(PREF_DEV, on).apply()
-        if (changed) channelChanges.incrementAndGet()
+        if (changed) {
+            channelRevision++
+            clearResult()
+        }
     }
 
     fun installedVersion(context: Context): String = runCatching {
@@ -155,23 +166,50 @@ object AppUpdater {
 
     private fun dir(context: Context) = File(context.cacheDir, "updates").apply { mkdirs() }
 
-    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
-    @Volatile private var running: kotlinx.coroutines.Deferred<File?>? = null
-
-    /**
-     * Starts the download, or joins the one already running: there is only ever one, so
-     * reopening the sheet or pressing the button again never writes the same file twice.
-     * It runs outside the screen, so closing the sheet or switching the screen off doesn't stop it.
-     */
-    @Synchronized
-    fun startDownload(context: Context, update: Update): kotlinx.coroutines.Deferred<File?> {
-        running?.takeIf { it.isActive }?.let { return it }
-        val app = context.applicationContext
-        return scope.async { download(app, update) }.also { running = it }
+    // The banner and the settings sheet can be visible at the same time.
+    sealed class Transfer(val update: Update) {
+        class Downloading(update: Update) : Transfer(update)
+        class Ready(update: Update, val apk: File) : Transfer(update) {
+            internal var installPending = true
+        }
+        class Failed(update: Update) : Transfer(update)
     }
 
-    /** The download still in progress (the sheet was closed and opened again), or null. */
-    fun runningDownload(): kotlinx.coroutines.Deferred<File?>? = running?.takeIf { it.isActive }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    var transfer by Snapshot.global { mutableStateOf<Transfer?>(null) }
+        private set
+
+    @androidx.annotation.MainThread
+    fun clearResult() {
+        if (transfer !is Transfer.Downloading) transfer = null
+    }
+
+    /** Only the file work runs off the main thread. Closing either UI leaves it running. */
+    @androidx.annotation.MainThread
+    fun startDownload(context: Context, update: Update) {
+        val current = transfer
+        if (current is Transfer.Downloading || current is Transfer.Ready && current.update.url == update.url) return
+        val app = context.applicationContext
+        transfer = Transfer.Downloading(update)
+        scope.launch {
+            val apk = withContext(Dispatchers.IO) {
+                try {
+                    download(app, update)
+                } catch (e: Exception) {
+                    android.util.Log.w("AppUpdater", "Update download failed", e)
+                    null
+                }
+            }
+            transfer = if (apk != null) Transfer.Ready(update, apk) else Transfer.Failed(update)
+        }
+    }
+
+    @androidx.annotation.MainThread
+    fun installOnce(context: Context, ready: Transfer.Ready) {
+        if (transfer !== ready || !ready.installPending) return
+        ready.installPending = false
+        if (canInstall(context)) install(context, ready.apk)
+    }
 
     /** The downloaded, checked APK, or null on failure / cancel. Blocking. */
     private fun download(context: Context, update: Update): File? {

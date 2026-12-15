@@ -1501,4 +1501,5 @@
     <string name="settings_group_diagnostics_hint">Wine, Box64 and system logs</string>
     <string name="settings_group_advanced">Advanced</string>
     <string name="settings_group_advanced_hint">GPU drivers, Android integration, ImageFS</string>
+    <string name="settings_interface_fullscreen">Fullscreen mode</string>
 </resources>

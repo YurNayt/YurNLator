@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.core.AppUpdater
+import com.winlator.cmod.core.AppUpdater.Transfer
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.uiStr
 
@@ -98,7 +99,7 @@ object UpdateNotice {
     }
 
     private fun check(activity: Activity) {
-        if (done || checking || showing || AppUpdater.runningDownload() != null) return
+        if (done || checking || showing || AppUpdater.transfer != null) return
         checking = true
         val app = activity.applicationContext
         val dev = AppUpdater.devChannel(app)
@@ -108,7 +109,7 @@ object UpdateNotice {
             try {
                 val update = (AppUpdater.check(app, dev) as? AppUpdater.Check.Available)?.update ?: return@Thread
                 activity.runOnUiThread {
-                    if (!done && !showing && !activity.isFinishing && !activity.isDestroyed && isCurrent()) {
+                    if (!done && !showing && AppUpdater.transfer == null && !activity.isFinishing && !activity.isDestroyed && isCurrent()) {
                         show(activity, update, isCurrent)
                     }
                 }
@@ -164,7 +165,10 @@ object UpdateNotice {
         root.addOnLayoutChangeListener(relayout)
         view.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: android.view.View) {}
-            override fun onViewDetachedFromWindow(v: android.view.View) { root.removeOnLayoutChangeListener(relayout) }
+            override fun onViewDetachedFromWindow(v: android.view.View) {
+                root.removeOnLayoutChangeListener(relayout)
+                showing = false
+            }
         })
     }
 
@@ -185,11 +189,13 @@ object UpdateNotice {
         return params
     }
 
-    private sealed class Step {
-        object Offer : Step()
-        object Downloading : Step()
-        class Ready(val apk: java.io.File) : Step()
-        object Failed : Step()
+    /** A manual download can start after the five-second offer has disappeared. */
+    internal fun showProgress() {
+        val activity = front?.get() ?: return
+        val update = AppUpdater.transfer?.update ?: return
+        if (showing || activity.isFinishing || activity.isDestroyed) return
+        val revision = AppUpdater.channelRevision
+        show(activity, update) { revision == AppUpdater.channelRevision }
     }
 
     /**
@@ -198,7 +204,7 @@ object UpdateNotice {
      * third of its size sends it off with a spring at the finger's speed, otherwise it springs back.
      */
     @Composable
-    private fun Banner(update: AppUpdater.Update, look: Look, isCurrent: () -> Boolean, onGone: () -> Unit) {
+    private fun Banner(offer: AppUpdater.Update, look: Look, isCurrent: () -> Boolean, onGone: () -> Unit) {
         val context = androidx.compose.ui.platform.LocalContext.current
         val density = androidx.compose.ui.platform.LocalDensity.current
         val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -212,7 +218,17 @@ object UpdateNotice {
         }
         val hidden = { toEdge * (if (sizePx > 0) sizePx + with(density) { (look.marginDp + 48).dp.toPx() } else screenPx) }
         val offset = remember { androidx.compose.animation.core.Animatable(toEdge * screenPx) }
-        var step by remember { mutableStateOf<Step>(Step.Offer) }
+        val step = AppUpdater.transfer
+        val update = step?.update ?: offer
+        var trackedDownload by remember { mutableStateOf(false) }
+        val current = isCurrent() && (!trackedDownload || step != null)
+        androidx.compose.runtime.LaunchedEffect(step, current) {
+            if (!current) onGone()
+            else if (step != null) {
+                trackedDownload = true
+                if (step is Transfer.Ready) AppUpdater.installOnce(context, step)
+            }
+        }
 
         androidx.compose.runtime.LaunchedEffect(Unit) {
             offset.snapTo(hidden())
@@ -227,20 +243,11 @@ object UpdateNotice {
             }
         }
         androidx.compose.runtime.LaunchedEffect(touched, step) {
-            if (!touched && step == Step.Offer) {
+            if (!touched && step == null) {
                 kotlinx.coroutines.delay(SHOWN_MS)
                 leave()
             }
         }
-        fun finished(apk: java.io.File?) {
-            if (!isCurrent()) {
-                leave()
-                return
-            }
-            step = if (apk != null) Step.Ready(apk) else Step.Failed
-            if (apk != null && AppUpdater.canInstall(context)) AppUpdater.install(context, apk)
-        }
-
         val scheme = MaterialTheme.colorScheme
         val t = look.textPercent.coerceIn(60, 200) / 100f
         val edgePad = look.marginDp.coerceIn(0, 300).dp
@@ -303,10 +310,10 @@ object UpdateNotice {
                         fontSize = (18 * t).sp, lineHeight = (22 * t).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(
                         when (step) {
-                            Step.Offer -> uiStr(R.string.l_upd_notice_text) + String.format(java.util.Locale.US, " · %.1f MB", update.size / 1048576.0)
-                            Step.Downloading -> uiStr(R.string.l_upd_downloading)
-                            is Step.Ready -> uiStr(R.string.l_upd_ready)
-                            Step.Failed -> uiStr(R.string.l_upd_download_failed)
+                            null -> uiStr(R.string.l_upd_notice_text) + String.format(java.util.Locale.US, " · %.1f MB", update.size / 1048576.0)
+                            is Transfer.Downloading -> uiStr(R.string.l_upd_downloading)
+                            is Transfer.Ready -> uiStr(R.string.l_upd_ready)
+                            is Transfer.Failed -> uiStr(R.string.l_upd_download_failed)
                         },
                         style = MaterialTheme.typography.bodyMedium, fontSize = (15 * t).sp, lineHeight = (19 * t).sp,
                         color = scheme.onSurfaceVariant, maxLines = 2
@@ -314,7 +321,7 @@ object UpdateNotice {
                 }
             }
                 when (val st = step) {
-                    Step.Downloading -> DownloadProgress(AppUpdater.DOWNLOAD_KEY, Modifier.padding(top = 10.dp, end = 4.dp, bottom = 4.dp))
+                    is Transfer.Downloading -> DownloadProgress(AppUpdater.DOWNLOAD_KEY, Modifier.padding(top = 10.dp, end = 4.dp, bottom = 4.dp))
                     else -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { leave() },
@@ -323,21 +330,20 @@ object UpdateNotice {
                         }
                         Spacer(Modifier.width(6.dp))
                         when (st) {
-                            Step.Offer, Step.Failed -> Button(onClick = {
+                            null, is Transfer.Failed -> Button(onClick = {
                                 if (!isCurrent()) {
                                     leave()
                                     return@Button
                                 }
-                                step = Step.Downloading
-                                scope.launch { finished(AppUpdater.startDownload(context, update).await()) }
+                                AppUpdater.startDownload(context, update)
                             }) { Text(uiStr(R.string.l_upd_update), fontSize = (15 * t).sp) }
-                            is Step.Ready -> {
+                            is Transfer.Ready -> {
                                 if (!AppUpdater.canInstall(context)) {
                                     OutlinedButton(onClick = { AppUpdater.openInstallPermission(context) }) { Text(uiStr(R.string.l_upd_allow)) }
                                     Spacer(Modifier.width(6.dp))
                                 }
                                 Button(onClick = {
-                                    if (isCurrent()) AppUpdater.install(context, st.apk) else leave()
+                                    if (isCurrent() && AppUpdater.transfer === st) AppUpdater.install(context, st.apk) else leave()
                                 }) { Text(uiStr(R.string.l_upd_install), fontSize = (15 * t).sp) }
                             }
                             else -> {}

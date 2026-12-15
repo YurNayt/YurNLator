@@ -76,7 +76,8 @@ public final class AppWindowMode {
             else hideStatusBar(window);
             controller.hide(WindowInsetsCompat.Type.navigationBars());
         } else {
-            controller.show(WindowInsetsCompat.Type.navigationBars());
+            controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_DEFAULT);
+            controller.show(WindowInsetsCompat.Type.systemBars());
         }
     }
 
@@ -137,19 +138,21 @@ public final class AppWindowMode {
             public WindowInsetsCompat onApplyWindowInsets(View view, WindowInsetsCompat insets) {
                 // The shade can take focus without changing the app window or its keyboard.
                 if (handleIme && view.hasWindowFocus()) lastImeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
-                Insets navigation = isFullscreen(view.getContext()) ? Insets.NONE
-                        : insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars());
+                boolean fullscreen = isFullscreen(view.getContext());
+                Insets bars = fullscreen ? Insets.NONE
+                        : insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars());
                 Insets cutout = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
                 if (extendIntoLandscapeCutout
                         && view.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     cutout = Insets.of(0, cutout.top, 0, cutout.bottom);
                 }
                 boolean handleImeHere = handleIme && !passImeToContent.test(insets);
-                Insets systemPadding = Insets.max(navigation, cutout);
+                Insets systemPadding = Insets.max(bars, cutout);
                 Insets padding = handleImeHere ? Insets.max(lastImeInsets, systemPadding) : systemPadding;
-                if (view.getPaddingLeft() != padding.left || view.getPaddingTop() != 0
+                int top = fullscreen ? 0 : padding.top;
+                if (view.getPaddingLeft() != padding.left || view.getPaddingTop() != top
                         || view.getPaddingRight() != padding.right || view.getPaddingBottom() != padding.bottom) {
-                    view.setPadding(padding.left, 0, padding.right, padding.bottom);
+                    view.setPadding(padding.left, top, padding.right, padding.bottom);
                 }
                 onAppliedSystemBottom.accept(systemPadding.bottom);
 
