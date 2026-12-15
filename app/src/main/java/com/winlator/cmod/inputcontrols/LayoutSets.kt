@@ -34,7 +34,7 @@ object LayoutSets {
         prefs(context).edit().putString(set.id.toString(), raw).apply()
     }
 
-    fun save(context: Context, set: LayoutSet) {
+    @JvmStatic fun save(context: Context, set: LayoutSet) {
         require(set.valid())
         write(context, set)
     }
