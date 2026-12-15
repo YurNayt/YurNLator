@@ -1502,4 +1502,8 @@
     <string name="settings_group_advanced">Дополнительно</string>
     <string name="settings_group_advanced_hint">Драйверы GPU, интеграция Android, ImageFS</string>
     <string name="settings_interface_fullscreen">Полноэкранный режим</string>
+    <string name="cross86_import">Импортировать Cross86</string>
+    <string name="cross86_import_hint">Выберите архив TAR.GZ или ZIP либо сразу три файла Cross86 из одной версии — две DLL и cross86-cache-service.exe. Используйте только доверенные файлы.</string>
+    <string name="cross86_import_done">Выбрана версия Cross86 %1$s</string>
+    <string name="cross86_import_failed">Не удалось импортировать Cross86. Проверьте архив или выберите обе DLL и EXE одной версии для ARM64.</string>
 </resources>

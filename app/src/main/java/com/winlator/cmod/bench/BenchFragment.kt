@@ -292,7 +292,7 @@ private fun BenchScreen(
         val emuList = (if (arm64) cat.fex.installed.map { "FEXCore" to it } + cat.wow.installed.map { "Box64" to it }
             else cat.box.installed.map { "Box64" to it }) +
             if (Cross86Runtime.supported(c.getWineVersion().orEmpty())) {
-                Cross86Runtime.REVISIONS.map { Cross86Runtime.EMULATOR to it }
+                Cross86Runtime.revisions(context).map { Cross86Runtime.EMULATOR to it }
             } else emptyList()
         choices = Choices(
             cat.drivers.filter { it.installed }.map { it.id to it.label },

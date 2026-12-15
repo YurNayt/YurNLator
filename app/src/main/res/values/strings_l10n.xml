@@ -1502,4 +1502,8 @@
     <string name="settings_group_advanced">Advanced</string>
     <string name="settings_group_advanced_hint">GPU drivers, Android integration, ImageFS</string>
     <string name="settings_interface_fullscreen">Fullscreen mode</string>
+    <string name="cross86_import">Import Cross86</string>
+    <string name="cross86_import_hint">Select a TAR.GZ or ZIP archive, or both DLLs and cross86-cache-service.exe from the same Cross86 build. Only use trusted files.</string>
+    <string name="cross86_import_done">Selected Cross86 %1$s</string>
+    <string name="cross86_import_failed">Could not import Cross86. Check the archive or select both DLLs and the EXE from one ARM64 build.</string>
 </resources>

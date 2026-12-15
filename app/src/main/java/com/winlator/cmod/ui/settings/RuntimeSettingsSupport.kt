@@ -743,7 +743,7 @@ internal fun SettingArm64Translator(wineVersion: String, emulator: String, onSel
     }
     if (revision != null) {
         SettingsDivider()
-        SettingChoice(uiStr(R.string.l_cross86_version), revision, Cross86Runtime.REVISIONS) {
+        Cross86VersionSetting(revision) {
             onSelected(Cross86Runtime.selection(it))
         }
     }

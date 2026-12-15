@@ -16,6 +16,18 @@ public class Cross86RuntimeTest {
         assertEquals("5d259ea1", Cross86Runtime.revision("Cross86"));
     }
 
+    @Test public void acceptsOnlyCanonicalLocalBuildIds() {
+        String revision = "local-0123456789abcdef";
+        String selection = "Cross86:" + revision;
+        assertEquals(selection, Cross86Runtime.selection(revision));
+        assertEquals(revision, Cross86Runtime.revision(selection));
+        assertEquals(selection, Cross86Runtime.effectiveEmulator(selection, "proton-11.0-1-arm64ec"));
+        assertEquals("FEXCore", Cross86Runtime.effectiveEmulator(selection, "proton-9.0-arm64ec"));
+        for (String invalid : new String[]{"../" + revision, revision + "/..", "local-0123", "local-0123456789abcdeg"}) {
+            assertNull(Cross86Runtime.revision("Cross86:" + invalid));
+        }
+    }
+
     @Test public void ignoresOtherFlavorsAndArchitectures() {
         for (String id : new String[]{"Proton-GE-Proton-11.0-9-arm64ec-v16-16",
                 "Proton-DroidDeck-Proton-11.0-arm64ec", "proton-cachyos-11.0-arm64ec",

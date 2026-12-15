@@ -50,11 +50,28 @@ public final class Cross86Runtime {
         if (EMULATOR.equalsIgnoreCase(emulator)) return LEGACY_REVISION;
         if (emulator == null || !emulator.regionMatches(true, 0, EMULATOR + ":", 0, EMULATOR.length() + 1)) return null;
         String revision = emulator.substring(EMULATOR.length() + 1).toLowerCase(Locale.ROOT);
-        return REVISIONS.contains(revision) ? revision : null;
+        return (REVISIONS.contains(revision) || Cross86Import.local(revision)) ? revision : null;
     }
 
     public static String selection(String revision) {
-        return REVISIONS.contains(revision) ? EMULATOR + ":" + revision : EMULATOR;
+        return (REVISIONS.contains(revision) || Cross86Import.local(revision)) ? EMULATOR + ":" + revision : EMULATOR;
+    }
+
+    public static Path importRoot(Context context) {
+        return context.getFilesDir().toPath().resolve("cross86-imports");
+    }
+
+    public static List<String> revisions(Context context) {
+        List<String> revisions = new ArrayList<>(REVISIONS);
+        java.io.File[] dirs = importRoot(context).toFile().listFiles();
+        if (dirs != null) {
+            Arrays.sort(dirs);
+            for (java.io.File dir : dirs) {
+                if (Cross86Import.local(dir.getName()) && Cross86Import.complete(dir.toPath()))
+                    revisions.add(dir.getName());
+            }
+        }
+        return revisions;
     }
 
     public static boolean supported(String wineIdentifier) {
@@ -81,6 +98,10 @@ public final class Cross86Runtime {
     public void install(Context context, String emulator) throws IOException {
         String revision = revision(emulator);
         if (revision == null) throw new IOException("Unknown Cross86 build: " + emulator);
+        if (Cross86Import.local(revision)) {
+            install(importRoot(context).resolve(revision));
+            return;
+        }
         String asset = "cross86/cross86-" + revision + ".tzst";
         Path staging = Files.createTempDirectory(context.getCacheDir().toPath(), "cross86-");
         try {
