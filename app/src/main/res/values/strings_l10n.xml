@@ -1484,4 +1484,8 @@
     <string name="layout_new_failed">Could not save the profile. Check free space.</string>
     <string name="layout_existing">Changes to existing profiles apply wherever they are used.</string>
     <string name="layout_template_name">The word template is reserved for profile templates.</string>
+    <string name="layout_draw">Create and edit</string>
+    <string name="layout_draw_hint">Name each layout and open its editor. Edited profiles are kept even if you cancel the set.</string>
+    <string name="layout_use_existing">Choose existing</string>
+    <string name="layout_separate">Edit layout</string>
 </resources>

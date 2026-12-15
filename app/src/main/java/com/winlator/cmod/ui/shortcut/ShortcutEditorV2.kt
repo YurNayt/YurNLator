@@ -275,6 +275,7 @@ private class ShortcutEditorStateV2(
     var crossPreset by mutableStateOf(shortcut.getExtra("cross86Preset", container.cross86Preset))
     var boxPreset by mutableStateOf(shortcut.getExtra("box64Preset", container.getBox64Preset()))
 
+    val layoutEditor = com.winlator.cmod.ui.settings.LayoutEditorState()
     var controlsProfile by mutableStateOf(shortcut.getExtra("controlsProfile", ""))
     var fullscreen by mutableStateOf(shortcut.getExtra("fullscreenStretched", "0") == "1")
     private var inputType by mutableIntStateOf(shortcut.getExtra("inputType", container.getInputType().toString()).toIntOrNull() ?: container.getInputType())
@@ -1230,7 +1231,7 @@ private fun ShortcutCategoryV2(
                         com.winlator.cmod.inputcontrols.PcInput.save(s.container, s.shortcut, it)
                     }
                 SettingsDivider()
-                com.winlator.cmod.ui.settings.ControlsLayoutSetting(s.controlsProfile, s.container.getExtra("controlsProfile", "3")) {
+                com.winlator.cmod.ui.settings.ControlsLayoutSetting(s.layoutEditor, s.controlsProfile, s.container.getExtra("controlsProfile", "3")) {
                     s.controlsProfile = it
                     s.extra("controlsProfile", it.takeIf { id -> id.isNotEmpty() })
                 }

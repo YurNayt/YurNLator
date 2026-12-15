@@ -23,6 +23,9 @@ import com.winlator.cmod.core.Callback;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.HttpUtils;
 import com.winlator.cmod.inputcontrols.ControlsProfile;
+import com.winlator.cmod.inputcontrols.LayoutSet;
+import com.winlator.cmod.inputcontrols.LayoutSets;
+import com.winlator.cmod.inputcontrols.LayoutSlot;
 import com.winlator.cmod.inputcontrols.ExternalController;
 import com.winlator.cmod.inputcontrols.InputControlsManager;
 import com.winlator.cmod.ui.inputcontrols.InputControllerItem;
@@ -159,6 +162,7 @@ public class InputControlsFragment extends Fragment {
         return new InputControlsCallbacks() {
             @Override
             public void onProfileSelected(int profileId) {
+                selectedProfileId = profileId;
                 currentProfile = profileId > 0 ? manager.getProfile(profileId) : null;
                 refreshCompose();
             }
@@ -171,11 +175,9 @@ public class InputControlsFragment extends Fragment {
             }
 
             @Override
-            public void onAddProfile() {
-                ContentDialog.prompt(requireContext(), R.string.profile_name, null, name -> {
-                    currentProfile = manager.createProfile(name);
-                    refreshCompose();
-                });
+            public void onProfilesChanged(int selected) {
+                manager.loadProfiles(false);
+                onProfileSelected(selected);
             }
 
             @Override
@@ -245,6 +247,13 @@ public class InputControlsFragment extends Fragment {
             }
 
             @Override
+            public void onOpenLayout(int profileId) {
+                ControlsProfile member = manager.getProfile(profileId);
+                if (member != null) launchEditor(member.id);
+                else showNoProfileToast();
+            }
+
+            @Override
             public void onOpenController(int index) {
                 openController(index);
             }
@@ -258,6 +267,17 @@ public class InputControlsFragment extends Fragment {
 
     private InputControlsModel buildModel() {
         ArrayList<InputProfileItem> profileItems = new ArrayList<>();
+        LayoutSet selectedSet = null;
+        if (currentProfile != null) selectedProfileId = currentProfile.id;
+        for (LayoutSet set : LayoutSets.all(requireContext())) {
+            boolean available = false;
+            for (LayoutSlot slot : set.getSlots()) {
+                if (manager.getProfile(slot.getId()) != null) { available = true; break; }
+            }
+            if (!available) continue;
+            profileItems.add(new InputProfileItem(set.getId(), "▤  " + set.getName()));
+            if (selectedProfileId == set.getId()) selectedSet = LayoutSets.find(requireContext(), selectedProfileId, manager);
+        }
         for (ControlsProfile profile : manager.getProfiles()) {
             profileItems.add(new InputProfileItem(profile.id, profile.getName()));
         }
@@ -280,7 +300,8 @@ public class InputControlsFragment extends Fragment {
         ) * 100.0f);
         return new InputControlsModel(
                 profileItems,
-                currentProfile != null ? currentProfile.id : 0,
+                selectedSet != null ? selectedSet.getId() : currentProfile != null ? currentProfile.id : 0,
+                selectedSet,
                 opacity,
                 controllerItems
         );
@@ -351,8 +372,12 @@ public class InputControlsFragment extends Fragment {
             showNoProfileToast();
             return;
         }
+        launchEditor(currentProfile.id);
+    }
+
+    private void launchEditor(int profileId) {
         Intent intent = new Intent(requireContext(), ControlsEditorActivity.class);
-        intent.putExtra("profile_id", currentProfile.id);
+        intent.putExtra("profile_id", profileId);
         startActivity(intent);
         requireActivity().overridePendingTransition(R.anim.slide_in_up, R.anim.slide_out_down);
     }

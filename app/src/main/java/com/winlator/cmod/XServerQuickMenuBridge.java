@@ -496,7 +496,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
                 ? a.inputControlsView.getProfile().id : 0;
         Intent intent = new Intent(a, MainActivity.class);
         intent.putExtra("edit_input_controls", true);
-        intent.putExtra("selected_profile_id", current < 0 ? member : current);
+        intent.putExtra("selected_profile_id", current);
         a.editInputControlsCallback = () -> {
             a.hideInputControls();
             a.inputControlsManager.loadProfiles(true);

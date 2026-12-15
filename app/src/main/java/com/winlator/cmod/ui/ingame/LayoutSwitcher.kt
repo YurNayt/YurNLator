@@ -116,13 +116,13 @@ class LayoutSwitcher(private val root: FrameLayout, private val controls: InputC
         controls.cancelLayoutTouches()
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setPadding(dp(5), dp(4), dp(5), dp(4))
         }
         val scroll = ScrollView(context).apply {
             addView(column)
             AccentButtons.card(this)
         }
-        val window = PopupWindow(scroll, minOf(dp(244), root.width - 2 * margin), WRAP_CONTENT, true)
+        val window = PopupWindow(scroll, minOf(dp(180), root.width - 2 * margin), WRAP_CONTENT, true)
         popup = window
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.isOutsideTouchable = true
@@ -131,7 +131,9 @@ class LayoutSwitcher(private val root: FrameLayout, private val controls: InputC
         column.addView(TextView(context).apply {
             text = set.name
             setTextColor(WinlatorLegacyTheme.onSurfaceVariant(context))
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            textSize = 12f
+            ellipsize = android.text.TextUtils.TruncateAt.END
             maxLines = 1
         })
         for (slot in set.slots) {
@@ -139,9 +141,11 @@ class LayoutSwitcher(private val root: FrameLayout, private val controls: InputC
             column.addView(TextView(context).apply {
                 text = if (current) "✓  ${slot.label}" else slot.label
                 gravity = Gravity.CENTER_VERTICAL
-                textSize = 16f
-                minHeight = dp(46)
-                setPadding(dp(10), dp(4), dp(10), dp(4))
+                textSize = 14f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                minHeight = dp(38)
+                setPadding(dp(8), dp(2), dp(8), dp(2))
                 if (current) AccentButtons.filled(this) else setTextColor(WinlatorLegacyTheme.onSurface(context))
                 setOnClickListener {
                     window.dismiss()
@@ -154,8 +158,10 @@ class LayoutSwitcher(private val root: FrameLayout, private val controls: InputC
             })
         }
         val maxHeight = window.getMaxAvailableHeight(button, dp(4))
-        val desired = dp(52 + set.slots.size * 46)
-        if (maxHeight < dp(210) && root.height > dp(250)) {
+        column.measure(View.MeasureSpec.makeMeasureSpec(window.width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val desired = column.measuredHeight
+        if (maxHeight < desired && root.height > desired + margin * 2) {
             // A button in the middle of a landscape display has little room above or below.
             window.height = minOf(desired, root.height - margin * 2)
             window.showAtLocation(root, Gravity.CENTER, 0, 0)

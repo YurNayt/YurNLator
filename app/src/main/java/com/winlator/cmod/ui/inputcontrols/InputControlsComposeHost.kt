@@ -2,6 +2,9 @@ package com.winlator.cmod.ui.inputcontrols
 
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
+import com.winlator.cmod.ui.settings.LayoutDraft
+import com.winlator.cmod.ui.settings.LayoutEditorDialog
+import com.winlator.cmod.ui.settings.LayoutEditorState
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.BorderStroke
@@ -84,6 +87,7 @@ data class InputControllerItem(
 data class InputControlsModel(
     val profiles: List<InputProfileItem>,
     val selectedProfileId: Int,
+    val selectedSet: com.winlator.cmod.inputcontrols.LayoutSet?,
     val opacityPercent: Int,
     val controllers: List<InputControllerItem>
 )
@@ -92,13 +96,14 @@ data class InputControlsModel(
 interface InputControlsCallbacks {
     fun onProfileSelected(profileId: Int)
     fun onOpacityChanged(percent: Int)
-    fun onAddProfile()
+    fun onProfilesChanged(selected: Int)
     fun onEditProfile()
     fun onDuplicateProfile()
     fun onRemoveProfile()
     fun onImportProfile()
     fun onExportProfile()
     fun onOpenEditor()
+    fun onOpenLayout(profileId: Int)
     fun onOpenController(index: Int)
     fun onRemoveController(index: Int)
 }
@@ -123,6 +128,11 @@ object InputControlsComposeHost {
 
 @Composable
 private fun InputControlsScreen(model: InputControlsModel, callbacks: InputControlsCallbacks) {
+    val editor = remember { LayoutEditorState() }
+    LayoutEditorDialog(editor,
+        onSaved = { id, _ -> callbacks.onProfilesChanged(id) },
+        onRemoved = { callbacks.onProfilesChanged(0) },
+        onProfilesChanged = { callbacks.onProfilesChanged(model.selectedProfileId) })
     val selectedName = model.profiles.firstOrNull { it.id == model.selectedProfileId }?.name ?: uiStr(R.string.l_ic_select_profile)
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
@@ -153,10 +163,10 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                     contentPadding = PaddingValues(bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item { ProfileSection(model, selectedName, callbacks) }
+                    item { ProfileSection(model, selectedName, callbacks, editor) }
                     item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
-                    item { TransferActions(callbacks) }
-                    item { EditorButton(callbacks) }
+                    if (model.selectedSet == null) item { TransferActions(callbacks) }
+                    if (model.selectedSet == null) item { EditorButton(callbacks) }
                 }
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -177,22 +187,22 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                 }
             }
         } else {
-            PortraitContent(model, selectedName, callbacks)
+            PortraitContent(model, selectedName, callbacks, editor)
         }
     }
 }
 
 @Composable
-private fun PortraitContent(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks) {
+private fun PortraitContent(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks, editor: LayoutEditorState) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp + bottomNavigationContentInset()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { ProfileSection(model, selectedName, callbacks) }
+        item { ProfileSection(model, selectedName, callbacks, editor) }
         item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
-        item { TransferActions(callbacks) }
-        item { EditorButton(callbacks) }
+        if (model.selectedSet == null) item { TransferActions(callbacks) }
+        if (model.selectedSet == null) item { EditorButton(callbacks) }
         item {
             Text(
                 uiStr(R.string.l_ic_external_controllers),
@@ -208,12 +218,30 @@ private fun PortraitContent(model: InputControlsModel, selectedName: String, cal
 }
 
 @Composable
-private fun ProfileSection(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks) {
+private fun ProfileSection(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks, editor: LayoutEditorState) {
     SettingsCard(title = uiStr(R.string.l_ic_profile)) {
         ProfilePicker(model, selectedName, callbacks)
         Spacer(Modifier.height(10.dp))
+        val group = model.selectedSet
+        if (group != null) {
+            group.slots.forEachIndexed { index, member ->
+                OutlinedButton(onClick = { callbacks.onOpenLayout(member.id) },
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text("${index + 1} · ${member.label}", Modifier.weight(1f))
+                    Icon(Icons.Outlined.Edit, uiStr(R.string.layout_separate))
+                }
+            }
+            Text(uiStr(R.string.layout_existing), style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { editor.draft = LayoutDraft(null) }
+                OutlinedButton(onClick = { editor.draft = LayoutDraft(group) }) {
+                    Text(uiStr(R.string.layout_set_edit))
+                }
+            }
+            return@SettingsCard
+        }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile), callbacks::onAddProfile)
+            RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { editor.draft = LayoutDraft(null) }
             Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.Edit, uiStr(R.string.l_ic_edit_profile), callbacks::onEditProfile)
             Spacer(Modifier.width(10.dp))

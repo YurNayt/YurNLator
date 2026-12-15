@@ -296,6 +296,7 @@ private class ContainerEditorStateV2(
     var exclusive by mutableStateOf(source?.isExclusiveXInput ?: true)
     var xinput by mutableStateOf(source?.let { (it.inputType and WinHandler.FLAG_INPUT_TYPE_XINPUT.toInt()) != 0 } ?: true)
     var dinput by mutableStateOf(source?.let { (it.inputType and WinHandler.FLAG_INPUT_TYPE_DINPUT.toInt()) != 0 } ?: false)
+    val layoutEditor = com.winlator.cmod.ui.settings.LayoutEditorState()
     var controlsProfile by mutableStateOf(source?.getExtra("controlsProfile", "3")?.ifBlank { "3" } ?: "3")
 
     /** GamepadApi container choice: "" auto, "xinput", "both" (sets the old switches above). */
@@ -1340,7 +1341,7 @@ private fun ContainerCategoryV2(
 
         "Input" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
-                com.winlator.cmod.ui.settings.ControlsLayoutSetting(s.controlsProfile) { s.controlsProfile = it }
+                com.winlator.cmod.ui.settings.ControlsLayoutSetting(s.layoutEditor, s.controlsProfile) { s.controlsProfile = it }
                 SettingsDivider()
                 SettingMappedChoice("Gamepad API", s.padApi, linkedMapOf("" to "Auto", "xinput" to "XInput", "both" to "XInput + DirectInput", "pc" to "PC (keyboard + mouse)")) { s.choosePadApi(it) }
                 if (s.padApi == com.winlator.cmod.session.GamepadApi.PC)

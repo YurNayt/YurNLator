@@ -1484,4 +1484,8 @@
     <string name="layout_new_failed">Не удалось сохранить профиль. Проверьте свободное место.</string>
     <string name="layout_existing">Правки существующего профиля действуют везде, где он используется.</string>
     <string name="layout_template_name">Слово template зарезервировано для шаблонов профилей.</string>
+    <string name="layout_draw">Создать и настроить</string>
+    <string name="layout_draw_hint">Введите название раскладки и откройте её редактор. Созданные профили сохранятся даже при отмене набора.</string>
+    <string name="layout_use_existing">Выбрать готовый</string>
+    <string name="layout_separate">Настроить раскладку</string>
 </resources>
