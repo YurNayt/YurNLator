@@ -203,6 +203,7 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                         slots.count { it.label.trim().equals(slot.label.trim(), true) } == 1
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         FilledTonalButton(onClick = { onEdit(index) }, enabled = !new || canCreate,
+                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer),
                             modifier = Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
                             Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -234,7 +235,7 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
             }
         }
     }, confirmButton = {
-        Button(enabled = valid, onClick = onSave) { Text(uiStr(if (original == null) R.string.l_cc_create else R.string.save)) }
+        Button(enabled = valid, onClick = onSave) { Text(uiStr(if (original == null) R.string.l_cc_create else R.string.layout_save)) }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } })
     if (deleting && original != null) AlertDialog(onDismissRequest = { deleting = false },
         text = { Text(uiStr(R.string.layout_set_delete)) },

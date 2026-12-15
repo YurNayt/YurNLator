@@ -245,6 +245,8 @@ dependencies {
     implementation 'io.github.joshuatam:javasteam:1.8.0.1-26-20260801.180149-1'
     implementation 'io.github.joshuatam:javasteam-depotdownloader:1.8.0.1-26-20260801.180149-1'
     implementation 'com.google.protobuf:protobuf-java:4.31.1'
+    // ZIP-aware APK delta reconstruction, compatible with Android's deflater behavior.
+    implementation 'com.eidu:archive-patcher-android:2.0.3'
     // QR code of the Steam sign-in.
     implementation 'com.google.zxing:core:3.5.3'
     implementation 'androidx.activity:activity-compose:1.10.1'

@@ -1490,4 +1490,5 @@
     <string name="layout_separate">Edit layout</string>
     <string name="layout_member_name">Layout %1$d</string>
     <string name="layout_add_then_edit">Tap “Create and edit” to set up the new layout.</string>
+    <string name="layout_save">Save</string>
 </resources>
