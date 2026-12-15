@@ -229,7 +229,8 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
             group.slots.forEachIndexed { index, member ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { callbacks.onOpenLayout(member.id) },
-                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                        modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
                         Text("${index + 1} · ${member.label}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Icon(Icons.Outlined.Edit, uiStr(R.string.layout_separate))
                     }
@@ -247,7 +248,8 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
                 if (group.slots.size < com.winlator.cmod.inputcontrols.LayoutSet.LIMIT) {
                     RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { callbacks.onProfilesChanged(-1) }
                 }
-                OutlinedButton(onClick = { editor.draft = LayoutDraft(group) }) {
+                OutlinedButton(onClick = { editor.draft = LayoutDraft(group) },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
                     Text(uiStr(R.string.layout_set_edit))
                 }
             }

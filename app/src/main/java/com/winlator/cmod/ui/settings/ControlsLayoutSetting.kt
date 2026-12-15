@@ -88,7 +88,8 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
     }
     if (set != null) {
         set.slots.forEachIndexed { index, slot ->
-            OutlinedButton(onClick = { edit(slot.id) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { edit(slot.id) }, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
                 Text("${index + 1} · ${slot.label}", Modifier.weight(1f))
                 Icon(Icons.Outlined.Edit, uiStr(R.string.l_ic_controls_editor))
             }
@@ -202,8 +203,8 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                     val canCreate = title.isNotBlank() && slot.label.isNotBlank() && !reserved && !taken &&
                         slots.count { it.label.trim().equals(slot.label.trim(), true) } == 1
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalButton(onClick = { onEdit(index) }, enabled = !new || canCreate,
-                            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer),
+                        TextButton(onClick = { onEdit(index) }, enabled = !new || canCreate,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
                             Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
