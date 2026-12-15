@@ -458,7 +458,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
         if (a.inputControlsManager == null) return out;
         for (com.winlator.cmod.inputcontrols.LayoutSet set : com.winlator.cmod.inputcontrols.LayoutSets.all(a))
             out.add(new QmOption(set.getId(), "▤  " + set.getName()));
-        for (ControlsProfile p : a.inputControlsManager.getProfiles(true)) out.add(new QmOption(p.id, p.getName()));
+        for (ControlsProfile p : a.inputControlsManager.visibleProfiles(true)) out.add(new QmOption(p.id, p.getName()));
         return out;
     }
 

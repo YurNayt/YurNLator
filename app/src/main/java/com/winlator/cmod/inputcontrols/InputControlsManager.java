@@ -52,6 +52,13 @@ public class InputControlsManager {
         return profiles;
     }
 
+    public ArrayList<ControlsProfile> visibleProfiles(boolean ignoreTemplates) {
+        ArrayList<ControlsProfile> visible = new ArrayList<>(getProfiles(ignoreTemplates));
+        java.util.Set<Integer> hidden = LayoutSets.privateIds(context, visible);
+        visible.removeIf(profile -> hidden.contains(profile.id));
+        return visible;
+    }
+
     private void copyAssetProfilesIfNeeded() {
         File profilesDir = InputControlsManager.getProfilesDir(context);
         if (FileUtils.isEmpty(profilesDir)) {

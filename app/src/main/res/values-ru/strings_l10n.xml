@@ -1491,4 +1491,6 @@
     <string name="layout_member_name">Раскладка %1$d</string>
     <string name="layout_add_then_edit">Нажмите «Создать и настроить», чтобы настроить новую раскладку.</string>
     <string name="layout_save">Сохранить</string>
+    <string name="icons_imported">Импортировано значков: %1$d</string>
+    <string name="import_icon_zip">Импорт ZIP</string>
 </resources>

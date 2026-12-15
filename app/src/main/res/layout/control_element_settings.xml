@@ -19,7 +19,7 @@
             style="@style/ComboBox"
             android:id="@+id/SType"
             android:layout_width="match_parent"
-            android:spinnerMode="dialog" />
+            android:spinnerMode="dropdown" />
 
         <LinearLayout
             android:id="@+id/LLShape"
@@ -36,7 +36,7 @@
                 style="@style/ComboBox"
                 android:id="@+id/SShape"
                 android:layout_width="match_parent"
-                android:spinnerMode="dialog" />
+                android:spinnerMode="dropdown" />
         </LinearLayout>
 
         <LinearLayout
@@ -116,7 +116,7 @@
                 style="@style/ComboBox"
                 android:id="@+id/SRange"
                 android:layout_width="match_parent"
-                android:spinnerMode="dialog" />
+                android:spinnerMode="dropdown" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -177,7 +177,7 @@
                 style="@style/ComboBox"
                 android:id="@+id/SBindingUp"
                 android:layout_width="match_parent"
-                android:spinnerMode="dialog" />
+                android:spinnerMode="dropdown" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -188,7 +188,7 @@
                 style="@style/ComboBox"
                 android:id="@+id/SBindingRight"
                 android:layout_width="match_parent"
-                android:spinnerMode="dialog" />
+                android:spinnerMode="dropdown" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -199,7 +199,7 @@
                 style="@style/ComboBox"
                 android:id="@+id/SBindingDown"
                 android:layout_width="match_parent"
-                android:spinnerMode="dialog" />
+                android:spinnerMode="dropdown" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -210,7 +210,7 @@
                 style="@style/ComboBox"
                 android:id="@+id/SBindingLeft"
                 android:layout_width="match_parent"
-                android:spinnerMode="dialog" />
+                android:spinnerMode="dropdown" />
         </LinearLayout>
 
         <CheckBox
@@ -257,35 +257,39 @@
                     android:layout_height="wrap_content"
                     android:text="@string/icon" />
 
-                <Button
+                <ImageButton
                     android:id="@+id/BTRemoveIcon"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/l_ctr_remove"
-                    android:textSize="12sp"
-                    android:visibility="gone"
-                    style="@style/Widget.AppCompat.Button.Borderless" />
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/l_ctr_remove"
+                    android:tint="#FFE4E9F1"
+                    android:src="@drawable/ui_ic_m_delete" />
+
+                <ImageButton
+                    android:id="@+id/BTBrowseIcon"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/l_xml_browse"
+                    android:tint="#FFE4E9F1"
+                    android:src="@drawable/ui_ic_m_add" />
 
                 <Button
-                    android:id="@+id/BTBrowseIcon"
+                    android:id="@+id/BTIconZip"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/l_xml_browse"
+                    android:layout_height="44dp"
+                    android:text="@string/import_icon_zip"
                     android:textSize="12sp"
+                    android:textAllCaps="false"
                     style="@style/Widget.AppCompat.Button.Borderless" />
             </LinearLayout>
 
-            <HorizontalScrollView
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/LLIconList"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp">
-
-                <LinearLayout
-                    android:id="@+id/LLIconList"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
+                android:layout_height="168dp"
+                android:scrollbars="vertical" />
 
             <CheckBox
                 android:id="@+id/CBMouseMoveMode"

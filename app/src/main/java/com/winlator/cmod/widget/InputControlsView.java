@@ -1114,6 +1114,11 @@ public class InputControlsView extends View {
                 }
             }
             Context context = getContext();
+            cached = com.winlator.cmod.ui.inputcontrols.ControlIcons.symbol(context, id);
+            if (cached != null) {
+                icons.put(id, cached);
+                return cached;
+            }
             try (InputStream is = context.getAssets().open("inputcontrols/icons/"+id+".png")) {
                 cached = BitmapFactory.decodeStream(is);
                 if (cached != null) icons.put(id, cached);

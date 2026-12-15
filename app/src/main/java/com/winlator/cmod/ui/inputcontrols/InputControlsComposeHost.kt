@@ -2,14 +2,17 @@ package com.winlator.cmod.ui.inputcontrols
 
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
+import com.winlator.cmod.ui.settings.CopyLayoutDialog
 import com.winlator.cmod.ui.settings.LayoutDraft
 import com.winlator.cmod.ui.settings.LayoutEditorDialog
 import com.winlator.cmod.ui.settings.LayoutEditorState
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +36,6 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
@@ -48,8 +50,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import com.winlator.cmod.inputcontrols.LayoutSet
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -113,9 +113,6 @@ interface InputControlsCallbacks {
     fun onImportProfile()
     fun onExportProfile()
     fun onOpenEditor()
-    fun onOpenLayout(profileId: Int)
-    fun onDuplicateLayout(profileId: Int)
-    fun onRemoveLayout(profileId: Int)
     fun onOpenController(index: Int)
     fun onRemoveController(index: Int)
 }
@@ -142,15 +139,8 @@ object InputControlsComposeHost {
 private fun InputControlsScreen(model: InputControlsModel, callbacks: InputControlsCallbacks) {
     val editor = remember { LayoutEditorState() }
     val group = model.selectedSet
-    var showLayouts by remember(model.selectedProfileId) { mutableStateOf(false) }
     val openEditor: () -> Unit = {
-        if (group == null) callbacks.onOpenEditor() else showLayouts = true
-    }
-    if (showLayouts && group != null) {
-        LayoutMenu(group, callbacks, onDismiss = { showLayouts = false }, onEditSet = {
-            showLayouts = false
-            editor.draft = LayoutDraft(group)
-        })
+        if (group == null) callbacks.onOpenEditor() else editor.draft = LayoutDraft(group)
     }
     LayoutEditorDialog(editor,
         onSaved = { id, _ -> callbacks.onProfilesChanged(id) },
@@ -242,6 +232,8 @@ private fun PortraitContent(model: InputControlsModel, selectedName: String, cal
 @Composable
 private fun ProfileSection(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks,
                            editor: LayoutEditorState, openEditor: () -> Unit) {
+    var copying by remember(model.selectedProfileId) { mutableStateOf(false) }
+    if (copying) CopyLayoutDialog(model.selectedSet?.name ?: selectedName, { copying = false }, callbacks::onDuplicateProfile)
     var renaming by rememberSaveable(model.selectedProfileId) { mutableStateOf(false) }
     if (renaming && model.selectedProfileId != 0) {
         RenameProfileDialog(model, model.selectedSet?.name ?: selectedName, onDismiss = { renaming = false }) {
@@ -250,7 +242,7 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
         }
     }
     SettingsCard(title = uiStr(R.string.l_ic_profile)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.weight(1f)) { ProfilePicker(model, selectedName, callbacks) }
             IconButton(onClick = { renaming = true }, enabled = model.selectedProfileId != 0) {
                 Icon(Icons.Outlined.DriveFileRenameOutline, uiStr(R.string.l_fm_rename),
@@ -264,54 +256,13 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
             Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.Edit, uiStr(R.string.l_ic_controls_editor), openEditor)
             Spacer(Modifier.width(10.dp))
-            RoundAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile), callbacks::onDuplicateProfile)
+            RoundAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile)) {
+                if (model.selectedProfileId == 0) callbacks.onDuplicateProfile() else copying = true
+            }
             Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_profile), callbacks::onRemoveProfile)
         }
     }
-}
-
-@Composable
-private fun LayoutMenu(group: LayoutSet, callbacks: InputControlsCallbacks,
-                       onDismiss: () -> Unit, onEditSet: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.Layers, null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text(group.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }, text = {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            group.slots.forEachIndexed { index, member ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { callbacks.onOpenLayout(member.id) },
-                        modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp)) {
-                        Text("${index + 1} · ${member.label}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Icon(Icons.Outlined.Edit, uiStr(R.string.layout_separate))
-                    }
-                    if (group.slots.size < LayoutSet.LIMIT) {
-                        RoundAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile)) {
-                            callbacks.onDuplicateLayout(member.id)
-                        }
-                    }
-                    RoundAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_profile)) {
-                        callbacks.onRemoveLayout(member.id)
-                    }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (group.slots.size < LayoutSet.LIMIT) {
-                    RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { callbacks.onProfilesChanged(-1) }
-                }
-                Button(onClick = onEditSet, modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Icon(Icons.Outlined.Tune, null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(uiStr(R.string.layout_set_edit))
-                }
-            }
-            Text(uiStr(R.string.layout_existing), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.l_qm_close)) } })
 }
 
 @Composable
@@ -389,26 +340,30 @@ private fun SettingsCard(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun ProfilePicker(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-        ) {
-            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(selectedName, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
+    Column {
+        Surface(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)) {
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(selectedName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null)
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.fillMaxWidth(0.82f)) {
-            DropdownMenuItem(text = { Text(uiStr(R.string.l_ic_select_profile)) }, onClick = { expanded = false; callbacks.onProfileSelected(0) })
-            model.profiles.forEach { profile ->
-                DropdownMenuItem(
-                    text = { Text(profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = { expanded = false; callbacks.onProfileSelected(profile.id) }
-                )
+        AnimatedVisibility(expanded) {
+            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                    items(listOf(InputProfileItem(0, uiStr(R.string.l_ic_select_profile))) + model.profiles) { profile ->
+                        TextButton(onClick = { expanded = false; callbacks.onProfileSelected(profile.id) },
+                            modifier = Modifier.fillMaxWidth()) {
+                            Icon(if (profile.id < 0) Icons.Outlined.Layers else Icons.Outlined.Gamepad, null, Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text(profile.name.removePrefix("▤  "), Modifier.weight(1f), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+                            if (model.selectedProfileId == profile.id) Icon(Icons.Outlined.Check, null)
+                        }
+                    }
+                }
             }
         }
     }

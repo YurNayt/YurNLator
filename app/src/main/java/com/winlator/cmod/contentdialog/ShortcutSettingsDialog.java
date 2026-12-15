@@ -524,7 +524,7 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
                 shortcut.putExtra("sharpnessLevel", sharpeningLevel);
                 shortcut.putExtra("sharpnessDenoise", sharpeningDenoise);
 
-                ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+                ArrayList<ControlsProfile> profiles = selectableProfiles;
                 int controlsProfile = sControlsProfile.getSelectedItemPosition() > 0 ? profiles.get(sControlsProfile.getSelectedItemPosition() - 1).id : 0;
                 shortcut.putExtra("controlsProfile", controlsProfile > 0 ? String.valueOf(controlsProfile) : null);
 
@@ -691,14 +691,20 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
         return envVarsView;
     }
 
+    private final ArrayList<ControlsProfile> selectableProfiles = new ArrayList<>();
+
     private void loadControlsProfileSpinner(Spinner spinner, String selectedValue) {
         final Context context = fragment.getContext();
-        final ArrayList<ControlsProfile> profiles = inputControlsManager.getProfiles(true);
+        final ArrayList<ControlsProfile> profiles = inputControlsManager.visibleProfiles(true);
         ArrayList<String> values = new ArrayList<>();
         values.add(context.getString(R.string.none));
 
         int selectedPosition = 0;
         int selectedId = Integer.parseInt(selectedValue);
+        ControlsProfile assigned = inputControlsManager.getProfile(selectedId);
+        if (assigned != null && !profiles.contains(assigned)) profiles.add(assigned);
+        selectableProfiles.clear();
+        selectableProfiles.addAll(profiles);
         for (int i = 0; i < profiles.size(); i++) {
             ControlsProfile profile = profiles.get(i);
             if (profile.id == selectedId) selectedPosition = i + 1;

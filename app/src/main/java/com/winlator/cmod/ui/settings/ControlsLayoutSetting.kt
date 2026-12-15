@@ -10,7 +10,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -66,7 +70,12 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
     val disabled = uiStr(R.string.disabled)
     val choices = linkedMapOf("0" to disabled)
     sets.forEach { choices[it.id.toString()] = "▤  " + it.name }
-    profiles.forEach { (id, name) -> choices[id.toString()] = name }
+    val visible = remember(manager) { manager.visibleProfiles(true) }
+    visible.forEach { choices[it.id.toString()] = it.name }
+    // Preserve direct assignments saved by older builds until the user picks a different profile.
+    listOfNotNull(selected, inherited).forEach { key ->
+        key.toIntOrNull()?.let { profiles[it] }?.let { choices[key] = it }
+    }
     fun resolve(id: String?) = if (id != null && id in choices) id else if (3 in profiles) "3" else "0"
     val parent = resolve(inherited)
     val inherit = inherited != null && selected.isEmpty()
@@ -74,8 +83,7 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
     val entries = linkedMapOf<String, String>()
     if (inherited != null) entries[""] = uiStr(R.string.l_lbl_as_container) + " · " + choices[parent]
     entries.putAll(choices)
-    SettingMappedChoice(uiStr(R.string.l_lbl_controls_profile), if (inherit) "" else effective, entries,
-        inline = false, onSelectedId = onSelect)
+    LayoutChoices(uiStr(R.string.l_lbl_controls_profile), if (inherit) "" else effective, entries, onSelect = onSelect)
     val set = sets.find { it.id.toString() == effective }
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = { state.draft = LayoutDraft(null) }) {
@@ -85,16 +93,6 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
         TextButton(enabled = effective != "0", onClick = {
             if (set != null) state.draft = LayoutDraft(set) else edit(effective.toInt())
         }) { Text(uiStr(if (set == null) R.string.l_ic_controls_editor else R.string.layout_set_edit)) }
-    }
-    if (set != null) {
-        set.slots.forEachIndexed { index, slot ->
-            OutlinedButton(onClick = { edit(slot.id) }, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
-                Text("${index + 1} · ${slot.label}", Modifier.weight(1f))
-                Icon(Icons.Outlined.Edit, uiStr(R.string.l_ic_controls_editor))
-            }
-        }
-        Text(uiStr(R.string.layout_existing), style = MaterialTheme.typography.bodySmall)
     }
     LayoutEditorDialog(state, onSaved = { id, created ->
         if (created) onSelect(id.toString())
@@ -106,13 +104,52 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
 }
 
 @Composable
+private fun LayoutChoices(label: String, selected: String, entries: Map<String, String>,
+                          initiallyExpanded: Boolean = false, onSelect: (String) -> Unit) {
+    var expanded by remember(selected) { mutableStateOf(initiallyExpanded) }
+    Column(Modifier.fillMaxWidth()) {
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium) {
+            Text(entries[selected].orEmpty(), Modifier.weight(1f))
+            Icon(Icons.Outlined.KeyboardArrowDown, null)
+        }
+        AnimatedVisibility(expanded) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+                Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                    entries.forEach { (id, name) ->
+                        TextButton(onClick = { expanded = false; onSelect(id) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface)
+                            if (id == selected) Icon(Icons.Outlined.Check, null)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CopyLayoutDialog(name: String, onDismiss: () -> Unit, onCopy: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.ContentCopy, null, tint = MaterialTheme.colorScheme.primary) },
+        title = { Text(name) },
+        text = { Text(uiStr(R.string.do_you_want_to_duplicate_this_profile)) },
+        confirmButton = { Button(onClick = { onDismiss(); onCopy() }) { Text(uiStr(R.string.l_ic_duplicate_profile)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } })
+}
+
+@Composable
 internal fun LayoutEditorDialog(state: LayoutEditorState, onSaved: (Int, Boolean) -> Unit,
                                 onRemoved: () -> Unit, onProfilesChanged: () -> Unit) {
     val context = LocalContext.current
     state.draft?.let { draft ->
         var revision by remember(draft) { mutableIntStateOf(0) }
         val profiles = remember(draft, revision) {
-            InputControlsManager(context).getProfiles(true).associate { it.id to it.name }
+            val manager = InputControlsManager(context)
+            val members = draft.slots.map { it.id }.toSet()
+            val hidden = LayoutSets.privateIds(context, manager.getProfiles(true))
+            manager.getProfiles(true).filter { it.id !in hidden || it.id in members }.associate { it.id to it.name }
         }
         val sets = remember(draft) { LayoutSets.all(context) }
         fun edit(id: Int) {
@@ -121,13 +158,27 @@ internal fun LayoutEditorDialog(state: LayoutEditorState, onSaved: (Int, Boolean
         fun close() { state.draft = null }
         fun failed() = Toast.makeText(context, uiStr(R.string.layout_new_failed), Toast.LENGTH_LONG).show()
         LayoutDialog(draft, profiles, sets, onDismiss = { close() }, onEdit = { index ->
-            runCatching { draft.materialize(index) { createProfile(context, it) } }
+            runCatching { draft.materialize(index) { name -> createProfile(context, name).also { LayoutSets.markMember(context, it) } } }
                 .onSuccess {
                     revision++
                     onProfilesChanged()
                     edit(it)
                 }
                 .onFailure { failed() }
+        }, onCopy = { index ->
+            val slot = draft.slots[index]
+            runCatching {
+                val manager = InputControlsManager(context)
+                val copy = checkNotNull(manager.duplicateProfile(checkNotNull(manager.getProfile(slot.id))))
+                LayoutSets.markMember(context, copy.id)
+                var n = 2
+                var label: String
+                do { label = slot.label.take(34) + " (" + n++ + ")" }
+                while (draft.slots.any { it.label.equals(label, true) })
+                draft.slots.add(LayoutSlot(copy.id, label))
+                revision++
+                onProfilesChanged()
+            }.onFailure { failed() }
         }, onDelete = {
             LayoutSets.remove(context, it.id)
             onRemoved()
@@ -137,7 +188,7 @@ internal fun LayoutEditorDialog(state: LayoutEditorState, onSaved: (Int, Boolean
             val result = runCatching {
                 if (!draft.grouped) createProfile(context, title) else {
                     val members = draft.slots.indices.map { index ->
-                        val id = draft.materialize(index) { createProfile(context, it) }
+                        val id = draft.materialize(index) { name -> createProfile(context, name).also { LayoutSets.markMember(context, it) } }
                         LayoutSlot(id, draft.slots[index].label.trim())
                     }
                     val id = draft.original?.id ?: LayoutSets.newId(context)
@@ -157,13 +208,14 @@ internal fun LayoutEditorDialog(state: LayoutEditorState, onSaved: (Int, Boolean
 
 @Composable
 private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: List<LayoutSet>,
-                         onDismiss: () -> Unit, onEdit: (Int) -> Unit, onDelete: (LayoutSet) -> Unit,
+                         onDismiss: () -> Unit, onEdit: (Int) -> Unit, onCopy: (Int) -> Unit, onDelete: (LayoutSet) -> Unit,
                          onSave: () -> Unit) {
     val original = draft.original
     val title = draft.title
     val grouped = draft.grouped
     val slots = draft.slots
     var deleting by remember { mutableStateOf(false) }
+    var copying by remember(draft) { mutableIntStateOf(-1) }
     var choosing by remember { mutableIntStateOf(-1) }
     val sources = linkedMapOf("0" to uiStr(R.string.layout_blank))
     profiles.forEach { (id, name) -> sources[id.toString()] = name }
@@ -188,6 +240,7 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
             if (reserved) Text(uiStr(R.string.layout_template_name), color = MaterialTheme.colorScheme.error)
             if (grouped) {
                 Text(uiStr(R.string.layout_set_tip), style = MaterialTheme.typography.bodySmall)
+                if (original != null) Text(uiStr(R.string.layout_existing), style = MaterialTheme.typography.bodySmall)
                 Text(uiStr(R.string.layout_draw_hint), style = MaterialTheme.typography.bodySmall)
                 slots.forEachIndexed { index, slot ->
                     HorizontalDivider()
@@ -195,8 +248,12 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                         OutlinedTextField(slot.label, { slots[index] = slot.copy(label = it.take(40)) },
                             modifier = Modifier.weight(1f), singleLine = true,
                             label = { Text(uiStr(R.string.layout_member, index + 1)) })
-                        if (slots.size > 2) IconButton(onClick = { choosing = -1; slots.removeAt(index) }) {
-                            Icon(Icons.Outlined.Close, uiStr(R.string.remove))
+                        IconButton(enabled = slot.id > 0 && slots.size < LayoutSet.LIMIT,
+                            onClick = { copying = index }) {
+                            Icon(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile))
+                        }
+                        IconButton(enabled = slots.size > 2, onClick = { choosing = -1; slots.removeAt(index) }) {
+                            Icon(Icons.Outlined.DeleteOutline, uiStr(R.string.remove))
                         }
                     }
                     val new = slot.id == 0
@@ -217,7 +274,7 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                     }
                     if (!new) Text(profiles[slot.id].orEmpty(), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (choosing == index) SettingMappedChoice(uiStr(R.string.layout_source), slot.id.toString(), sources, inline = false) {
+                    if (choosing == index) LayoutChoices(uiStr(R.string.layout_source), slot.id.toString(), sources, initiallyExpanded = true) {
                         val id = it.toInt()
                         val auto = slot.label.isBlank() || slot.label == profiles[slot.id]
                         slots[index] = LayoutSlot(id, if (auto) profiles[id].orEmpty() else slot.label)
@@ -238,6 +295,8 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
     }, confirmButton = {
         Button(enabled = valid, onClick = onSave) { Text(uiStr(if (original == null) R.string.l_cc_create else R.string.layout_save)) }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } })
+    val copyIndex = copying
+    if (copyIndex in slots.indices) CopyLayoutDialog(slots[copyIndex].label, { copying = -1 }) { onCopy(copyIndex) }
     if (deleting && original != null) AlertDialog(onDismissRequest = { deleting = false },
         text = { Text(uiStr(R.string.layout_set_delete)) },
         confirmButton = { TextButton(onClick = { onDelete(original) }) { Text(uiStr(R.string.l_set_delete)) } },

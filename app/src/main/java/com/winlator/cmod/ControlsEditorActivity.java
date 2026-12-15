@@ -2,6 +2,9 @@ package com.winlator.cmod;
 
 import com.winlator.cmod.ui.UiStrings;
 import com.winlator.cmod.ui.inputcontrols.ControlsEditorToolbar;
+import com.winlator.cmod.ui.inputcontrols.ControlIcons;
+import com.winlator.cmod.ui.inputcontrols.EditorChoices;
+import androidx.recyclerview.widget.RecyclerView;
 import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import androidx.compose.ui.platform.ComposeView;
 import android.app.Activity;
@@ -17,12 +20,10 @@ import android.provider.MediaStore;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.RadioGroup;
@@ -39,7 +40,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -54,7 +54,6 @@ import com.winlator.cmod.inputcontrols.ControlsProfile;
 import com.winlator.cmod.inputcontrols.InputControlsManager;
 import com.winlator.cmod.math.Mathf;
 import com.winlator.cmod.core.AppUtils;
-import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.UnitUtils;
 import com.winlator.cmod.widget.InputControlsView;
 import com.winlator.cmod.widget.NumberPicker;
@@ -65,7 +64,8 @@ public class ControlsEditorActivity extends AppCompatActivity {
     private ControlElement pendingIconElement = null;
     private int pendingBuiltinOverrideId = -1;
     private static final int PICK_ICON_REQUEST = 7001;
-    private static final int CUSTOM_ICON_TAG = -1;
+    private static final int PICK_ICON_ZIP = 7002;
+    private PopupWindow settingsPanel;
     private View lastSettingsAnchor;
 
     private static File getCustomIconsDir() {
@@ -209,6 +209,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
         lastSettingsAnchor = anchorView;
 
         final ControlElement element = inputControlsView.getSelectedElement();
+        if (element == null) return;
         View view = LayoutInflater.from(this).inflate(R.layout.control_element_settings, null);
 
         final Runnable updateLayout = () -> {
@@ -325,66 +326,28 @@ public class ControlsEditorActivity extends AppCompatActivity {
         final EditText etCustomText = view.findViewById(R.id.ETCustomText);
         etCustomText.setText(element.getText());
 
-        final LinearLayout llIconList = view.findViewById(R.id.LLIconList);
-        loadIcons(llIconList, element.getIconId(), element);
-
-        final Button btRemoveIcon = view.findViewById(R.id.BTRemoveIcon);
-        if (btRemoveIcon != null) {
-            btRemoveIcon.setVisibility(element.getCustomIconPath() != null ? View.VISIBLE : View.GONE);
-            btRemoveIcon.setOnClickListener(bv -> {
-                element.setCustomIconPath(null);
-                profile.save();
-                inputControlsView.invalidate();
-                btRemoveIcon.setVisibility(View.GONE);
-                loadIcons(llIconList, element.getIconId(), element);
-            });
-        }
-
-        Button btBrowseIcon = view.findViewById(R.id.BTBrowseIcon);
-        if (btBrowseIcon != null) {
-            btBrowseIcon.setOnClickListener(v -> {
-                pendingIconElement = element;
-                pendingBuiltinOverrideId = -1;
-                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.setType("image/*");
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                startActivityForResult(intent, PICK_ICON_REQUEST);
-            });
-        }
+        RecyclerView grid = view.findViewById(R.id.LLIconList);
+        ControlIcons.bind(this, grid, getCustomIconsDir(), inputControlsView, element,
+                id -> pickIcon(element, id, false));
+        view.findViewById(R.id.BTRemoveIcon).setOnClickListener(v -> {
+            element.setCustomIconPath(null);
+            element.setIconId(0);
+            grid.getAdapter().notifyDataSetChanged();
+            profile.save();
+            inputControlsView.invalidate();
+        });
+        view.findViewById(R.id.BTBrowseIcon).setOnClickListener(v -> pickIcon(element, -1, false));
+        view.findViewById(R.id.BTIconZip).setOnClickListener(v -> pickIcon(element, -1, true));
 
         updateLayout.run();
         tintSlider(sbScale);
         tintSlider(sbOpacity);
 
-        PopupWindow popupWindow = showEditorPanel(anchorView, view, 340);
-        popupWindow.setOnDismissListener(() -> {
-            String text = etCustomText.getText().toString().trim();
-            byte iconId = 0;
-            boolean pathIconSelected = false;
-            String selectedPath = null;
-
-            for (int i = 0; i < llIconList.getChildCount(); i++) {
-                View child = llIconList.getChildAt(i);
-                if (child.isSelected()) {
-                    Object tag = child.getTag();
-                    if (tag instanceof String) {
-                        pathIconSelected = true;
-                        selectedPath = (String) tag;
-                    } else if (tag instanceof Integer && !tag.equals(CUSTOM_ICON_TAG)) {
-                        iconId = ((Integer) tag).byteValue();
-                    }
-                    break;
-                }
-            }
-
-            element.setText(text);
-            if (pathIconSelected) {
-                element.setCustomIconPath(selectedPath);
-                element.setIconId(0);
-            } else {
-                element.setCustomIconPath(null);
-                element.setIconId(iconId);
-            }
+        settingsPanel = showEditorPanel(anchorView, view, 340);
+        settingsPanel.setOnDismissListener(() -> {
+            settingsPanel = null;
+            grid.setAdapter(null);
+            element.setText(etCustomText.getText().toString().trim());
             profile.save();
             inputControlsView.invalidate();
         });
@@ -457,7 +420,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
     private void loadTypeSpinner(final ControlElement element, Spinner spinner, Runnable callback) {
         String[] names = ControlElement.Type.names();
         names[ControlElement.Type.LAYOUT.ordinal()] = UiStrings.get(R.string.layout_switch);
-        spinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
+        EditorChoices.install(spinner, names);
         spinner.setSelection(element.getType().ordinal(), false);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -473,7 +436,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
     }
 
     private void loadShapeSpinner(final ControlElement element, Spinner spinner) {
-        spinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, ControlElement.Shape.names()));
+        EditorChoices.install(spinner, ControlElement.Shape.names());
         spinner.setSelection(element.getShape().ordinal(), false);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -518,29 +481,23 @@ public class ControlsEditorActivity extends AppCompatActivity {
             }
             button.setText(label);
             container.addView(button);
-            button.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                    .setTitle(R.string.layout_switch).setItems(modes, (dialog, mode) -> {
+            com.winlator.cmod.ui.theme.AccentButtons.filled(button);
+            button.setAllCaps(false);
+            button.setOnClickListener(v -> EditorChoices.show(this, UiStrings.get(R.string.layout_switch),
+                    modes, null, false, choice -> {
+                        int mode = choice[0];
                         if (mode == ControlElement.BACK) {
                             saveLayout(element, view, mode, new int[0]);
-                            return;
+                        } else if (names.length == 0) {
+                            AppUtils.showToast(this, R.string.layout_missing);
+                        } else {
+                            EditorChoices.show(this, modes[mode], names, checked, mode == ControlElement.CYCLE, indices -> {
+                                int[] ids = new int[indices.length];
+                                for (int i = 0; i < indices.length; i++) ids[i] = list.get(indices[i]).id;
+                                saveLayout(element, view, mode, ids);
+                            });
                         }
-                        if (names.length == 0) {
-                            android.widget.Toast.makeText(this, R.string.layout_missing, android.widget.Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        android.app.AlertDialog.Builder picker = new android.app.AlertDialog.Builder(this).setTitle(modes[mode]);
-                        if (mode == ControlElement.CYCLE) {
-                            boolean[] selected = checked.clone();
-                            picker.setMultiChoiceItems(names, selected, (d, i, on) -> selected[i] = on)
-                                    .setPositiveButton(android.R.string.ok, (d, which) -> {
-                                        int[] ids = new int[list.size()];
-                                        int n = 0;
-                                        for (int i = 0; i < selected.length; i++) if (selected[i]) ids[n++] = list.get(i).id;
-                                        if (n > 0) saveLayout(element, view, mode, java.util.Arrays.copyOf(ids, n));
-                                    });
-                        } else picker.setItems(names, (d, i) -> saveLayout(element, view, mode, new int[]{list.get(i).id}));
-                        picker.setNegativeButton(android.R.string.cancel, null).show();
-                    }).show());
+                    }));
         }
         else if (type == ControlElement.Type.BUTTON) {
             loadBindingSpinner(element, container, 0, R.string.binding);
@@ -560,6 +517,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
         final Spinner sBindingType = view.findViewById(R.id.SBindingType);
         final Spinner sBinding = view.findViewById(R.id.SBinding);
 
+        EditorChoices.install(sBindingType, getResources().getStringArray(R.array.binding_type_entries));
         Runnable update = () -> {
             String[] bindingEntries = null;
             switch (sBindingType.getSelectedItemPosition()) {
@@ -567,7 +525,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
                 case 1: bindingEntries = Binding.mouseBindingLabels(); break;
                 case 2: bindingEntries = Binding.gamepadBindingLabels(); break;
             }
-            sBinding.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, bindingEntries));
+            EditorChoices.install(sBinding, bindingEntries);
             AppUtils.setSpinnerSelectionFromValue(sBinding, element.getBindingAt(index).toString());
         };
 
@@ -605,7 +563,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
     }
 
     private void loadRangeSpinner(final ControlElement element, Spinner spinner) {
-        spinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, ControlElement.Range.names()));
+        EditorChoices.install(spinner, ControlElement.Range.names());
         spinner.setSelection(element.getRange().ordinal(), false);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
@@ -644,7 +602,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
                 }
                 float scale = Math.min((float) MAX_DIM / sampled.getWidth(), (float) MAX_DIM / sampled.getHeight());
                 bmp = Bitmap.createScaledBitmap(sampled, (int)(sampled.getWidth() * scale), (int)(sampled.getHeight() * scale), true);
-                if (!sampled.isRecycled()) sampled.recycle();
+                if (sampled != bmp) sampled.recycle();
                 Log.i("Icons", "Auto-scaled " + new File(path).getName() +
                     " from " + opts.outWidth + "x" + opts.outHeight + " to " + bmp.getWidth() + "x" + bmp.getHeight());
             }
@@ -655,134 +613,38 @@ public class ControlsEditorActivity extends AppCompatActivity {
         return bmp;
     }
 
-    private boolean isDarkBitmap(Bitmap bmp) {
-        int step = Math.max(1, Math.min(bmp.getWidth(), bmp.getHeight()) / 16);
-        long totalLuminance = 0;
-        int count = 0;
-        for (int y = 0; y < bmp.getHeight(); y += step) {
-            for (int x = 0; x < bmp.getWidth(); x += step) {
-                int pixel = bmp.getPixel(x, y);
-                int alpha = (pixel >> 24) & 0xff;
-                if (alpha > 32) {
-                    int r = (pixel >> 16) & 0xff;
-                    int g = (pixel >> 8) & 0xff;
-                    int b = pixel & 0xff;
-                    totalLuminance += (r * 299L + g * 587L + b * 114L) / 1000L;
-                    count++;
-                }
-            }
-        }
-        return count > 0 && (totalLuminance / count) < 50;
+    private void pickIcon(ControlElement element, int overrideId, boolean archive) {
+        pendingIconElement = element;
+        pendingBuiltinOverrideId = overrideId;
+        if (settingsPanel != null) settingsPanel.dismiss();
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(archive ? "application/zip" : "image/*");
+        if (archive) intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed"});
+        startActivityForResult(intent, archive ? PICK_ICON_ZIP : PICK_ICON_REQUEST);
     }
 
-    private void loadIcons(final LinearLayout parent, byte selectedId, ControlElement element) {
-        parent.removeAllViews();
-
-        int size = (int) UnitUtils.dpToPx(40);
-        int margin = (int) UnitUtils.dpToPx(2);
-        int padding = (int) UnitUtils.dpToPx(4);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(size, size);
-        params.setMargins(margin, 0, margin, 0);
-
-        String currentPath = element != null ? element.getCustomIconPath() : null;
-        File iconsDir = getCustomIconsDir();
-        if (iconsDir.exists()) {
-            File[] files = iconsDir.listFiles((dir, name) ->
-                name.toLowerCase().endsWith(".png") && !name.startsWith("override_"));
-            if (files != null) {
-                Arrays.sort(files, (a, b) -> a.getName().compareTo(b.getName()));
-                for (File file : files) {
-                    Bitmap bmp = loadAndScaleBitmap(file.getAbsolutePath());
-                    if (bmp == null) continue;
-                    final String filePath = file.getAbsolutePath();
-                    final Bitmap finalBmp = bmp;
-                    ImageView imageView = new ImageView(this);
-                    imageView.setLayoutParams(params);
-                    imageView.setPadding(padding, padding, padding, padding);
-                    imageView.setBackgroundResource(R.drawable.icon_background);
-                    imageView.setTag(filePath);
-                    imageView.setSelected(filePath.equals(currentPath));
-                    imageView.setOnClickListener(v -> {
-                        for (int i = 0; i < parent.getChildCount(); i++) parent.getChildAt(i).setSelected(false);
-                        imageView.setSelected(true);
-                    });
-                    if (isDarkBitmap(finalBmp)) {
-                        android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix(new float[]{
-                            -1,  0,  0, 0, 255,
-                             0, -1,  0, 0, 255,
-                             0,  0, -1, 0, 255,
-                             0,  0,  0, 1,   0
-                        });
-                        imageView.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
-                    }
-                    imageView.setImageBitmap(finalBmp);
-                    parent.addView(imageView);
-                }
-            }
-        }
-
-        byte[] iconIds = new byte[0];
-        try {
-            String[] filenames = getAssets().list("inputcontrols/icons/");
-            iconIds = new byte[filenames.length];
-            for (int i = 0; i < filenames.length; i++) {
-                iconIds[i] = Byte.parseByte(FileUtils.getBasename(filenames[i]));
-            }
-        } catch (IOException e) {}
-
-        Arrays.sort(iconIds);
-
-        for (final byte id : iconIds) {
-            File overrideFile = getBuiltinOverridePath(id);
-            Bitmap bmp = null;
-            if (overrideFile.exists()) {
-                bmp = loadAndScaleBitmap(overrideFile.getAbsolutePath());
-                if (bmp == null) Log.w("Icons", "Override exists but failed to decode: " + overrideFile.getName());
-            }
-            if (bmp == null) {
-                try (InputStream is = getAssets().open("inputcontrols/icons/" + id + ".png")) {
-                    bmp = BitmapFactory.decodeStream(is);
-                    if (bmp == null) {
-                        Log.w("Icons", "Built-in icon " + id + " failed to decode (empty or invalid PNG)");
-                        continue;
-                    }
-                } catch (IOException e) {
-                    Log.w("Icons", "Built-in icon " + id + " not found in assets: " + e.getMessage());
-                    continue;
-                }
-            }
-
-            final Bitmap finalBmp = bmp;
-            final boolean hasOverride = overrideFile.exists();
-            ImageView imageView = new ImageView(this);
-            imageView.setLayoutParams(params);
-            imageView.setPadding(padding, padding, padding, padding);
-            imageView.setBackgroundResource(R.drawable.icon_background);
-            if (hasOverride) imageView.setAlpha(0.75f);
-            imageView.setTag((int) id);
-            imageView.setSelected(id == selectedId && currentPath == null);
-            imageView.setOnClickListener(v -> {
-                for (int i = 0; i < parent.getChildCount(); i++) parent.getChildAt(i).setSelected(false);
-                imageView.setSelected(true);
-            });
-            imageView.setOnLongClickListener(v -> {
-                pendingIconElement = element;
-                pendingBuiltinOverrideId = id;
-                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.setType("image/*");
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                startActivityForResult(intent, PICK_ICON_REQUEST);
-                return true;
-            });
-            imageView.setImageBitmap(finalBmp);
-            imageView.setColorFilter(0xff2184ff, android.graphics.PorterDuff.Mode.SRC_IN);
-            parent.addView(imageView);
+    private void reopenSettings() {
+        if (lastSettingsAnchor != null && lastSettingsAnchor.isAttachedToWindow()
+                && inputControlsView.getSelectedElement() != null && settingsPanel == null) {
+            showControlElementSettings(lastSettingsAnchor);
         }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_ICON_REQUEST && requestCode != PICK_ICON_ZIP) return;
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+            pendingIconElement = null;
+            pendingBuiltinOverrideId = -1;
+            reopenSettings();
+            return;
+        }
+        if (requestCode == PICK_ICON_ZIP) {
+            pendingIconElement = null;
+            ControlIcons.importZip(this, data.getData(), getCustomIconsDir(), this::reopenSettings);
+            return;
+        }
         if (requestCode == PICK_ICON_REQUEST && resultCode == Activity.RESULT_OK
                 && data != null) {
             Uri uri = data.getData();
@@ -832,7 +694,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
 
                 if (lastSettingsAnchor != null) {
                     new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                            () -> showControlElementSettings(lastSettingsAnchor), 150);
+                            this::reopenSettings, 150);
                 }
             } catch (Exception e) {
                 Log.e("Icons", "Error saving picked icon: " + e.getMessage());

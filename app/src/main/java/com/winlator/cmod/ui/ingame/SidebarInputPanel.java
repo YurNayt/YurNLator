@@ -51,8 +51,12 @@ public final class SidebarInputPanel {
         SeekBar sbOpacity = a.findViewById(R.id.SBControlsOpacity);
         if (spProfile == null) return;
 
+        ArrayList<ControlsProfile> profiles = new ArrayList<>();
         Runnable loadProfiles = () -> {
-            ArrayList<ControlsProfile> profiles = manager.getProfiles(true);
+            profiles.clear();
+            profiles.addAll(manager.visibleProfiles(true));
+            ControlsProfile active = controls.getProfile();
+            if (active != null && profiles.stream().noneMatch(p -> p.id == active.id)) profiles.add(active);
             ArrayList<String> items = new ArrayList<>();
             int selected = 0;
             items.add("-- " + a.getString(R.string.disabled) + " --");
@@ -99,7 +103,6 @@ public final class SidebarInputPanel {
                     .apply();
 
             int position = spProfile.getSelectedItemPosition();
-            ArrayList<ControlsProfile> profiles = manager.getProfiles();
             if (position > 0 && position - 1 < profiles.size()) host.touch().show(profiles.get(position - 1));
             else host.touch().hide();
 
@@ -118,7 +121,7 @@ public final class SidebarInputPanel {
         if (btSettings != null) {
             btSettings.setOnClickListener(v -> {
                 int position = spProfile.getSelectedItemPosition();
-                int profileId = position > 0 ? manager.getProfiles().get(position - 1).id : 0;
+                int profileId = position > 0 ? profiles.get(position - 1).id : 0;
                 host.openEditor(profileId, () -> {
                     host.touch().hide();
                     manager.loadProfiles(true);

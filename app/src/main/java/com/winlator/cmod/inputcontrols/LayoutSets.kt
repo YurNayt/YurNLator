@@ -27,6 +27,25 @@ object LayoutSets {
         return decode(id, raw)?.available(manager.getProfiles(true).map { it.id }.toSet())
     }
 
+    // A profile may also be linked deliberately from outside a set.
+    @JvmStatic fun markMember(context: Context, id: Int) {
+        prefs(context).edit().putBoolean("member_$id", true).apply()
+    }
+
+    @JvmStatic fun privateIds(context: Context, profiles: List<ControlsProfile>): Set<Int> {
+        val store = prefs(context)
+        val names = profiles.associate { it.id to it.name }
+        return all(context).flatMap { set ->
+            set.slots.mapNotNull { slot ->
+                val key = "member_${slot.id}"
+                // Earlier versions generated this name for new slots without storing ownership.
+                if (!store.contains(key) && names[slot.id]?.startsWith(set.name + " · ") == true)
+                    markMember(context, slot.id)
+                slot.id.takeIf { store.getBoolean(key, false) }
+            }
+        }.toSet()
+    }
+
     private fun write(context: Context, set: LayoutSet) {
         val members = JSONArray()
         set.slots.forEach { members.put(JSONObject().put("id", it.id).put("label", it.label)) }
@@ -50,6 +69,7 @@ object LayoutSets {
 
     // A subsequently created profile may reuse a deleted numeric ID.
     @JvmStatic fun forgetProfile(context: Context, id: Int) {
+        prefs(context).edit().remove("member_$id").apply()
         for (set in all(context)) if (set.slots.any { it.id == id }) {
             val remaining = set.slots.filterNot { it.id == id }
             if (remaining.size < 2) remove(context, set.id)

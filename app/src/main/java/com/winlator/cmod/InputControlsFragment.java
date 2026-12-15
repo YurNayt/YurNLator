@@ -176,32 +176,6 @@ public class InputControlsFragment extends Fragment {
 
             @Override
             public void onProfilesChanged(int selected) {
-                if (selected == -1) {
-                    ContentDialog.prompt(requireContext(), R.string.profile_name, null, name -> {
-                        ControlsProfile created = manager.createProfile(name);
-                        if (selectedProfileId < -1) {
-                            LayoutSet set = LayoutSets.find(requireContext(), selectedProfileId, manager);
-                            if (set != null && set.getSlots().size() < LayoutSet.LIMIT) {
-                                ArrayList<LayoutSlot> slots = new ArrayList<>(set.getSlots());
-                                String requestedLabel = created.getName().trim();
-                                if (requestedLabel.isEmpty()) requestedLabel = getString(R.string.layout_member_name, slots.size() + 1);
-                                String label = uniqueLayoutLabel(slots, requestedLabel);
-                                slots.add(new LayoutSlot(created.id, label));
-                                LayoutSets.save(requireContext(), new LayoutSet(set.getId(), set.getName(), slots));
-                                currentProfile = null;
-                            } else {
-                                currentProfile = created;
-                                selectedProfileId = created.id;
-                            }
-                        } else {
-                            currentProfile = created;
-                            selectedProfileId = created.id;
-                        }
-                        refreshCompose();
-                        launchEditor(created.id);
-                    });
-                    return;
-                }
                 manager.loadProfiles(false);
                 onProfileSelected(selected);
             }
@@ -229,23 +203,13 @@ public class InputControlsFragment extends Fragment {
             @Override
             public void onDuplicateProfile() {
                 LayoutSet set = selectedLayoutSet();
-                if (set != null) {
-                    ContentDialog.confirm(requireContext(), R.string.do_you_want_to_duplicate_this_profile,
-                            () -> duplicateSet(set));
-                    return;
-                }
-                if (currentProfile == null) {
-                    showNoProfileToast();
-                    return;
-                }
-                ContentDialog.confirm(
-                        requireContext(),
-                        R.string.do_you_want_to_duplicate_this_profile,
-                        () -> {
-                            currentProfile = manager.duplicateProfile(currentProfile);
-                            refreshCompose();
-                        }
-                );
+                if (set != null) duplicateSet(set);
+                else if (currentProfile != null) {
+                    ControlsProfile copy = manager.duplicateProfile(currentProfile);
+                    if (copy == null) AppUtils.showToast(requireContext(), R.string.layout_new_failed);
+                    else currentProfile = copy;
+                    refreshCompose();
+                } else showNoProfileToast();
             }
 
             @Override
@@ -287,55 +251,14 @@ public class InputControlsFragment extends Fragment {
                 }
                 String[] labels = new String[set.getSlots().size()];
                 for (int i = 0; i < labels.length; i++) labels[i] = set.getSlots().get(i).getLabel();
-                new AlertDialog.Builder(requireContext())
-                        .setTitle(R.string.layout_switch_title)
-                        .setItems(labels, (dialog, index) ->
-                                exportProfile(manager.getProfile(set.getSlots().get(index).getId())))
-                        .show();
+                com.winlator.cmod.ui.inputcontrols.EditorChoices.show(requireContext(),
+                        getString(R.string.layout_switch_title), labels, null, false,
+                        indices -> exportProfile(manager.getProfile(set.getSlots().get(indices[0]).getId())));
             }
 
             @Override
             public void onOpenEditor() {
                 openControlsEditor();
-            }
-
-            @Override
-            public void onOpenLayout(int profileId) {
-                ControlsProfile member = manager.getProfile(profileId);
-                if (member != null) launchEditor(member.id);
-                else showNoProfileToast();
-            }
-
-            @Override
-            public void onDuplicateLayout(int profileId) {
-                LayoutSet set = LayoutSets.find(requireContext(), selectedProfileId, manager);
-                ControlsProfile source = manager.getProfile(profileId);
-                if (set == null || source == null || set.getSlots().size() >= LayoutSet.LIMIT) return;
-                ContentDialog.confirm(requireContext(), R.string.do_you_want_to_duplicate_this_profile, () -> {
-                    ControlsProfile duplicate = manager.duplicateProfile(source);
-                    if (duplicate == null) {
-                        AppUtils.showToast(requireContext(), R.string.layout_new_failed);
-                        return;
-                    }
-                    ArrayList<LayoutSlot> slots = new ArrayList<>(set.getSlots());
-                    String label = uniqueLayoutLabel(slots, duplicate.getName());
-                    slots.add(new LayoutSlot(duplicate.id, label));
-                    LayoutSets.save(requireContext(), new LayoutSet(set.getId(), set.getName(), slots));
-                    currentProfile = null;
-                    selectedProfileId = set.getId();
-                    refreshCompose();
-                });
-            }
-
-            @Override
-            public void onRemoveLayout(int profileId) {
-                ControlsProfile member = manager.getProfile(profileId);
-                if (member == null) return;
-                ContentDialog.confirm(requireContext(), R.string.do_you_want_to_remove_this_profile, () -> {
-                    manager.removeProfile(member);
-                    currentProfile = null;
-                    refreshCompose();
-                });
             }
 
             @Override
@@ -372,6 +295,7 @@ public class InputControlsFragment extends Fragment {
                 ControlsProfile source = manager.getProfile(slot.getId());
                 ControlsProfile copy = source == null ? null : manager.duplicateProfile(source);
                 if (copy == null) throw new IllegalStateException("Profile copy failed");
+                LayoutSets.markMember(requireContext(), copy.id);
                 copies.add(copy);
                 slots.add(new LayoutSlot(copy.id, slot.getLabel()));
             }
@@ -390,18 +314,6 @@ public class InputControlsFragment extends Fragment {
         refreshCompose();
     }
 
-    private static String uniqueLayoutLabel(ArrayList<LayoutSlot> slots, String requested) {
-        String label = requested;
-        int suffix = 2;
-        while (hasLayoutLabel(slots, label)) label = requested + " (" + suffix++ + ")";
-        return label;
-    }
-
-    private static boolean hasLayoutLabel(ArrayList<LayoutSlot> slots, String label) {
-        for (LayoutSlot slot : slots) if (slot.getLabel().equalsIgnoreCase(label)) return true;
-        return false;
-    }
-
     private InputControlsModel buildModel() {
         ArrayList<InputProfileItem> profileItems = new ArrayList<>();
         LayoutSet selectedSet = null;
@@ -415,7 +327,7 @@ public class InputControlsFragment extends Fragment {
             profileItems.add(new InputProfileItem(set.getId(), "▤  " + set.getName()));
             if (selectedProfileId == set.getId()) selectedSet = LayoutSets.find(requireContext(), selectedProfileId, manager);
         }
-        for (ControlsProfile profile : manager.getProfiles()) {
+        for (ControlsProfile profile : manager.visibleProfiles(false)) {
             profileItems.add(new InputProfileItem(profile.id, profile.getName()));
         }
 
