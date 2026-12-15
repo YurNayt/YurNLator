@@ -208,6 +208,29 @@ public class InputControlsFragment extends Fragment {
 
             @Override
             public void onEditProfile() {
+                LayoutSet set = selectedLayoutSet();
+                if (set != null) {
+                    ContentDialog.prompt(requireContext(), R.string.layout_set_name, set.getName(), name -> {
+                        String title = name.trim();
+                        if (title.isEmpty() || title.equals(set.getName())) return;
+                        if (title.toLowerCase(java.util.Locale.ROOT).contains("template")) {
+                            AppUtils.showToast(requireContext(), R.string.layout_template_name);
+                            return;
+                        }
+                        if (layoutNameTaken(title, set.getId())) {
+                            AppUtils.showToast(requireContext(), R.string.l_ed_container_name_taken);
+                            return;
+                        }
+                        LayoutSet renamed = set.copy(set.getId(), title, set.getSlots());
+                        if (!renamed.valid()) {
+                            AppUtils.showToast(requireContext(), R.string.layout_new_failed);
+                            return;
+                        }
+                        LayoutSets.save(requireContext(), renamed);
+                        refreshCompose();
+                    });
+                    return;
+                }
                 if (currentProfile == null) {
                     showNoProfileToast();
                     return;
@@ -226,6 +249,12 @@ public class InputControlsFragment extends Fragment {
 
             @Override
             public void onDuplicateProfile() {
+                LayoutSet set = selectedLayoutSet();
+                if (set != null) {
+                    ContentDialog.confirm(requireContext(), R.string.do_you_want_to_duplicate_this_profile,
+                            () -> duplicateSet(set));
+                    return;
+                }
                 if (currentProfile == null) {
                     showNoProfileToast();
                     return;
@@ -242,6 +271,14 @@ public class InputControlsFragment extends Fragment {
 
             @Override
             public void onRemoveProfile() {
+                LayoutSet set = selectedLayoutSet();
+                if (set != null) {
+                    ContentDialog.confirm(requireContext(), R.string.layout_set_delete, () -> {
+                        LayoutSets.INSTANCE.remove(requireContext(), set.getId());
+                        onProfileSelected(0);
+                    });
+                    return;
+                }
                 if (currentProfile == null) {
                     showNoProfileToast();
                     return;
@@ -264,7 +301,18 @@ public class InputControlsFragment extends Fragment {
 
             @Override
             public void onExportProfile() {
-                exportCurrentProfile();
+                LayoutSet set = selectedLayoutSet();
+                if (set == null) {
+                    exportProfile(currentProfile);
+                    return;
+                }
+                String[] labels = new String[set.getSlots().size()];
+                for (int i = 0; i < labels.length; i++) labels[i] = set.getSlots().get(i).getLabel();
+                new AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.layout_switch_title)
+                        .setItems(labels, (dialog, index) ->
+                                exportProfile(manager.getProfile(set.getSlots().get(index).getId())))
+                        .show();
             }
 
             @Override
@@ -286,6 +334,10 @@ public class InputControlsFragment extends Fragment {
                 if (set == null || source == null || set.getSlots().size() >= LayoutSet.LIMIT) return;
                 ContentDialog.confirm(requireContext(), R.string.do_you_want_to_duplicate_this_profile, () -> {
                     ControlsProfile duplicate = manager.duplicateProfile(source);
+                    if (duplicate == null) {
+                        AppUtils.showToast(requireContext(), R.string.layout_new_failed);
+                        return;
+                    }
                     ArrayList<LayoutSlot> slots = new ArrayList<>(set.getSlots());
                     String label = uniqueLayoutLabel(slots, duplicate.getName());
                     slots.add(new LayoutSlot(duplicate.id, label));
@@ -317,6 +369,46 @@ public class InputControlsFragment extends Fragment {
                 removeController(index);
             }
         };
+    }
+
+    private LayoutSet selectedLayoutSet() {
+        return LayoutSets.find(requireContext(), selectedProfileId, manager);
+    }
+
+    private boolean layoutNameTaken(String name, int exceptId) {
+        for (LayoutSet set : LayoutSets.all(requireContext())) {
+            if (set.getId() != exceptId && set.getName().equalsIgnoreCase(name)) return true;
+        }
+        for (ControlsProfile profile : manager.getProfiles()) {
+            if (profile.getName().equalsIgnoreCase(name)) return true;
+        }
+        return false;
+    }
+
+    private void duplicateSet(LayoutSet set) {
+        ArrayList<ControlsProfile> copies = new ArrayList<>();
+        ArrayList<LayoutSlot> slots = new ArrayList<>();
+        try {
+            for (LayoutSlot slot : set.getSlots()) {
+                ControlsProfile source = manager.getProfile(slot.getId());
+                ControlsProfile copy = source == null ? null : manager.duplicateProfile(source);
+                if (copy == null) throw new IllegalStateException("Profile copy failed");
+                copies.add(copy);
+                slots.add(new LayoutSlot(copy.id, slot.getLabel()));
+            }
+            int suffix = 1;
+            String name;
+            do {
+                name = set.getName() + " (" + suffix++ + ")";
+            } while (layoutNameTaken(name, 0));
+            int id = LayoutSets.INSTANCE.newId(requireContext());
+            LayoutSets.save(requireContext(), new LayoutSet(id, name, slots));
+            selectedProfileId = id;
+        } catch (RuntimeException error) {
+            for (ControlsProfile copy : copies) manager.removeProfile(copy);
+            AppUtils.showToast(requireContext(), R.string.layout_new_failed);
+        }
+        refreshCompose();
     }
 
     private static String uniqueLayoutLabel(ArrayList<LayoutSlot> slots, String requested) {
@@ -419,12 +511,12 @@ public class InputControlsFragment extends Fragment {
         );
     }
 
-    private void exportCurrentProfile() {
-        if (currentProfile == null) {
+    private void exportProfile(ControlsProfile profile) {
+        if (profile == null) {
             showNoProfileToast();
             return;
         }
-        File exportedFile = manager.exportProfile(currentProfile);
+        File exportedFile = manager.exportProfile(profile);
         if (exportedFile != null) {
             AppUtils.showToast(
                     requireContext(),

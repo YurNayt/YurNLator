@@ -180,7 +180,7 @@ public class InputControlsManager {
         catch (JSONException e) {}
 
         ControlsProfile profile = loadProfile(context, newFile);
-        profiles.add(profile);
+        if (profile != null) profiles.add(profile);
         return profile;
     }
 
