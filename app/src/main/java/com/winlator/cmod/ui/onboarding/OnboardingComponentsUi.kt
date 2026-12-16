@@ -44,6 +44,17 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.winlator.cmod.ui.settings.rememberCross86Importer
+import com.winlator.cmod.core.Cross86Import
+import com.winlator.cmod.core.FileUtils
+import com.winlator.cmod.container.ContainerManager
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.winlator.cmod.core.Cross86Runtime
+import com.winlator.cmod.contents.ContentFileImport
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -193,22 +204,64 @@ internal fun OnboardingComponentsScreen(
             }
         }
         // Vulkan wrappers are handled here (WrapperManager), not by the activity.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val (importingCross, importCross) = rememberCross86Importer {}
+        val removingCross = remember { mutableStateOf<String?>(null) }
+        val revisions = remember(ContentFileImport.revision.intValue) { Cross86Runtime.revisions(context) }
+        val inUse = produceState<Set<String>?>(null, revisions) {
+            if (revisions.any(Cross86Import::local)) value = withContext(Dispatchers.IO) {
+                val manager = ContainerManager(context)
+                (manager.containers.map { it.emulator } + manager.loadShortcuts().map { it.getExtra("emulator") })
+                    .mapNotNull { Cross86Runtime.revision(it) }.toSet()
+            }
+        }.value
+        removingCross.value?.let { id ->
+            AlertDialog(onDismissRequest = { removingCross.value = null },
+                title = { Text(uiStr(R.string.l_ds_remove_1_s, "Cross86 $id")) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (Cross86Import.local(id) && inUse != null && id !in inUse &&
+                            FileUtils.delete(Cross86Runtime.importRoot(context).resolve(id).toFile())) {
+                            LocalInstalls.forget(context, LocalInstalls.key("Cross86", id))
+                            ContentFileImport.revision.intValue++
+                        }
+                        removingCross.value = null
+                    }) { Text(uiStr(R.string.remove)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { removingCross.value = null }) { Text(uiStr(R.string.cancel)) }
+                })
+        }
+        val cross = remember(revisions, inUse) {
+            revisions.map { id ->
+                BrowserItem("Cross86:$id", "Cross86", id, null, installed = true,
+                    removable = Cross86Import.local(id), inUse = inUse == null || id in inUse,
+                    localKey = LocalInstalls.key("Cross86", id))
+            }
+        }
         val wrappers = rememberWrapperItems()
         val wrapperBusy = wrappers.busyIds.isNotEmpty()
         ComponentBrowser(
-            items = browserItems + wrappers.items,
+            items = browserItems + wrappers.items + cross,
             loading = all.isEmpty(),
             onClose = onBack,
             onInstall = { if (wrappers.owns(it)) wrappers.install(it) else cb.onInstall(it.id) },
-            onRemove = { if (wrappers.owns(it)) wrappers.remove(it) else cb.onRemove(it.id) },
+            onRemove = {
+                when {
+                    it.type == "Cross86" -> removingCross.value = it.name
+                    wrappers.owns(it) -> wrappers.remove(it)
+                    else -> cb.onRemove(it.id)
+                }
+            },
             onLocalPackage = { type ->
                 when {
+                    type.key == "Cross86" -> importCross()
                     type.isWrapper -> wrappers.importFile()
                     type.isGpuDriver -> cb.onBrowseDriver()
                     else -> cb.onBrowseLocal()
                 }
             },
-            busyIds = setOfNotNull(installing) + wrappers.busyIds,
+            busyIds = setOfNotNull(installing, if (importingCross) "cross-local" else null) + wrappers.busyIds,
             downloadKey = { if (wrappers.owns(it)) WrapperManager.downloadKey(WrapperItems.wrapperId(it)) else "cmp:" + it.id },
             busyLabel = if (wrapperBusy) uiStr(R.string.l_ob_downloading) else installingLabel,
             busyProgress = if (wrapperBusy) wrappers.progress else installingProgress,

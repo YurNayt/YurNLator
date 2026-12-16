@@ -2,7 +2,6 @@ package com.winlator.cmod.contents
 
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.util.Log
 import androidx.compose.runtime.mutableIntStateOf
 import com.winlator.cmod.core.DownloadTracker
@@ -221,15 +220,19 @@ object WrapperManager {
         }
     }
 
-    /** A .tzst picked from storage. Works offline. Returns the new id, or null if not a wrapper archive. */
+    /** Normalize local wrapper layouts to the same tar.zst used by bundled wrappers. */
     fun installFromFile(context: Context, uri: Uri): String? {
-        val name = displayName(context, uri) ?: "wrapper"
-        val base = name.removeSuffix(".tzst").removeSuffix(".tar.zst")
-        val id = "file-" + base.lowercase(Locale.ENGLISH).replace(Regex("[^a-z0-9._-]+"), "-").trim('-')
+        val base = LocalArchive.name(context, uri)
+        val id = "file-" + base.lowercase(Locale.ENGLISH)
         val tmp = File(context.cacheDir, "wrapper-import-${System.nanoTime()}.tzst")
+        val dir = File(context.cacheDir, tmp.name + ".dir")
         try {
-            context.contentResolver.openInputStream(uri)?.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                ?: return null
+            if (!dir.mkdir()) return null
+            LocalArchive.extract(context, uri, dir)
+            val usr = dir.walkTopDown().filter { it.isDirectory && it.name == "usr" &&
+                it.resolve("lib").isDirectory }.singleOrNull() ?: return null
+            if (usr.resolve("lib").walkTopDown().none { it.isFile && it.name.endsWith(".so") }) return null
+            TarCompressorUtils.compress(TarCompressorUtils.Type.ZSTD, usr, tmp, 3)
             if (!looksLikeZstd(tmp)) return null
             install(context, id, tmp, base, null, emptyList(), fromFile = true)
             LocalInstalls.mark(context, TYPE, id)
@@ -238,6 +241,7 @@ object WrapperManager {
             Log.w(TAG, "Import failed", e)
             return null
         } finally {
+            FileUtils.delete(dir)
             tmp.delete()
         }
     }
@@ -300,9 +304,4 @@ object WrapperManager {
         }
     }.getOrDefault(false)
 
-    private fun displayName(context: Context, uri: Uri): String? = runCatching {
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        }
-    }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/')
 }

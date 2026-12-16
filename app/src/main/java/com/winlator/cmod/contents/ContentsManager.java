@@ -195,17 +195,29 @@ public class ContentsManager {
                                  OnInstallFinishedCallback callback) {
         cleanTmpDir(context);
         File file = getTmpDir(context);
-        TarCompressorUtils.OnExtractProgressListener listener = progressCallback == null
-                ? null : progressCallback::onProgress;
-        boolean ret = TarCompressorUtils.extract(
-                TarCompressorUtils.Type.XZ, context, uri, file, null, listener);
-        if (!ret) {
-            ret = TarCompressorUtils.extract(
-                    TarCompressorUtils.Type.ZSTD, context, uri, file, null, listener);
-        }
-        if (!ret) {
-            callback.onFailed(InstallFailedReason.ERROR_BADTAR, null);
-            return;
+        if ("content".equals(uri.getScheme())) {
+            try {
+                if (progressCallback != null) progressCallback.onProgress(-1);
+                LocalPackages.component(context, uri, file);
+            } catch (Exception e) {
+                Log.w("ContentsManager", "Cannot unpack local component", e);
+                cleanTmpDir(context);
+                callback.onFailed(InstallFailedReason.ERROR_BADTAR, e);
+                return;
+            }
+        } else {
+            TarCompressorUtils.OnExtractProgressListener listener = progressCallback == null
+                    ? null : progressCallback::onProgress;
+            boolean ret = TarCompressorUtils.extract(
+                    TarCompressorUtils.Type.XZ, context, uri, file, null, listener);
+            if (!ret) {
+                ret = TarCompressorUtils.extract(
+                        TarCompressorUtils.Type.ZSTD, context, uri, file, null, listener);
+            }
+            if (!ret) {
+                callback.onFailed(InstallFailedReason.ERROR_BADTAR, null);
+                return;
+            }
         }
         File proFile = new File(file, PROFILE_NAME);
         if (!proFile.exists()) {
@@ -213,7 +225,8 @@ public class ContentsManager {
             return;
         }
         ContentProfile profile = readProfile(proFile);
-        if (profile == null) {
+        if (profile == null || profile.type == null || profile.verName.trim().isEmpty()
+                || profile.verName.contains("/") || profile.verName.contains("\\")) {
             callback.onFailed(InstallFailedReason.ERROR_BADPROFILE, null);
             return;
         }

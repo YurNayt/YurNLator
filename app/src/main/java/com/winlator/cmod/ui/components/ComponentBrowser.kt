@@ -120,6 +120,7 @@ val ALL_COMPONENT_TYPES = listOf(
     ComponentType("DXVK", "DXVK", Icons.Outlined.Layers, setOf("DXVK")),
     ComponentType("VKD3D", "VKD3D", Icons.Outlined.Layers, setOf("VKD3D")),
     ComponentType("FEXCore", "FEXCore", Icons.Outlined.Memory, setOf("FEXCore")),
+    ComponentType("Cross86", "Cross86", Icons.Outlined.Memory, setOf("Cross86")),
     ComponentType("Box64", "Box64", Icons.Outlined.Memory, setOf("Box64")),
     ComponentType("WOWBox64", "WOWBox64", Icons.Outlined.Memory, setOf("WOWBox64")),
 )
@@ -454,7 +455,7 @@ private fun TypePage(
                     onLongClick = custom?.let { { managing = it } }
                 )
             }
-            item(key = ADD_AUTHOR) {
+            if (type.key != "Cross86") item(key = ADD_AUTHOR) {
                 AuthorChip(label = "Add", icon = Icons.Outlined.Add, selected = false, onClick = { adding = true })
             }
         }

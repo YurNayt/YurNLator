@@ -521,15 +521,15 @@
     <string name="l_wrp_vulkan_wrapper">Vulkan wrapper</string>
     <string name="l_wrp_installed_wrappers_or_get_a_new">Installed wrappers, or get a new one</string>
     <string name="l_wrp_install_from_file">Install from file</string>
-    <string name="l_wrp_wrapper_tzst_from_your_storage_works">Wrapper .tzst from your storage, works offline</string>
+    <string name="l_wrp_wrapper_tzst_from_your_storage_works">Wrapper archive from storage</string>
     <string name="l_wrp_download_wrappers">Download wrappers</string>
     <string name="l_wrp_pick_an_author_then_a_wrapper">Pick an author, then a wrapper</string>
     <string name="l_rt_update_available_1_s">Update available (%1$s)</string>
     <string name="l_rt_1_s_newer_build_of_your">%1$s · Newer build of your current one</string>
-    <string name="l_rt_1_s_package_wcp_from_your">%1$s package (.wcp) from your phone, works offline</string>
+    <string name="l_rt_1_s_package_wcp_from_your">%1$s • ZIP, RAR, 7z, TAR, WCP</string>
     <string name="l_rt_installed_1_s">Installed: %1$s</string>
     <string name="l_rt_choose_a_version">Choose a version</string>
-    <string name="l_rt_not_a_driver_archive_zip_with">Not a driver archive (.zip with meta.json)</string>
+    <string name="l_rt_not_a_driver_archive_zip_with">Unable to identify a single driver</string>
     <string name="l_rt_gpu_driver">GPU driver</string>
     <string name="l_rt_installed_drivers_or_get_a_new">Installed drivers, or get a new one</string>
     <string name="l_rt_audio_driver_subtitle">Sound output for Windows applications</string>
@@ -539,7 +539,7 @@
     <string name="l_rt_dxvk_subtitle">Direct3D graphics through Vulkan</string>
     <string name="l_rt_vkd3d_subtitle">Direct3D 12 graphics through Vulkan</string>
     <string name="l_rt_emulator_versions_subtitle">Installed versions and available downloads</string>
-    <string name="l_rt_driver_zip_from_your_storage_works">Driver .zip from your storage, works offline</string>
+    <string name="l_rt_driver_zip_from_your_storage_works">Driver archive or ARM64 .so</string>
     <string name="l_rt_download_drivers">Download drivers</string>
     <string name="l_rt_pick_an_author_then_a_driver">Pick an author, then a driver</string>
     <string name="l_bench_confirm_api">Runs the 3 best bundles of each API 3 times each with phases 2.5× longer than usual, cooling down in between, and shows the average and the spread. Takes about %1$s min.</string>
@@ -802,8 +802,8 @@
     <string name="l_cb_1_s_turnip_adreno_drivers_hidden">%1$s Turnip / Adreno drivers hidden: on Mali use System or PanVK</string>
     <string name="l_cb_1_s_adreno_only_versions_hidden">%1$s Adreno-only versions hidden for your Mali GPU</string>
     <string name="l_cb_component_types">Component types</string>
-    <string name="l_cb_install_driver_from_file_zip">Install driver from file (.zip)</string>
-    <string name="l_cb_install_wrapper_from_file_tzst">Install wrapper from file (.tzst)</string>
+    <string name="l_cb_install_driver_from_file_zip">Install driver from file</string>
+    <string name="l_cb_install_wrapper_from_file_tzst">Install wrapper from file</string>
     <string name="l_cb_loading_the_list">Loading the list…</string>
     <string name="l_cb_nothing_here_yet">Nothing here yet.</string>
     <string name="l_cb_from_your_files">From your files</string>
@@ -826,7 +826,7 @@
     <string name="l_wc_installed_straight_into_this_container_without">Installed straight into this container, without opening it. Components marked \"needs its own setup\" can\'t be installed here yet.</string>
     <string name="l_wc_needs_its_own_setup_not_yet">Needs its own setup: not yet</string>
     <string name="l_wrp_comes_with_the_app">Comes with the app</string>
-    <string name="l_wrp_not_a_wrapper_archive_tzst">Not a wrapper archive (.tzst)</string>
+    <string name="l_wrp_not_a_wrapper_archive_tzst">Unable to identify a wrapper in the archive</string>
     <string name="l_dl_paused">Paused · </string>
     <string name="l_dl_downloading_1_s_mb">Downloading · %1$s MB</string>
     <string name="l_dl_installing">Installing…</string>
@@ -1503,7 +1503,7 @@
     <string name="settings_group_advanced_hint">GPU drivers, Android integration, ImageFS</string>
     <string name="settings_interface_fullscreen">Fullscreen mode</string>
     <string name="cross86_import">Import Cross86</string>
-    <string name="cross86_import_hint">Select a TAR.GZ or ZIP archive, or both DLLs and cross86-cache-service.exe from the same Cross86 build. Only use trusted files.</string>
+    <string name="cross86_import_hint">Archive or both DLLs and cross86-cache-service.exe from one trusted build</string>
     <string name="cross86_import_done">Selected Cross86 %1$s</string>
     <string name="cross86_import_failed">Could not import Cross86. Check the archive or select both DLLs and the EXE from one ARM64 build.</string>
 </resources>

@@ -58,7 +58,7 @@ object ContentFileImport {
     private fun failureText(reason: ContentsManager.InstallFailedReason) = when (reason) {
         ContentsManager.InstallFailedReason.ERROR_NOSPACE -> "Not enough free space"
         ContentsManager.InstallFailedReason.ERROR_BADTAR, ContentsManager.InstallFailedReason.ERROR_NOPROFILE ->
-            "Not a component package (.wcp)"
+            "Unknown, incomplete or mixed component archive"
         else -> "Installation failed: $reason"
     }
 }

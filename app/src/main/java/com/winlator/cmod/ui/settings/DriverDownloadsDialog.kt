@@ -100,7 +100,7 @@ internal fun DriverDownloadsDialog(
                 onInstall = { item -> options.firstOrNull { (it.remoteUrl ?: it.id) == item.id }?.let(onInstall) },
                 onRemove = { removing = it },
                 onLocalPackage = {
-                    fileLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                    fileLauncher.launch(arrayOf("*/*"))
                 },
                 busyIds = busyIds,
                 busyLabel = uiStr(R.string.l_ob_downloading),

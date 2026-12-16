@@ -28,8 +28,6 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -201,46 +199,14 @@ public class AdrenotoolsManager {
         return hasExtracted;
     }
     
-    /**
-     * Installs an adrenotools driver archive (.zip with meta.json) from any Uri:
-     * a local file, a content:// pick from the file manager, or a downloaded file.
-     * Works offline. Returns the installed driver id, or "" when the archive is not a driver.
-     *
-     * YurNLator changes vs. upstream: the temp folder is fully cleaned first (a failed
-     * install no longer leaks files into the next one), archives with the driver inside
-     * a subfolder are accepted, entries can't escape the temp folder (zip-slip), and
-     * installing a driver that is already present returns its id instead of failing.
-     */
+    /** Returns the installed id, or an empty string for invalid or ambiguous packages. */
     public String installDriver(Uri driverUri) {
         File tmpDir = new File(adrenotoolsContentDir, "tmp");
         if (tmpDir.exists()) FileUtils.delete(tmpDir);
         tmpDir.mkdirs();
         String name = "";
-
-        try (InputStream is = mContext.getContentResolver().openInputStream(driverUri)) {
-            if (is == null) throw new IOException("Cannot open " + driverUri);
-            String tmpRoot = tmpDir.getCanonicalPath() + File.separator;
-            try (ZipInputStream zis = new ZipInputStream(is)) {
-                ZipEntry entry;
-                while ((entry = zis.getNextEntry()) != null) {
-                    File dstFile = new File(tmpDir, entry.getName());
-                    if (!dstFile.getCanonicalPath().startsWith(tmpRoot)) continue; // zip-slip
-                    if (entry.isDirectory()) {
-                        dstFile.mkdirs();
-                        continue;
-                    }
-                    File parent = dstFile.getParentFile();
-                    if (parent != null) parent.mkdirs();
-                    Files.copy(zis, dstFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                }
-            }
-
-            File driverRoot = findDriverRoot(tmpDir);
-            if (driverRoot == null) {
-                Log.d("AdrenotoolsManager", "Failed to install driver: no meta.json in the archive");
-                return "";
-            }
-
+        try {
+            File driverRoot = LocalPackages.driver(mContext, driverUri, tmpDir);
             String driverName = readMetaName(driverRoot);
             if (driverName.isEmpty() || driverName.contains("/") || driverName.equals("tmp")) {
                 Log.d("AdrenotoolsManager", "Failed to install driver: missing or invalid name in meta.json");
@@ -255,7 +221,7 @@ public class AdrenotoolsManager {
                 name = driverName;
             }
         }
-        catch (IOException e) {
+        catch (Exception e) {
             Log.d("AdrenotoolsManager", "Failed to install driver: " + e.getMessage());
         }
         finally {
@@ -263,21 +229,6 @@ public class AdrenotoolsManager {
         }
 
         return name;
-    }
-
-    /** The folder holding meta.json: the archive root, or a single top-level subfolder. */
-    private static File findDriverRoot(File dir) {
-        if (new File(dir, "meta.json").isFile()) return dir;
-        File[] children = dir.listFiles();
-        if (children == null) return null;
-        File found = null;
-        for (File child : children) {
-            if (child.isDirectory() && new File(child, "meta.json").isFile()) {
-                if (found != null) return null; // ambiguous: several drivers in one archive
-                found = child;
-            }
-        }
-        return found;
     }
 
     private static String readMetaName(File driverRoot) {

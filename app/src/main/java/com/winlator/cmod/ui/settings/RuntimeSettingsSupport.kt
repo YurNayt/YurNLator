@@ -894,6 +894,7 @@ internal fun rememberRuntimeFileImporter(
     var importing by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    if (prefix == Cross86Runtime.EMULATOR) return rememberCross86Importer(onSelected)
     val onImported by rememberUpdatedState(onSelected)
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -957,7 +958,8 @@ internal fun SettingInstallChoice(
             onDismiss = { expanded = false },
             actions = listOf(
                 PickerAction(Icons.Outlined.FileOpen, uiStr(R.string.l_wrp_install_from_file),
-                    uiStr(R.string.l_rt_1_s_package_wcp_from_your, prefix), busy = importing, onClick = importFile)
+                    if (prefix == Cross86Runtime.EMULATOR) uiStr(R.string.cross86_import_hint)
+                    else uiStr(R.string.l_rt_1_s_package_wcp_from_your, prefix), busy = importing, onClick = importFile)
             )
         )
     }
@@ -1040,7 +1042,7 @@ internal fun SettingDriverChoice(
     val context = LocalContext.current
     val importScope = rememberCoroutineScope()
     val selectedOption = options.firstOrNull { it.id.equals(selected, ignoreCase = true) }
-    // Offline install: pick a driver .zip from storage (Turnip / adrenotools format).
+    // Offline install: pick a driver archive from storage (Turnip / adrenotools format).
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         importing = true
@@ -1093,7 +1095,7 @@ internal fun SettingDriverChoice(
             actions = listOf(
                 PickerAction(Icons.Outlined.FileOpen, uiStr(R.string.l_wrp_install_from_file), uiStr(R.string.l_rt_driver_zip_from_your_storage_works), busy = importing) {
                     expanded = false
-                    importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                    importLauncher.launch(arrayOf("*/*"))
                 },
                 PickerAction(Icons.Outlined.CloudDownload, uiStr(R.string.l_rt_download_drivers), uiStr(R.string.l_rt_pick_an_author_then_a_driver)) {
                     expanded = false

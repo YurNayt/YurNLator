@@ -521,15 +521,15 @@
     <string name="l_wrp_vulkan_wrapper">Vulkan-обёртка</string>
     <string name="l_wrp_installed_wrappers_or_get_a_new">Установленные обёртки или скачать новую</string>
     <string name="l_wrp_install_from_file">Установить из файла</string>
-    <string name="l_wrp_wrapper_tzst_from_your_storage_works">Обёртка .tzst из памяти телефона, без интернета</string>
+    <string name="l_wrp_wrapper_tzst_from_your_storage_works">Архив обёртки из памяти телефона</string>
     <string name="l_wrp_download_wrappers">Скачать обёртки</string>
     <string name="l_wrp_pick_an_author_then_a_wrapper">Выберите автора, затем обёртку</string>
     <string name="l_rt_update_available_1_s">Доступно обновление (%1$s)</string>
     <string name="l_rt_1_s_newer_build_of_your">%1$s · более новая сборка текущей</string>
-    <string name="l_rt_1_s_package_wcp_from_your">Пакет %1$s (.wcp) из памяти телефона, без интернета</string>
+    <string name="l_rt_1_s_package_wcp_from_your">%1$s • ZIP, RAR, 7z, TAR, WCP</string>
     <string name="l_rt_installed_1_s">Установлено: %1$s</string>
     <string name="l_rt_choose_a_version">Выберите версию</string>
-    <string name="l_rt_not_a_driver_archive_zip_with">Это не архив драйвера (.zip с meta.json)</string>
+    <string name="l_rt_not_a_driver_archive_zip_with">Не удалось однозначно определить драйвер</string>
     <string name="l_rt_gpu_driver">Драйвер GPU</string>
     <string name="l_rt_installed_drivers_or_get_a_new">Установленные драйверы или скачать новый</string>
     <string name="l_rt_audio_driver_subtitle">Вывод звука в приложениях Windows</string>
@@ -539,7 +539,7 @@
     <string name="l_rt_dxvk_subtitle">Графика Direct3D через Vulkan</string>
     <string name="l_rt_vkd3d_subtitle">Графика Direct3D 12 через Vulkan</string>
     <string name="l_rt_emulator_versions_subtitle">Установленные и доступные для загрузки версии</string>
-    <string name="l_rt_driver_zip_from_your_storage_works">Драйвер .zip из памяти телефона, без интернета</string>
+    <string name="l_rt_driver_zip_from_your_storage_works">Архив драйвера или файл ARM64 .so</string>
     <string name="l_rt_download_drivers">Скачать драйверы</string>
     <string name="l_rt_pick_an_author_then_a_driver">Выберите автора, затем драйвер</string>
     <string name="l_bench_confirm_api">Прогоняет 3 лучшие связки каждого API по 3 раза с фазами в 2,5 раза длиннее обычного, с остыванием между прогонами, и показывает среднее и разброс. Займёт около %1$s мин.</string>
@@ -802,8 +802,8 @@
     <string name="l_cb_1_s_turnip_adreno_drivers_hidden">Скрыто драйверов Turnip / Adreno: %1$s — на Mali используйте System или PanVK</string>
     <string name="l_cb_1_s_adreno_only_versions_hidden">Скрыто версий только для Adreno: %1$s (у вас Mali)</string>
     <string name="l_cb_component_types">Типы компонентов</string>
-    <string name="l_cb_install_driver_from_file_zip">Установить драйвер из файла (.zip)</string>
-    <string name="l_cb_install_wrapper_from_file_tzst">Установить обёртку из файла (.tzst)</string>
+    <string name="l_cb_install_driver_from_file_zip">Установить драйвер из файла</string>
+    <string name="l_cb_install_wrapper_from_file_tzst">Установить обёртку из файла</string>
     <string name="l_cb_loading_the_list">Загрузка списка…</string>
     <string name="l_cb_nothing_here_yet">Здесь пока пусто.</string>
     <string name="l_cb_from_your_files">Из ваших файлов</string>
@@ -826,7 +826,7 @@
     <string name="l_wc_installed_straight_into_this_container_without">Устанавливаются прямо в этот контейнер, не открывая его. Компоненты с пометкой «нужен свой установщик» здесь пока не устанавливаются.</string>
     <string name="l_wc_needs_its_own_setup_not_yet">Нужен свой установщик: пока нет</string>
     <string name="l_wrp_comes_with_the_app">Встроена в приложение</string>
-    <string name="l_wrp_not_a_wrapper_archive_tzst">Это не архив обёртки (.tzst)</string>
+    <string name="l_wrp_not_a_wrapper_archive_tzst">Не удалось распознать обёртку в архиве</string>
     <string name="l_dl_paused">Пауза · </string>
     <string name="l_dl_downloading_1_s_mb">Скачивание · %1$s МБ</string>
     <string name="l_dl_installing">Установка…</string>
@@ -1503,7 +1503,7 @@
     <string name="settings_group_advanced_hint">Драйверы GPU, интеграция Android, ImageFS</string>
     <string name="settings_interface_fullscreen">Полноэкранный режим</string>
     <string name="cross86_import">Импортировать Cross86</string>
-    <string name="cross86_import_hint">Выберите архив TAR.GZ или ZIP либо сразу три файла Cross86 из одной версии — две DLL и cross86-cache-service.exe. Используйте только доверенные файлы.</string>
+    <string name="cross86_import_hint">Архив или две DLL и cross86-cache-service.exe из одной проверенной сборки</string>
     <string name="cross86_import_done">Выбрана версия Cross86 %1$s</string>
     <string name="cross86_import_failed">Не удалось импортировать Cross86. Проверьте архив или выберите обе DLL и EXE одной версии для ARM64.</string>
 </resources>

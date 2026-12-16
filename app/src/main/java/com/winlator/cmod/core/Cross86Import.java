@@ -43,6 +43,10 @@ public final class Cross86Import {
         this.staging = staging;
     }
 
+    public static boolean isComponent(String name) {
+        return NAMES.contains(name.toLowerCase(Locale.ROOT));
+    }
+
     public static boolean local(String id) {
         return id != null && id.matches("local-[0-9a-f]{16}");
     }

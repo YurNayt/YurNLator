@@ -8,9 +8,21 @@ import com.winlator.cmod.box64.Box64PresetManager
 object Cross86Presets {
     const val PREFIX = "cross86"
     const val DEFAULT = "default"
-    val builtins = linkedMapOf(DEFAULT to "Default", "performance" to "Performance", "compat" to "Compat", "strict" to "Strict")
+    val builtins = linkedMapOf(DEFAULT to "Default", "performance" to "Performance",
+        "gamehub" to "GameHub Performance", "compat" to "Compat", "strict" to "Strict")
 
     fun values(context: Context, id: String): EnvVars {
+        // GameHub's game defaults. Cross86 only accepts its own preset IDs.
+        if (id == "gamehub") return EnvVars().apply {
+            put("CROSS86_PRESET", "performance")
+            put("CROSS86_TSO_MODE", "Relaxed")
+            put("CROSS86_VECTOR_TSO_MODE", "Relaxed")
+            put("CROSS86_X87_PRECISION", "Double")
+            put("CROSS86_X87_EXCEPTIONS", "Ignore")
+            put("CROSS86_PRECISE_FAULTS", "0")
+            put("CROSS86_REPRODUCE_IMUL_PARITY", "0")
+            put("CROSS86_SCALE_SMALL_TSC", "1")
+        }
         val vars = if (id.startsWith(Box64Preset.CUSTOM))
             Box64PresetManager.getEnvVars(PREFIX, context, id) else EnvVars()
         if (vars.get("CROSS86_PRESET") !in builtins)

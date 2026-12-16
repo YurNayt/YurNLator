@@ -125,7 +125,7 @@ fun rememberWrapperItems(onInstalled: (String) -> Unit = {}): WrapperItems {
         },
         remove = { item -> WrapperManager.remove(context, WrapperItems.wrapperId(item)) },
         importFile = {
-            importLauncher.launch(arrayOf("application/zstd", "application/x-zstd", "application/octet-stream"))
+            importLauncher.launch(arrayOf("*/*"))
         }
     )
 }

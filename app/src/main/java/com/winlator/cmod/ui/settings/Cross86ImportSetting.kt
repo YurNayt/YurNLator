@@ -4,14 +4,11 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.FileUpload
-import androidx.compose.material3.*
+import com.winlator.cmod.contents.LocalPackages
+import com.winlator.cmod.contents.ContentFileImport
+import com.winlator.cmod.core.LocalInstalls
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.core.Cross86Import
 import com.winlator.cmod.core.Cross86Runtime
@@ -25,8 +22,15 @@ import java.io.IOException
 @Composable
 internal fun Cross86VersionSetting(revision: String, onSelect: (String) -> Unit) {
     val context = LocalContext.current
+    val versions = remember(ContentFileImport.revision.intValue) { Cross86Runtime.revisions(context) }
+    SettingInstallChoice(uiStr(R.string.l_cross86_version), revision,
+        VersionCatalog(versions, versions.toSet()), emptySet(), Cross86Runtime.EMULATOR, {}, onSelect)
+}
+
+@Composable
+internal fun rememberCross86Importer(onSelect: (String) -> Unit): Pair<Boolean, () -> Unit> {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var versions by remember { mutableStateOf(Cross86Runtime.revisions(context)) }
     var busy by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty() || busy) return@rememberLauncherForActivityResult
@@ -35,8 +39,9 @@ internal fun Cross86VersionSetting(revision: String, onSelect: (String) -> Unit)
             try {
                 val id = withContext(Dispatchers.IO) {
                     val resolver = context.contentResolver
+                    if (uris.size == 1) return@withContext LocalPackages.cross86(context, uris.single())
                     val names = uris.map { uri ->
-                        if (uris.size == 1) "" else resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME),
+                        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME),
                             null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
                             ?: throw IOException("Missing file name")
                     }
@@ -45,7 +50,8 @@ internal fun Cross86VersionSetting(revision: String, onSelect: (String) -> Unit)
                     }
                     Cross86Import.install(Cross86Runtime.importRoot(context), names, sources)
                 }
-                versions = Cross86Runtime.revisions(context)
+                LocalInstalls.mark(context, Cross86Runtime.EMULATOR, id)
+                ContentFileImport.revision.intValue++
                 onSelect(id)
                 Toast.makeText(context, uiStr(R.string.cross86_import_done, id), Toast.LENGTH_SHORT).show()
             } catch (e: CancellationException) {
@@ -58,15 +64,5 @@ internal fun Cross86VersionSetting(revision: String, onSelect: (String) -> Unit)
             }
         }
     }
-    SettingChoice(uiStr(R.string.l_cross86_version), revision, versions) { onSelect(it) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
-        TextButton(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }) {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Icon(Icons.Outlined.FileUpload, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(uiStr(R.string.cross86_import))
-        }
-        Text(uiStr(R.string.cross86_import_hint), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    return busy to { if (!busy) picker.launch(arrayOf("*/*")) }
 }
