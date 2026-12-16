@@ -99,6 +99,7 @@
 
         <activity
             android:name="com.winlator.cmod.XServerDisplayActivity"
+            android:hardwareAccelerated="false"
             android:theme="@style/AppThemeFullscreen"
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"

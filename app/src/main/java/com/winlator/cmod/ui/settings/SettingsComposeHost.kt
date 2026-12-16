@@ -119,6 +119,7 @@ data class SettingsModel(
     val useXr: Boolean,
     val xrSupported: Boolean,
     val highRefreshRate: Boolean,
+    val softwareSessionUi: Boolean,
     val fileProvider: Boolean,
     val openInBrowser: Boolean,
     val shareClipboard: Boolean,
@@ -310,6 +311,13 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     item("refresh-rate") {
                         GroupCard {
                             ToggleRow(stringResource(R.string.high_refresh_rate), model.highRefreshRate) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
+                            GroupDivider()
+                            ToggleRow(uiStr(R.string.l_software_session_ui), model.softwareSessionUi) {
+                                callbacks.onBooleanChanged("software_session_ui", it)
+                            }
+                            Text(uiStr(R.string.l_software_session_ui_hint),
+                                modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 12.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     item("hud-title") { SectionTitle(uiStr(R.string.l_set_performance_hud)) }

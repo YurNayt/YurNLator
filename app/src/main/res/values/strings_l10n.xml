@@ -1515,4 +1515,6 @@
     <string name="cross86_import_hint">Archive or both DLLs and cross86-cache-service.exe from one trusted build</string>
     <string name="cross86_import_done">Selected Cross86 %1$s</string>
     <string name="cross86_import_failed">Could not import Cross86. Check the archive or select both DLLs and the EXE from one ARM64 build.</string>
+    <string name="l_software_session_ui">Software rendering for in-game controls and overlays</string>
+    <string name="l_software_session_ui_hint">Try this if the screen freezes during play. Applies on the next launch and keeps the game renderer unchanged. May increase CPU load.</string>
 </resources>

@@ -230,6 +230,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
             return;
         }
         // YurNLator base, part 9: the start of the game screen in named stages.
+        preferences = PreferenceManager.getDefaultSharedPreferences(this);
+        // Android only lets a window opt IN to HWUI. The manifest opts this activity
+        // out so we can bypass RenderThread fence stalls without changing the game's SurfaceView.
+        if (!preferences.getBoolean("software_session_ui", false)) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
+        }
         setupWindow();
         setupScreenHelpers();
         setupDrawer();
@@ -389,10 +395,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         setContentView(R.layout.xserver_display_activity);
     }
 
-    /** Stage 2: loading screen, preferences, playtime, on-screen controls, installed contents. */
+    /** Stage 2: loading screen, playtime, on-screen controls, installed contents. */
     private void setupScreenHelpers() {
         preloaderDialog = new PreloaderDialog(this);
-        preferences = PreferenceManager.getDefaultSharedPreferences(this);
 
         cursorLock = preferences.getBoolean("cursor_lock", true);
 
