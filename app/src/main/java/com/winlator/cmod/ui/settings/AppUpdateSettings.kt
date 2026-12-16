@@ -4,11 +4,7 @@ import com.winlator.cmod.ui.components.MotionSheet
 import com.winlator.cmod.ui.components.SequentialScrollColumn
 import com.winlator.cmod.ui.components.sequentialScrollChild
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,12 +17,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -59,37 +53,28 @@ import java.util.Locale
  * installs the same variant as the installed app (standard, AnTuTu…), so it updates in place.
  */
 @Composable
-fun AppUpdatePreferenceCard() {
+fun AppUpdatePreferenceCard(version: String) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    val version = remember { AppUpdater.installedVersion(context) }
-    Surface(
-        onClick = { open = true },
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(38.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center
-            ) { Icon(Icons.Outlined.SystemUpdate, null, modifier = Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurface) }
-            Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(uiStr(R.string.l_upd_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                when (AppUpdater.state.collectAsState().value.transfer) {
-                    is Transfer.Downloading -> DownloadProgress(AppUpdater.DOWNLOAD_KEY)
-                    is Transfer.Ready -> Text(uiStr(R.string.l_upd_ready), style = MaterialTheme.typography.bodySmall)
-                    is Transfer.Failed -> Text(uiStr(R.string.l_upd_download_failed), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error)
-                    null -> Text(uiStr(R.string.l_upd_installed, version, AppUpdater.flavor), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface)
-        }
+    val state by AppUpdater.state.collectAsState()
+    val dev = remember(context, state.channelRevision) { AppUpdater.devChannel(context) }
+    val transfer = state.transfer
+    val subtitle = when (transfer) {
+        is Transfer.Downloading -> null
+        is Transfer.Ready -> uiStr(R.string.l_upd_ready)
+        is Transfer.Failed -> uiStr(R.string.l_upd_download_failed)
+        null -> uiStr(if (dev) R.string.l_upd_dev else R.string.l_upd_stable)
     }
+    SettingsHomeCard(
+        icon = Icons.Outlined.SystemUpdate,
+        title = uiStr(R.string.l_upd_title),
+        subtitle = subtitle,
+        badge = if (transfer == null) version.substringAfterLast('-') else null,
+        error = transfer is Transfer.Failed,
+        progress = if (transfer is Transfer.Downloading) {
+            { DownloadProgress(AppUpdater.DOWNLOAD_KEY) }
+        } else null
+    ) { open = true }
     if (open) AppUpdateSheet { open = false }
 }
 

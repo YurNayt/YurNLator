@@ -88,6 +88,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.winlator.cmod.core.AppUpdater
+import com.winlator.cmod.core.GpuProfileManager
+import com.winlator.cmod.midi.MidiManager
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.LandscapeMainNavigation
@@ -195,6 +198,7 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
     val homeScroll = rememberLazyListState()
     BackHandler(enabled = page != null) { state.page = null }
     val context = LocalContext.current
+    val version = remember(context) { AppUpdater.installedVersion(context) }
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = context as? MainActivity
@@ -232,20 +236,35 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
         ) {
             when (page) {
                 null -> {
+                    item("build") { SettingsBuildLine(version, AppUpdater.flavor) }
                     item("input-controls") {
-                        NavigationRow(Icons.Outlined.SportsEsports, uiStr(R.string.l_set_input_controls),
+                        SettingsHomeCard(Icons.Outlined.SportsEsports, uiStr(R.string.l_set_input_controls),
                             uiStr(R.string.l_set_on_screen_controls_and_controller_profiles)) {
                             activity?.navigateToMainDestination(R.id.main_menu_input_controls)
                         }
                     }
                     SettingsPage.values().forEach { section ->
                         item(section.name) {
-                            NavigationRow(section.icon, uiStr(section.title), uiStr(section.hint)) { state.page = section }
+                            val badge = when (section) {
+                                SettingsPage.Graphics -> GpuProfileManager.current(context).title
+                                SettingsPage.Emulation -> listOfNotNull(
+                                    "Box64".takeIf { model.box64Presets.any { it.id == model.selectedBox64Preset } },
+                                    "FEX".takeIf { model.fexPresets.any { it.id == model.selectedFexPreset } }
+                                ).joinToString(" · ")
+                                SettingsPage.Audio -> "SF2".takeIf {
+                                    model.soundFonts.any { it.id != MidiManager.DEFAULT_SF2_FILE && it.id.endsWith(".sf2", true) }
+                                }
+                                SettingsPage.Diagnostics -> "LOG".takeIf { model.wineDebug || model.box64Logs || model.systemLogs }
+                                else -> null
+                            }
+                            SettingsHomeCard(section.icon, uiStr(section.title), uiStr(section.hint), badge) {
+                                state.page = section
+                            }
                         }
                     }
-                    item("update") { AppUpdatePreferenceCard() }
+                    item("update") { AppUpdatePreferenceCard(version) }
                     item("about") {
-                        NavigationRow(Icons.Outlined.Info, uiStr(R.string.l_set_about_2), null) {
+                        SettingsHomeCard(Icons.Outlined.Info, uiStr(R.string.l_set_about_2), null) {
                             activity?.showAboutDialog()
                         }
                     }
