@@ -223,24 +223,33 @@ object WrapperManager {
     /** Normalize local wrapper layouts to the same tar.zst used by bundled wrappers. */
     fun installFromFile(context: Context, uri: Uri): String? {
         val base = LocalArchive.name(context, uri)
-        val id = "file-" + base.lowercase(Locale.ENGLISH)
+        val fileId = "file-" + base.lowercase(Locale.ENGLISH)
         val tmp = File(context.cacheDir, "wrapper-import-${System.nanoTime()}.tzst")
         val dir = File(context.cacheDir, tmp.name + ".dir")
+        val normalized = File(context.cacheDir, tmp.name + ".normalized")
         try {
             if (!dir.mkdir()) return null
             LocalArchive.extract(context, uri, dir)
-            val usr = dir.walkTopDown().filter { it.isDirectory && it.name == "usr" &&
-                it.resolve("lib").isDirectory }.singleOrNull() ?: return null
-            if (usr.resolve("lib").walkTopDown().none { it.isFile && it.name.endsWith(".so") }) return null
+            val output = normalized.resolve("usr")
+            val gameScope = GameScopeWrapper.normalize(dir, output)
+            val usr = if (gameScope != null) output else {
+                val tree = dir.walkTopDown().filter { it.isDirectory && it.name == "usr" &&
+                    it.resolve("lib").isDirectory }.singleOrNull() ?: return null
+                if (tree.resolve("lib").walkTopDown().none { it.isFile && it.name.endsWith(".so") }) return null
+                tree
+            }
             TarCompressorUtils.compress(TarCompressorUtils.Type.ZSTD, usr, tmp, 3)
             if (!looksLikeZstd(tmp)) return null
-            install(context, id, tmp, base, null, emptyList(), fromFile = true)
+            val id = gameScope ?: fileId
+            val title = if (gameScope != null) "GameScopeV2 (X11) · ${id.takeLast(6)}" else base
+            install(context, id, tmp, title, gameScope?.let { "GameHub" }, emptyList(), fromFile = true)
             LocalInstalls.mark(context, TYPE, id)
             return id
         } catch (e: Exception) {
             Log.w(TAG, "Import failed", e)
             return null
         } finally {
+            FileUtils.delete(normalized)
             FileUtils.delete(dir)
             tmp.delete()
         }
@@ -278,7 +287,11 @@ object WrapperManager {
         }
         val marker = File(rootDir, MARKER)
         val current = if (builtinJustExtracted) BUILTIN_ID else runCatching { marker.readText().trim() }.getOrDefault(BUILTIN_ID)
-        if (current == id) {
+        val repair = id.startsWith(GameScopeWrapper.PREFIX) &&
+            (!rootDir.resolve("usr/lib/" + GameScopeWrapper.LIBRARY).isFile ||
+             !rootDir.resolve("usr/lib/" + GameScopeWrapper.COMPAT).isFile ||
+             !rootDir.resolve("usr/" + GameScopeWrapper.ICD).isFile)
+        if (current == id && !repair) {
             if (builtinJustExtracted) FileUtils.writeString(marker, id)
             return
         }
@@ -295,6 +308,23 @@ object WrapperManager {
             TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, archive(context, id), rootDir, skipMacMetadata)
         }
         if (ok) FileUtils.writeString(marker, id) else Log.w(TAG, "Extracting wrapper $id failed")
+    }
+
+    /** Only the active X11 ICD consumes this path. System uses GameScope's default selection. */
+    @JvmStatic
+    fun configureGameScope(rootDir: File, selectedId: String?, env: com.winlator.cmod.core.EnvVars) {
+        if (selectedId == null || !selectedId.startsWith(GameScopeWrapper.PREFIX)) return
+        if (runCatching { File(rootDir, MARKER).readText().trim() }.getOrNull() != selectedId) return
+        val icd = rootDir.resolve("usr/" + GameScopeWrapper.ICD)
+        if (!icd.isFile) return
+        env.put("VK_ICD_FILENAMES", icd.absolutePath)
+        val dir = env.get("ADRENOTOOLS_DRIVER_PATH")
+        val name = env.get("ADRENOTOOLS_DRIVER_NAME")
+        if (dir.isNotEmpty() && name.isNotEmpty()) {
+            val driver = File(dir, name)
+            if (driver.isFile) env.put("GAMESCOPE_DRIVER_PATH", driver.absolutePath)
+            else Log.w(TAG, "Missing GameScope driver: $driver")
+        }
     }
 
     private fun looksLikeZstd(file: File): Boolean = runCatching {

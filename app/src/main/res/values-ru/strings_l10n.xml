@@ -521,7 +521,7 @@
     <string name="l_wrp_vulkan_wrapper">Vulkan-обёртка</string>
     <string name="l_wrp_installed_wrappers_or_get_a_new">Установленные обёртки или скачать новую</string>
     <string name="l_wrp_install_from_file">Установить из файла</string>
-    <string name="l_wrp_wrapper_tzst_from_your_storage_works">Архив обёртки из памяти телефона</string>
+    <string name="l_wrp_wrapper_tzst_from_your_storage_works">Архив обёртки или GameScopeV2 из GameHub (.tar)</string>
     <string name="l_wrp_download_wrappers">Скачать обёртки</string>
     <string name="l_wrp_pick_an_author_then_a_wrapper">Выберите автора, затем обёртку</string>
     <string name="l_rt_update_available_1_s">Доступно обновление (%1$s)</string>

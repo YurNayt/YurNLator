@@ -8,6 +8,7 @@ import com.winlator.cmod.container.Container;
 import com.winlator.cmod.contentdialog.DXVKConfigDialog;
 import com.winlator.cmod.contentdialog.WineD3DConfigDialog;
 import com.winlator.cmod.contents.AdrenotoolsManager;
+import com.winlator.cmod.contents.WrapperManager;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.KeyValueSet;
 import com.winlator.cmod.xenvironment.ImageFs;
@@ -57,6 +58,7 @@ public final class GraphicsSetup {
 
         if (!"System".equals(driverId)) new AdrenotoolsManager(activity).setDriverById(envVars, imageFs, driverId);
         if (waylandMode) Log.i(TAG, "wayland: " + WaylandSupport.applyGameDriver(activity, envVars, driverId, winePath));
+        else WrapperManager.configureGameScope(rootDir, graphicsDriverConfig.get("wrapper"), envVars);
 
         WrapperEnv.Result wenv = WrapperEnv.apply(activity, graphicsDriverConfig, dxwrapperConfig, envVars, driverId, rgbaSurface, vulkanRenderer);
         if (wenv.bcnLayer) GraphicsDriverFiles.installBcnLayer(activity, rootDir, wenv.bcnBuild);

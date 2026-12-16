@@ -521,7 +521,7 @@
     <string name="l_wrp_vulkan_wrapper">Vulkan wrapper</string>
     <string name="l_wrp_installed_wrappers_or_get_a_new">Installed wrappers, or get a new one</string>
     <string name="l_wrp_install_from_file">Install from file</string>
-    <string name="l_wrp_wrapper_tzst_from_your_storage_works">Wrapper archive from storage</string>
+    <string name="l_wrp_wrapper_tzst_from_your_storage_works">Wrapper archive or GameHub GameScopeV2 (.tar)</string>
     <string name="l_wrp_download_wrappers">Download wrappers</string>
     <string name="l_wrp_pick_an_author_then_a_wrapper">Pick an author, then a wrapper</string>
     <string name="l_rt_update_available_1_s">Update available (%1$s)</string>
