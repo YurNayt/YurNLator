@@ -420,6 +420,7 @@ data class Conflict(
 
 object Bench {
     private const val TAG = "BundleFinder"
+    private const val EXTRA_CUBE_COMBO = "yurn_cube_combo"
     const val EXTRA_BENCH = "yurn_bench"
     const val EXTRA_STACK_LABEL = "yurn_bench_stack"
     const val EXTRA_GAME_WARMUP = "yurn_bench_warmup"
@@ -518,22 +519,49 @@ object Bench {
             .onFailure { Log.e(TAG, "Could not save GPU conflict", it) }
     }
 
-    /** Stop before the activity returns so a watchdog outcome cannot restart the queue. */
-    fun stopForGpuDeviceError(context: Context, container: Container?, detail: String): Boolean {
-        val s = load(context) ?: return false
-        if (!s.awaiting) return false
-        return stopPendingRun(context, s, container, GpuDeviceError.STATUS, detail)
+    // A live Cube has no queue entry or measured score. Retain the launch choices even
+    // if DXVK failed before the driver/API sniffers received a complete banner.
+    fun recordCubeGpuError(context: Context, intent: Intent, container: Container?, wrapper: String,
+                           detail: String): Boolean {
+        val raw = intent.getStringExtra(EXTRA_CUBE_COMBO) ?: return false
+        val selected = runCatching { Combo.from(JSONObject(raw)) }.getOrNull() ?: return false
+        val combo = selected.withWrapperForHistory(wrapper)
+        val proton = container?.getWineVersion().orEmpty()
+        recordGpuDeviceError(context, proton, combo.driverLabel.ifBlank { combo.driverId },
+            combo.wrapperLabel, combo.dxvk, if (combo.dx12) combo.vkd3d else "", AioGraphicsTest.TITLE, detail)
+        val run = RunResult(combo, GpuDeviceError.STATUS, detail, "", 0.0, 0.0,
+            Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, 0f, temperature(context),
+            telemetry = JSONObject().put("gameName", AioGraphicsTest.TITLE).put("game", true))
+        logRun(context, run, proton, container?.getName().orEmpty(), false)
+        return true
     }
 
-    private fun stopPendingRun(context: Context, s: BenchState, container: Container?, status: String, detail: String): Boolean {
-        val combo = s.combos.getOrNull(s.next) ?: return false
+    private fun Combo.withWrapperForHistory(inherited: String): Combo {
+        val id = wrapper.ifBlank { inherited }
+        return copy(wrapper = id, wrapperLabel = wrapperLabel.ifBlank { id })
+    }
+
+    /** Stop before the activity returns so a watchdog outcome cannot restart the queue. */
+    @Synchronized
+    fun stopForGpuDeviceError(context: Context, container: Container?, detail: String, wrapper: String): Boolean {
+        val s = load(context) ?: return false
+        if (!s.awaiting) return s.results.lastOrNull()?.let { it.status == GpuDeviceError.STATUS && it.detail == detail } == true
+        return stopPendingRun(context, s, container, GpuDeviceError.STATUS, detail, wrapper)
+    }
+
+    private fun stopPendingRun(context: Context, s: BenchState, container: Container?, status: String,
+                               detail: String, wrapper: String = ""): Boolean {
+        val selected = s.combos.getOrNull(s.next) ?: return false
+        val combo = if (status == GpuDeviceError.STATUS) {
+            selected.withWrapperForHistory(wrapper.ifBlank { s.wrapper })
+        } else selected
         val run = RunResult(combo, status, detail, "", 0.0, 0.0,
             Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, s.tempBefore, temperature(context))
         save(context, s.copy(running = false, awaiting = false, runProcess = "", next = s.next + 1, results = s.results + run))
         val proton = container?.getWineVersion().orEmpty()
         if (status == GpuDeviceError.STATUS) {
             recordGpuDeviceError(context, proton, combo.driverLabel.ifBlank { combo.driverId },
-                combo.wrapperLabel.ifBlank { combo.wrapper.ifBlank { s.wrapper } }, combo.dxvk, combo.vkd3d,
+                combo.wrapperLabel, combo.dxvk, if (combo.dx12) combo.vkd3d else "",
                 s.game?.name ?: "YurNBench", detail)
         }
         s.game?.let { run.telemetry.put("gameName", it.name).put("game", true) }
@@ -677,6 +705,7 @@ object Bench {
         activity.startActivity(Intent(activity, XServerDisplayActivity::class.java)
             .putExtra("container_id", container.id)
             .putExtra("shortcut_path", shortcut.path)
+            .putExtra(EXTRA_CUBE_COMBO, combo.toJson().toString())
             .putExtra("shortcut_name", AioGraphicsTest.TITLE))
     }
 
@@ -829,6 +858,7 @@ object Bench {
     }
 
     /** Back from a run: records its outcome. True when another run should start. */
+    @Synchronized
     fun onReturn(context: Context): Boolean {
         val s = load(context) ?: return false
         if (!s.awaiting) {

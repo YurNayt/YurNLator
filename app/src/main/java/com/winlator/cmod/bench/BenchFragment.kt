@@ -82,6 +82,7 @@ import androidx.preference.PreferenceManager
 import com.winlator.cmod.session.SessionLogs
 import com.winlator.cmod.ui.settings.SessionLogSettings
 import com.winlator.cmod.container.Container
+import com.winlator.cmod.session.GpuDeviceError
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.box64.Box64PresetManager
 import com.winlator.cmod.fexcore.FEXCorePresetManager
@@ -101,6 +102,7 @@ import kotlinx.coroutines.withContext
 /** The bundle finder tab (hidden developer option, rightmost in the bottom bar). */
 class BenchFragment : Fragment() {
     private val state = mutableStateOf<BenchState?>(null)
+    private val historyRevision = mutableStateOf(0)
     private val cooling = mutableStateOf<String?>(null)
     private val handler = Handler(Looper.getMainLooper())
     private var pendingLaunch: Runnable? = null
@@ -108,7 +110,7 @@ class BenchFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, saved: Bundle?): View =
         ComposeView(requireContext()).apply {
-            setContent { WinZTheme { BenchScreen(state, cooling, ::start, ::stop, ::reset) } }
+            setContent { WinZTheme { BenchScreen(state, cooling, historyRevision.value, ::start, ::stop, ::reset) } }
         }
 
     override fun onResume() {
@@ -118,6 +120,8 @@ class BenchFragment : Fragment() {
         val ctx = context ?: return
         val more = Bench.onReturn(ctx)
         state.value = Bench.load(ctx)
+        // The live Cube leaves BenchState unchanged, even when it records a GPU error.
+        historyRevision.value++
         if (more) scheduleNext()
     }
 
@@ -213,6 +217,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private fun BenchScreen(
     state: MutableState<BenchState?>,
     cooling: MutableState<String?>,
+    historyRevision: Int,
     start: (Int, List<Combo>, Boolean, String, BenchGame?, SessionLogs) -> Unit,
     stop: () -> Unit,
     reset: () -> Unit,
@@ -281,7 +286,7 @@ private fun BenchScreen(
     var gamePreset by remember { mutableStateOf<BenchPreset?>(null) }
     var showPresets by remember { mutableStateOf(false) }
     LaunchedEffect(container?.id) { gamePath = ""; gameName = "" }
-    LaunchedEffect(state.value) { conflicts = Bench.conflicts(context) }
+    LaunchedEffect(state.value, historyRevision) { conflicts = Bench.conflicts(context) }
 
     LaunchedEffect(container?.id) {
         val c = container ?: return@LaunchedEffect
@@ -700,14 +705,14 @@ private fun BenchScreen(
 
 
         item { HistorySection() }
-        item { TestLogSection() }
+        item { TestLogSection(historyRevision) }
         val proton = container?.getWineVersion().orEmpty()
         val mine = conflicts.filter { it.proton == proton || it.gpuDeviceError }
         if (mine.isNotEmpty()) item {
-            CollapsibleSection(uiStr(if (mine.any { it.proton != proton }) R.string.l_gpu_device_error_conflicts
+            CollapsibleSection(uiStr(if (mine.any { it.gpuDeviceError }) R.string.l_gpu_device_error_conflicts
                 else R.string.l_bench_known_conflicts_with_this_proton_1, mine.size),
                 "${mine.size}", conflictsOpen, onToggle = { conflictsOpen = !conflictsOpen }) {
-                mine.forEach { c ->
+                mine.asReversed().forEach { c ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             if (c.gpuDeviceError) {
@@ -790,7 +795,7 @@ private fun Progress(s: BenchState, cooling: String?, stop: () -> Unit, reset: (
         LinearProgressIndicator(progress = { if (s.combos.isEmpty()) 0f else s.results.size.toFloat() / s.combos.size }, modifier = Modifier.fillMaxWidth())
         if (!s.running) {
             when (s.results.lastOrNull()?.status) {
-                com.winlator.cmod.session.GpuDeviceError.STATUS ->
+                GpuDeviceError.STATUS ->
                     Text(uiStr(R.string.l_gpu_device_error_bench), color = MaterialTheme.colorScheme.error)
                 Bench.INTERRUPTED ->
                     Text(uiStr(R.string.l_bench_run_interrupted), color = MaterialTheme.colorScheme.error)
@@ -978,11 +983,13 @@ private fun HistorySection() {
 /** Every run of every series, filterable by its settings: pick drivers (or wrappers, DXVK, ...) and see their results. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TestLogSection() {
+private fun TestLogSection(historyRevision: Int) {
     val context = LocalContext.current
-    var log by remember { mutableStateOf(Bench.runLog(context)) }
+    var log by remember(historyRevision) { mutableStateOf(Bench.runLog(context)) }
     var open by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember(historyRevision) {
+        mutableStateOf(log.lastOrNull()?.run?.status == GpuDeviceError.STATUS)
+    }
     if (log.isEmpty()) return
     val filters = remember { mutableStateMapOf<String, Set<String>>() }
     val dims: List<Pair<String, (Bench.LoggedRun) -> String>> = listOf(
@@ -1027,11 +1034,14 @@ private fun TestLogSection() {
             val groups = shown.groupBy(::key).values.map { runs ->
                 val ok = runs.filter { it.run.ok }.map { it.run.score }
                 Triple(runs, if (ok.isEmpty()) -1 else ok.average().toInt(), ok)
-            }.sortedByDescending { it.second }
+            }.sortedByDescending { it.second }.sortedByDescending { (runs) ->
+                // Keep recent GPU failures visible even when 100 scored bundles already exist.
+                runs.last().takeIf { it.run.status == GpuDeviceError.STATUS }?.date ?: 0L
+            }
             val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
             Text(uiStr(R.string.l_bench_1_s_bundles_2_s_runs, groups.size, shown.size), style = MaterialTheme.typography.bodySmall)
             groups.take(100).forEach { (runs, avg, ok) ->
-                val last = runs.maxBy { it.date }
+                val last = runs.last()
                 Column(Modifier.padding(vertical = 4.dp)) {
                     val title = last.run.telemetry.optString("gameName")
                     if (title.isNotBlank()) {
@@ -1045,6 +1055,10 @@ private fun TestLogSection() {
                         Spacer(Modifier.width(16.dp))
                         Text(if (avg >= 0) "$avg" else last.run.status, fontWeight = FontWeight.Bold,
                             color = if (avg >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                    }
+                    if (last.run.status == GpuDeviceError.STATUS) {
+                        Text(uiStr(R.string.l_gpu_device_error_title) + " · " + last.run.detail,
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     val spread = if (ok.size > 1) " (${ok.min()}–${ok.max()})" else ""
                     Text(listOf(uiStr(R.string.l_bench_runs_1_s, runs.size) + spread,

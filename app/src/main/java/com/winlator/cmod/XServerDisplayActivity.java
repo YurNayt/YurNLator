@@ -586,18 +586,20 @@ public class XServerDisplayActivity extends AppCompatActivity {
             final boolean benchmark = getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false);
             final String message = detail.substring(0, Math.min(detail.length(), 400));
             try {
-                if (benchmark) {
-                    bench.stopForGpuDeviceError(this, container, message);
-                } else {
+                String wrapper = graphicsDriverConfig == null ? "" : graphicsDriverConfig.getOrDefault("wrapper", "");
+                boolean recorded = benchmark
+                        ? bench.stopForGpuDeviceError(this, container, message, wrapper)
+                        : bench.recordCubeGpuError(this, getIntent(), container, wrapper, message);
+                if (!recorded) {
                     String source = getIntent().getStringExtra("shortcut_name");
                     if (source == null || source.isEmpty()) source = shortcut != null ? shortcut.name : container.getName();
-                    String driver = actualDriver != null ? actualDriver : graphicsDriverConfig.get("version");
+                    String driver = actualDriver != null ? actualDriver : graphicsDriverConfig == null ? "" : graphicsDriverConfig.get("version");
                     String api = actualApi != null ? actualApi : message;
                     boolean dx12 = api.contains("DX12") || api.contains("D3D12");
                     boolean dx11 = api.contains("DX11") || api.contains("D3D11");
                     KeyValueSet layers = DXVKConfigDialog.parseConfig(launchConfig.getDxwrapperConfig());
                     bench.recordGpuDeviceError(this, wineVersion, driver == null ? "" : driver,
-                            graphicsDriverConfig.getOrDefault("wrapper", ""),
+                            wrapper,
                             dx11 ? layers.get("version") : "",
                             dx12 ? layers.get("vkd3dVersion") : "", source, message);
                 }

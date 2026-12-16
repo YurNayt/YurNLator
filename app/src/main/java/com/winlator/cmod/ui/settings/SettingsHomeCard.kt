@@ -65,16 +65,9 @@ internal fun SettingsHomeCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = colors.primary
-    val edge = Brush.verticalGradient(listOf(
-        lerp(colors.outlineVariant, colors.onSurface, .18f),
-        lerp(colors.outlineVariant, colors.surface, .42f)
-    ))
-    val fill = Brush.verticalGradient(listOf(
-        lerp(colors.surface, colors.onSurface, .035f), colors.surface
-    ))
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-        color = colors.surface, border = BorderStroke(1.dp, edge)) {
-        Row(Modifier.fillMaxWidth().background(fill).padding(horizontal = 12.dp, vertical = 11.dp),
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(38.dp).background(lerp(colors.surfaceVariant, accent, .07f), RoundedCornerShape(11.dp)),
                 contentAlignment = Alignment.Center) {
