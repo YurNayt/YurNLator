@@ -1488,6 +1488,11 @@
     <string name="layout_save">Сохранить</string>
     <string name="icons_imported">Импортировано значков: %1$d</string>
     <string name="import_icon_zip">Импорт ZIP</string>
+    <string name="settings_home_main">Основные настройки</string>
+    <string name="settings_home_data">Данные и отладка</string>
+    <string name="settings_home_app">Приложение и система</string>
+    <string name="settings_home_about_hint">Версия · GitHub · Авторы</string>
+    <string name="settings_cross86_default">Пресет Cross86 для новых контейнеров</string>
     <string name="settings_group_interface">Интерфейс</string>
     <string name="settings_group_interface_hint">Язык · Тема · Навигация</string>
     <string name="settings_group_graphics">Графика</string>

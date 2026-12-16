@@ -31,6 +31,7 @@ import com.winlator.cmod.ui.settings.AdrenoUpscalerConfig
 import com.winlator.cmod.ui.settings.AdrenoUpscalerSetting
 import com.winlator.cmod.ui.settings.RootSchedulerConfig
 import com.winlator.cmod.ui.settings.RootSchedulerSetting
+import com.winlator.cmod.core.Cross86Presets
 import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.RootThermalManager
 import com.winlator.cmod.core.Fsr4NpuManager
@@ -289,7 +290,7 @@ private class ContainerEditorStateV2(
     var fexVersion by mutableStateOf(source?.fexCoreVersion ?: DefaultVersion.FEXCORE)
     var boxVersion by mutableStateOf(source?.box64Version ?: DefaultVersion.BOX64)
     var fexPreset by mutableStateOf(source?.fexCorePreset ?: FEXCorePreset.INTERMEDIATE)
-    var crossPreset by mutableStateOf(source?.cross86Preset ?: "default")
+    var crossPreset by mutableStateOf(source?.cross86Preset ?: Cross86Presets.forNewContainer(context))
     val crossScope = "container-${editing?.id ?: java.util.UUID.randomUUID()}"
     var boxPreset by mutableStateOf(source?.box64Preset ?: Box64Preset.COMPATIBILITY)
 

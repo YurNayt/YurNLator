@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.core.AppUpdater
+import com.winlator.cmod.core.Cross86Presets
 import com.winlator.cmod.core.GpuProfileManager
 import com.winlator.cmod.midi.MidiManager
 import com.winlator.cmod.MainActivity
@@ -237,34 +239,37 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
             when (page) {
                 null -> {
                     item("build") { SettingsBuildLine(version, AppUpdater.flavor) }
+                    fun LazyListScope.pageCard(section: SettingsPage, badge: String? = null) {
+                        item(section.name) {
+                            SettingsHomeCard(section.icon, uiStr(section.title), uiStr(section.hint), badge) {
+                                state.page = section
+                            }
+                        }
+                    }
+
+                    item("main-heading") { SettingsHomeSection(uiStr(R.string.settings_home_main)) }
+                    pageCard(SettingsPage.Interface)
                     item("input-controls") {
                         SettingsHomeCard(Icons.Outlined.SportsEsports, uiStr(R.string.l_set_input_controls),
                             uiStr(R.string.l_set_on_screen_controls_and_controller_profiles)) {
                             activity?.navigateToMainDestination(R.id.main_menu_input_controls)
                         }
                     }
-                    SettingsPage.values().forEach { section ->
-                        item(section.name) {
-                            val badge = when (section) {
-                                SettingsPage.Graphics -> GpuProfileManager.current(context).title
-                                SettingsPage.Emulation -> listOfNotNull(
-                                    "Box64".takeIf { model.box64Presets.any { it.id == model.selectedBox64Preset } },
-                                    "FEX".takeIf { model.fexPresets.any { it.id == model.selectedFexPreset } }
-                                ).joinToString(" · ")
-                                SettingsPage.Audio -> "SF2".takeIf {
-                                    model.soundFonts.any { it.id != MidiManager.DEFAULT_SF2_FILE && it.id.endsWith(".sf2", true) }
-                                }
-                                SettingsPage.Diagnostics -> "LOG".takeIf { model.wineDebug || model.box64Logs || model.systemLogs }
-                                else -> null
-                            }
-                            SettingsHomeCard(section.icon, uiStr(section.title), uiStr(section.hint), badge) {
-                                state.page = section
-                            }
-                        }
-                    }
+                    pageCard(SettingsPage.Graphics, GpuProfileManager.current(context).title)
+                    pageCard(SettingsPage.Emulation)
+                    pageCard(SettingsPage.Audio, "SF2".takeIf {
+                        model.soundFonts.any { it.id != MidiManager.DEFAULT_SF2_FILE && it.id.endsWith(".sf2", true) }
+                    })
+
+                    item("data-heading") { SettingsHomeSection(uiStr(R.string.settings_home_data)) }
+                    pageCard(SettingsPage.Files)
+                    pageCard(SettingsPage.Diagnostics, "LOG".takeIf { model.wineDebug || model.box64Logs || model.systemLogs })
+                    pageCard(SettingsPage.Advanced)
+
+                    item("app-heading") { SettingsHomeSection(uiStr(R.string.settings_home_app)) }
                     item("update") { AppUpdatePreferenceCard(version) }
                     item("about") {
-                        SettingsHomeCard(Icons.Outlined.Info, uiStr(R.string.l_set_about_2), null) {
+                        SettingsHomeCard(Icons.Outlined.Info, uiStr(R.string.l_set_about_2), uiStr(R.string.settings_home_about_hint)) {
                             activity?.showAboutDialog()
                         }
                     }
@@ -340,6 +345,13 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                                 onSelected = callbacks::onFexPresetSelected,
                                 onAction = callbacks::onPresetAction
                             )
+                            GroupDivider()
+                            var crossPreset by remember(context) { mutableStateOf(Cross86Presets.forNewContainer(context)) }
+                            SettingPresetChoice(uiStr(R.string.settings_cross86_default), PresetKind.CROSS86,
+                                crossPreset, "settings") { id ->
+                                Cross86Presets.setDefault(context, id)
+                                crossPreset = id
+                            }
                         }
                     }
 

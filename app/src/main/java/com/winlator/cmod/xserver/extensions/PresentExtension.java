@@ -16,6 +16,7 @@ import com.winlator.cmod.xconnector.XStreamLock;
 import com.winlator.cmod.xserver.Bitmask;
 import com.winlator.cmod.xserver.Drawable;
 import com.winlator.cmod.xserver.Pixmap;
+import com.winlator.cmod.xserver.PixmapManager;
 import com.winlator.cmod.xserver.Window;
 import com.winlator.cmod.xserver.WindowManager;
 import com.winlator.cmod.xserver.XClient;
@@ -272,10 +273,8 @@ public class PresentExtension implements Extension,
         if (pixmap == null) throw new BadPixmap(pixmapId);
 
         Drawable content = window.getContent();
-        int cd = content.visual.depth, pd = pixmap.drawable.visual.depth;
-        boolean depthCompat = (cd == pd) ||
-            ((cd == 24 || cd == 32) && (pd == 24 || pd == 32));
-        if (!depthCompat) throw new BadMatch();
+        if (content == null || !PixmapManager.canPresent(content.visual, pixmap.drawable.visual))
+            throw new BadMatch();
 
         XServerRendererView renderer = client.xServer.getXServerView();
         int targetFps;

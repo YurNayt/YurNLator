@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -18,6 +19,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +38,18 @@ internal fun SettingsBuildLine(version: String, flavor: String) {
             listOf(colors.primary.copy(alpha = .38f), colors.outlineVariant.copy(alpha = .36f)))))
         Text(flavor, color = colors.primary, style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun SettingsHomeSection(title: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(start = 3.dp, end = 3.dp, top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title.uppercase(), Modifier.semantics { heading() },
+            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold,
+            color = lerp(colors.onSurfaceVariant, colors.primary, .14f))
+        HorizontalDivider(Modifier.weight(1f), color = colors.outlineVariant.copy(alpha = .65f))
     }
 }
 

@@ -530,6 +530,9 @@ public class ContainerManager {
 
             Container container = new Container(id, this);
             container.setRootDir(workingDir);
+            if (!data.has("cross86Preset")) {
+                container.setCross86Preset(com.winlator.cmod.core.Cross86Presets.forNewContainer(context));
+            }
             container.loadData(data);
             container.setWineVersion(data.getString("wineVersion"));
 

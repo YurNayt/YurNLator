@@ -3,6 +3,7 @@ package com.winlator.cmod.xserver;
 import android.util.SparseArray;
 
 import com.winlator.cmod.core.Callback;
+import com.winlator.cmod.xserver.errors.BadMatch;
 
 public class DrawableManager extends XResourceManager implements XResourceManager.OnResourceLifecycleListener {
     private final XServer xServer;
@@ -22,7 +23,7 @@ public class DrawableManager extends XResourceManager implements XResourceManage
     }
 
 
-    public Drawable createDrawable(int id, short width, short height, byte depth) {
+    public Drawable createDrawable(int id, short width, short height, byte depth) throws BadMatch {
         return createDrawable(id, width, height, xServer.pixmapManager.getVisualForDepth(depth));
     }
 

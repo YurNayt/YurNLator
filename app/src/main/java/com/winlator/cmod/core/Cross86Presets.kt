@@ -1,6 +1,7 @@
 package com.winlator.cmod.core
 
 import android.content.Context
+import androidx.preference.PreferenceManager
 import com.winlator.cmod.box64.Box64Preset
 import com.winlator.cmod.box64.Box64PresetManager
 
@@ -10,6 +11,20 @@ object Cross86Presets {
     const val DEFAULT = "default"
     val builtins = linkedMapOf(DEFAULT to "Default", "performance" to "Performance",
         "gamehub" to "GameHub Performance", "compat" to "Compat", "strict" to "Strict")
+
+    private const val PREF_DEFAULT = "cross86_preset"
+
+    @JvmStatic
+    fun forNewContainer(context: Context): String {
+        val id = PreferenceManager.getDefaultSharedPreferences(context).getString(PREF_DEFAULT, DEFAULT) ?: DEFAULT
+        if (id in builtins) return id
+        return if (id.startsWith(Box64Preset.CUSTOM) && Box64PresetManager.getPreset(PREFIX, context, id) != null)
+            id else DEFAULT
+    }
+
+    fun setDefault(context: Context, id: String) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putString(PREF_DEFAULT, id).apply()
+    }
 
     fun values(context: Context, id: String): EnvVars {
         // GameHub's game defaults. Cross86 only accepts its own preset IDs.

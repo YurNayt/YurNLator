@@ -323,6 +323,8 @@ private fun PresetSheet(
             item(key = "hint") {
                 Text(
                     when {
+                        preset?.name == slotName && slotName == CUSTOM_PREFIX + "settings" ->
+                            uiStr(R.string.l_pre_your_preset_changes_are_saved_right)
                         preset?.name == slotName -> uiStr(if (slotName.contains("game-")) R.string.l_pre_custom_for_this_game_changes_are else R.string.l_pre_custom_container)
                         preset?.custom == true -> uiStr(R.string.l_pre_your_preset_changes_are_saved_right)
                         else -> uiStr(R.string.l_pre_built_in_preset_change_any_setting)

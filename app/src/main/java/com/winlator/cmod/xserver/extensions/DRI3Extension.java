@@ -176,8 +176,9 @@ public class DRI3Extension implements Extension, XResourceManager.OnResourceLife
 
     private void pixmapFromHardwareBuffer(XClient client, int pixmapId, short width, short height, byte depth, int fd, Window window) throws IOException, XRequestError {
         try {
-            GPUImage gpuImage = new GPUImage(fd);
             Drawable drawable = client.xServer.drawableManager.createDrawable(pixmapId, width, height, depth);
+            if (drawable == null) throw new BadIdChoice(pixmapId);
+            GPUImage gpuImage = new GPUImage(fd);
             drawable.setGPUImage(gpuImage);
             drawable.setDirectScanout(true);
             drawable.setOnDrawListener(() -> client.xServer.windowManager.triggerOnUpdateWindowContentDirect(window, drawable));

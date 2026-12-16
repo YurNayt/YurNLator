@@ -3,6 +3,8 @@ package com.winlator.cmod.xserver;
 import android.graphics.Bitmap;
 import android.util.SparseArray;
 
+import com.winlator.cmod.xserver.errors.BadMatch;
+
 public class PixmapManager extends XResourceManager {
     public final Visual visual;
     public final Visual[] supportedVisuals;
@@ -11,7 +13,13 @@ public class PixmapManager extends XResourceManager {
 
     public PixmapManager() {
         visual = new Visual(IDGenerator.generate(), true, 32, 24, 0xff0000, 0x00ff00, 0x0000ff);
-        supportedVisuals = new Visual[]{visual, new Visual(IDGenerator.generate(), false, 1, 1, 0, 0, 0)};
+        // Depth 24 uses 32-bit storage. Advertise the pixmap depth without adding
+        // another displayable window visual to the X11 setup reply.
+        supportedVisuals = new Visual[] {
+            visual,
+            new Visual(IDGenerator.generate(), false, 1, 1, 0, 0, 0),
+            new Visual(IDGenerator.generate(), false, 24, 24, visual.redMask, visual.greenMask, visual.blueMask)
+        };
 
         supportedPixmapFormats = new PixmapFormat[] {
             new PixmapFormat(1, 1, 32),
@@ -37,12 +45,17 @@ public class PixmapManager extends XResourceManager {
         pixmaps.remove(id);
     }
 
-    public Visual getVisualForDepth(byte depth) {
-        if (depth == visual.depth) return visual;
+    public Visual getVisualForDepth(byte depth) throws BadMatch {
         for (Visual visual : supportedVisuals) {
             if (depth == visual.depth) return visual;
         }
-        return null;
+        throw new BadMatch();
+    }
+
+    public static boolean canPresent(Visual target, Visual source) {
+        if (target == null || source == null) return false;
+        return target.depth == source.depth ||
+                ((target.depth == 24 || target.depth == 32) && (source.depth == 24 || source.depth == 32));
     }
 
     public Visual getVisual(int id) {
