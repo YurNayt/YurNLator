@@ -15,6 +15,7 @@
 // Frames without new game content (cursor moves) only blit the composite.
 
 #include "VulkanRendererContext.h"
+#include "../../../gpu_call_watch.h"
 #include "winfg/winfg_engine.h"
 #include "../../lsfg/lsfg_engine.h"
 #include "../../lsfg/lsfg_vkd.h"
@@ -81,7 +82,7 @@ bool VulkanRendererContext::fgMakeImage(FgImage& out, VkImageUsageFlags usage) {
 
 void VulkanRendererContext::fgDestroyTargets() {
     if (device == VK_NULL_HANDLE) return;
-    if (fgComposite.img || fgFramebuffer) vk_.DeviceWaitIdle(device);
+    if (fgComposite.img || fgFramebuffer) GPU_CALL(vk_, DeviceWaitIdle, device);
     if (fgFramebuffer) { vk_.DestroyFramebuffer(device, fgFramebuffer, nullptr); fgFramebuffer = VK_NULL_HANDLE; }
     auto kill = [&](FgImage& f) {
         if (f.view) vk_.DestroyImageView(device, f.view, nullptr);
@@ -208,7 +209,7 @@ bool VulkanRendererContext::fgPrepareFrame() {
         bool dirty;
         { std::lock_guard<std::mutex> lk(fgKindMutex); path = lsfgCachePath; dirty = lsfgPathDirty; lsfgPathDirty = false; }
         if (dirty && lsfgEngine) {
-            vk_.DeviceWaitIdle(device);
+            GPU_CALL(vk_, DeviceWaitIdle, device);
             delete lsEng(lsfgEngine); lsfgEngine = nullptr; lsfgEngineTried = false;
         }
         if (!lsfgFormatProbed) {
@@ -262,7 +263,7 @@ bool VulkanRendererContext::fgPrepareFrame() {
     void* wfg = fgActiveKind == 2 ? wfgEngine : nullptr;
 
     // Everything below reuses the same images every frame: start from an idle GPU.
-    vk_.DeviceWaitIdle(device);
+    GPU_CALL(vk_, DeviceWaitIdle, device);
     fgActiveThisFrame = true;
 
     uint64_t serial = contentSerial.load(std::memory_order_relaxed);
@@ -403,15 +404,15 @@ void VulkanRendererContext::fgPresentOne(uint32_t i) {
     VkImage src = (i < n) ? fgGen[i].img : fgComposite.img;
     int slot = (int)(i - 1) % 3;
 
-    VkResult res = vk_.WaitForFences(device, 1, &fgFences[slot], VK_TRUE, UINT64_MAX);
+    VkResult res = GPU_CALL(vk_, WaitForFences, device, 1, &fgFences[slot], VK_TRUE, UINT64_MAX);
     if (checkDeviceLost(res)) return;
     uint32_t idx;
-    res = vk_.AcquireNextImageKHR(device, swapchain, UINT64_MAX, fgAcq[slot], VK_NULL_HANDLE, &idx);
+    res = GPU_CALL(vk_, AcquireNextImageKHR, device, swapchain, UINT64_MAX, fgAcq[slot], VK_NULL_HANDLE, &idx);
     if (checkDeviceLost(res)) return;
     if (res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_ERROR_SURFACE_LOST_KHR) { fbResized.store(true); fgPendNext = fgPendTotal = 0; return; }
     if ((res != VK_SUCCESS && res != VK_SUBOPTIMAL_KHR) || idx >= swapchainImages.size()) return;
     if (idx < imgInFlight.size() && imgInFlight[idx] != VK_NULL_HANDLE && imgInFlight[idx] != fgFences[slot]) {
-        res = vk_.WaitForFences(device, 1, &imgInFlight[idx], VK_TRUE, UINT64_MAX);
+        res = GPU_CALL(vk_, WaitForFences, device, 1, &imgInFlight[idx], VK_TRUE, UINT64_MAX);
         if (checkDeviceLost(res)) return;
     }
     if (idx < imgInFlight.size()) imgInFlight[idx] = VK_NULL_HANDLE;
@@ -430,13 +431,13 @@ void VulkanRendererContext::fgPresentOne(uint32_t i) {
     si.commandBufferCount = 1; si.pCommandBuffers = &cb;
     si.signalSemaphoreCount = 1; si.pSignalSemaphores = &fgDone[slot];
     vk_.ResetFences(device, 1, &fgFences[slot]);
-    res = vk_.QueueSubmit(graphicsQueue, 1, &si, fgFences[slot]);
+    res = GPU_CALL(vk_, QueueSubmit, graphicsQueue, 1, &si, fgFences[slot]);
     if (checkDeviceLost(res) || res != VK_SUCCESS) return;
 
     VkPresentInfoKHR pi{}; pi.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &fgDone[slot];
     pi.swapchainCount = 1; pi.pSwapchains = &swapchain; pi.pImageIndices = &idx;
-    res = vk_.QueuePresentKHR(graphicsQueue, &pi);
+    res = GPU_CALL(vk_, QueuePresentKHR, graphicsQueue, &pi);
     if (checkDeviceLost(res)) return;
     if (i < n) presentedGeneratedFrames.fetch_add(1, std::memory_order_relaxed);
     else presentedRealFrames.fetch_add(1, std::memory_order_relaxed);

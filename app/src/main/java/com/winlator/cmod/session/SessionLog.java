@@ -29,6 +29,7 @@ public final class SessionLog {
         void dxvkBuild(String build);
         void api(String label);
         void driver(String label);
+        void gpuEvent(String detail);
         void gpuDeviceError(String detail);
     }
 
@@ -61,6 +62,8 @@ public final class SessionLog {
         }
         ProcessHelper.addDebugCallback(line -> {
             if (GpuDeviceError.matches(line)) host.gpuDeviceError(line);
+            else if (line != null && (line.contains("DxvkSubmissionQueue:") ||
+                    line.contains("Presenter: Failed") || line.contains("VK_ERROR_"))) host.gpuEvent(line);
         });
         final boolean[] dxvkFound = {false};
         ProcessHelper.addDebugCallback(line -> {

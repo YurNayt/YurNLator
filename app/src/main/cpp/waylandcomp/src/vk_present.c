@@ -2,6 +2,8 @@
  * (g_vk.*), not the process-default system Adreno driver. */
 #define _POSIX_C_SOURCE 200809L
 #include "vk_present.h"
+#include "../../gpu_call_watch.h"
+GpuCallWatch gpuWatch = {0};
 #include "vk_loader.h"
 #include "sc_layer.h"
 #include "effects_chain.h"
@@ -155,7 +157,7 @@ static void perf_add(int64_t *sum, int64_t *max, unsigned *count, int64_t d) {
 /* vkWaitForFences on the compositor's own work, timed for the perf line. */
 static VkResult timed_wait(VkFence fence, uint64_t timeout) {
     int64_t t0 = perf_now();
-    VkResult r = g_vk.WaitForFences(g_dev, 1, &fence, VK_TRUE, timeout);
+    VkResult r = GPU_CALL(g_vk, WaitForFences, g_dev, 1, &fence, VK_TRUE, timeout);
     perf_add(&g_perf.wait_ns, &g_perf.wait_max_ns, &g_perf.waits, perf_now() - t0);
     return r;
 }
@@ -276,7 +278,7 @@ static void destroy_swapchain(void) {
     g_base_black = 0; /* a new swapchain starts with nothing on it */
     if (g_dev_state != 1) return;
     vkp_retire_frames(1); /* the frames in flight first: their buffers go back, their feedback goes out */
-    g_vk.DeviceWaitIdle(g_dev);
+    GPU_CALL(g_vk, DeviceWaitIdle, g_dev);
     reset_sync();
     for (uint32_t i = 0; i < g_nimg; i++) blendp_forget_image(g_images[i]);
     if (g_swapchain) g_vk.DestroySwapchainKHR(g_dev, g_swapchain, NULL);
@@ -928,8 +930,8 @@ static void init_black_image(void) {
     g_vk.EndCommandBuffer(cmd);
     VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmd};
     g_vk.ResetFences(g_dev, 1, &g_fence);
-    if (g_vk.QueueSubmit(g_queue, 1, &si, g_fence) == VK_SUCCESS &&
-        g_vk.WaitForFences(g_dev, 1, &g_fence, VK_TRUE, 1000000000ULL) == VK_SUCCESS)
+    if (GPU_CALL(g_vk, QueueSubmit, g_queue, 1, &si, g_fence) == VK_SUCCESS &&
+        GPU_CALL(g_vk, WaitForFences, g_dev, 1, &g_fence, VK_TRUE, 1000000000ULL) == VK_SUCCESS)
         g_black_state = 1;
     else
         banner_log("gpu", "letterbox black image unavailable: the whole output is cleared every copy-path frame");
@@ -1400,7 +1402,7 @@ static int frame_done(struct frame_slot *fs, int timeout_ms) {
         return r != 0; /* ready, or a broken fd nobody can wait for */
     }
     const uint64_t ns = (uint64_t)(timeout_ms < 2 ? 2 : timeout_ms) * 1000000ULL;
-    return g_vk.WaitForFences(g_dev, 1, &fs->fence, VK_TRUE, ns) != VK_TIMEOUT;
+    return GPU_CALL(g_vk, WaitForFences, g_dev, 1, &fs->fence, VK_TRUE, ns) != VK_TIMEOUT;
 }
 
 /* The frame is done (or abandoned with the device): let go of the images it read, tell the
@@ -1642,7 +1644,7 @@ static int acquire_image(struct frame_slot *fs, int k, int first, uint32_t *img,
         const int64_t t_acq = perf_now();
         /* Generated frames (not first) wait at most 50 ms: a busy swapchain ends the frame's run
          * early instead of holding the compositor thread (and every client it paces). */
-        VkResult ar = g_vk.AcquireNextImageKHR(g_dev, g_swapchain, first ? 1000000000ULL : 50000000ULL,
+        VkResult ar = GPU_CALL(g_vk, AcquireNextImageKHR, g_dev, g_swapchain, first ? 1000000000ULL : 50000000ULL,
                                                fs->acqs[k], VK_NULL_HANDLE, img);
         perf_add(&g_perf.acquire_ns, &g_perf.acquire_max_ns, &g_perf.acquires, perf_now() - t_acq);
         if (ar == VK_SUCCESS || ar == VK_SUBOPTIMAL_KHR) { *ar_out = ar; return 0; }
@@ -2031,7 +2033,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
         VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1,
                            .pWaitSemaphores = &fs->acqs[k], .pWaitDstStageMask = &wait, .commandBufferCount = 1,
                            .pCommandBuffers = &fs->cmds[k], .signalSemaphoreCount = 1, .pSignalSemaphores = &fs->rnds[k]};
-        VkResult qr = g_vk.QueueSubmit(g_queue, 1, &si, last ? fs->fence : VK_NULL_HANDLE);
+        VkResult qr = GPU_CALL(g_vk, QueueSubmit, g_queue, 1, &si, last ? fs->fence : VK_NULL_HANDLE);
         if (qr != VK_SUCCESS) {
             if (qr == VK_ERROR_DEVICE_LOST) device_lost("submit");
             else LOGE("present: submit %d/%d failed (%d)", k + 1, presents, (int)qr);
@@ -2044,7 +2046,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
                                .pWaitSemaphores = &fs->rnds[k], .swapchainCount = 1,
                                .pSwapchains = &g_swapchain, .pImageIndices = &img};
         const int64_t t_pres = perf_now();
-        pr = g_vk.QueuePresentKHR(g_queue, &pi);
+        pr = GPU_CALL(g_vk, QueuePresentKHR, g_queue, &pi);
         perf_add(&g_perf.present_ns, &g_perf.present_max_ns, &g_perf.presents, perf_now() - t_pres);
         if (k < ngen) presented_gen++;
         if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_ERROR_SURFACE_LOST_KHR || pr == VK_ERROR_DEVICE_LOST) break;
@@ -2053,7 +2055,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
         /* Ended early: an empty submit carrying the fence is ordered after everything queued
          * above, so the fence still means "this frame's work is done". */
         VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO};
-        g_vk.QueueSubmit(g_queue, 1, &si, fs->fence);
+        GPU_CALL(g_vk, QueueSubmit, g_queue, 1, &si, fs->fence);
     }
     /* The frame is in flight from here. The direct copy path leaves it to vkp_retire_frames (the
      * fence as a sync_file, else bounded polls) and returns at once; the compositor pass and the
@@ -2218,7 +2220,7 @@ int vkp_blit_image(struct vkp_image *src, struct vkp_image *dst, int wait_fd) {
                        .waitSemaphoreCount = gpu_wait ? 1u : 0u, .pWaitSemaphores = gpu_wait ? &g_wait_sem : NULL,
                        .pWaitDstStageMask = gpu_wait ? &wait_stage : NULL};
     g_vk.ResetFences(g_dev, 1, &g_fence);
-    VkResult qr = g_vk.QueueSubmit(g_queue, 1, &si, g_fence);
+    VkResult qr = GPU_CALL(g_vk, QueueSubmit, g_queue, 1, &si, g_fence);
     if (qr != VK_SUCCESS) {
         if (qr == VK_ERROR_DEVICE_LOST) device_lost("layer blit");
         else LOGE("layer: blit submit failed (%d)", (int)qr);
@@ -2415,7 +2417,7 @@ int vkp_pass_copy_to(struct vkp_image *dst, int wait_fd) {
                        .waitSemaphoreCount = gpu_wait ? 1u : 0u, .pWaitSemaphores = gpu_wait ? &g_wait_sem : NULL,
                        .pWaitDstStageMask = gpu_wait ? &wait_stage : NULL};
     g_vk.ResetFences(g_dev, 1, &g_fence);
-    VkResult qr = g_vk.QueueSubmit(g_queue, 1, &si, g_fence);
+    VkResult qr = GPU_CALL(g_vk, QueueSubmit, g_queue, 1, &si, g_fence);
     if (qr != VK_SUCCESS) {
         if (qr == VK_ERROR_DEVICE_LOST) device_lost("layer pass");
         else LOGE("layer: effects pass submit failed (%d)", (int)qr);

@@ -1,4 +1,5 @@
 #include <jni.h>
+#include "../../../gpu_call_watch.h"
 #include <android/native_window_jni.h>
 #include "core/display_runtime.h"
 #include "core/key_state.h"
@@ -289,4 +290,9 @@ extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeHudSnapshot)(JNIEnv* en
         if (env->ExceptionCheck()) return nullptr;
     }
     return result;
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_winlator_cmod_widget_NativeX11View_gpuCallStatus(JNIEnv *, jclass, jboolean reset) {
+    return gpuStatus(reset);
 }

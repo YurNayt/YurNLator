@@ -1,6 +1,8 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #include "VulkanRendererContext.h"
+#include "../../../gpu_call_watch.h"
+GpuCallWatch gpuWatch = {0};
 #include <stdexcept>
 #include <cstdlib>
 #include <cstring>
@@ -586,7 +588,7 @@ void VulkanRendererContext::setPostFXMode(int mode) {
             createPostFXPipeline();
     } else {
         if (postfxPipeline != VK_NULL_HANDLE) {
-            vk_.DeviceWaitIdle(device);
+            GPU_CALL(vk_, DeviceWaitIdle, device);
             vk_.DestroyPipeline(device, postfxPipeline, nullptr);
             postfxPipeline = VK_NULL_HANDLE;
             RLOG("setPostFXMode: postfxPipeline destruído");
@@ -710,7 +712,7 @@ void VulkanRendererContext::endOneTime(VkCommandBuffer cb) {
     VkSubmitInfo si{}; si.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO; si.commandBufferCount=1; si.pCommandBuffers=&cb;
     VkFenceCreateInfo fi{}; fi.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO; VkFence fence;
     vk_.CreateFence(device,&fi,nullptr,&fence);
-    vk_.QueueSubmit(graphicsQueue,1,&si,fence); vk_.WaitForFences(device,1,&fence,VK_TRUE,UINT64_MAX);
+    GPU_CALL(vk_, QueueSubmit, graphicsQueue,1,&si,fence); GPU_CALL(vk_, WaitForFences, device,1,&fence,VK_TRUE,UINT64_MAX);
     vk_.DestroyFence(device,fence,nullptr); vk_.FreeCommandBuffers(device,cmdPool,1,&cb);
 }
 
@@ -1148,7 +1150,7 @@ void VulkanRendererContext::renderLoop() {
 void VulkanRendererContext::flushDeleteQueue() {
     std::lock_guard<std::mutex> lk(renderMutex);
     if (deleteQueue.empty()) return;
-    vk_.DeviceWaitIdle(device);
+    GPU_CALL(vk_, DeviceWaitIdle, device);
     for (auto& retired:deleteQueue) destroyTexNow(retired);
     deleteQueue.clear();
     retirePending.store(false, std::memory_order_release);
@@ -1174,8 +1176,8 @@ void VulkanRendererContext::renderFrame() {
     if (surfaceWidth==0||surfaceHeight==0) { swapchainRetryPending.store(true); return; }
 
     if (fbResized.load()) {
-        for (auto& f:inFlightFences) vk_.WaitForFences(device,1,&f,VK_TRUE,UINT64_MAX);
-        vk_.DeviceWaitIdle(device);
+        for (auto& f:inFlightFences) GPU_CALL(vk_, WaitForFences, device,1,&f,VK_TRUE,UINT64_MAX);
+        GPU_CALL(vk_, DeviceWaitIdle, device);
         cleanupSwapchain();
         // A successful acquire followed by a failed submit leaves its semaphore signaled:
         // the acquire semaphores are made anew while the swapchain is recreated.
@@ -1207,10 +1209,10 @@ void VulkanRendererContext::renderFrame() {
         return;
     }
     bool currentFenceWaited = false;
-    VkResult fenceState=vk_.GetFenceStatus ? vk_.GetFenceStatus(device,inFlightFences[currentFrame]) : VK_NOT_READY;
+    VkResult fenceState=vk_.GetFenceStatus ? GPU_CALL(vk_, GetFenceStatus, device,inFlightFences[currentFrame]) : VK_NOT_READY;
     if (checkDeviceLost(fenceState)) return;
     if (fenceState==VK_NOT_READY) {
-        fenceState = vk_.WaitForFences(device,1,&inFlightFences[currentFrame],VK_TRUE,UINT64_MAX);
+        fenceState = GPU_CALL(vk_, WaitForFences, device,1,&inFlightFences[currentFrame],VK_TRUE,UINT64_MAX);
         if (checkDeviceLost(fenceState)) return;
         if (fenceState != VK_SUCCESS) throw std::runtime_error("frame fence wait");
         currentFenceWaited = true;
@@ -1231,7 +1233,7 @@ void VulkanRendererContext::renderFrame() {
     }
 
     uint32_t imgIdx;
-    VkResult res=vk_.AcquireNextImageKHR(device,swapchain,UINT64_MAX,imgAvailSems[currentFrame],VK_NULL_HANDLE,&imgIdx);
+    VkResult res=GPU_CALL(vk_, AcquireNextImageKHR, device,swapchain,UINT64_MAX,imgAvailSems[currentFrame],VK_NULL_HANDLE,&imgIdx);
     if (checkDeviceLost(res)) return;
     if (res==VK_ERROR_OUT_OF_DATE_KHR||res==VK_ERROR_SURFACE_LOST_KHR){fbResized.store(true);return;}
     if (res!=VK_SUCCESS&&res!=VK_SUBOPTIMAL_KHR) return;
@@ -1245,9 +1247,9 @@ void VulkanRendererContext::renderFrame() {
     if (imgInFlight.size()!=swapchainImages.size()) imgInFlight.assign(swapchainImages.size(),VK_NULL_HANDLE);
     if (imgInFlight[imgIdx]!=VK_NULL_HANDLE &&
         (!currentFenceWaited || imgInFlight[imgIdx] != inFlightFences[currentFrame])) {
-        VkResult imageFence = vk_.GetFenceStatus ? vk_.GetFenceStatus(device, imgInFlight[imgIdx]) : VK_NOT_READY;
+        VkResult imageFence = vk_.GetFenceStatus ? GPU_CALL(vk_, GetFenceStatus, device, imgInFlight[imgIdx]) : VK_NOT_READY;
         if (imageFence == VK_NOT_READY)
-            imageFence = vk_.WaitForFences(device,1,&imgInFlight[imgIdx],VK_TRUE,UINT64_MAX);
+            imageFence = GPU_CALL(vk_, WaitForFences, device,1,&imgInFlight[imgIdx],VK_TRUE,UINT64_MAX);
         if (checkDeviceLost(imageFence)) return;
     }
     imgInFlight[imgIdx]=inFlightFences[currentFrame];
@@ -1319,7 +1321,7 @@ void VulkanRendererContext::renderFrame() {
             if (cursorImg==VK_NULL_HANDLE || cursorTexW!=cursorPendingW || cursorTexH!=cursorPendingH) {
                 if (cursorImg!=VK_NULL_HANDLE)
                     for (auto& fence:inFlightFences)
-                        if (vk_.WaitForFences(device,1,&fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS)
+                        if (GPU_CALL(vk_, WaitForFences, device,1,&fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS)
                             throw std::runtime_error("cursor resize fence wait");
                 ensureCursorTex(cursorPendingW,cursorPendingH);
             }
@@ -1352,7 +1354,7 @@ void VulkanRendererContext::renderFrame() {
     si.signalSemaphoreCount=1; si.pSignalSemaphores=sSem;
 
     vk_.ResetFences(device,1,&inFlightFences[currentFrame]);
-    res = vk_.QueueSubmit(graphicsQueue,1,&si,inFlightFences[currentFrame]);
+    res = GPU_CALL(vk_, QueueSubmit, graphicsQueue,1,&si,inFlightFences[currentFrame]);
     if (checkDeviceLost(res)) return;
     if (res != VK_SUCCESS) {
         { std::lock_guard<std::mutex> lk(renderMutex);
@@ -1386,7 +1388,7 @@ void VulkanRendererContext::renderFrame() {
     VkPresentInfoKHR pi{}; pi.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     pi.waitSemaphoreCount=1; pi.pWaitSemaphores=sSem; pi.swapchainCount=1; pi.pSwapchains=scs; pi.pImageIndices=&imgIdx;
 
-    res = vk_.QueuePresentKHR(graphicsQueue, &pi);
+    res = GPU_CALL(vk_, QueuePresentKHR, graphicsQueue, &pi);
     if (checkDeviceLost(res)) return;
 
     if (res==VK_ERROR_OUT_OF_DATE_KHR||res==VK_ERROR_SURFACE_LOST_KHR||res==VK_SUBOPTIMAL_KHR) fbResized.store(true);
@@ -1407,7 +1409,7 @@ void VulkanRendererContext::detachSurface() {
     surfaceDetached.store(true, std::memory_order_release);
     dirtyCV.notify_all();
     { std::unique_lock<std::shared_mutex> frameLock(frameMutex); }
-    vk_.DeviceWaitIdle(device);
+    GPU_CALL(vk_, DeviceWaitIdle, device);
     cleanupSwapchain();
     if (surface != VK_NULL_HANDLE) {
         vk_.DestroySurfaceKHR(instance, surface, nullptr);
@@ -1760,7 +1762,7 @@ void VulkanRendererContext::setFilterMode(int mode) {
     filterMode=mode;
     if (mode == 2 && sgsrPipeline == VK_NULL_HANDLE) createSgsrPipeline();
     if (mode == 3 && fsr1Pipeline == VK_NULL_HANDLE) createFsr1Pipeline();
-    vk_.DeviceWaitIdle(device);
+    GPU_CALL(vk_, DeviceWaitIdle, device);
     if (sampler!=VK_NULL_HANDLE){vk_.DestroySampler(device,sampler,nullptr);sampler=VK_NULL_HANDLE;}
     createSampler();
     auto updateDS=[&](VkDescriptorSet ds, VkImageView view){

@@ -5,6 +5,7 @@
  * the server so a Wayland client (eventually winewayland.drv) can connect.
  */
 #include <jni.h>
+#include "../../gpu_call_watch.h"
 #include <errno.h>
 #include <stdint.h>
 #include <pthread.h>
@@ -784,4 +785,12 @@ Java_com_winlator_cmod_wayland_WaylandCompositor_nativeProbeDriver(JNIEnv *env, 
     jstring out = (*env)->NewStringUTF(env, json);
     free(json);
     return out;
+}
+
+
+JNIEXPORT jlong JNICALL
+Java_com_winlator_cmod_wayland_WaylandCompositor_gpuCallStatus(JNIEnv *env, jclass cls, jboolean reset) {
+    (void)env;
+    (void)cls;
+    return gpuStatus(reset);
 }

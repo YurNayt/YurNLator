@@ -716,7 +716,8 @@ private fun BenchScreen(
                             }
                             Text(if (c.gpuDeviceError) listOf(c.label, c.proton).filter(String::isNotBlank).joinToString(" · ")
                                 else c.label, style = MaterialTheme.typography.bodyMedium)
-                            Text(c.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                            Text(c.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (c.gpuDeviceError) Int.MAX_VALUE else 2)
                         }
                         TextButton(onClick = { Bench.forgetConflict(context, c); conflicts = Bench.conflicts(context) }) { Text(uiStr(if (c.gpuDeviceError) R.string.l_gpu_device_error_forget else R.string.l_bench_retry)) }
                     }

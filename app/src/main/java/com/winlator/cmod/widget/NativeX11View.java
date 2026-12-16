@@ -198,6 +198,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         void stop() { running = false; choreographer.removeVsyncCallback(this); }
     }
 
+    public static native long gpuCallStatus(boolean reset);
     public boolean isVulkanBackend() { return backend == 0; }
     public String getBackendName() { return backend == 2 ? "DisplayX" : backend == 1 ? "EGL" : "Vulkan"; }
     public synchronized void setReadyCallback(Runnable callback) { readyCallback = callback; if (ready) callback.run(); }

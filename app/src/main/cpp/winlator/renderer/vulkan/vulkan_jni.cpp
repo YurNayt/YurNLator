@@ -1,4 +1,5 @@
 #include <jni.h>
+#include "../../../gpu_call_watch.h"
 #include <android/native_window_jni.h>
 #include <dlfcn.h>
 #include <sys/stat.h>
@@ -80,14 +81,6 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeInit(
         if (adrenotoolsHandle) dlclose(adrenotoolsHandle);
         return 0;
     }
-}
-
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_winlator_cmod_widget_VulkanXServerView_nativeHasLostDevice(
-    JNIEnv*, jobject, jlong handle)
-{
-    auto* renderer = reinterpret_cast<VulkanRendererContext*>(handle);
-    return renderer && renderer->hasLostDevice() ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -442,4 +435,12 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeGetPresentStats(JNIEnv* en
     jlongArray out = env->NewLongArray(3);
     if (out) env->SetLongArrayRegion(out, 0, 3, v);
     return out;
+}
+
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_winlator_cmod_widget_VulkanXServerView_gpuCallStatus(JNIEnv *env, jclass cls, jboolean reset) {
+    (void)env;
+    (void)cls;
+    return gpuStatus(reset);
 }

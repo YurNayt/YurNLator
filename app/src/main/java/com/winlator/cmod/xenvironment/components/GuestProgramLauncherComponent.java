@@ -51,7 +51,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     public static final String GTA_CLOCK_OFFSET_ENV = "YURN_GTA_TIME_OFFSET_SECONDS";
     public static final String GTA_CLOCK_START_ENV = "YURN_GTA_TIME_START_EPOCH";
     private String guestExecutable;
-    private static int pid = -1;
+    private static volatile int pid = -1;
 
     /** The guest launcher process (performance controls raise its subtree's priority); -1 when none. */
     public static int getPid() { return pid; }
@@ -366,6 +366,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         Log.d("CurlDeps", output.toString()); 
         return output.toString();
+    }
+
+    public void stopIfCurrent(int expectedPid) {
+        synchronized (lock) {
+            if (expectedPid > 0 && pid == expectedPid) stop();
+        }
     }
 
     @Override

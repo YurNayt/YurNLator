@@ -22,6 +22,8 @@ public final class WaylandCompositor {
 
     private WaylandCompositor() {}
 
+    public static native long gpuCallStatus(boolean reset);
+
     private static volatile Runnable deviceLostListener;
 
     public static void setDeviceLostListener(Runnable listener) { deviceLostListener = listener; }

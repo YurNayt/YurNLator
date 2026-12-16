@@ -98,9 +98,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
     InputControlsManager inputControlsManager;
     ImageFs imageFs;
     private com.winlator.cmod.bench.BenchOverlay benchOverlay;
-    private Thread benchWatchdog;
+    private volatile Thread benchWatchdog;
     private final java.util.concurrent.atomic.AtomicBoolean gpuDeviceError = new java.util.concurrent.atomic.AtomicBoolean();
-    private final Runnable checkRendererDevice = this::checkRendererDevice;
+    private final com.winlator.cmod.session.GpuWatchdog gpuWatchdog = new com.winlator.cmod.session.GpuWatchdog();
+    private volatile boolean gpuMonitoringEnded;
 
     private boolean isSyntheticBenchmark() {
         return getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)
@@ -208,7 +209,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     com.winlator.cmod.ui.ingame.TouchControls touchControls;
     com.winlator.cmod.ui.ingame.LayoutSwitcher layoutSwitcher;
 
-    private GuestProgramLauncherComponent guestProgramLauncherComponent;
+    private volatile GuestProgramLauncherComponent guestProgramLauncherComponent;
     private EnvVars overrideEnvVars;
 
     @Override
@@ -544,6 +545,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         debugDialog = com.winlator.cmod.session.SessionLog.install(this, enableLogs, shortcut, lc.getDxwrapperConfig(),
                 () -> graphicsDriverConfig != null ? graphicsDriverConfig.get("version") : null,
                 new com.winlator.cmod.session.SessionLog.Host() {
+                    @Override public void gpuEvent(String detail) { gpuWatchdog.event(detail); }
                     @Override public void gpuDeviceError(String detail) { reportGpuDeviceError(detail); }
                     @Override public void dxvkBuild(String build) { dxvkBuild = build; }
                     @Override public void api(String label) {
@@ -561,23 +563,25 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 });
     }
 
-    private void checkRendererDevice() {
-        if (isFinishing() || isDestroyed() || gpuDeviceError.get()) return;
-        if (xServerView instanceof com.winlator.cmod.widget.VulkanXServerView) {
-            if (rendererLostDevice()) reportGpuDeviceError("X11 Vulkan: VK_ERROR_DEVICE_LOST");
-            else timeoutHandler.postDelayed(checkRendererDevice, 250);
-        }
-    }
-
-    private boolean rendererLostDevice() {
-        return xServerView instanceof com.winlator.cmod.widget.VulkanXServerView
-                && ((com.winlator.cmod.widget.VulkanXServerView) xServerView).hasLostDevice();
-    }
-
     private void reportGpuDeviceError(String detail) {
-        if (!gpuDeviceError.compareAndSet(false, true)) return;
-        runOnUiThread(() -> {
-            if (isDestroyed()) return;
+        reportGpuDeviceError(detail, false);
+    }
+
+    private void reportGpuDeviceError(String detail, boolean timeout) {
+        if (gpuMonitoringEnded || !gpuDeviceError.compareAndSet(false, true)) return;
+        Thread benchmarkTimer = benchWatchdog;
+        if (benchmarkTimer != null) benchmarkTimer.interrupt();
+        // Cleanup may block in nativeDestroy before the normal Wine shutdown is reached.
+        // Only stop the guest belonging to this launch, never the Android process.
+        GuestProgramLauncherComponent launcher = guestProgramLauncherComponent;
+        int guest = GuestProgramLauncherComponent.getPid();
+        if (launcher != null && guest > 0) new Thread(() -> {
+            try { Thread.sleep(2000); }
+            catch (InterruptedException stopped) { return; }
+            if (!gpuMonitoringEnded) launcher.stopIfCurrent(guest);
+        }, "GpuEmergencyStop").start();
+        new Thread(() -> {
+            gpuWatchdog.save(getFilesDir(), detail);
             final com.winlator.cmod.bench.Bench bench = com.winlator.cmod.bench.Bench.INSTANCE;
             final boolean benchmark = getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false);
             final String message = detail.substring(0, Math.min(detail.length(), 400));
@@ -600,10 +604,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
             } catch (Exception e) {
                 Log.e("XServerDisplayActivity", "Could not save GPU device error", e);
             }
-            Toast.makeText(this, UiStrings.get(benchmark ? R.string.l_gpu_device_error_bench
-                    : R.string.l_gpu_device_error_notice), Toast.LENGTH_LONG).show();
-            exit();
-        });
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                int notice = timeout ? R.string.l_gpu_call_timeout
+                        : benchmark ? R.string.l_gpu_device_error_bench : R.string.l_gpu_device_error_notice;
+                Toast.makeText(this, UiStrings.get(notice), Toast.LENGTH_LONG).show();
+                lifecycle.exit();
+            });
+        }, "GpuFailure").start();
     }
 
     /** Stage 8: the launch's drivers, emulator, wrapper and input options into the screen's fields. */
@@ -724,10 +732,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public void onResume() {
         super.onResume();
         lifecycle.resume();
+        gpuWatchdog.resume(true);
     }
 
     @Override
     public void onPause() {
+        gpuWatchdog.resume(false);
         if (inputControlsView != null) inputControlsView.cancelLayoutTouches();
         if (layoutSwitcher != null) layoutSwitcher.dismiss();
         lifecycle.beforePause();
@@ -745,16 +755,21 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     void exit() {
-        if (!gpuDeviceError.get() && rendererLostDevice()) {
-            reportGpuDeviceError("X11 Vulkan: VK_ERROR_DEVICE_LOST");
+        if (gpuMonitoringEnded || gpuDeviceError.get()) return; // GpuFailure will exit after persisting the result.
+        String error = gpuWatchdog.deviceError();
+        if (error != null) {
+            reportGpuDeviceError(error);
             return;
         }
+        gpuMonitoringEnded = true;
+        gpuWatchdog.close();
         lifecycle.exit();
     }
 
     @Override
     protected void onDestroy() {
-        timeoutHandler.removeCallbacks(checkRendererDevice);
+        gpuMonitoringEnded = true;
+        gpuWatchdog.close();
         if (waylandMode) com.winlator.cmod.wayland.WaylandCompositor.setDeviceLostListener(null);
         if (benchWatchdog != null) {
             benchWatchdog.interrupt();
@@ -961,6 +976,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
         xServerView = RendererSetup.create(this, xServer, container, shortcut, graphicsDriverConfig.get("version"), surfaceFormat);
         final XServerRendererView renderer = xServerView;
 
+        if (waylandMode) {
+            gpuWatchdog.start("Wayland", com.winlator.cmod.wayland.WaylandCompositor::gpuCallStatus,
+                    this::reportGpuDeviceError);
+        } else if (renderer instanceof NativeX11View && ((NativeX11View) renderer).isVulkanBackend()) {
+            gpuWatchdog.start("Native X11", NativeX11View::gpuCallStatus, this::reportGpuDeviceError);
+        } else if (renderer instanceof com.winlator.cmod.widget.VulkanXServerView) {
+            gpuWatchdog.start("X11", com.winlator.cmod.widget.VulkanXServerView::gpuCallStatus,
+                    this::reportGpuDeviceError);
+        }
         rootView.addView(xServerView);
         if (renderer instanceof NativeX11View) {
             ((NativeX11View) renderer).setReadyCallback(() -> {
@@ -968,8 +992,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 preloaderDialog.closeOnUiThread();
             });
         }
-        if (xServerView instanceof com.winlator.cmod.widget.VulkanXServerView)
-            timeoutHandler.post(checkRendererDevice);
         if (waylandMode) {
             com.winlator.cmod.wayland.WaylandCompositor.setDeviceLostListener(
                     () -> reportGpuDeviceError("Wayland Vulkan: VK_ERROR_DEVICE_LOST"));

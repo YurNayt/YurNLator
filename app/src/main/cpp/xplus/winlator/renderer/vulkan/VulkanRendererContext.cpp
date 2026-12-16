@@ -1,6 +1,8 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #include "VulkanRendererContext.h"
+#include "../../../../gpu_call_watch.h"
+GpuCallWatch gpuWatch = {0};
 #include <stdexcept>
 #include <cstdlib>
 #include <cstring>
@@ -864,7 +866,7 @@ void VulkanRendererContext::setPostFXMode(int mode) {
             createPostFXPipeline();
     } else {
         if (filterMode != 5 && postfxPipeline != VK_NULL_HANDLE) {
-            vk_.DeviceWaitIdle(device);
+            GPU_CALL(vk_, DeviceWaitIdle, device);
             vk_.DestroyPipeline(device, postfxPipeline, nullptr);
             postfxPipeline = VK_NULL_HANDLE;
             RLOG("setPostFXMode: postfxPipeline destruído");
@@ -1307,7 +1309,7 @@ void VulkanRendererContext::endOneTime(VkCommandBuffer cb) {
     VkSubmitInfo si{}; si.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO; si.commandBufferCount=1; si.pCommandBuffers=&cb;
     VkFenceCreateInfo fi{}; fi.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO; VkFence fence;
     vk_.CreateFence(device,&fi,nullptr,&fence);
-    vk_.QueueSubmit(graphicsQueue,1,&si,fence); vk_.WaitForFences(device,1,&fence,VK_TRUE,UINT64_MAX);
+    GPU_CALL(vk_, QueueSubmit, graphicsQueue,1,&si,fence); GPU_CALL(vk_, WaitForFences, device,1,&fence,VK_TRUE,UINT64_MAX);
     vk_.DestroyFence(device,fence,nullptr); vk_.FreeCommandBuffers(device,cmdPool,1,&cb);
 }
 
@@ -1726,7 +1728,7 @@ void VulkanRendererContext::renderLoop() {
 void VulkanRendererContext::flushDeleteQueue() {
     std::lock_guard<std::mutex> lk(renderMutex);
     if (deleteQueue.empty()) return;
-    vk_.DeviceWaitIdle(device);
+    GPU_CALL(vk_, DeviceWaitIdle, device);
     for (auto& retired:deleteQueue) destroyTexNow(retired);
     deleteQueue.clear();
     retirePending.store(false, std::memory_order_release);
@@ -1846,8 +1848,8 @@ void VulkanRendererContext::renderFrame() {
     if (surfaceWidth==0||surfaceHeight==0) { swapchainRetryPending.store(true); return; }
 
     if (fbResized.load()) {
-        for (auto& f:inFlightFences) vk_.WaitForFences(device,1,&f,VK_TRUE,UINT64_MAX);
-        vk_.DeviceWaitIdle(device);
+        for (auto& f:inFlightFences) GPU_CALL(vk_, WaitForFences, device,1,&f,VK_TRUE,UINT64_MAX);
+        GPU_CALL(vk_, DeviceWaitIdle, device);
         cleanupSwapchain();
         // A successful acquire followed by a failed submit leaves its semaphore
         // signaled. Retire acquire semaphores only while recreating the swapchain.
@@ -1886,9 +1888,9 @@ void VulkanRendererContext::renderFrame() {
 #ifdef LUDASHI_NATIVE_X11
     const auto nativeSlotStart = nativeTrace ? NativeClock::now() : NativeClock::time_point{};
 #endif
-    VkResult fenceState=vk_.GetFenceStatus ? vk_.GetFenceStatus(device,inFlightFences[currentFrame]) : VK_NOT_READY;
+    VkResult fenceState=vk_.GetFenceStatus ? GPU_CALL(vk_, GetFenceStatus, device,inFlightFences[currentFrame]) : VK_NOT_READY;
     if (fenceState==VK_NOT_READY) {
-        if (vk_.WaitForFences(device,1,&inFlightFences[currentFrame],VK_TRUE,UINT64_MAX)!=VK_SUCCESS)
+        if (GPU_CALL(vk_, WaitForFences, device,1,&inFlightFences[currentFrame],VK_TRUE,UINT64_MAX)!=VK_SUCCESS)
             throw std::runtime_error("frame fence wait");
         currentFenceWaited = true;
     } else if (fenceState!=VK_SUCCESS) throw std::runtime_error("frame fence status");
@@ -1926,7 +1928,7 @@ void VulkanRendererContext::renderFrame() {
 #ifdef LUDASHI_NATIVE_X11
     const auto nativeAcquireStart = nativeTrace ? NativeClock::now() : NativeClock::time_point{};
 #endif
-    VkResult res=vk_.AcquireNextImageKHR(device,swapchain,UINT64_MAX,imgAvailSems[currentFrame],VK_NULL_HANDLE,&imgIdx);
+    VkResult res=GPU_CALL(vk_, AcquireNextImageKHR, device,swapchain,UINT64_MAX,imgAvailSems[currentFrame],VK_NULL_HANDLE,&imgIdx);
 #ifdef LUDASHI_NATIVE_X11
     if (nativeTrace) nativeMetrics.RecordStage(NativeVulkanMetrics::Acquire, nativeAcquireStart);
 #endif
@@ -1944,8 +1946,8 @@ void VulkanRendererContext::renderFrame() {
     if (imgInFlight.size()!=swapchainImages.size()) imgInFlight.assign(swapchainImages.size(),VK_NULL_HANDLE);
     if (imgInFlight[imgIdx]!=VK_NULL_HANDLE &&
         (!currentFenceWaited || imgInFlight[imgIdx] != inFlightFences[currentFrame])) {
-        if (!vk_.GetFenceStatus || vk_.GetFenceStatus(device, imgInFlight[imgIdx]) == VK_NOT_READY)
-            vk_.WaitForFences(device,1,&imgInFlight[imgIdx],VK_TRUE,UINT64_MAX);
+        if (!vk_.GetFenceStatus || GPU_CALL(vk_, GetFenceStatus, device, imgInFlight[imgIdx]) == VK_NOT_READY)
+            GPU_CALL(vk_, WaitForFences, device,1,&imgInFlight[imgIdx],VK_TRUE,UINT64_MAX);
     }
     imgInFlight[imgIdx]=inFlightFences[currentFrame];
 
@@ -2040,7 +2042,7 @@ void VulkanRendererContext::renderFrame() {
                 // here, never on pointer motion or same-size cursor updates.
                 if (cursorImg!=VK_NULL_HANDLE)
                     for (auto& fence:inFlightFences)
-                        if (vk_.WaitForFences(device,1,&fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS)
+                        if (GPU_CALL(vk_, WaitForFences, device,1,&fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS)
                             throw std::runtime_error("cursor resize fence wait");
                 ensureCursorTex(cursorPendingW,cursorPendingH);
             }
@@ -2171,7 +2173,7 @@ void VulkanRendererContext::renderFrame() {
 #ifdef LUDASHI_NATIVE_X11
     const auto nativeSubmitStart = nativeTrace ? NativeClock::now() : NativeClock::time_point{};
 #endif
-    const VkResult submitResult = vk_.QueueSubmit(graphicsQueue,1,&si,inFlightFences[currentFrame]);
+    const VkResult submitResult = GPU_CALL(vk_, QueueSubmit, graphicsQueue,1,&si,inFlightFences[currentFrame]);
 #ifdef LUDASHI_NATIVE_X11
     if (nativeTrace) nativeMetrics.RecordStage(NativeVulkanMetrics::Submit, nativeSubmitStart);
 #endif
@@ -2212,7 +2214,7 @@ void VulkanRendererContext::renderFrame() {
 #ifdef LUDASHI_NATIVE_X11
     const auto nativePresentStart = nativeTrace ? NativeClock::now() : NativeClock::time_point{};
 #endif
-    res = vk_.QueuePresentKHR(graphicsQueue, &pi);
+    res = GPU_CALL(vk_, QueuePresentKHR, graphicsQueue, &pi);
 #ifdef LUDASHI_NATIVE_X11
     if (nativeTrace) {
         nativeMetrics.RecordStage(NativeVulkanMetrics::Present, nativePresentStart);
@@ -2229,7 +2231,7 @@ void VulkanRendererContext::renderFrame() {
         VkPresentInfoKHR pi{}; pi.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
         pi.waitSemaphoreCount=1; pi.pWaitSemaphores=&semaphore;
         pi.swapchainCount=1; pi.pSwapchains=&swapchain; pi.pImageIndices=&index;
-        const VkResult result=vk_.QueuePresentKHR(graphicsQueue,&pi);
+        const VkResult result=GPU_CALL(vk_, QueuePresentKHR, graphicsQueue,&pi);
         if (result==VK_ERROR_OUT_OF_DATE_KHR || result==VK_ERROR_SURFACE_LOST_KHR || result==VK_SUBOPTIMAL_KHR)
             recreateSwapchain=true;
         const bool queued=result==VK_SUCCESS || result==VK_SUBOPTIMAL_KHR;
@@ -2245,13 +2247,13 @@ void VulkanRendererContext::renderFrame() {
         for (uint32_t output = 1; output <= generatedCount; ++output) {
             const uint32_t slot = output - 1;
             if (!vk_.GetFenceStatus ||
-                vk_.GetFenceStatus(device, inFlightFences[currentFrame]) == VK_NOT_READY) {
-                vk_.WaitForFences(device, 1, &inFlightFences[currentFrame],
+                GPU_CALL(vk_, GetFenceStatus, device, inFlightFences[currentFrame]) == VK_NOT_READY) {
+                GPU_CALL(vk_, WaitForFences, device, 1, &inFlightFences[currentFrame],
                                   VK_TRUE, UINT64_MAX);
             }
 
             uint32_t nextIndex = 0;
-            const VkResult acquireResult = vk_.AcquireNextImageKHR(
+            const VkResult acquireResult = GPU_CALL(vk_, AcquireNextImageKHR,
                 device, swapchain, UINT64_MAX,
                 frameGenAcquireSems[currentFrame][slot], VK_NULL_HANDLE, &nextIndex);
             if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR ||
@@ -2270,8 +2272,8 @@ void VulkanRendererContext::renderFrame() {
             VkFence imageFence = imgInFlight[nextIndex];
             if (imageFence != VK_NULL_HANDLE &&
                 imageFence != inFlightFences[currentFrame] &&
-                (!vk_.GetFenceStatus || vk_.GetFenceStatus(device, imageFence) == VK_NOT_READY)) {
-                vk_.WaitForFences(device, 1, &imageFence, VK_TRUE, UINT64_MAX);
+                (!vk_.GetFenceStatus || GPU_CALL(vk_, GetFenceStatus, device, imageFence) == VK_NOT_READY)) {
+                GPU_CALL(vk_, WaitForFences, device, 1, &imageFence, VK_TRUE, UINT64_MAX);
             }
 
             VkCommandBuffer presentCmd = frameGenPresentCmdBufs[currentFrame][slot];
@@ -2296,7 +2298,7 @@ void VulkanRendererContext::renderFrame() {
 
             vk_.ResetFences(device, 1, &inFlightFences[currentFrame]);
             imgInFlight[nextIndex] = inFlightFences[currentFrame];
-            if (vk_.QueueSubmit(graphicsQueue, 1, &presentSubmit,
+            if (GPU_CALL(vk_, QueueSubmit, graphicsQueue, 1, &presentSubmit,
                                 inFlightFences[currentFrame]) != VK_SUCCESS) {
                 vk_.DestroyFence(device, inFlightFences[currentFrame], nullptr);
                 VkFenceCreateInfo fi{}; fi.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
@@ -2330,7 +2332,7 @@ void VulkanRendererContext::detachSurface() {
     surfaceDetached.store(true, std::memory_order_release);
     dirtyCV.notify_all();
     { std::unique_lock<std::shared_mutex> frameLock(frameMutex); }
-    vk_.DeviceWaitIdle(device);
+    GPU_CALL(vk_, DeviceWaitIdle, device);
     cleanupSwapchain();
     if (surface != VK_NULL_HANDLE) {
         vk_.DestroySurfaceKHR(instance, surface, nullptr);
@@ -2693,7 +2695,7 @@ void VulkanRendererContext::setFilterMode(int mode) {
     if (mode == 2 && sgsrPipeline == VK_NULL_HANDLE) createSgsrPipeline();
     if (mode == 3 && fsr1Pipeline == VK_NULL_HANDLE) createFsr1Pipeline();
     if (mode == 5 && postfxPipeline == VK_NULL_HANDLE) createPostFXPipeline();
-    vk_.DeviceWaitIdle(device);
+    GPU_CALL(vk_, DeviceWaitIdle, device);
 #ifdef LUDASHI_NATIVE_X11
     // Updating a descriptor without UPDATE_AFTER_BIND invalidates recordings
     // that used it, even after their submissions have finished.
@@ -2774,7 +2776,7 @@ void VulkanRendererContext::configureFrameGeneration(bool enabled, const char* c
     // Disabled settings are only pending CPU state; no GPU drain or repaint.
     if ((!enabled && !requestChanged) || device == VK_NULL_HANDLE) return;
 
-    vk_.DeviceWaitIdle(device);
+    GPU_CALL(vk_, DeviceWaitIdle, device);
     if (!enabled || cacheChanged) destroyFrameGeneration();
 
     if (topologyChanged && swapchain != VK_NULL_HANDLE) {
