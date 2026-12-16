@@ -276,6 +276,8 @@ private fun BenchScreen(
     var testMode by remember { mutableStateOf("yurnbench") }
     val gameMode = testMode == "game"
     val aioMode = testMode == "bannerlator"
+    val maliProfile = com.winlator.cmod.core.MaliCompat.active(context)
+    var cubeMode by remember(maliProfile) { mutableStateOf(CubeMode.defaultFor(maliProfile)) }
     var aioX64 by remember { mutableStateOf(true) }
     var gamePath by remember { mutableStateOf("") }
     var gameName by remember { mutableStateOf("") }
@@ -427,8 +429,19 @@ private fun BenchScreen(
                         SelectionFilterChip(selected = aioX64, onClick = { aioX64 = true }, label = { Text("x64") })
                         SelectionFilterChip(selected = !aioX64, onClick = { aioX64 = false }, label = { Text("x86") })
                     }
-                    Text("Куб останется открыт, пока ты сам не выйдешь из теста.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("GPU · " + com.winlator.cmod.core.GpuProfileManager.detect(context).renderer,
+                        style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CubeMode.values().forEach { mode ->
+                            SelectionFilterChip(selected = cubeMode == mode, onClick = { cubeMode = mode },
+                                label = { Text(mode.tag) })
+                        }
+                    }
+                    Text(uiStr(when (cubeMode) {
+                        CubeMode.CLASSIC -> R.string.bench_cube_classic
+                        CubeMode.IMGUI -> R.string.bench_cube_imgui
+                        else -> R.string.bench_cube_direct
+                    }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -660,7 +673,7 @@ private fun BenchScreen(
                         val combo = combos.singleOrNull()
                         if (activity == null || combo == null) {
                             Toast.makeText(context, uiStr(R.string.l_bench_aio_one_bundle_required), Toast.LENGTH_LONG).show()
-                        } else runCatching { Bench.launchBannerlatorCube(activity, selectedContainer, combo, aioX64, runLogs()) }
+                        } else runCatching { Bench.launchBannerlatorCube(activity, selectedContainer, combo, aioX64, cubeMode, runLogs()) }
                             .onFailure {
                                 android.util.Log.w("AioGraphicsTest", "Could not open the live cube", it)
                                 Toast.makeText(context, uiStr(R.string.l_bench_aio_launch_failed), Toast.LENGTH_LONG).show()
@@ -992,9 +1005,10 @@ private fun TestLogSection(historyRevision: Int) {
     }
     if (log.isEmpty()) return
     val filters = remember { mutableStateMapOf<String, Set<String>>() }
+    fun apiLabel(run: RunResult) = run.telemetry.optString("cubeMode").ifEmpty { if (run.combo.dx12) "DX12" else "DX11" }
     val dims: List<Pair<String, (Bench.LoggedRun) -> String>> = listOf(
         uiStr(R.string.bench_game_label) to { e -> e.run.telemetry.optString("gameName").ifBlank { if (e.run.telemetry.optBoolean("game")) "—" else "YurNBench" } },
-        "API" to { e -> if (e.run.combo.dx12) "DX12" else "DX11" },
+        "API" to { e -> apiLabel(e.run) },
         uiStr(R.string.l_bench_driver) to { e -> e.run.combo.driverLabel },
         uiStr(R.string.l_bench_wrapper) to { e -> e.run.combo.wrapperLabel.ifEmpty { uiStr(R.string.l_bench_container_s) } },
         "DXVK / VKD3D" to { e -> e.run.combo.layer },
@@ -1050,7 +1064,7 @@ private fun TestLogSection(historyRevision: Int) {
                         if (last.run.ok) GameTiming(last.run)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text((if (last.run.combo.dx12) "DX12 · " else "DX11 · ") + last.run.combo.label, Modifier.weight(1f),
+                        Text(apiLabel(last.run) + " · " + last.run.combo.label, Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(16.dp))
                         Text(if (avg >= 0) "$avg" else last.run.status, fontWeight = FontWeight.Bold,

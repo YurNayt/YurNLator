@@ -1340,6 +1340,9 @@
     <string name="l_cross86_experimental">Cross86 %1$s (experimental)</string>
     <string name="l_cross86_translator">Cross86 (experimental)</string>
     <string name="l_cross86_version">Cross86 Version</string>
+    <string name="bench_cube_classic">Classic opens the test menu without starting Direct3D 11. Choose a test in the menu.</string>
+    <string name="bench_cube_imgui">The original AIO interface starts Direct3D 11 when it opens.</string>
+    <string name="bench_cube_direct">Starts the selected test directly with VSync. Close the test window to exit.</string>
     <string name="l_bench_aio_details">AIO Graphics Test 2.3.1 cube opens as a regular app and stays open until you exit.</string>
     <string name="l_bench_no_installed_dxvk">No DXVK versions are installed.</string>
     <string name="l_bench_aio_launch_failed">Could not start AIO Graphics Test.</string>

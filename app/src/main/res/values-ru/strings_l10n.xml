@@ -1340,6 +1340,9 @@
     <string name="l_cross86_experimental">Cross86 %1$s (экспериментально)</string>
     <string name="l_cross86_translator">Cross86 (экспериментально)</string>
     <string name="l_cross86_version">Версия Cross86</string>
+    <string name="bench_cube_classic">Classic открывает меню без запуска Direct3D 11. Выбери тест в меню.</string>
+    <string name="bench_cube_imgui">Исходный интерфейс AIO запускает Direct3D 11 при открытии.</string>
+    <string name="bench_cube_direct">Запускает выбранный тест сразу с вертикальной синхронизацией. Для выхода закрой окно теста.</string>
     <string name="l_bench_aio_details">Куб AIO Graphics Test 2.3.1 запускается как обычное приложение и остаётся открытым до выхода.</string>
     <string name="l_bench_no_installed_dxvk">Нет установленных версий DXVK.</string>
     <string name="l_bench_aio_launch_failed">Не удалось запустить AIO Graphics Test.</string>

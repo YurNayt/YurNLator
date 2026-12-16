@@ -420,6 +420,7 @@ data class Conflict(
 
 object Bench {
     private const val TAG = "BundleFinder"
+    private const val EXTRA_CUBE_MODE = "yurn_cube_mode"
     private const val EXTRA_CUBE_COMBO = "yurn_cube_combo"
     const val EXTRA_BENCH = "yurn_bench"
     const val EXTRA_STACK_LABEL = "yurn_bench_stack"
@@ -525,13 +526,15 @@ object Bench {
                            detail: String): Boolean {
         val raw = intent.getStringExtra(EXTRA_CUBE_COMBO) ?: return false
         val selected = runCatching { Combo.from(JSONObject(raw)) }.getOrNull() ?: return false
+        val mode = CubeMode.values().firstOrNull { it.name == intent.getStringExtra(EXTRA_CUBE_MODE) }
+        val title = listOfNotNull(AioGraphicsTest.TITLE, mode?.tag).joinToString(" · ")
         val combo = selected.withWrapperForHistory(wrapper)
         val proton = container?.getWineVersion().orEmpty()
         recordGpuDeviceError(context, proton, combo.driverLabel.ifBlank { combo.driverId },
-            combo.wrapperLabel, combo.dxvk, if (combo.dx12) combo.vkd3d else "", AioGraphicsTest.TITLE, detail)
+            combo.wrapperLabel, combo.dxvk, if (combo.dx12) combo.vkd3d else "", title, detail)
         val run = RunResult(combo, GpuDeviceError.STATUS, detail, "", 0.0, 0.0,
             Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, 0f, temperature(context),
-            telemetry = JSONObject().put("gameName", AioGraphicsTest.TITLE).put("game", true))
+            telemetry = JSONObject().put("gameName", title).put("game", true).put("cubeMode", mode?.tag))
         logRun(context, run, proton, container?.getName().orEmpty(), false)
         return true
     }
@@ -677,7 +680,14 @@ object Bench {
         }
         putEmulator(extras, combo)
         extras["screenSize"] = "1920x1080"
-        if (!game.isAio) extras["execArgs"] = listOf(extras["execArgs"].orEmpty(), game.args).filter { it.isNotBlank() }.joinToString(" ")
+        if (game.isAio) {
+            val mode = CubeMode.values().firstOrNull { it.args == game.args } ?: CubeMode.IMGUI
+            if (mode.args.isNotEmpty()) extras["execArgs"] = mode.args
+            // Preserve the container settings. Use normal D3D11 barriers for Mali compatibility runs.
+            if (mode != CubeMode.IMGUI && com.winlator.cmod.core.MaliCompat.active(context)) {
+                extras["dxwrapperConfig"] = writeConfig(extras.getValue("dxwrapperConfig"), "maliTweaks", "0", ',')
+            }
+        } else extras["execArgs"] = listOf(extras["execArgs"].orEmpty(), game.args).filter { it.isNotBlank() }.joinToString(" ")
         // The live Bannerlator cube is a normal app session; keep the benchmark HUD for games only.
         extras["hudMode"] = if (game.isAio) "0" else "2"
         if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
@@ -696,15 +706,17 @@ object Bench {
     }
 
     /** Opens the AIO cube as a normal application; it stays open until the user exits it. */
-    fun launchBannerlatorCube(activity: Activity, container: Container, combo: Combo, x64: Boolean, logs: SessionLogs) {
+    internal fun launchBannerlatorCube(activity: Activity, container: Container, combo: Combo, x64: Boolean,
+                                      mode: CubeMode, logs: SessionLogs) {
         val game = BenchGame(
             if (x64) AioGraphicsTest.X64_PATH else AioGraphicsTest.X86_PATH,
-            AioGraphicsTest.TITLE, "", 0, 0, AioGraphicsTest.GAME_TYPE
+            AioGraphicsTest.TITLE, mode.args, 0, 0, AioGraphicsTest.GAME_TYPE
         )
         val shortcut = prepareGame(activity, container, combo, game, combo.wrapper, logs)
         activity.startActivity(Intent(activity, XServerDisplayActivity::class.java)
             .putExtra("container_id", container.id)
             .putExtra("shortcut_path", shortcut.path)
+            .putExtra(EXTRA_CUBE_MODE, mode.name)
             .putExtra(EXTRA_CUBE_COMBO, combo.toJson().toString())
             .putExtra("shortcut_name", AioGraphicsTest.TITLE))
     }
