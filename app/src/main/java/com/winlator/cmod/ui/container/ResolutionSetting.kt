@@ -346,7 +346,7 @@ private fun ColumnScope.WideResolutionPanel(
                                 selected = selected,
                                 onClick = { onAspect(aspect) },
                                 modifier = Modifier.weight(1f).height(48.dp),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 color = if (selected) colors.secondaryContainer else colors.surface,
                                 border = colors.selectionTileBorder(selected)
                             ) {
@@ -396,7 +396,7 @@ private fun ResolutionPreview(
         Aspect.CUSTOM -> uiStr(R.string.yurn_resolution_preview_custom)
     }
 
-    Surface(modifier, shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant) {
+    Surface(modifier, shape = MaterialTheme.shapes.medium, color = colors.surfaceVariant) {
         Column(
             Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -407,7 +407,7 @@ private fun ResolutionPreview(
                 val frameHeight = minOf(maxHeight, frameWidth / frameRatio)
                 Surface(
                     modifier = Modifier.width(frameWidth).height(frameHeight),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = colors.surface,
                     border = colors.selectionTileBorder(true)
                 ) {
@@ -589,7 +589,7 @@ private fun PresetTile(
     val colors = MaterialTheme.colorScheme
     Surface(
         selected = selected, onClick = onClick, modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) colors.secondaryContainer else colors.surface,
         border = colors.selectionTileBorder(selected)
     ) {
@@ -629,7 +629,7 @@ private fun AspectTile(
     val foreground = if (selected) colors.primary else colors.onSurfaceVariant
     Surface(
         selected = selected, onClick = onClick, modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = Color.Transparent
     ) {
         PhoneAspectPreview(label, ratio, displayAspect, foreground, previewHeight, minimumHeight, selected)

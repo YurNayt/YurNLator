@@ -139,7 +139,7 @@ fun ExePickerDialog(container: Container, start: File?, onPick: (File) -> Unit, 
 private fun Entry(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, detail: String?, current: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(12.dp), color = scheme.surface,
+        onClick = onClick, shape = MaterialTheme.shapes.medium, color = scheme.surface,
         border = scheme.selectionTileBorder(current),
         modifier = Modifier.fillMaxWidth()
     ) {

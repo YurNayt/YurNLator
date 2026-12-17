@@ -109,7 +109,7 @@ internal fun ContainerSystemInline(containerId: Int, callbacks: ContainerInlineC
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
             label = { Text(L10nDict.t("Container name")) },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp)
+            shape = MaterialTheme.shapes.medium
         )
         SSDivider()
         SSChoice("HUD", arrayOf("Off", "Classic", "Modern")[hudMode.coerceIn(0, 2)], arrayOf("Off", "Classic", "Modern")) {
@@ -134,7 +134,7 @@ internal fun ContainerSystemInline(containerId: Int, callbacks: ContainerInlineC
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
                 label = { Text(L10nDict.t("Background color")) },
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp)
+                shape = MaterialTheme.shapes.medium
             )
         }
         SSDivider()
@@ -211,7 +211,7 @@ internal fun ContainerStorageInline(containerId: Int, callbacks: ContainerInline
                     modifier = Modifier.weight(1f),
                     label = { Text(L10nDict.t("Target Path")) },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = MaterialTheme.shapes.medium
                 )
                 OutlinedButton(
                     onClick = { browseIndex = index; picker.launch(null) },
@@ -251,7 +251,7 @@ private fun SSPanel(indented: Boolean = true, content: @Composable ColumnScope.(
             end = 12.dp,
             bottom = 10.dp
         ),
-        shape = RoundedCornerShape(13.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .20f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .58f))
     ) { Column(Modifier.padding(vertical = 4.dp), content = content) }
@@ -292,7 +292,7 @@ private fun SSCompactChoice(selected: String, entries: Array<String>, onSelected
         Surface(
             onClick = { open = true },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(9.dp),
+            shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {

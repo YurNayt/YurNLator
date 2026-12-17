@@ -519,7 +519,7 @@ private fun settingChoiceSelected(label: String, selected: String): String =
 internal fun SettingsCard(border: BorderStroke? = null, content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = border ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .72f))
     ) {
@@ -546,7 +546,7 @@ private fun WallpaperPreview() {
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .65f))
     ) {
@@ -1162,6 +1162,6 @@ internal fun SettingText(
         modifier = Modifier.fillMaxWidth().padding(12.dp),
         minLines = minLines,
         maxLines = if (minLines > 1) 5 else 1,
-        shape = RoundedCornerShape(10.dp)
+        shape = MaterialTheme.shapes.medium
     )
 }

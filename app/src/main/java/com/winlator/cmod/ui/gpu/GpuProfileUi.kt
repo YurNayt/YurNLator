@@ -49,7 +49,7 @@ import com.winlator.cmod.ui.components.selectionTileBorder
 fun DetectedGpuCard(detected: DetectedGpu, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -122,7 +122,7 @@ private fun ProfileOption(profile: GpuProfile, selected: Boolean, recommended: B
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) scheme.secondaryContainer else scheme.surface,
         border = scheme.selectionTileBorder(selected)
     ) {
@@ -171,7 +171,7 @@ fun GpuProfilePreferenceCard(modifier: Modifier = Modifier) {
     Surface(
         onClick = { open = true },
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {

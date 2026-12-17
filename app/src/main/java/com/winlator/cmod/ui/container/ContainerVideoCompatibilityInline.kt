@@ -204,7 +204,7 @@ internal fun ContainerCompatibilityInline(containerId: Int, callbacks: Container
 private fun VCPanel(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth().padding(start = 58.dp, end = 12.dp, bottom = 10.dp),
-        shape = RoundedCornerShape(13.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .20f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .58f))
     ) { Column(Modifier.padding(vertical = 4.dp), content = content) }
@@ -277,7 +277,7 @@ private fun VCField(label: String, value: String, onChange: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         label = { Text(label) },
         singleLine = true,
-        shape = RoundedCornerShape(10.dp)
+        shape = MaterialTheme.shapes.medium
     )
 }
 

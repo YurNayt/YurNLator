@@ -83,7 +83,7 @@ internal fun EditorCategoryTile(label: String, selected: Boolean, onClick: () ->
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) colors.surfaceVariant else Color.Transparent,
         border = colors.selectionTileBorder(selected),
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)

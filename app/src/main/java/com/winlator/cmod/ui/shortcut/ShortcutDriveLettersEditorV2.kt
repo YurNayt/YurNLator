@@ -160,7 +160,7 @@ private fun ShortcutDriveLetterRowV2(
             Surface(
                 onClick = { letterMenuOpen = true },
                 modifier = Modifier.width(72.dp).offset(y = 4.dp),
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
@@ -189,7 +189,7 @@ private fun ShortcutDriveLetterRowV2(
             singleLine = true,
             label = { Text(uiStr(R.string.l_drv_path)) },
             placeholder = { Text("/storage/emulated/0/...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            shape = RoundedCornerShape(10.dp)
+            shape = MaterialTheme.shapes.medium
         )
         IconButton(onClick = onBrowse) { Icon(Icons.Outlined.FolderOpen, uiStr(R.string.l_drv_choose_folder)) }
         IconButton(onClick = onRemove) { Icon(Icons.Outlined.DeleteOutline, uiStr(R.string.l_drv_remove_drive)) }

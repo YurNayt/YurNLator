@@ -68,9 +68,9 @@ internal fun ProgramDllOverridesCard(shortcut: Shortcut) {
         var mode by remember { mutableStateOf("builtin") }
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(exe, { exe = it.trim() }, label = { Text(uiStr(R.string.l_dov_exe)) }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp))
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
             OutlinedTextField(dll, { dll = it.trim() }, label = { Text(uiStr(R.string.l_dov_dll)) }, singleLine = true,
-                placeholder = { Text("d3d9, dxgi, xinput1_3…") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp))
+                placeholder = { Text("d3d9, dxgi, xinput1_3…") }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
             // Scrolls sideways: three chips don't fit a phone's width.
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 modes.forEach { (v, label) -> SelectionFilterChip(selected = mode == v, onClick = { mode = v }, label = { Text(label, maxLines = 1, softWrap = false) }) }

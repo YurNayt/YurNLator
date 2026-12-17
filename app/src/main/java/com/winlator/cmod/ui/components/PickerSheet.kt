@@ -165,7 +165,7 @@ private fun SheetCard(
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) scheme.secondaryContainer else scheme.surface,
         border = scheme.selectionTileBorder(selected)
     ) {
@@ -290,7 +290,7 @@ internal fun ChoiceList(
             Surface(
                 onClick = { if (!action.busy) action.onClick() },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = scheme.surface,
                 border = BorderStroke(1.dp, scheme.outlineVariant)
             ) {
@@ -409,7 +409,7 @@ internal fun ChoiceRow(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (isSelected) scheme.secondaryContainer else scheme.surface,
         border = border ?: scheme.selectionTileBorder(isSelected)
     ) {

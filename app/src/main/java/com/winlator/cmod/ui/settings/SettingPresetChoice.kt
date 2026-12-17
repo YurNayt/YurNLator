@@ -386,7 +386,7 @@ private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChan
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = scheme.surface,
         border = BorderStroke(1.dp, scheme.outlineVariant)
     ) {

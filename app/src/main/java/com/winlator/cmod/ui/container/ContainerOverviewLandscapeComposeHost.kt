@@ -167,7 +167,7 @@ private fun LandscapeContainerOverview(model: ContainerOverviewModel, callbacks:
 @Composable
 private fun LandscapeSectionRow(item: LandscapeSection, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        onClick = onClick, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), shape = RoundedCornerShape(11.dp),
+        onClick = onClick, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), shape = MaterialTheme.shapes.medium,
         color = if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
         contentColor = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         border = MaterialTheme.colorScheme.selectionTileBorder(selected)

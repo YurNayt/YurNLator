@@ -49,7 +49,7 @@ internal fun ToggleTiles(
                     val on = isOn(idx)
                     Surface(
                         onClick = { onToggle(idx, !on) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = if (on) scheme.primary else scheme.surfaceVariant.copy(alpha = 0.45f),
                         border = scheme.selectionTileBorder(on),
                         modifier = Modifier.weight(1f).height(46.dp)
