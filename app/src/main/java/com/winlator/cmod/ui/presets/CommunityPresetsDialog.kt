@@ -243,14 +243,14 @@ private fun PresetList(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Button(onClick = share, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+            Button(onClick = share, modifier = Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.medium) {
                 Icon(Icons.Outlined.CloudUpload, null)
                 Spacer(Modifier.width(8.dp))
                 Text(uiStr(R.string.l_pre_share_my_settings_for_this_game), fontWeight = FontWeight.SemiBold)
             }
         }
         if (undoState >= 0 && PresetApply.canUndo(shortcut)) item {
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(.35f)) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(.35f)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(uiStr(R.string.l_pre_preset_applied), fontWeight = FontWeight.SemiBold)
@@ -308,7 +308,7 @@ private fun Badge(text: String, color: Color) {
 @Composable
 private fun PresetCard(e: PresetHub.IndexEntry, sameChip: Boolean, sameGpu: Boolean, mine: Boolean, showGame: Boolean, social: PresetHub.Social?, onClick: () -> Unit) {
     Surface(
-        Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick), shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -407,12 +407,12 @@ private fun PresetDetail(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (otherGame) Text(uiStr(R.string.l_pre_made_for_another_game_apply_it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        if (p.notes.isNotBlank()) Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        if (p.notes.isNotBlank()) Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Text(p.notes, Modifier.fillMaxWidth().padding(12.dp))
         }
 
         val hasSettings = p.settings.isNotEmpty()
-        if (p.controls != null) Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        if (p.controls != null) Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.SportsEsports, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
@@ -462,7 +462,7 @@ private fun PresetDetail(
             }
         }
         result?.let { lines ->
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(.35f)) {
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(.35f)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) { lines.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) } }
             }
         }
@@ -652,7 +652,7 @@ private fun ShareForm(shortcut: Shortcut, fileControls: JSONObject?, fileControl
             Text(uiStr(R.string.l_pre_include_launch_arguments_1_s, shortcut.getExtra("execArgs").take(60)), style = MaterialTheme.typography.bodyMedium)
         }
 
-        Button(enabled = !busy && canShare, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp), onClick = {
+        Button(enabled = !busy && canShare, modifier = Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.medium, onClick = {
             send()
         }) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
@@ -703,7 +703,7 @@ private fun CommentsSection(id: String, comments: List<PresetHub.Comment>?, onAd
             comments.isEmpty() -> Text(uiStr(R.string.l_pre_no_comments_yet_tried_it_say),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> comments.forEach { c ->
-                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface,
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, if (c.mine) MaterialTheme.colorScheme.primary.copy(.5f) else MaterialTheme.colorScheme.outlineVariant)) {
                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(listOf(c.name + if (c.mine) uiStr(R.string.l_pre_you) else "", c.hw, date(c.created)).filter { it.isNotBlank() }.joinToString(" · "),

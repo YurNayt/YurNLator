@@ -65,7 +65,7 @@ internal fun LibraryRootWithoutEmptyDescription(
             Surface(
                 onClick = { activity?.navigateToMainDestination(R.id.main_menu_file_manager) },
                 modifier = Modifier.fillMaxWidth(0.90f).widthIn(max = 320.dp),
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -75,7 +75,7 @@ internal fun LibraryRootWithoutEmptyDescription(
                 ) {
                     Surface(
                         modifier = Modifier.size(72.dp),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -97,7 +97,7 @@ internal fun LibraryRootWithoutEmptyDescription(
 @Composable
 private fun EmptyFilterChip(label: String, selected: Boolean) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent,
         border = MaterialTheme.colorScheme.selectionTileBorder(selected)
     ) {

@@ -362,7 +362,7 @@ private fun ContainerSectionScreen(
                                 .calculateBottomPadding()
                         )
                         .height(50.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -642,7 +642,7 @@ private fun ReadOnlySetting(
 private fun SettingsGroup(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
         tonalElevation = 0.dp
@@ -730,7 +730,7 @@ private fun ChoiceSetting(
                                 else onInstall(value)
                             },
                             modifier = Modifier.fillMaxWidth().alpha(if (installed) 1f else 0.48f),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = if (value == selected)
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
                             else Color.Transparent
@@ -820,7 +820,7 @@ private fun RendererOptionsPanel(
     }
     Surface(
         modifier = Modifier.padding(start = 65.dp, end = 12.dp, bottom = 10.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     ) {
@@ -886,7 +886,7 @@ private fun GraphicsDriverOptionsPanel(
 ) {
     Surface(
         modifier = Modifier.padding(start = 65.dp, end = 12.dp, bottom = 10.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     ) {
@@ -959,7 +959,7 @@ private fun WrapperOptionsPanel(
 ) {
     Surface(
         modifier = Modifier.padding(start = 65.dp, end = 12.dp, bottom = 10.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     ) {
@@ -1032,7 +1032,7 @@ private fun WrapperOptionsPanel(
             Surface(
                 onClick = onManageComponents,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.46f)
             ) {
                 Row(
@@ -1072,7 +1072,7 @@ private fun CompactTextField(
         keyboardOptions = KeyboardOptions(
             keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Ascii
         ),
-        shape = RoundedCornerShape(10.dp)
+        shape = MaterialTheme.shapes.medium
     )
 }
 
@@ -1105,7 +1105,7 @@ private fun CustomResolutionFields(
             label = { Text(L10nDict.t("Width")) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(10.dp)
+            shape = MaterialTheme.shapes.medium
         )
         OutlinedTextField(
             value = height,
@@ -1114,7 +1114,7 @@ private fun CustomResolutionFields(
             label = { Text(L10nDict.t("Height")) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(10.dp)
+            shape = MaterialTheme.shapes.medium
         )
     }
 }
@@ -1143,7 +1143,7 @@ private fun ThinDivider() {
 private fun SettingIcon(icon: ImageVector) {
     Surface(
         modifier = Modifier.size(40.dp),
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f),
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {

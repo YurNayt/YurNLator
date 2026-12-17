@@ -227,7 +227,7 @@ internal fun LibraryRoot(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Surface(
                             modifier = Modifier.size(if (landscape) 62.dp else 76.dp),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ) {
@@ -365,7 +365,7 @@ private fun LibraryTopIcon(icon: ImageVector, selected: Boolean, click: () -> Un
     Surface(
         onClick = click,
         modifier = Modifier.padding(horizontal = 3.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = background,
         contentColor = content
     ) { Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, null, modifier = Modifier.size(23.dp)) } }
@@ -394,7 +394,7 @@ private fun LibraryFilterChip(label: String, selected: Boolean, onArtwork: Boole
     // white text on a dimmed glass, the selected one white with dark text, in every theme.
     Surface(
         onClick = click,
-        shape = RoundedCornerShape(10.dp),
+        shape = MaterialTheme.shapes.medium,
         color = when {
             onArtwork && selected -> Color.White.copy(alpha = .92f)
             onArtwork -> Color.Black.copy(alpha = .32f)
@@ -429,7 +429,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
             onClick = { cb.onOpen(item.shortcutPath) },
             onLongClick = { cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SETTINGS) }
         ),
-        shape = RoundedCornerShape(15.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -482,7 +482,7 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuOpe
             onClick = { cb.onOpen(item.shortcutPath) },
             onLongClick = { cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SETTINGS) }
         ),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -665,7 +665,7 @@ private fun LibraryActionTileCompat(
     Surface(
         onClick = click,
         modifier = modifier,
-        shape = RoundedCornerShape(13.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (destructive)
             MaterialTheme.colorScheme.errorContainer.copy(alpha = .22f)
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f),

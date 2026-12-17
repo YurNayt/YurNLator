@@ -146,7 +146,7 @@ private fun ContainersScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(
                         modifier = Modifier.size(if (landscape) 62.dp else 76.dp),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ) {
@@ -208,7 +208,7 @@ private fun ContainerCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(15.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
@@ -227,7 +227,7 @@ private fun ContainerCard(
             ) {
                 Surface(
                     modifier = Modifier.size(if (compact) 48.dp else 56.dp),
-                    shape = RoundedCornerShape(13.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
@@ -273,7 +273,7 @@ private fun ContainerCard(
                     Surface(
                         onClick = { callbacks.onRun(container.id) },
                         modifier = Modifier.size(if (compact) 44.dp else 48.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ) {
@@ -340,7 +340,7 @@ private fun ContainerIconAction(
     Surface(
         onClick = onClick,
         modifier = Modifier.size(40.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     ) {

@@ -98,7 +98,7 @@ private fun LandscapeContainerOverview(model: ContainerOverviewModel, callbacks:
                     onClick = callbacks::onLaunch,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
                         .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()).height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) { Text(uiStr(R.string.l_cov_launch_environment), fontWeight = FontWeight.SemiBold) }
             }
@@ -109,7 +109,7 @@ private fun LandscapeContainerOverview(model: ContainerOverviewModel, callbacks:
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Surface(
-                modifier = Modifier.width(246.dp).fillMaxHeight(), shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.width(246.dp).fillMaxHeight(), shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .78f))
             ) {
@@ -122,13 +122,13 @@ private fun LandscapeContainerOverview(model: ContainerOverviewModel, callbacks:
             }
 
             Surface(
-                modifier = Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.weight(1f).fillMaxHeight(), shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .78f))
             ) {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(Modifier.size(40.dp), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .58f)) {
+                        Surface(Modifier.size(40.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .58f)) {
                             Box(contentAlignment = Alignment.Center) { Icon(active.icon, null, modifier = Modifier.size(21.dp)) }
                         }
                         Spacer(Modifier.width(12.dp))

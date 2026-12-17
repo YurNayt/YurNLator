@@ -122,7 +122,7 @@ private fun ContainerOverviewScreen(model: ContainerOverviewModel, callbacks: Co
                     onClick = callbacks::onLaunch,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
                         .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()).height(52.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) { Text(uiStr(R.string.l_cov_launch_environment), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
             }
@@ -152,7 +152,7 @@ private fun SectionGroup(
     onToggle: (String) -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .78f))
     ) {
@@ -188,7 +188,7 @@ private fun SectionRow(item: SectionItem, expanded: Boolean, onClick: () -> Unit
     Surface(onClick = onClick, color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
-                modifier = Modifier.size(42.dp), shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.size(42.dp), shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .58f), contentColor = MaterialTheme.colorScheme.onSurface
             ) { Box(contentAlignment = Alignment.Center) { Icon(item.icon, null, modifier = Modifier.size(22.dp)) } }
             Spacer(Modifier.width(14.dp))
@@ -212,7 +212,7 @@ private fun GlossaryEntryRow() {
     val ru = glossaryRussian()
     Surface(
         onClick = { open = true },
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .72f)),

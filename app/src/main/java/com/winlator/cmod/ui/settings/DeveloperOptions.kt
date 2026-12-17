@@ -172,7 +172,7 @@ internal fun DriverSaverDialog(onDismiss: () -> Unit) {
                 val shown = list.filter { (author == null || it.sourceId == author) && (query.isBlank() || it.name.contains(query, true)) }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(shown, key = { it.url }) { e ->
-                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
+                        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {

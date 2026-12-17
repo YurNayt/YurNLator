@@ -98,7 +98,7 @@ fun StoreTheme(store: Store, content: @Composable () -> Unit) {
         outline = Color(0xFF55555A), outlineVariant = Color(0xFF343437),
         error = Color(0xFFFF6B6B), onError = Color(0xFF101014),
     )
-    val style = styleOf(store)
+    val style = styleOf(store).copy(buttonShape = MaterialTheme.shapes.medium, cardShape = MaterialTheme.shapes.medium)
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         CompositionLocalProvider(LocalStoreStyle provides style) {
             Box(Modifier.fillMaxSize().background(style.background)) { content() }

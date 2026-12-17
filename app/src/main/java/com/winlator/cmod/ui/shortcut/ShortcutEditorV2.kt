@@ -778,7 +778,7 @@ internal fun ShortcutEditorV2(
             ) {
                 Surface(
                     Modifier.width(220.dp).fillMaxHeight().padding(vertical = 10.dp),
-                    shape = RoundedCornerShape(15.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -884,7 +884,7 @@ private fun ShortcutCategoryV2(
                     label = { Text(uiStr(R.string.l_lbl_name)) },
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp)
+                    shape = MaterialTheme.shapes.medium
                 )
             }
             ExecutableCard(s, onShortcutChanged)
@@ -1383,7 +1383,7 @@ private fun ExecArgumentsEditorV2(value: String, onChanged: (String) -> Unit) {
                 label = { Text(uiStr(R.string.l_lbl_exec_arguments)) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp)
+                shape = MaterialTheme.shapes.medium
             )
             Box {
                 TextButton(onClick = { open = true }) { Text("⋮", style = MaterialTheme.typography.headlineSmall) }

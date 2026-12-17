@@ -149,7 +149,7 @@ internal fun LandscapePagerCore(
                                 modifier = Modifier
                                     .size(206.dp, 322.dp)
                                     .scale(cardScale),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = MaterialTheme.shapes.medium,
                                 color = Color.Black.copy(.30f),
                                 border = MaterialTheme.colorScheme.selectionTileBorder(selected, onArtwork = true)
                             ) {
@@ -169,7 +169,7 @@ internal fun LandscapePagerCore(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             onClick = { callbacks.onOpen(item.shortcutPath) },
-                            shape = RoundedCornerShape(11.dp),
+                            shape = MaterialTheme.shapes.medium,
                             color = Color.White.copy(.20f),
                             contentColor = Color.White,
                             border = BorderStroke(1.dp, Color.White.copy(.22f))

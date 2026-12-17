@@ -765,7 +765,7 @@ private fun BenchScreen(
 
 @Composable
 private fun Section(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
@@ -787,7 +787,7 @@ private fun CollapsibleSection(
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.alpha(if (enabled) 1f else 0.42f),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = scheme.surface,
         border = BorderStroke(1.dp, scheme.outlineVariant)
     ) {
@@ -873,7 +873,7 @@ private fun LoadStages(runKey: String, data: org.json.JSONObject) {
 @Composable
 private fun ResultCard(r: RunResult, best: Boolean, agg: Bench.Aggregate?, tie: Boolean = false, game: Boolean = false,
                        applyAllowed: Boolean = true, apply: () -> Unit) {
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface, border = MaterialTheme.colorScheme.selectionTileBorder(best)) {
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, border = MaterialTheme.colorScheme.selectionTileBorder(best)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r.combo.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)

@@ -302,7 +302,7 @@ private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boo
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) scheme.secondaryContainer else scheme.surface,
         border = scheme.selectionTileBorder(selected)
     ) {
@@ -578,7 +578,7 @@ private fun ItemCard(
     val tracked = busy && downloadKey != null && com.winlator.cmod.core.DownloadTracker.states[downloadKey] != null
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -678,7 +678,7 @@ private fun Hint(text: String) {
 private fun MaliNotice(hidden: Int, gpuDriver: Boolean) {
     if (hidden == 0) return
     val scheme = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(12.dp), color = scheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.medium, color = scheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Text(
             uiStr(if (gpuDriver) R.string.l_cb_1_s_turnip_adreno_drivers_hidden else R.string.l_cb_1_s_adreno_only_versions_hidden, hidden),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

@@ -386,7 +386,7 @@ fun GlossarySheet(onDismiss: () -> Unit, focus: GlossaryEntry? = null) {
             label = { Text(if (ru) "Поиск" else "Search terms") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             singleLine = true,
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.medium,
             modifier = modifier
         )
     }
@@ -472,7 +472,7 @@ private fun GlossaryCard(entry: GlossaryEntry, ru: Boolean, highlighted: Boolean
     val cs = MaterialTheme.colorScheme
     Surface(
         color = if (highlighted) cs.primaryContainer.copy(alpha = .55f) else cs.surfaceVariant.copy(alpha = .4f),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(Modifier.padding(12.dp)) {

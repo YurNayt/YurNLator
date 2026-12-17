@@ -228,7 +228,7 @@ private fun Library(status: SteamSession.Status, onSignOut: () -> Unit) {
     ) {
         sweep?.let { text ->
             item(key = "achievement-sweep") {
-                androidx.compose.material3.Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+                androidx.compose.material3.Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (text == uiStr(R.string.l_sts_ach_checking)) {

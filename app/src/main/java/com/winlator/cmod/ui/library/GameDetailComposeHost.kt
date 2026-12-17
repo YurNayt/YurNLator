@@ -190,7 +190,7 @@ private fun ArtControls(favorite: Boolean, toggle: () -> Unit) {
 
 @Composable
 private fun ArtButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Surface(onClick, Modifier.size(44.dp), shape = RoundedCornerShape(12.dp), color = Color.Black.copy(.55f), contentColor = Color.White,
+    Surface(onClick, Modifier.size(44.dp), shape = MaterialTheme.shapes.medium, color = Color.Black.copy(.55f), contentColor = Color.White,
         border = BorderStroke(1.dp, Color.White.copy(.18f))) { Box(contentAlignment = Alignment.Center) { content() } }
 }
 
@@ -218,7 +218,7 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcu
                 }
                 Surface(
                     Modifier.weight(1.1f),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = Color.Black.copy(.68f),
                     border = BorderStroke(1.dp, Color.White.copy(.18f))
                 ) {
@@ -278,12 +278,12 @@ private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut
 @Composable
 private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean = false) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(callbacks::onPlay, Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp),
+        Button(callbacks::onPlay, Modifier.weight(1f).heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) {
             Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp))
             Text(uiStr(R.string.l_lib_play), fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        Surface(callbacks::onPlayAdmin, Modifier.size(52.dp), shape = RoundedCornerShape(12.dp),
+        Surface(callbacks::onPlayAdmin, Modifier.size(52.dp), shape = MaterialTheme.shapes.medium,
             color = if (onArtwork) Color.White.copy(.10f) else MaterialTheme.colorScheme.surfaceVariant,
             contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant)) {
@@ -294,7 +294,7 @@ private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean = false) 
 
 @Composable
 private fun TileAction(icon: ImageVector, label: String, modifier: Modifier, click: () -> Unit, destructive: Boolean = false) {
-    Surface(click, modifier.fillMaxHeight(), shape = RoundedCornerShape(12.dp), color = Color.White.copy(.10f),
+    Surface(click, modifier.fillMaxHeight(), shape = MaterialTheme.shapes.medium, color = Color.White.copy(.10f),
         contentColor = if (destructive) MaterialTheme.colorScheme.errorContainer else Color.White,
         border = BorderStroke(1.dp, Color.White.copy(.16f))) {
         Column(Modifier.padding(horizontal = 3.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -306,7 +306,7 @@ private fun TileAction(icon: ImageVector, label: String, modifier: Modifier, cli
 
 @Composable
 private fun DetailAction(icon: ImageVector, label: String, click: () -> Unit, destructive: Boolean = false) {
-    Surface(click, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+    Surface(click, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -336,7 +336,7 @@ private fun StatsGrid(stats: GameStats, modifier: Modifier = Modifier, twoColumn
             entries.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { e ->
-                        Surface(Modifier.weight(1f), shape = RoundedCornerShape(10.dp),
+                        Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
                             color = if (onArtwork) Color.Black.copy(.68f) else MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
                             border = BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant)) {

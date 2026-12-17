@@ -290,13 +290,13 @@ private fun TransferActions(callbacks: InputControlsCallbacks) {
         OutlinedButton(
             onClick = callbacks::onImportProfile,
             modifier = Modifier.weight(1f).height(48.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) { Icon(Icons.Outlined.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_import)) }
         OutlinedButton(
             onClick = callbacks::onExportProfile,
             modifier = Modifier.weight(1f).height(48.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) { Icon(Icons.Outlined.FileUpload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_export)) }
     }
@@ -321,7 +321,7 @@ private fun RenameProfileDialog(model: InputControlsModel, initial: String,
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(
                     value = value, onValueChange = { value = it }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                     label = { Text(uiStr(if (model.selectedSet == null) R.string.profile_name else R.string.layout_set_name)) },
                     isError = taken || reserved
                 )
@@ -344,7 +344,7 @@ private fun RenameProfileDialog(model: InputControlsModel, initial: String,
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -361,7 +361,7 @@ private fun ProfilePicker(model: InputControlsModel, selectedName: String, callb
     var expanded by remember { mutableStateOf(false) }
     Column {
         Surface(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth().height(50.dp),
-            shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
             border = BorderStroke(1.dp, if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)) {
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(selectedName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -369,7 +369,7 @@ private fun ProfilePicker(model: InputControlsModel, selectedName: String, callb
             }
         }
         AnimatedVisibility(expanded) {
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)) {
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
                     items(listOf(InputProfileItem(0, uiStr(R.string.l_ic_select_profile))) + model.profiles) { profile ->
@@ -394,7 +394,7 @@ private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, d
     Surface(
         onClick = onClick, enabled = enabled,
         modifier = Modifier.size(44.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     ) {
@@ -422,7 +422,7 @@ private fun OpacityCard(initialPercent: Int, onOpacityChanged: (Int) -> Unit) {
 @Composable
 private fun EmptyControllers() {
     Surface(
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
@@ -438,12 +438,12 @@ private fun EmptyControllers() {
 private fun ControllerCard(controller: InputControllerItem, callbacks: InputControlsCallbacks) {
     Surface(
         onClick = { callbacks.onOpenController(controller.index) },
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(modifier = Modifier.size(42.dp), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Surface(modifier = Modifier.size(42.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Gamepad, null, tint = if (controller.connected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                 }

@@ -871,7 +871,7 @@ internal fun ContainerEditorV2(
                         onClick = ::createContainer,
                         enabled = state.runtime.isNotBlank() && !creating && !containerNameTaken,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(50.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = MaterialTheme.shapes.medium
                     ) {
                         Text(if (creating) uiStr(R.string.l_ed_creating) else uiStr(R.string.l_ed_create_container), fontWeight = FontWeight.SemiBold)
                     }
@@ -886,7 +886,7 @@ internal fun ContainerEditorV2(
             ) {
                 Surface(
                     Modifier.width(220.dp).fillMaxHeight().padding(vertical = 10.dp),
-                    shape = RoundedCornerShape(15.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {

@@ -138,7 +138,7 @@ private fun StorePicker(onPick: (Store) -> Unit) {
 
 @Composable
 private fun StoreCard(store: Store, title: String, desc: String, bg: Color, accent: Color, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = bg, modifier = Modifier.fillMaxWidth()) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.medium, color = bg, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             StoreIcon(store, 52.dp, accent)
             Spacer(Modifier.width(14.dp))
@@ -304,7 +304,7 @@ private fun StoreHeader(store: Store, tab: Int, onTab: (Int) -> Unit, onBack: ()
 
 @Composable
 private fun ShowcaseCard(item: StoreItem, onClick: () -> Unit) {
-    val shape = LocalStoreStyle.current?.cardShape ?: RoundedCornerShape(14.dp)
+    val shape = LocalStoreStyle.current?.cardShape ?: MaterialTheme.shapes.medium
     Column(Modifier.width(220.dp).clip(shape).clickable(onClick = onClick)) {
         RemoteImage(item.image, Modifier.fillMaxWidth().aspectRatio(460f / 215f).clip(shape))
         Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
@@ -317,7 +317,7 @@ private fun ShowcaseCard(item: StoreItem, onClick: () -> Unit) {
 private fun ResultRow(item: StoreItem, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        RemoteImage(item.image, Modifier.width(132.dp).aspectRatio(460f / 215f).clip(LocalStoreStyle.current?.cardShape ?: RoundedCornerShape(10.dp)))
+        RemoteImage(item.image, Modifier.width(132.dp).aspectRatio(460f / 215f).clip(LocalStoreStyle.current?.cardShape ?: MaterialTheme.shapes.medium))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
