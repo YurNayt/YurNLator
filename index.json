@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797496900,
+ "updated": 1797496973,
  "presets": [
+  {
+   "id": "5584464e94c1",
+   "game": "Grand Theft Auto V",
+   "game_key": "grandtheftautov",
+   "exe": "gtavlauncher.exe",
+   "title": "gta 5 40+",
+   "author": "YurNayt",
+   "device": "meizu MEIZU 21",
+   "soc": "SM8650",
+   "gpu": "Adreno 750",
+   "created": 1797496961,
+   "app_version": "1.1.4-dev.639",
+   "issue": 20,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "GTA 5",
+   "has_settings": true,
+   "published": 1797496973
+  },
   {
    "id": "e9f27c7bc5c1",
    "game": "Grand Theft Auto V",
