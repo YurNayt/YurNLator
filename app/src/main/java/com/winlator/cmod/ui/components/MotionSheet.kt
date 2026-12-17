@@ -412,12 +412,13 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
                 .background(Color.Black.copy(alpha = 0.32f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheetScope.close() }
         )
+        val sheetRadius = WinlatorThemeManager.appearance(LocalContext.current).cornerRadius.dp
         val sheetShape = if (side) RoundedCornerShape(
-            topStart = MaterialTheme.shapes.extraLarge.topStart,
-            bottomStart = MaterialTheme.shapes.extraLarge.bottomStart
+            topStart = sheetRadius,
+            bottomStart = sheetRadius
         ) else RoundedCornerShape(
-            topStart = MaterialTheme.shapes.extraLarge.topStart,
-            topEnd = MaterialTheme.shapes.extraLarge.topEnd
+            topStart = sheetRadius,
+            topEnd = sheetRadius
         )
         Surface(
             modifier = Modifier
