@@ -98,6 +98,7 @@ import com.winlator.cmod.R
 import com.winlator.cmod.ui.LandscapeMainNavigation
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceCard
+import com.winlator.cmod.ui.theme.WinlatorThemeDesignerCard
 import kotlin.math.roundToInt
 
 @Immutable
@@ -279,6 +280,7 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     item("appearance-title") { SectionTitle(uiStr(R.string.l_set_appearance)) }
                     item("language") { AppLanguagePreferenceCard() }
                     item("theme") { WinlatorThemePreferenceCard() }
+                    item("theme-designer") { WinlatorThemeDesignerCard() }
                     item("fullscreen") {
                         var enabled by remember(activity) { mutableStateOf(AppWindowMode.isFullscreen(context)) }
                         GroupCard {

@@ -21,8 +21,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -56,15 +60,36 @@ enum class WinlatorThemeType(
     }
 }
 
+
+data class WinlatorAppearance(
+    val fontName: String = "Arial",
+    val customFontPath: String = "",
+    val fontColor: Int = 0,
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val underline: Boolean = false,
+    val outlineEnabled: Boolean = false,
+    val outlineColor: Int = 0xFF808080.toInt(),
+    val shadowEnabled: Boolean = false,
+    val shadowColor: Int = 0xFF000000.toInt(),
+    val shadowSide: String = "Нижняя",
+    val backgroundColor: Int = 0,
+    val backgroundImagePath: String = "",
+    val blockColor: Int = 0,
+    val cornerRadius: Int = 14
+)
+
 object WinlatorThemeManager {
     private const val PREF_KEY = "winlator_ui_theme"
     private const val PREF_ACCENT = "winlator_ui_accent"
     private const val PREF_TINT = "winlator_ui_tint"
+    private const val PREF_APPEARANCE = "winlator_ui_appearance"
     private val currentState = mutableStateOf(WinlatorThemeType.BLACK)
     /** Accent colour (ARGB) over the theme, 0 = the theme's own. */
     private val accentState = androidx.compose.runtime.mutableIntStateOf(0)
     /** Colour the whole interface is tinted with (ARGB), 0 = the theme's own. */
     private val tintState = androidx.compose.runtime.mutableIntStateOf(0)
+    private val appearanceState = mutableStateOf(WinlatorAppearance())
     private var initialized = false
 
     private fun ensureInitialized(context: Context) {
@@ -73,6 +98,18 @@ object WinlatorThemeManager {
         currentState.value = WinlatorThemeType.fromId(prefs.getString(PREF_KEY, WinlatorThemeType.BLACK.id))
         accentState.intValue = prefs.getInt(PREF_ACCENT, 0)
         tintState.intValue = prefs.getInt(PREF_TINT, 0)
+        appearanceState.value = runCatching {
+            val json = org.json.JSONObject(prefs.getString(PREF_APPEARANCE, "{}") ?: "{}")
+            WinlatorAppearance(
+                fontName = json.optString("fontName", "Arial"), customFontPath = json.optString("customFontPath", ""),
+                fontColor = json.optInt("fontColor", 0), bold = json.optBoolean("bold", false), italic = json.optBoolean("italic", false),
+                underline = json.optBoolean("underline", false), outlineEnabled = json.optBoolean("outlineEnabled", false),
+                outlineColor = json.optInt("outlineColor", 0xFF808080.toInt()), shadowEnabled = json.optBoolean("shadowEnabled", false),
+                shadowColor = json.optInt("shadowColor", 0xFF000000.toInt()), shadowSide = json.optString("shadowSide", "Нижняя"),
+                backgroundColor = json.optInt("backgroundColor", 0), backgroundImagePath = json.optString("backgroundImagePath", ""),
+                blockColor = json.optInt("blockColor", 0), cornerRadius = json.optInt("cornerRadius", 14).coerceIn(0, 30)
+            )
+        }.getOrDefault(WinlatorAppearance())
         initialized = true
     }
 
@@ -116,6 +153,23 @@ object WinlatorThemeManager {
             .putString(PREF_KEY, theme.id)
             .apply()
         currentState.value = theme
+    }
+
+    val appearance: WinlatorAppearance get() = appearanceState.value
+    fun appearance(context: Context): WinlatorAppearance { ensureInitialized(context); return appearanceState.value }
+    fun setAppearance(context: Context, value: WinlatorAppearance) {
+        ensureInitialized(context)
+        val safe = value.copy(cornerRadius = value.cornerRadius.coerceIn(0, 30))
+        val json = org.json.JSONObject().apply {
+            put("fontName", safe.fontName); put("customFontPath", safe.customFontPath); put("fontColor", safe.fontColor)
+            put("bold", safe.bold); put("italic", safe.italic); put("underline", safe.underline)
+            put("outlineEnabled", safe.outlineEnabled); put("outlineColor", safe.outlineColor)
+            put("shadowEnabled", safe.shadowEnabled); put("shadowColor", safe.shadowColor); put("shadowSide", safe.shadowSide)
+            put("backgroundColor", safe.backgroundColor); put("backgroundImagePath", safe.backgroundImagePath)
+            put("blockColor", safe.blockColor); put("cornerRadius", safe.cornerRadius)
+        }
+        PreferenceManager.getDefaultSharedPreferences(context.applicationContext).edit().putString(PREF_APPEARANCE, json.toString()).apply()
+        appearanceState.value = safe
     }
 }
 
@@ -211,7 +265,23 @@ internal fun winlatorColorScheme(theme: WinlatorThemeType): ColorScheme {
     val light = theme == WinlatorThemeType.WHITE
     val tint = WinlatorThemeManager.tint
     val accent = WinlatorThemeManager.accent.takeIf { it != 0 } ?: tint
-    return baseColorScheme(theme).withTint(tint, light, theme == WinlatorThemeType.AMOLED).withAccent(accent, light)
+    val base = baseColorScheme(theme).withTint(tint, light, theme == WinlatorThemeType.AMOLED).withAccent(accent, light)
+    val appearance = WinlatorThemeManager.appearance
+    val customText = appearance.fontColor.takeIf { it != 0 }?.let { Color(it) }
+    val block = appearance.blockColor.takeIf { it != 0 }?.let { Color(it) }
+    return base.copy(
+        background = if (appearance.backgroundImagePath.isNotEmpty()) Color.Transparent else appearance.backgroundColor.takeIf { it != 0 }?.let { Color(it) } ?: base.background,
+        surface = block ?: base.surface,
+        surfaceVariant = block?.copy(alpha = 0.78f) ?: base.surfaceVariant,
+        surfaceContainerLowest = block ?: base.surfaceContainerLowest,
+        surfaceContainerLow = block?.let { androidx.compose.ui.graphics.lerp(it, base.background, 0.10f) } ?: base.surfaceContainerLow,
+        surfaceContainer = block?.let { androidx.compose.ui.graphics.lerp(it, base.background, 0.18f) } ?: base.surfaceContainer,
+        surfaceContainerHigh = block?.let { androidx.compose.ui.graphics.lerp(it, base.background, 0.26f) } ?: base.surfaceContainerHigh,
+        surfaceContainerHighest = block?.let { androidx.compose.ui.graphics.lerp(it, base.background, 0.34f) } ?: base.surfaceContainerHighest,
+        onBackground = customText ?: base.onBackground,
+        onSurface = customText ?: base.onSurface,
+        onSurfaceVariant = customText?.copy(alpha = 0.72f) ?: base.onSurfaceVariant
+    )
 }
 
 /** Interface colour swatches (the accent swatches without the neutral white). */
@@ -284,37 +354,86 @@ private fun baseColorScheme(theme: WinlatorThemeType): ColorScheme = when (theme
     WinlatorThemeType.GREEN -> GreenColors
 }
 
-private val WinlatorTypography = Typography(
-    displaySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 38.sp, lineHeight = 44.sp, letterSpacing = (-0.6).sp),
-    headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 40.sp),
-    headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 34.sp),
-    titleLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 23.sp),
-    bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp),
-    bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
-)
+private fun themeTypography(): Typography {
+    val appearance = WinlatorThemeManager.appearance
+    val family = runCatching {
+        if (appearance.customFontPath.isNotEmpty()) androidx.compose.ui.text.font.FontFamily(
+            android.graphics.Typeface.createFromFile(appearance.customFontPath))
+        else when (appearance.fontName.lowercase()) {
+            "times new roman", "serif" -> FontFamily.Serif
+            "courier new", "monospace" -> FontFamily.Monospace
+            "cursive" -> FontFamily.Cursive
+            else -> FontFamily.SansSerif
+        }
+    }.getOrDefault(FontFamily.SansSerif)
+    val style = if (appearance.italic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal
+    val decoration = if (appearance.underline) androidx.compose.ui.text.style.TextDecoration.Underline else androidx.compose.ui.text.style.TextDecoration.None
+    val shadowOffset = when (appearance.shadowSide) {
+        "Верхняя" -> Offset(0f, -2f)
+        "Слева" -> Offset(-2f, 0f)
+        "Справа" -> Offset(2f, 0f)
+        else -> Offset(0f, 2f)
+    }
+    val textShadow = if (appearance.shadowEnabled) Shadow(Color(appearance.shadowColor), shadowOffset, 4f) else null
+    fun text(size: Int, line: Int, defaultWeight: FontWeight = FontWeight.Normal, spacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified) =
+        TextStyle(fontFamily = family, fontWeight = if (appearance.bold) FontWeight.Bold else defaultWeight,
+            fontStyle = style, textDecoration = decoration, shadow = textShadow, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing)
+    return Typography(
+        displayLarge = text(57, 64), displayMedium = text(45, 52), displaySmall = text(36, 44, FontWeight.SemiBold, (-0.6).sp),
+        headlineLarge = text(32, 40, FontWeight.SemiBold), headlineMedium = text(28, 36, FontWeight.SemiBold), headlineSmall = text(24, 32, FontWeight.SemiBold),
+        titleLarge = text(22, 28, FontWeight.Medium), titleMedium = text(16, 24, FontWeight.Medium), titleSmall = text(14, 20, FontWeight.Medium),
+        bodyLarge = text(16, 24), bodyMedium = text(14, 20), bodySmall = text(12, 16),
+        labelLarge = text(14, 20, FontWeight.Medium), labelMedium = text(12, 16, FontWeight.Medium), labelSmall = text(11, 16, FontWeight.Medium)
+    )
+}
 
-private val WinlatorShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(22.dp)
-)
+private fun themeShapes(): Shapes {
+    val radius = WinlatorThemeManager.appearance.cornerRadius.dp
+    return Shapes(
+        extraSmall = RoundedCornerShape(radius * 0.4f), small = RoundedCornerShape(radius * 0.65f),
+        medium = RoundedCornerShape(radius), large = RoundedCornerShape(radius), extraLarge = RoundedCornerShape(radius)
+    )
+}
 
 @Composable
 fun WinlatorTheme(content: @Composable () -> Unit) {
     val theme = WinlatorThemeManager.currentTheme()
     val colors = winlatorColorScheme(theme)
+    val appearance = WinlatorThemeManager.appearance
     ApplySystemBarAppearance(theme)
     ApplyLegacyChrome(colors)
-    MaterialTheme(colorScheme = colors, typography = WinlatorTypography, shapes = WinlatorShapes) {
+    MaterialTheme(colorScheme = colors, typography = themeTypography(), shapes = themeShapes()) {
         Surface(
             color = MaterialTheme.colorScheme.background,
-            contentColor = MaterialTheme.colorScheme.onBackground
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            border = if (appearance.outlineEnabled) androidx.compose.foundation.BorderStroke(1.dp, Color(appearance.outlineColor)) else null,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
         ) {
-            content()
+            val wallpaper = androidx.compose.runtime.remember(appearance.backgroundImagePath) {
+                runCatching { loadAppearanceWallpaper(appearance.backgroundImagePath)?.asImageBitmap() }.getOrNull()
+            }
+            androidx.compose.foundation.layout.Box {
+                if (wallpaper != null) androidx.compose.foundation.Image(
+                    bitmap = wallpaper,
+                    contentDescription = null,
+                    modifier = androidx.compose.ui.Modifier.matchParentSize().alpha(0.28f),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+                content()
+            }
         }
     }
+}
+
+private fun loadAppearanceWallpaper(path: String): android.graphics.Bitmap? {
+    if (path.isEmpty()) return null
+    val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(path, options)
+    val maxEdge = 2048
+    var sample = 1
+    while (options.outWidth / sample > maxEdge || options.outHeight / sample > maxEdge) sample *= 2
+    return android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
 }
 
 @Composable
@@ -328,7 +447,7 @@ fun WinZTheme(content: @Composable () -> Unit) = WinlatorTheme(content)
 @Composable
 fun WinZOverlayTheme(content: @Composable () -> Unit) {
     val colors = winlatorColorScheme(WinlatorThemeManager.currentTheme())
-    MaterialTheme(colorScheme = colors, typography = WinlatorTypography, shapes = WinlatorShapes) {
+    MaterialTheme(colorScheme = colors, typography = themeTypography(), shapes = themeShapes()) {
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
     }
 }
