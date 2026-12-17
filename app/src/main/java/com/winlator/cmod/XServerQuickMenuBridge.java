@@ -646,10 +646,25 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
         return "";
     }
 
+    /** Match the translator selection used by GuestProgramLauncherComponent at launch. */
+    private String cpuTranslator() {
+        if (a.launchConfig == null || a.wineInfo == null || a.container == null) return "";
+        if (!a.wineInfo.isArm64EC()) return "Box64";
+        String wine = a.shortcut == null ? a.container.getWineVersion() : a.shortcut.getWineVersion();
+        String emulator = com.winlator.cmod.core.Cross86Runtime.launchEmulator(
+                a.launchConfig.getEmulator(), wine, a.wineInfo);
+        String revision = com.winlator.cmod.core.Cross86Runtime.revision(emulator);
+        if (revision != null) return "Cross86 " + revision;
+        if ("FEXCore".equalsIgnoreCase(emulator)) return "FEXCore (x64 / x86)";
+        return "FEXCore (x64) · WOWBox64 (x86)";
+    }
+
     // ---- Tasks ----
     @Override public java.util.List<QmInfo> sessionInfo() {
         ArrayList<QmInfo> out = new ArrayList<>();
         out.add(new QmInfo("Wine", a.wineInfo != null ? a.wineInfo.toString() : (a.container != null ? a.container.getWineVersion() : "")));
+        String translator = cpuTranslator();
+        if (!translator.isEmpty()) out.add(new QmInfo(com.winlator.cmod.ui.UiStrings.get(R.string.l_cpu_translator), translator));
         out.add(new QmInfo("Display backend", a.xServerView instanceof NativeX11View ? "X++" : a.waylandMode ? "Wayland (compositor)" : "X11"
                 + (a.launchConfig != null && a.launchConfig.getWayland() ? " (Wayland not available with this Proton)" : "")));
         out.add(new QmInfo("DX wrapper", dxWrapperFullName()));
