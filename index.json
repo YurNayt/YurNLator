@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797539834,
+ "updated": 1797540609,
  "presets": [
+  {
+   "id": "e9b70620995d",
+   "game": "Cyberpunk 2077",
+   "game_key": "cyberpunk2077",
+   "exe": "cyberpunk2077.exe",
+   "title": "30+ Steam Deck прессет",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1797540597,
+   "app_version": "1.1.4-dev.639",
+   "issue": 26,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1797540609
+  },
   {
    "id": "480f62cfd577",
    "game": "Dark Messiah Of Might And Magic",
