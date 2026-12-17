@@ -100,6 +100,7 @@ import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceCard
 import com.winlator.cmod.ui.theme.WinlatorThemeDesignerCard
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
+import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import kotlin.math.roundToInt
 
@@ -471,7 +472,7 @@ private fun GroupCard(content: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape),
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(if (appearance.outlineEnabled) appearance.outlineWidth.dp else 1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) { Column { content() } }
 }
 
@@ -490,7 +491,7 @@ private fun NavigationRow(icon: ImageVector, title: String, subtitle: String?, o
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape),
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(if (appearance.outlineEnabled) appearance.outlineWidth.dp else 1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SmallIcon(icon)

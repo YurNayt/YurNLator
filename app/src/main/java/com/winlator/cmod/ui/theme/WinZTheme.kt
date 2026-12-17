@@ -69,7 +69,8 @@ data class WinlatorAppearance(
     val fontColor: Int = 0,
     val bold: Boolean = false,
     val italic: Boolean = false,
-    val outlineEnabled: Boolean = false,
+    val outlineEnabled: Boolean = true,
+    val outlineCustomColor: Boolean = false,
     val outlineColor: Int = 0xFF808080.toInt(),
     val outlineWidth: Int = 1,
     val textShadowEnabled: Boolean = false,
@@ -113,7 +114,8 @@ object WinlatorThemeManager {
             WinlatorAppearance(
                 fontName = json.optString("fontName", "Arial"), customFontPath = json.optString("customFontPath", ""),
                 fontColor = json.optInt("fontColor", 0), bold = json.optBoolean("bold", false), italic = json.optBoolean("italic", false),
-                outlineEnabled = json.optBoolean("outlineEnabled", false), outlineColor = json.optInt("outlineColor", 0xFF808080.toInt()), outlineWidth = json.optInt("outlineWidth", 1).coerceIn(1, 8),
+                outlineEnabled = if (json.has("outlineModeVersion")) json.optBoolean("outlineEnabled", true) else true,
+                outlineCustomColor = if (json.has("outlineModeVersion")) json.optBoolean("outlineCustomColor", false) else json.optBoolean("outlineEnabled", false), outlineColor = json.optInt("outlineColor", 0xFF808080.toInt()), outlineWidth = json.optInt("outlineWidth", 1).coerceIn(1, 8),
                 textShadowEnabled = json.optBoolean("textShadowEnabled", json.optBoolean("shadowEnabled", false)),
                 textShadowColor = json.optInt("textShadowColor", json.optInt("shadowColor", 0xFF000000.toInt())),
                 textShadowSide = json.optString("textShadowSide", json.optString("shadowSide", "Нижняя")),
@@ -179,7 +181,7 @@ object WinlatorThemeManager {
         val json = org.json.JSONObject().apply {
             put("fontName", safe.fontName); put("customFontPath", safe.customFontPath); put("fontColor", safe.fontColor)
             put("bold", safe.bold); put("italic", safe.italic)
-            put("outlineEnabled", safe.outlineEnabled); put("outlineColor", safe.outlineColor); put("outlineWidth", safe.outlineWidth.coerceIn(1, 8))
+            put("outlineModeVersion", 1); put("outlineEnabled", safe.outlineEnabled); put("outlineCustomColor", safe.outlineCustomColor); put("outlineColor", safe.outlineColor); put("outlineWidth", safe.outlineWidth.coerceIn(1, 8))
             put("textShadowEnabled", safe.textShadowEnabled); put("textShadowColor", safe.textShadowColor); put("textShadowSide", safe.textShadowSide)
             put("blockShadowEnabled", safe.blockShadowEnabled); put("blockShadowColor", safe.blockShadowColor)
             put("windowShadowEnabled", safe.windowShadowEnabled); put("windowShadowColor", safe.windowShadowColor)
@@ -417,9 +419,11 @@ private fun themeTypography(): Typography {
 @Composable
 internal fun appearanceBorder(default: androidx.compose.foundation.BorderStroke?): androidx.compose.foundation.BorderStroke? {
     val appearance = WinlatorThemeManager.appearance
-    return if (appearance.outlineEnabled)
-        androidx.compose.foundation.BorderStroke(appearance.outlineWidth.coerceIn(1, 8).dp, Color(appearance.outlineColor))
-    else default
+    if (!appearance.outlineEnabled) return null
+    val width = appearance.outlineWidth.coerceIn(1, 8).dp
+    return if (appearance.outlineCustomColor)
+        androidx.compose.foundation.BorderStroke(width, Color(appearance.outlineColor))
+    else default?.let { androidx.compose.foundation.BorderStroke(width, it.brush) }
 }
 
 @Composable

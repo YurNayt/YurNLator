@@ -78,7 +78,7 @@ private fun ThemeChoiceRow(
         shape = MaterialTheme.shapes.medium,
         color = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (appearance.outlineEnabled) BorderStroke(appearance.outlineWidth.dp, Color(appearance.outlineColor)) else MaterialTheme.colorScheme.selectionTileBorder(selected),
+        border = appearanceBorder(MaterialTheme.colorScheme.selectionTileBorder(selected)),
         tonalElevation = 0.dp
     ) {
         Row(
@@ -141,7 +141,7 @@ fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(if (appearance.outlineEnabled) appearance.outlineWidth.dp else 1.dp, if (appearance.outlineEnabled) Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant),
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)),
         tonalElevation = 0.dp
     ) {
         Row(

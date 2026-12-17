@@ -55,13 +55,12 @@ fun WinlatorThemeDesignerCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val appearance = WinlatorThemeManager.appearance(context)
     var expanded by remember { mutableStateOf(false) }
-    val outlineColor = if (appearance.outlineEnabled) Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant
     Surface(
         onClick = { expanded = true }, modifier = modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(if (appearance.outlineEnabled) appearance.outlineWidth.dp else 1.dp, outlineColor),
+        border = appearanceBorder(androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)),
         tonalElevation = 0.dp
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -141,8 +140,9 @@ private fun ThemeDesignerSheet() {
                 QuickColor("Белый", Color.White) { update(appearance.copy(fontColor = android.graphics.Color.WHITE)) }
                 TextButton(onClick = { update(appearance.copy(fontColor = 0)) }) { Text("По теме") }
             }
-            EffectSettingRow("Обводка блоков", appearance.outlineEnabled, appearance.outlineColor, { update(appearance.copy(outlineEnabled = it)) }, { colorTarget = "outline" })
+            EffectSettingRow("Обводка блоков", appearance.outlineEnabled, if (appearance.outlineCustomColor) appearance.outlineColor else MaterialTheme.colorScheme.outlineVariant.toArgb(), { update(appearance.copy(outlineEnabled = it)) }, { colorTarget = "outline" })
             if (appearance.outlineEnabled) {
+                TextButton(onClick = { update(appearance.copy(outlineCustomColor = false)) }) { Text("Цвет по теме") }
                 Text("Толщина обводки: ${appearance.outlineWidth} dp", style = MaterialTheme.typography.bodyMedium)
                 Slider(value = appearance.outlineWidth.toFloat(), onValueChange = { update(appearance.copy(outlineWidth = it.roundToInt().coerceIn(1, 8))) }, valueRange = 1f..8f, steps = 6)
             }
@@ -181,7 +181,7 @@ private fun ThemeDesignerSheet() {
     colorTarget?.let { target ->
         val selected = when (target) {
             "font" -> appearance.fontColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.onSurface.toArgb()
-            "outline" -> appearance.outlineColor
+            "outline" -> if (appearance.outlineCustomColor) appearance.outlineColor else MaterialTheme.colorScheme.outlineVariant.toArgb()
             "textShadow" -> appearance.textShadowColor
             "blockShadow" -> appearance.blockShadowColor
             "windowShadow" -> appearance.windowShadowColor
@@ -192,7 +192,7 @@ private fun ThemeDesignerSheet() {
             onDismiss = { colorTarget = null }, onPick = { color ->
                 when (target) {
                     "font" -> update(appearance.copy(fontColor = color))
-                    "outline" -> update(appearance.copy(outlineColor = color))
+                    "outline" -> update(appearance.copy(outlineColor = color, outlineCustomColor = true))
                     "textShadow" -> update(appearance.copy(textShadowColor = color))
                     "blockShadow" -> update(appearance.copy(blockShadowColor = color))
                     "windowShadow" -> update(appearance.copy(windowShadowColor = color))
@@ -210,7 +210,7 @@ private fun ThemePreviewCard(appearance: WinlatorAppearance) {
     Surface(
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(RoundedCornerShape(radius)), shape = RoundedCornerShape(radius),
         color = (appearance.blockColor.takeIf { it != 0 }?.let(::Color) ?: MaterialTheme.colorScheme.surface.copy(alpha = 1f)).copy(alpha = appearance.blockOpacity / 100f),
-        border = if (appearance.outlineEnabled) androidx.compose.foundation.BorderStroke(appearance.outlineWidth.dp, Color(appearance.outlineColor)) else null,
+        border = appearanceBorder(androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)),
         shadowElevation = 0.dp, tonalElevation = 0.dp
     ) {
         Column(Modifier.padding(14.dp)) {
