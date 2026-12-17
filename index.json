@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797498199,
+ "updated": 1797539834,
  "presets": [
+  {
+   "id": "480f62cfd577",
+   "game": "Dark Messiah Of Might And Magic",
+   "game_key": "darkmessiahofmightandmagic",
+   "exe": "mm.exe",
+   "title": "60+ в 720р",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1797539818,
+   "app_version": "1.1.4-dev.639",
+   "issue": 25,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1797539834
+  },
   {
    "id": "7c4db7c40ea4",
    "game": "re8",
