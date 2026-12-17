@@ -1,27 +1,7 @@
 {
  "version": 1,
- "updated": 1797497901,
+ "updated": 1797498199,
  "presets": [
-  {
-   "id": "b827260faf08",
-   "game": "Grand Theft Auto V",
-   "game_key": "grandtheftautov",
-   "exe": "gtavlauncher.exe",
-   "title": "тест пресет",
-   "author": "",
-   "device": "Xiaomi M2102J20SG",
-   "soc": "SM8150",
-   "gpu": "Adreno 640",
-   "created": 1797497892,
-   "app_version": "1.1.4-dev.639",
-   "issue": 23,
-   "likes": 0,
-   "comments": 0,
-   "login": "",
-   "controls": "",
-   "has_settings": true,
-   "published": 1797497901
-  },
   {
    "id": "7c4db7c40ea4",
    "game": "re8",
