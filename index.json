@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797088447,
+ "updated": 1797496900,
  "presets": [
+  {
+   "id": "e9f27c7bc5c1",
+   "game": "Grand Theft Auto V",
+   "game_key": "grandtheftautov",
+   "exe": "gtavlauncher.exe",
+   "title": "",
+   "author": "YurNayt",
+   "device": "meizu MEIZU 21",
+   "soc": "SM8650",
+   "gpu": "Adreno 750",
+   "created": 1797496887,
+   "app_version": "1.1.4-dev.639",
+   "issue": 19,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "GTA 5",
+   "has_settings": false,
+   "published": 1797496900
+  },
   {
    "id": "7c4db7c40ea4",
    "game": "re8",

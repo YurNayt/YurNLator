@@ -1,0 +1,120 @@
+{
+ "format": "yurnlator-preset",
+ "version": 1,
+ "id": "e9f27c7bc5c1",
+ "game": "Grand Theft Auto V",
+ "exe": "gtavlauncher.exe",
+ "title": "",
+ "notes": "",
+ "author": "YurNayt",
+ "created": 1797496887,
+ "device": {
+  "model": "meizu MEIZU 21",
+  "soc": "SM8650",
+  "gpu": "Adreno 750",
+  "android": 36
+ },
+ "app": {
+  "version": "1.1.4-dev.639"
+ },
+ "requires": {
+  "wine": "",
+  "wine_label": "",
+  "dxvk": "",
+  "vkd3d": "",
+  "box64": "",
+  "fexcore": "",
+  "driver": {
+   "id": "",
+   "label": "",
+   "url": ""
+  }
+ },
+ "settings": {},
+ "owner_hash": "bcd2bc19aa70e8ecced76dc14947e2344ff783952f3cef02706f3bf253e5cea5",
+ "controls": {
+  "name": "GTA 5",
+  "slots": [
+   {
+    "name": "GTA 5 · пеший",
+    "cursorSpeed": 1.0,
+    "elements": [
+     {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+       "NONE",
+       "NONE",
+       "NONE",
+       "NONE"
+      ],
+      "scale": 1,
+      "x": 0.14851485192775726,
+      "y": 0.8478260636329651,
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 0
+     },
+     {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+       "NONE",
+       "NONE",
+       "NONE",
+       "NONE"
+      ],
+      "scale": 1,
+      "x": 0.801980197429657,
+      "y": 0.8260869383811951,
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 0
+     }
+    ],
+    "layoutOpacity": 1.0,
+    "label": "пеший"
+   },
+   {
+    "name": "GTA 5 · авто",
+    "cursorSpeed": 1.0,
+    "elements": [
+     {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+       "NONE",
+       "NONE",
+       "NONE",
+       "NONE"
+      ],
+      "scale": 1,
+      "x": 0.14851485192775726,
+      "y": 0.739130437374115,
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 2
+     },
+     {
+      "type": "BUTTON",
+      "shape": "CIRCLE",
+      "bindings": [
+       "NONE",
+       "NONE",
+       "NONE",
+       "NONE"
+      ],
+      "scale": 1,
+      "x": 0.8605251908302307,
+      "y": 0.45652174949645996,
+      "toggleSwitch": false,
+      "text": "",
+      "iconId": 4
+     }
+    ],
+    "layoutOpacity": 1.0,
+    "label": "авто"
+   }
+  ]
+ }
+}
