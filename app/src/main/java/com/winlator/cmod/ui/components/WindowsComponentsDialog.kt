@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -327,7 +329,7 @@ private fun ComponentsScreen(container: Container, exe: File?, recs: List<Depend
 
     val search: @Composable (Modifier) -> Unit = { modifier ->
         OutlinedTextField(
-            query, { query = it }, modifier, singleLine = true,
+            query, { query = it }, modifier, singleLine = true, shape = MaterialTheme.shapes.medium,
             leadingIcon = { Icon(Icons.Outlined.Search, null) },
             placeholder = { Text("vcredist, dotnet, d3dx9, physx…", maxLines = 1, overflow = TextOverflow.Ellipsis) }
         )
@@ -456,8 +458,8 @@ private fun ComponentsScreen(container: Container, exe: File?, recs: List<Depend
 @Composable
 private fun ComponentRow(c: Component, installed: Boolean, idle: Boolean, nativeSetup: Boolean, install: () -> Unit, remove: () -> Unit) {
     val blocked = if (nativeSetup) null else remember(c) { ComponentInstaller.blockedReason(c) }
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (installed) MaterialTheme.colorScheme.primary.copy(.45f) else MaterialTheme.colorScheme.outlineVariant)) {
+    Surface(modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
+        border = appearanceBorder(BorderStroke(1.dp, if (installed) MaterialTheme.colorScheme.primary.copy(.45f) else MaterialTheme.colorScheme.outlineVariant))) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 val label = DependencyDetector.labelOf(c.name)

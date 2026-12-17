@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -164,10 +166,10 @@ private fun SheetCard(
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = if (selected) scheme.secondaryContainer else scheme.surface,
-        border = scheme.selectionTileBorder(selected)
+        border = appearanceBorder(scheme.selectionTileBorder(selected))
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = verticalPadding), verticalAlignment = Alignment.CenterVertically) { content() }
     }
@@ -408,10 +410,10 @@ internal fun ChoiceRow(
     val isSelected = option.installed && option.value.equals(selected, ignoreCase = true)
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = if (isSelected) scheme.secondaryContainer else scheme.surface,
-        border = border ?: scheme.selectionTileBorder(isSelected)
+        border = appearanceBorder(border ?: scheme.selectionTileBorder(isSelected))
     ) {
         Row(
             Modifier.padding(start = 12.dp, end = if (onToggle != null) 2.dp else 12.dp,

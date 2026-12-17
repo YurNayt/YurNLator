@@ -216,7 +216,7 @@ fun EnvironmentVariablesEditor(
             Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                 TextButton(
                     onClick = { addOpen = true },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                 ) {
                     Icon(Icons.Outlined.Add, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -300,7 +300,7 @@ private fun EnvironmentVariableRow(
                 label = { Text(uiStr(R.string.l_lbl_value)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 3.dp),
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp)
+                shape = MaterialTheme.shapes.medium
             )
         }
     }
@@ -458,7 +458,7 @@ internal fun AddEnvironmentVariableDialog(
                     )
                 }
             },
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth()
         )
         // The "Variables list" motion (picker windows' curve, 1.1 x as long, until tuned) for
@@ -470,7 +470,7 @@ internal fun AddEnvironmentVariableDialog(
                 fadeOut(Motion.exitTween(MotionKind.VAR_LIST))
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.medium,
                 // Outline and fill as the fields around it: the window's grey, the fields' outline.
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 color = AlertDialogDefaults.containerColor,
@@ -546,7 +546,7 @@ internal fun AddEnvironmentVariableDialog(
                     label = { Text(uiStr(R.string.l_lbl_value)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

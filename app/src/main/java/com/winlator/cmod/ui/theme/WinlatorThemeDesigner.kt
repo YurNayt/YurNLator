@@ -61,7 +61,7 @@ fun WinlatorThemeDesignerCard(modifier: Modifier = Modifier) {
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, outlineColor),
+        border = androidx.compose.foundation.BorderStroke(if (appearance.outlineEnabled) appearance.outlineWidth.dp else 1.dp, outlineColor),
         tonalElevation = 0.dp
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -142,6 +142,10 @@ private fun ThemeDesignerSheet() {
                 TextButton(onClick = { update(appearance.copy(fontColor = 0)) }) { Text("По теме") }
             }
             EffectSettingRow("Обводка блоков", appearance.outlineEnabled, appearance.outlineColor, { update(appearance.copy(outlineEnabled = it)) }, { colorTarget = "outline" })
+            if (appearance.outlineEnabled) {
+                Text("Толщина обводки: ${appearance.outlineWidth} dp", style = MaterialTheme.typography.bodyMedium)
+                Slider(value = appearance.outlineWidth.toFloat(), onValueChange = { update(appearance.copy(outlineWidth = it.roundToInt().coerceIn(1, 8))) }, valueRange = 1f..8f, steps = 6)
+            }
             EffectSettingRow("Тень текста", appearance.textShadowEnabled, appearance.textShadowColor, { update(appearance.copy(textShadowEnabled = it)) }, { colorTarget = "textShadow" })
             if (appearance.textShadowEnabled) {
                 Box {
@@ -206,7 +210,7 @@ private fun ThemePreviewCard(appearance: WinlatorAppearance) {
     Surface(
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(RoundedCornerShape(radius)), shape = RoundedCornerShape(radius),
         color = (appearance.blockColor.takeIf { it != 0 }?.let(::Color) ?: MaterialTheme.colorScheme.surface.copy(alpha = 1f)).copy(alpha = appearance.blockOpacity / 100f),
-        border = if (appearance.outlineEnabled) androidx.compose.foundation.BorderStroke(1.dp, Color(appearance.outlineColor)) else null,
+        border = if (appearance.outlineEnabled) androidx.compose.foundation.BorderStroke(appearance.outlineWidth.dp, Color(appearance.outlineColor)) else null,
         shadowElevation = 0.dp, tonalElevation = 0.dp
     ) {
         Column(Modifier.padding(14.dp)) {

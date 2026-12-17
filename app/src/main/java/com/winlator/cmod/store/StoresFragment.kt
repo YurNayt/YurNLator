@@ -218,7 +218,7 @@ private fun StoreScreen(store: Store, onBack: () -> Unit) {
         item { StoreHeader(store, tab, { tab = it }, onBack) }
         item {
             OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                value = query, onValueChange = { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
                 placeholder = { Text(uiStr(R.string.l_st_search, store.title)) },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; submitted = "" }) { Icon(Icons.Outlined.Close, null) } },
@@ -305,7 +305,7 @@ private fun StoreHeader(store: Store, tab: Int, onTab: (Int) -> Unit, onBack: ()
 @Composable
 private fun ShowcaseCard(item: StoreItem, onClick: () -> Unit) {
     val shape = LocalStoreStyle.current?.cardShape ?: MaterialTheme.shapes.medium
-    Column(Modifier.width(220.dp).clip(shape).clickable(onClick = onClick)) {
+    Column(Modifier.width(220.dp).clip(shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp)) {
         RemoteImage(item.image, Modifier.fillMaxWidth().aspectRatio(460f / 215f).clip(shape))
         Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))

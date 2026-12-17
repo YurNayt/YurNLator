@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.LandscapeMainNavigation
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.theme.WinZTheme
 import kotlin.math.roundToInt
 
@@ -291,13 +293,13 @@ private fun TransferActions(callbacks: InputControlsCallbacks) {
             onClick = callbacks::onImportProfile,
             modifier = Modifier.weight(1f).height(48.dp),
             shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
         ) { Icon(Icons.Outlined.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_import)) }
         OutlinedButton(
             onClick = callbacks::onExportProfile,
             modifier = Modifier.weight(1f).height(48.dp),
             shape = MaterialTheme.shapes.medium,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
         ) { Icon(Icons.Outlined.FileUpload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_export)) }
     }
 }
@@ -321,7 +323,7 @@ private fun RenameProfileDialog(model: InputControlsModel, initial: String,
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(
                     value = value, onValueChange = { value = it }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium,
                     label = { Text(uiStr(if (model.selectedSet == null) R.string.profile_name else R.string.layout_set_name)) },
                     isError = taken || reserved
                 )
@@ -343,10 +345,10 @@ private fun RenameProfileDialog(model: InputControlsModel, initial: String,
 @Composable
 private fun SettingsCard(title: String, content: @Composable () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -362,7 +364,7 @@ private fun ProfilePicker(model: InputControlsModel, selectedName: String, callb
     Column {
         Surface(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)) {
+            border = appearanceBorder(BorderStroke(1.dp, if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline))) {
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(selectedName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null)
@@ -422,9 +424,9 @@ private fun OpacityCard(initialPercent: Int, onOpacityChanged: (Int) -> Unit) {
 @Composable
 private fun EmptyControllers() {
     Surface(
-        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Outlined.Gamepad, null, modifier = Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -438,9 +440,9 @@ private fun EmptyControllers() {
 private fun ControllerCard(controller: InputControllerItem, callbacks: InputControlsCallbacks) {
     Surface(
         onClick = { callbacks.onOpenController(controller.index) },
-        modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Row(modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(modifier = Modifier.size(42.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {

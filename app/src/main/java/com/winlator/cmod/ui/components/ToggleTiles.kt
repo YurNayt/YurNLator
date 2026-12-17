@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -51,8 +53,8 @@ internal fun ToggleTiles(
                         onClick = { onToggle(idx, !on) },
                         shape = MaterialTheme.shapes.medium,
                         color = if (on) scheme.primary else scheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = scheme.selectionTileBorder(on),
-                        modifier = Modifier.weight(1f).height(46.dp)
+                        border = appearanceBorder(scheme.selectionTileBorder(on)),
+                        modifier = Modifier.weight(1f).height(46.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium)
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
                             Text(

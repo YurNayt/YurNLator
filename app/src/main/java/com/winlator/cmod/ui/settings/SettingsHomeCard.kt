@@ -71,7 +71,7 @@ internal fun SettingsHomeCard(
     val appearance = WinlatorThemeManager.appearance(LocalContext.current)
     val shape = MaterialTheme.shapes.medium
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape), shape = shape,
-        color = colors.surface, border = BorderStroke(1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else colors.outlineVariant)) {
+        color = colors.surface, border = BorderStroke(if (appearance.outlineEnabled) appearance.outlineWidth.dp else 1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else colors.outlineVariant)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(38.dp).background(lerp(colors.surfaceVariant, accent, .07f), RoundedCornerShape(11.dp)),

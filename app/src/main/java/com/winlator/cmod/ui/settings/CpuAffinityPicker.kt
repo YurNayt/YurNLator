@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -219,11 +221,11 @@ private fun CpuTile(index: Int, selected: List<Boolean>, onChange: (List<Boolean
             val next = selected.toMutableList().apply { this[index] = !checked }
             if (next.any { it }) onChange(next)
         },
-        modifier = Modifier.semantics { this.selected = checked },
-        shape = RoundedCornerShape(9.dp),
+        modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium).semantics { this.selected = checked },
+        shape = MaterialTheme.shapes.medium,
         color = if (checked) activeBackground else Color.Transparent,
         contentColor = if (checked) activeForeground else colors.onSurface,
-        border = colors.selectionTileBorder(checked)
+        border = appearanceBorder(colors.selectionTileBorder(checked))
     ) {
         Text("CPU$index", Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal)

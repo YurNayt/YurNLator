@@ -471,7 +471,7 @@ private fun GroupCard(content: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape),
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(if (appearance.outlineEnabled) appearance.outlineWidth.dp else 1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant)
     ) { Column { content() } }
 }
 
@@ -490,7 +490,7 @@ private fun NavigationRow(icon: ImageVector, title: String, subtitle: String?, o
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape),
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(if (appearance.outlineEnabled) appearance.outlineWidth.dp else 1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SmallIcon(icon)
