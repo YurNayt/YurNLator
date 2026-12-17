@@ -419,8 +419,8 @@ private fun ComponentsScreen(container: Container, exe: File?, recs: List<Depend
             if (!landscape) item { search(Modifier.fillMaxWidth()) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectionFilterChip(selected = !onlyInstalled, onClick = { onlyInstalled = false }, label = { Text(uiStr(R.string.l_lib_all)) })
-                    SelectionFilterChip(selected = onlyInstalled, onClick = { onlyInstalled = true }, label = { Text(uiStr(R.string.l_wc_installed_1_s, installed.size)) })
+                    SelectionFilterChip(useAppearanceEffects = true, selected = !onlyInstalled, onClick = { onlyInstalled = false }, label = { Text(uiStr(R.string.l_lib_all)) })
+                    SelectionFilterChip(useAppearanceEffects = true, selected = onlyInstalled, onClick = { onlyInstalled = true }, label = { Text(uiStr(R.string.l_wc_installed_1_s, installed.size)) })
                 }
             }
             val shown = list.filter { c ->

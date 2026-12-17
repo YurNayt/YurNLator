@@ -1,5 +1,7 @@
 package com.winlator.cmod.store
 
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.components.MotionSheet
 
@@ -138,7 +140,7 @@ private fun StorePicker(onPick: (Store) -> Unit) {
 
 @Composable
 private fun StoreCard(store: Store, title: String, desc: String, bg: Color, accent: Color, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.medium, color = bg, modifier = Modifier.fillMaxWidth()) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.medium, color = bg, modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium), border = appearanceBorder(null)) {
         Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             StoreIcon(store, 52.dp, accent)
             Spacer(Modifier.width(14.dp))

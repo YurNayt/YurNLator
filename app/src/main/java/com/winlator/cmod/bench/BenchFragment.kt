@@ -1,5 +1,7 @@
 package com.winlator.cmod.bench
 
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import android.content.Intent
 import android.content.Context
 import android.content.ContextWrapper
@@ -765,8 +767,8 @@ private fun BenchScreen(
 
 @Composable
 private fun Section(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    Surface(modifier = modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             content()
@@ -786,10 +788,10 @@ private fun CollapsibleSection(
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.alpha(if (enabled) 1f else 0.42f),
+        modifier = modifier.alpha(if (enabled) 1f else 0.42f).appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = scheme.surface,
-        border = BorderStroke(1.dp, scheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
@@ -873,7 +875,7 @@ private fun LoadStages(runKey: String, data: org.json.JSONObject) {
 @Composable
 private fun ResultCard(r: RunResult, best: Boolean, agg: Bench.Aggregate?, tie: Boolean = false, game: Boolean = false,
                        applyAllowed: Boolean = true, apply: () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, border = MaterialTheme.colorScheme.selectionTileBorder(best)) {
+    Surface(modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, border = appearanceBorder(MaterialTheme.colorScheme.selectionTileBorder(best))) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(r.combo.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)

@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.components.MotionSheet
 
@@ -394,6 +396,7 @@ private fun LibraryFilterChip(label: String, selected: Boolean, onArtwork: Boole
     // white text on a dimmed glass, the selected one white with dark text, in every theme.
     Surface(
         onClick = click,
+        modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = when {
             onArtwork && selected -> Color.White.copy(alpha = .92f)
@@ -407,7 +410,7 @@ private fun LibraryFilterChip(label: String, selected: Boolean, onArtwork: Boole
             selected -> MaterialTheme.colorScheme.onSurface
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
-        border = MaterialTheme.colorScheme.selectionTileBorder(selected, onArtwork = onArtwork)
+        border = appearanceBorder(MaterialTheme.colorScheme.selectionTileBorder(selected, onArtwork = onArtwork))
     ) {
         Text(
             label,
@@ -425,13 +428,13 @@ private fun LibraryFilterChip(label: String, selected: Boolean, onArtwork: Boole
 internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuOpen: (LibraryItem) -> Unit) {
     RequestArtworkCompat(item, cb)
     Surface(
-        modifier = Modifier.fillMaxWidth().combinedClickable(
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium).combinedClickable(
             onClick = { cb.onOpen(item.shortcutPath) },
             onLongClick = { cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SETTINGS) }
         ),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Box {
             ArtworkCompat(
@@ -478,13 +481,13 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
 internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuOpen: (LibraryItem) -> Unit) {
     RequestArtworkCompat(item, cb)
     Surface(
-        modifier = Modifier.fillMaxWidth().combinedClickable(
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium).combinedClickable(
             onClick = { cb.onOpen(item.shortcutPath) },
             onLongClick = { cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SETTINGS) }
         ),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Box(Modifier.aspectRatio(.72f)) {
             ArtworkCompat(item.coverPath ?: item.iconPath, item.fallbackIcon, Modifier.fillMaxSize(), ContentScale.Crop)

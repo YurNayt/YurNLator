@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.components
 
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.L10nDict
@@ -301,10 +303,10 @@ private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boo
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = if (selected) scheme.secondaryContainer else scheme.surface,
-        border = scheme.selectionTileBorder(selected)
+        border = appearanceBorder(scheme.selectionTileBorder(selected))
     ) {
         Row(Modifier.padding(if (compact) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -545,7 +547,7 @@ private fun AuthorChip(
         shape = RoundedCornerShape(50),
         color = if (selected) scheme.primary else scheme.surface,
         contentColor = if (selected) scheme.onPrimary else scheme.onSurface,
-        border = scheme.selectionTileBorder(selected)
+        border = appearanceBorder(scheme.selectionTileBorder(selected))
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
@@ -577,10 +579,10 @@ private fun ItemCard(
 ) {
     val tracked = busy && downloadKey != null && com.winlator.cmod.core.DownloadTracker.states[downloadKey] != null
     Surface(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

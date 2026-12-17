@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.components.MotionSheet
 
 import com.winlator.cmod.ui.uiStr
@@ -285,10 +287,11 @@ private fun PresetSheet(
                         val sel = p.id == preset?.id
                         Surface(
                             onClick = { onSelected(p.id) },
+                            modifier = Modifier.appearanceSurfaceEffect(RoundedCornerShape(50)),
                             shape = RoundedCornerShape(50),
                             color = if (sel) scheme.primary else scheme.surface,
                             contentColor = if (sel) scheme.onPrimary else scheme.onSurface,
-                            border = scheme.selectionTileBorder(sel)
+                            border = appearanceBorder(scheme.selectionTileBorder(sel))
                         ) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!p.custom) {
@@ -309,7 +312,7 @@ private fun PresetSheet(
                             },
                             shape = RoundedCornerShape(50),
                             color = scheme.surface,
-                            border = BorderStroke(1.dp, scheme.outlineVariant)
+                            border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
                         ) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Add, null, Modifier.size(16.dp))
@@ -385,10 +388,10 @@ private fun PresetSheet(
 private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChange: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = scheme.surface,
-        border = BorderStroke(1.dp, scheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

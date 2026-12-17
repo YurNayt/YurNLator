@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.bottomNavigationContentInset
 
 import com.winlator.cmod.ui.uiStr
@@ -190,8 +192,8 @@ private fun ArtControls(favorite: Boolean, toggle: () -> Unit) {
 
 @Composable
 private fun ArtButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    Surface(onClick, Modifier.size(44.dp), shape = MaterialTheme.shapes.medium, color = Color.Black.copy(.55f), contentColor = Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(.18f))) { Box(contentAlignment = Alignment.Center) { content() } }
+    Surface(onClick, Modifier.size(44.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium, color = Color.Black.copy(.55f), contentColor = Color.White,
+        border = appearanceBorder(BorderStroke(1.dp, Color.White.copy(.18f)))) { Box(contentAlignment = Alignment.Center) { content() } }
 }
 
 @Composable
@@ -217,10 +219,10 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcu
                     StatsGrid(stats, twoColumnWidth = 200.dp, onArtwork = true)
                 }
                 Surface(
-                    Modifier.weight(1.1f),
+                    Modifier.weight(1.1f).appearanceSurfaceEffect(MaterialTheme.shapes.medium),
                     shape = MaterialTheme.shapes.medium,
                     color = Color.Black.copy(.68f),
-                    border = BorderStroke(1.dp, Color.White.copy(.18f))
+                    border = appearanceBorder(BorderStroke(1.dp, Color.White.copy(.18f)))
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         PlayRow(callbacks, onArtwork = true)
@@ -283,10 +285,10 @@ private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean = false) 
             Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp))
             Text(uiStr(R.string.l_lib_play), fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        Surface(callbacks::onPlayAdmin, Modifier.size(52.dp), shape = MaterialTheme.shapes.medium,
+        Surface(callbacks::onPlayAdmin, Modifier.size(52.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium,
             color = if (onArtwork) Color.White.copy(.10f) else MaterialTheme.colorScheme.surfaceVariant,
             contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant)) {
+            border = appearanceBorder(BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant))) {
             Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AdminPanelSettings, uiStr(R.string.l_gd_run_admin)) }
         }
     }
@@ -294,9 +296,9 @@ private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean = false) 
 
 @Composable
 private fun TileAction(icon: ImageVector, label: String, modifier: Modifier, click: () -> Unit, destructive: Boolean = false) {
-    Surface(click, modifier.fillMaxHeight(), shape = MaterialTheme.shapes.medium, color = Color.White.copy(.10f),
+    Surface(click, modifier.fillMaxHeight().appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium, color = Color.White.copy(.10f),
         contentColor = if (destructive) MaterialTheme.colorScheme.errorContainer else Color.White,
-        border = BorderStroke(1.dp, Color.White.copy(.16f))) {
+        border = appearanceBorder(BorderStroke(1.dp, Color.White.copy(.16f)))) {
         Column(Modifier.padding(horizontal = 3.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(icon, null, Modifier.size(23.dp))
             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -306,9 +308,9 @@ private fun TileAction(icon: ImageVector, label: String, modifier: Modifier, cli
 
 @Composable
 private fun DetailAction(icon: ImageVector, label: String, click: () -> Unit, destructive: Boolean = false) {
-    Surface(click, Modifier.fillMaxWidth().heightIn(min = 54.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
+    Surface(click, Modifier.fillMaxWidth().heightIn(min = 54.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null); Spacer(Modifier.width(12.dp)); Text(label, fontWeight = FontWeight.SemiBold)
         }
@@ -336,10 +338,10 @@ private fun StatsGrid(stats: GameStats, modifier: Modifier = Modifier, twoColumn
             entries.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { e ->
-                        Surface(Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
+                        Surface(Modifier.weight(1f).appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium,
                             color = if (onArtwork) Color.Black.copy(.68f) else MaterialTheme.colorScheme.surfaceVariant,
                             contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant)) {
+                            border = appearanceBorder(BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant))) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (showIcons) { Icon(e.icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)) }
                                 Column(Modifier.weight(1f)) {

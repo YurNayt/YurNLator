@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceBorder
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.BorderStroke
@@ -85,8 +87,8 @@ internal fun EditorCategoryTile(label: String, selected: Boolean, onClick: () ->
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         color = if (selected) colors.surfaceVariant else Color.Transparent,
-        border = colors.selectionTileBorder(selected),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+        border = appearanceBorder(colors.selectionTileBorder(selected)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium)
     ) {
         Text(
             L10nDict.t(label),

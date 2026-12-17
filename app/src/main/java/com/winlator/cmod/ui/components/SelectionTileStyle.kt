@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.ui.theme.accentOutlineColor
+import com.winlator.cmod.ui.theme.appearanceBorder
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 
 internal fun ColorScheme.selectionTileBorder(
     selected: Boolean,
@@ -37,7 +39,8 @@ internal fun SelectionFilterChip(
     enabled: Boolean = true,
     leadingIcon: @Composable (() -> Unit)? = null,
     shape: Shape = FilterChipDefaults.shape,
-    accentFill: Boolean = true
+    accentFill: Boolean = true,
+    useAppearanceEffects: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
     val selectedContentColor = if (accentFill) scheme.onPrimaryContainer else scheme.onSurface
@@ -45,11 +48,11 @@ internal fun SelectionFilterChip(
         selected = selected,
         onClick = onClick,
         label = label,
-        modifier = modifier,
+        modifier = if (useAppearanceEffects) modifier.appearanceSurfaceEffect(shape) else modifier,
         enabled = enabled,
         leadingIcon = leadingIcon,
         shape = shape,
-        border = scheme.selectionTileBorder(selected, enabled),
+        border = if (useAppearanceEffects) appearanceBorder(scheme.selectionTileBorder(selected, enabled)) else scheme.selectionTileBorder(selected, enabled),
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = if (accentFill) scheme.primaryContainer else scheme.surfaceVariant,
             selectedLabelColor = selectedContentColor,

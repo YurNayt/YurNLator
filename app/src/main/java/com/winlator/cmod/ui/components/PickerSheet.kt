@@ -291,10 +291,10 @@ internal fun ChoiceList(
         items(actions, key = { "choice-action:" + it.title }) { action ->
             Surface(
                 onClick = { if (!action.busy) action.onClick() },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
                 shape = MaterialTheme.shapes.medium,
                 color = scheme.surface,
-                border = BorderStroke(1.dp, scheme.outlineVariant)
+                border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
             ) {
                 Row(
                     Modifier.padding(horizontal = 12.dp, vertical = ActionCardVerticalPadding),
