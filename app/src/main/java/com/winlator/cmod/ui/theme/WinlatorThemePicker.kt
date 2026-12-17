@@ -69,14 +69,16 @@ private fun ThemeChoiceRow(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val appearance = WinlatorThemeManager.appearance(context)
     val preview = themeBadge(theme)
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = MaterialTheme.colorScheme.selectionTileBorder(selected),
+        border = if (appearance.outlineEnabled) BorderStroke(1.dp, Color(appearance.outlineColor)) else MaterialTheme.colorScheme.selectionTileBorder(selected),
         tonalElevation = 0.dp
     ) {
         Row(
@@ -105,7 +107,7 @@ private fun ThemeChoiceRow(
 private fun ThemePreview(colors: ThemePreviewColors) {
     Surface(
         modifier = Modifier.size(48.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = colors.background,
         border = BorderStroke(1.dp, colors.outline)
     ) {
@@ -130,15 +132,16 @@ private fun ThemePreview(colors: ThemePreviewColors) {
 @Composable
 fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val appearance = WinlatorThemeManager.appearance(context)
     val current = WinlatorThemeManager.currentTheme()
     var expanded by remember { mutableStateOf(false) }
 
     Surface(
         onClick = { expanded = true },
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, if (appearance.outlineEnabled) Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp
     ) {
         Row(
@@ -163,7 +166,7 @@ fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
     }
 
     if (expanded) {
-        MotionSheet(onDismissRequest = { expanded = false }, containerColor = MaterialTheme.colorScheme.background) { _ ->
+        MotionSheet(onDismissRequest = { expanded = false }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = appearance.windowOpacity.coerceIn(0, 100) / 100f)) { _ ->
             Column(
                 Modifier
                     .fillMaxWidth()

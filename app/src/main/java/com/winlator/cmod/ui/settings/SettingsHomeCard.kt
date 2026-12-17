@@ -19,12 +19,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.ui.NavigationIconHighlightAlpha
+import com.winlator.cmod.ui.theme.WinlatorThemeManager
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 
 @Composable
 internal fun SettingsBuildLine(version: String, flavor: String) {
@@ -65,8 +68,10 @@ internal fun SettingsHomeCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = colors.primary
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant)) {
+    val appearance = WinlatorThemeManager.appearance(LocalContext.current)
+    val shape = MaterialTheme.shapes.medium
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape), shape = shape,
+        color = colors.surface, border = BorderStroke(1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else colors.outlineVariant)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(38.dp).background(lerp(colors.surfaceVariant, accent, .07f), RoundedCornerShape(11.dp)),

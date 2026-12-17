@@ -81,9 +81,9 @@ class ThemedFileManagerLayout @JvmOverloads constructor(
         findViewById<View>(R.id.FileManagerHeader)?.setBackgroundColor(bg)
         findViewById<RecyclerView>(R.id.RecyclerViewFiles)?.setBackgroundColor(bg)
         findViewById<View>(R.id.FileManagerDivider)?.setBackgroundColor(outline)
-        findViewById<View>(R.id.FileManagerPathCard)?.background = outlinedCard(context, primary, surface, outline, 14f)
-        findViewById<View>(R.id.DriveOptionsPanel)?.background = outlinedCard(context, primary, surface, outline, 14f)
-        findViewById<View>(R.id.FileManagerStorageCard)?.background = outlinedCard(context, primary, surface, outline, 14f)
+        findViewById<View>(R.id.FileManagerPathCard)?.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
+        findViewById<View>(R.id.DriveOptionsPanel)?.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
+        findViewById<View>(R.id.FileManagerStorageCard)?.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
         findViewById<TextView>(R.id.TVFileManagerTitle)?.setTextColor(onBg)
         findViewById<TextView>(R.id.TVDriveName)?.setTextColor(onBg)
         findViewById<TextView>(R.id.TVDriveStorageLabel)?.setTextColor(muted)
@@ -100,9 +100,9 @@ class ThemedFileManagerLayout @JvmOverloads constructor(
             button.imageTintList = ColorStateList.valueOf(onBg)
             button.background = ripple(primary, Color.TRANSPARENT)
         }
-        findViewById<View>(R.id.LLDriveSelect)?.background = outlinedCard(context, primary, surface, outline, 14f)
+        findViewById<View>(R.id.LLDriveSelect)?.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
         findViewById<ImageButton>(R.id.BTFileSearch)?.let { button ->
-            button.background = outlinedCard(context, primary, surface, outline, 14f)
+            button.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
             button.imageTintList = ColorStateList.valueOf(onBg)
         }
 
@@ -139,7 +139,7 @@ class ThemedFileRowLayout @JvmOverloads constructor(
         // The row is an outlined card; its type tile and icon are coloured by the adapter (per
         // file type, or an .exe's own icon untinted), so they're not touched here.
         background = null
-        findViewById<View>(R.id.FileRowCard)?.background = outlinedCard(context, primary, surface, outline, 16f)
+        findViewById<View>(R.id.FileRowCard)?.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
         findViewById<TextView>(R.id.TVFileName)?.setTextColor(onSurface)
         findViewById<TextView>(R.id.TVFileDetails)?.setTextColor(muted)
         findViewById<ImageView>(R.id.IVFileChevron)?.imageTintList = ColorStateList.valueOf(muted)

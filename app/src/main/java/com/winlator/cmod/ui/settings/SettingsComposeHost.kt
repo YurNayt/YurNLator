@@ -99,6 +99,8 @@ import com.winlator.cmod.ui.LandscapeMainNavigation
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceCard
 import com.winlator.cmod.ui.theme.WinlatorThemeDesignerCard
+import com.winlator.cmod.ui.theme.WinlatorThemeManager
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import kotlin.math.roundToInt
 
 @Immutable
@@ -462,11 +464,14 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun GroupCard(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val appearance = WinlatorThemeManager.appearance(context)
+    val shape = MaterialTheme.shapes.medium
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape),
+        shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant)
     ) { Column { content() } }
 }
 
@@ -477,12 +482,15 @@ private fun GroupDivider() {
 
 @Composable
 private fun NavigationRow(icon: ImageVector, title: String, subtitle: String?, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val appearance = WinlatorThemeManager.appearance(context)
+    val shape = MaterialTheme.shapes.medium
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape),
+        shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, if (appearance.outlineEnabled) androidx.compose.ui.graphics.Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             SmallIcon(icon)

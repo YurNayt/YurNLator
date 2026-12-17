@@ -55,12 +55,13 @@ fun WinlatorThemeDesignerCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val appearance = WinlatorThemeManager.appearance(context)
     var expanded by remember { mutableStateOf(false) }
+    val outlineColor = if (appearance.outlineEnabled) Color(appearance.outlineColor) else MaterialTheme.colorScheme.outlineVariant
     Surface(
-        onClick = { expanded = true }, modifier = modifier.fillMaxWidth(),
+        onClick = { expanded = true }, modifier = modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = androidx.compose.foundation.BorderStroke(1.dp, outlineColor),
         tonalElevation = 0.dp
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -76,7 +77,8 @@ fun WinlatorThemeDesignerCard(modifier: Modifier = Modifier) {
         }
     }
     if (expanded) {
-        MotionSheet(onDismissRequest = { expanded = false }, containerColor = MaterialTheme.colorScheme.background) { _ ->
+        val appearance = WinlatorThemeManager.appearance(context)
+        MotionSheet(onDismissRequest = { expanded = false }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = appearance.windowOpacity.coerceIn(0, 100) / 100f)) { _ ->
             ThemeDesignerSheet()
         }
     }
@@ -125,14 +127,13 @@ private fun ThemeDesignerSheet() {
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream")) }) { Text("Загрузить свой") }
             }
-            Text("Выбор системного шрифта либо файла TTF/OTF.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Системные варианты содержат кириллицу и латиницу. Для TTF/OTF нужны оба набора символов.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         DesignerSection("Стиль и цвет текста") {
             Column {
                 StyleCheck("Жирный", appearance.bold) { update(appearance.copy(bold = it)) }
                 StyleCheck("Курсив", appearance.italic) { update(appearance.copy(italic = it)) }
-                StyleCheck("Подчёркнутый", appearance.underline) { update(appearance.copy(underline = it)) }
             }
             ColorSettingRow("Заливка", appearance.fontColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.onSurface.toArgb(), onColor = { colorTarget = "font" })
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -140,18 +141,20 @@ private fun ThemeDesignerSheet() {
                 QuickColor("Белый", Color.White) { update(appearance.copy(fontColor = android.graphics.Color.WHITE)) }
                 TextButton(onClick = { update(appearance.copy(fontColor = 0)) }) { Text("По теме") }
             }
-            EffectSettingRow("Обводка", appearance.outlineEnabled, appearance.outlineColor, { update(appearance.copy(outlineEnabled = it)) }, { colorTarget = "outline" })
-            EffectSettingRow("Тень", appearance.shadowEnabled, appearance.shadowColor, { update(appearance.copy(shadowEnabled = it)) }, { colorTarget = "shadow" })
-            if (appearance.shadowEnabled) {
+            EffectSettingRow("Обводка блоков", appearance.outlineEnabled, appearance.outlineColor, { update(appearance.copy(outlineEnabled = it)) }, { colorTarget = "outline" })
+            EffectSettingRow("Тень текста", appearance.textShadowEnabled, appearance.textShadowColor, { update(appearance.copy(textShadowEnabled = it)) }, { colorTarget = "textShadow" })
+            if (appearance.textShadowEnabled) {
                 Box {
-                    TextButton(onClick = { shadowMenu = true }) { Text("Сторона тени: ${appearance.shadowSide}") }
+                    TextButton(onClick = { shadowMenu = true }) { Text("Сторона тени: ${appearance.textShadowSide}") }
                     DropdownMenu(expanded = shadowMenu, onDismissRequest = { shadowMenu = false }) {
                         listOf("Верхняя", "Нижняя", "Слева", "Справа").forEach { side ->
-                            DropdownMenuItem(text = { Text(side) }, onClick = { shadowMenu = false; update(appearance.copy(shadowSide = side)) })
+                            DropdownMenuItem(text = { Text(side) }, onClick = { shadowMenu = false; update(appearance.copy(textShadowSide = side)) })
                         }
                     }
                 }
             }
+            EffectSettingRow("Тень блоков", appearance.blockShadowEnabled, appearance.blockShadowColor, { update(appearance.copy(blockShadowEnabled = it)) }, { colorTarget = "blockShadow" })
+            EffectSettingRow("Тень окон", appearance.windowShadowEnabled, appearance.windowShadowColor, { update(appearance.copy(windowShadowEnabled = it)) }, { colorTarget = "windowShadow" })
         }
 
         DesignerSection("Фон и блоки") {
@@ -161,7 +164,11 @@ private fun ThemeDesignerSheet() {
                 TextButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) { Text("Загрузить") }
                 if (appearance.backgroundImagePath.isNotEmpty()) TextButton(onClick = { update(appearance.copy(backgroundImagePath = "")) }) { Text("Сбросить") }
             }
+            if (appearance.backgroundImagePath.isNotEmpty()) OpacityControl("Непрозрачность изображения", appearance.backgroundImageOpacity) { update(appearance.copy(backgroundImageOpacity = it)) }
             ColorSettingRow("Цвет блока", appearance.blockColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.surface.toArgb(), onColor = { colorTarget = "block" })
+            OpacityControl("Прозрачность блоков", appearance.blockOpacity) { update(appearance.copy(blockOpacity = it)) }
+            OpacityControl("Прозрачность панелей", appearance.panelOpacity) { update(appearance.copy(panelOpacity = it)) }
+            OpacityControl("Прозрачность окон", appearance.windowOpacity) { update(appearance.copy(windowOpacity = it)) }
             Text("Скругление блоков: ${appearance.cornerRadius} px", style = MaterialTheme.typography.bodyMedium)
             Slider(value = appearance.cornerRadius.toFloat(), onValueChange = { update(appearance.copy(cornerRadius = it.roundToInt().coerceIn(0, 30))) }, valueRange = 0f..30f, steps = 29)
         }
@@ -171,16 +178,20 @@ private fun ThemeDesignerSheet() {
         val selected = when (target) {
             "font" -> appearance.fontColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.onSurface.toArgb()
             "outline" -> appearance.outlineColor
-            "shadow" -> appearance.shadowColor
+            "textShadow" -> appearance.textShadowColor
+            "blockShadow" -> appearance.blockShadowColor
+            "windowShadow" -> appearance.windowShadowColor
             "background" -> appearance.backgroundColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.background.toArgb()
             else -> appearance.blockColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.surface.toArgb()
         }
-        ColorWheelDialog(title = when (target) { "font" -> "Заливка текста"; "outline" -> "Цвет обводки"; "shadow" -> "Цвет тени"; "background" -> "Цвет фона"; else -> "Цвет блока" }, initial = selected,
+        ColorWheelDialog(title = when (target) { "font" -> "Заливка текста"; "outline" -> "Цвет обводки"; "textShadow" -> "Тень текста"; "blockShadow" -> "Тень блоков"; "windowShadow" -> "Тень окон"; "background" -> "Цвет фона"; else -> "Цвет блока" }, initial = selected,
             onDismiss = { colorTarget = null }, onPick = { color ->
                 when (target) {
                     "font" -> update(appearance.copy(fontColor = color))
                     "outline" -> update(appearance.copy(outlineColor = color))
-                    "shadow" -> update(appearance.copy(shadowColor = color))
+                    "textShadow" -> update(appearance.copy(textShadowColor = color))
+                    "blockShadow" -> update(appearance.copy(blockShadowColor = color))
+                    "windowShadow" -> update(appearance.copy(windowShadowColor = color))
                     "background" -> update(appearance.copy(backgroundColor = color))
                     else -> update(appearance.copy(blockColor = color))
                 }
@@ -193,15 +204,23 @@ private fun ThemeDesignerSheet() {
 private fun ThemePreviewCard(appearance: WinlatorAppearance) {
     val radius = appearance.cornerRadius.dp
     Surface(
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(radius),
-        color = appearance.blockColor.takeIf { it != 0 }?.let(::Color) ?: MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(RoundedCornerShape(radius)), shape = RoundedCornerShape(radius),
+        color = (appearance.blockColor.takeIf { it != 0 }?.let(::Color) ?: MaterialTheme.colorScheme.surface.copy(alpha = 1f)).copy(alpha = appearance.blockOpacity / 100f),
         border = if (appearance.outlineEnabled) androidx.compose.foundation.BorderStroke(1.dp, Color(appearance.outlineColor)) else null,
-        shadowElevation = if (appearance.shadowEnabled) 8.dp else 0.dp, tonalElevation = 0.dp
+        shadowElevation = 0.dp, tonalElevation = 0.dp
     ) {
         Column(Modifier.padding(14.dp)) {
             Text("Предпросмотр", style = MaterialTheme.typography.titleSmall, color = appearance.fontColor.takeIf { it != 0 }?.let(::Color) ?: MaterialTheme.colorScheme.onSurface)
-            Text("YurNLator · ${appearance.fontName} · AaBb 0123", style = MaterialTheme.typography.bodyMedium, color = appearance.fontColor.takeIf { it != 0 }?.let(::Color) ?: MaterialTheme.colorScheme.onSurface)
+            Text("Русский / English · Жж Aa · 0123", style = MaterialTheme.typography.bodyMedium, color = appearance.fontColor.takeIf { it != 0 }?.let(::Color) ?: MaterialTheme.colorScheme.onSurface)
         }
+    }
+}
+
+@Composable
+private fun OpacityControl(label: String, value: Int, onValue: (Int) -> Unit) {
+    Column {
+        Text("$label: $value%", style = MaterialTheme.typography.bodyMedium)
+        Slider(value = value.toFloat(), onValueChange = { onValue(it.roundToInt().coerceIn(0, 100)) }, valueRange = 0f..100f, steps = 19)
     }
 }
 

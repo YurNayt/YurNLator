@@ -58,6 +58,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import com.winlator.cmod.ui.theme.WinlatorThemeManager
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -116,7 +119,7 @@ interface MotionSheetScope {
 @Composable
 fun MotionSheet(
     onDismissRequest: () -> Unit,
-    containerColor: Color = BottomSheetDefaults.ContainerColor,
+    containerColor: Color = Color.Unspecified,
     dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
     header: (@Composable () -> Unit)? = null,
     showCloseButtonInBottomSheet: Boolean = false,
@@ -130,6 +133,10 @@ fun MotionSheet(
     // window takes the focus and makes the system show and hide its bars again, which cost a frame
     // in the middle of the slide (it paused and went on). The theme and the rest come along
     // through the parent composition. A window too small for it (a small dialog) gets a Dialog.
+    val appearance = WinlatorThemeManager.appearance(LocalContext.current)
+    val sheetColor = if (containerColor == Color.Unspecified)
+        MaterialTheme.colorScheme.surface.copy(alpha = appearance.windowOpacity.coerceIn(0, 100) / 100f)
+    else containerColor
     val root = rememberOverlayRoot()
     val paneBounds = LocalSettingsPaneBounds.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -146,7 +153,7 @@ fun MotionSheet(
                 LaunchedEffect(w) { w.setDimAmount(0f); w.setWindowAnimations(0) }
             }
             KeepDialogFullscreen()
-            SheetBody(onDismissRequest, { closer.value = it }, SheetLook(containerColor, dragHandle),
+            SheetBody(onDismissRequest, { closer.value = it }, SheetLook(sheetColor, dragHandle),
                 dismissEnabled = dismissEnabled, header = header,
                 showCloseButtonInBottomSheet = showCloseButtonInBottomSheet, fillWindowWidth = fillWindowWidth,
                 swipeDismissAtTop = swipeDismissAtTop, content = content)
@@ -165,7 +172,7 @@ fun MotionSheet(
     InWindowOverlay(root, bounds = sideBounds) {
         MotionSheetContent(
             onDismissRequest = { latestDismiss.value() },
-            containerColor = containerColor,
+            containerColor = sheetColor,
             dragHandle = dragHandle,
             dismissEnabled = dismissEnabled,
             side = sideBounds != null,
@@ -184,7 +191,7 @@ fun MotionSheet(
 @Composable
 internal fun MotionSheetContent(
     onDismissRequest: () -> Unit,
-    containerColor: Color = BottomSheetDefaults.ContainerColor,
+    containerColor: Color = Color.Unspecified,
     dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
     dismissEnabled: Boolean = true,
     side: Boolean = false,
@@ -195,10 +202,14 @@ internal fun MotionSheetContent(
     swipeDismissAtTop: (() -> Boolean)? = null,
     content: @Composable ColumnScope.(MotionSheetScope) -> Unit
 ) {
+    val appearance = WinlatorThemeManager.appearance(LocalContext.current)
+    val sheetColor = if (containerColor == Color.Unspecified)
+        MaterialTheme.colorScheme.surface.copy(alpha = appearance.windowOpacity.coerceIn(0, 100) / 100f)
+    else containerColor
     var close by remember { mutableStateOf<(() -> Unit)?>(null) }
     BackHandler { if (dismissEnabled) close?.invoke() ?: onDismissRequest() }
     SheetBody(
-        onDismissRequest, { close = it }, SheetLook(containerColor, dragHandle),
+        onDismissRequest, { close = it }, SheetLook(sheetColor, dragHandle),
         dismissEnabled = dismissEnabled,
         side = side,
         header = header,
@@ -401,6 +412,13 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
                 .background(Color.Black.copy(alpha = 0.32f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheetScope.close() }
         )
+        val sheetShape = if (side) RoundedCornerShape(
+            topStart = MaterialTheme.shapes.extraLarge.topStart,
+            bottomStart = MaterialTheme.shapes.extraLarge.bottomStart
+        ) else RoundedCornerShape(
+            topStart = MaterialTheme.shapes.extraLarge.topStart,
+            topEnd = MaterialTheme.shapes.extraLarge.topEnd
+        )
         Surface(
             modifier = Modifier
                 .align(if (side) Alignment.CenterEnd else Alignment.BottomCenter)
@@ -417,11 +435,12 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
                     else translationY = offset.coerceAtLeast(0f)
                     alpha = if (large) fraction else 1f
                 }
-                .then(listDrag),
-            shape = if (side) RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp)
-                    else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                .then(listDrag)
+                .appearanceSurfaceEffect(sheetShape, window = true),
+            shape = sheetShape,
             color = look.containerColor,
-            tonalElevation = if (side) 0.dp else 1.dp,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
             border = if (side) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
         ) {
             Column(Modifier.fillMaxWidth()) {

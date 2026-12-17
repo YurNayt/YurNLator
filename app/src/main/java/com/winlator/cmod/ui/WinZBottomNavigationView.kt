@@ -36,7 +36,6 @@ internal val NavigationOutlineWidth = 1.dp
 internal val NavigationIconHighlightWidth = 56.dp
 internal val NavigationIconHighlightHeight = 32.dp
 internal const val NavigationIconHighlightAlpha = 0.14f
-private val NavigationOutlineRadius = 14.dp
 
 @Composable
 internal fun bottomNavigationContentInset(): Dp {
@@ -121,8 +120,10 @@ class WinZBottomNavigationView @JvmOverloads constructor(
             intArrayOf(primary, inactiveColor)
         )
         itemTextColor = ColorStateList.valueOf(inactiveColor)
-        panelBackground.cornerRadius = NavigationOutlineRadius.value * density
-        panelBackground.setColor(WinlatorLegacyTheme.background(context))
+        val radius = WinlatorLegacyTheme.cornerRadius(context) * density
+        panelBackground.cornerRadius = radius
+        val panelColor = WinlatorLegacyTheme.background(context)
+        panelBackground.setColor(ColorUtils.setAlphaComponent(panelColor, (255 * WinlatorLegacyTheme.navigationOpacity(context) / 100f).toInt()))
         iconHighlightPaint.color = ColorUtils.setAlphaComponent(
             primary, (255 * NavigationIconHighlightAlpha).toInt()
         )
@@ -136,7 +137,7 @@ class WinZBottomNavigationView @JvmOverloads constructor(
         super.dispatchDraw(canvas)
         outlinePaint.strokeWidth = NavigationOutlineWidth.value * density
         val inset = outlinePaint.strokeWidth / 2f
-        val radius = NavigationOutlineRadius.value * density - inset
+        val radius = WinlatorLegacyTheme.cornerRadius(context) * density - inset
         canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, outlinePaint)
     }
 
