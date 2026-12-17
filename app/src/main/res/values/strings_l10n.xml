@@ -629,7 +629,6 @@
     <string name="l_pre_couldn_t_reach_the_library_showing">Couldn\'t reach the library — showing the saved copy.</string>
     <string name="l_pre_everyone_with_yurnlator_will_be_able">Everyone with YurNLator will be able to apply your settings for %1$s. Included: graphics driver, DXVK / VKD3D, Box64 / FEXCore, renderer, frame generation, audio, input and environment variables (passwords and tokens are removed). Not included: your files, controls, cover art and CPU core list.</string>
     <string name="l_pre_include_launch_arguments_1_s">Include launch arguments: %1$s</string>
-    <string name="l_pre_publishing_uses_github_github_com_1">Publishing uses GitHub (github.com/%1$s): if the browser asks, sign in and tap Submit. Only this phone can remove the preset later.</string>
     <string name="l_pre_shown_as_1_s_the_name">Shown as \"%1$s\" — the name from Share my settings.</string>
     <string name="l_pre_by_1_s">by %1$s</string>
     <string name="l_pre_preset_applied_to_1_s">Preset applied to %1$s</string>
@@ -1517,4 +1516,19 @@
     <string name="cross86_import_failed">Could not import Cross86. Check the archive or select both DLLs and the EXE from one ARM64 build.</string>
     <string name="l_software_session_ui">Software rendering for in-game controls and overlays</string>
     <string name="l_software_session_ui_hint">Try this if the screen freezes during play. Applies on the next launch and keeps the game renderer unchanged. May increase CPU load.</string>
+    <string name="pre_too_large">Preset too large. Save it to a file to share it.</string>
+    <string name="pre_rate">Upload limit reached. Try again later.</string>
+    <string name="pre_server">Service error (HTTP %1$d). Check the library before retrying.</string>
+    <string name="pre_invalid">The service rejected the preset. Check its contents.</string>
+    <string name="pre_network">No confirmation received. Check your connection and the library before retrying.</string>
+    <string name="pre_not_owner">Only the publishing device can request removal.</string>
+    <string name="pre_layout_set">Layout set · %1$s</string>
+    <string name="pre_bad_layout">Check the selected controls. A layout is missing or the controls are empty.</string>
+    <string name="pre_github_optional">Open GitHub instead (sign-in required)</string>
+    <string name="pre_retry">Retry</string>
+    <string name="pre_publish_hint">Publish directly without a GitHub account. Removal is available from this device.</string>
+    <string name="bench_more">Advanced</string>
+    <string name="bench_more_hint">Overrides for this series. Reset to restore the original launch settings.</string>
+    <string name="bench_more_reset">Reset overrides</string>
+    <string name="bench_more_count">%1$d overrides</string>
 </resources>

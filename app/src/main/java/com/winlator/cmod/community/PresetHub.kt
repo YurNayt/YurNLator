@@ -2,6 +2,9 @@ package com.winlator.cmod.community
 
 import android.content.Context
 import android.net.Uri
+import com.winlator.cmod.R
+import com.winlator.cmod.ui.uiStr
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.Base64
 import androidx.preference.PreferenceManager
 import okhttp3.MediaType.Companion.toMediaType
@@ -148,17 +151,25 @@ object PresetHub {
 
     fun serviceUrl(context: Context): String? = uploadUrl(context)
 
-    @Volatile private var service: Pair<Long, String?>? = null
+    private const val DEFAULT_SERVICE = "https://yurnlator-preset.nikanchuk-yura.workers.dev"
+    @Volatile private var service: Pair<Long, String>? = null
 
-    /** The service address from the library's config.json, re-read at most every 10 minutes. */
-    private fun uploadUrl(context: Context): String? {
-        service?.let { (time, url) -> if (System.currentTimeMillis() - time < 10 * 60_000L) return url }
-        val fetched = get(RAW + "config.json?t=" + System.currentTimeMillis() / 600_000)
-        val body = fetched ?: File(cacheDir(context), "config.json").takeIf { it.isFile }?.readText()
-        if (fetched != null) runCatching { File(cacheDir(context), "config.json").writeText(fetched) }
-        val url = body?.let { runCatching { JSONObject(it).optString("upload_url") }.getOrNull() }
-            ?.trim()?.takeIf { it.startsWith("https://") }
-        service = System.currentTimeMillis() to url
+    private fun uploadUrl(context: Context): String {
+        val now = System.currentTimeMillis()
+        service?.let { (time, url) -> if (now - time in 0L until 600_000L) return url }
+        val file = File(cacheDir(context), "config.json")
+        fun parse(body: String?) = body?.let { runCatching {
+            JSONObject(it).optString("upload_url").trim().toHttpUrlOrNull()
+                ?.takeIf { u -> u.isHttps }?.toString()?.trimEnd('/')
+        }.getOrNull() }
+        val fetched = runCatching {
+            val request = Request.Builder().url(RAW + "config.json?t=" + now / 600_000).build()
+            http.newCall(request).apply { timeout().timeout(3, TimeUnit.SECONDS) }
+                .execute().use { if (it.isSuccessful) it.body?.string() else null }
+        }.getOrNull()
+        val url = parse(fetched)?.also { runCatching { file.writeText(fetched.orEmpty()) } }
+            ?: parse(runCatching { file.readText() }.getOrNull()) ?: DEFAULT_SERVICE
+        service = now to url
         return url
     }
 
@@ -211,51 +222,48 @@ object PresetHub {
         "[preset] ${preset.game.take(60)}" + (preset.title.takeIf { it.isNotBlank() }?.let { " — ${it.take(60)}" } ?: "")
 
     sealed class Publish {
-        /** Sent to the upload service; the library has it within a few minutes. */
+        /** Accepted by the service for validation. */
         data class Sent(val issue: Int) : Publish()
-        /** Open this link: the user submits the issue on GitHub. */
-        data class OpenBrowser(val url: String) : Publish()
-        data class Failed(val reason: String) : Publish()
+        data class Failed(val reason: String, val url: String? = null, val retry: Boolean = true) : Publish()
     }
 
-    /** Publishes [preset]; [token] (kept on this phone) lets its author delete it later. */
+    private fun submit(context: Context, title: String, body: String): Publish {
+        val url = ("https://github.com/$REPO/issues/new?title=" + Uri.encode(title) +
+            "&body=" + Uri.encode(body)).takeIf { it.length <= 7800 }
+        if (body.length > 12000) return Publish.Failed(uiStr(R.string.pre_too_large), retry = false)
+        val payload = JSONObject().put("title", title).put("body", body).toString()
+        // A lost response can still mean the issue exists. Retry only on explicit request.
+        return try {
+            val request = Request.Builder().url(uploadUrl(context) + "/upload")
+                .post(payload.toRequestBody("application/json".toMediaType())).build()
+            http.newCall(request).execute().use { response ->
+                val result = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
+                when {
+                    response.isSuccessful && result?.optBoolean("ok") == true -> Publish.Sent(result.optInt("issue"))
+                    response.code == 429 -> Publish.Failed(uiStr(R.string.pre_rate), url, false)
+                    response.code == 413 -> Publish.Failed(uiStr(R.string.pre_too_large), retry = false)
+                    response.code == 400 -> Publish.Failed(uiStr(R.string.pre_invalid), retry = false)
+                    else -> Publish.Failed(uiStr(R.string.pre_server, response.code), url)
+                }
+            }
+        } catch (_: java.io.IOException) {
+            Publish.Failed(uiStr(R.string.pre_network), url)
+        }
+    }
+
     fun publish(context: Context, preset: CommunityPreset, token: String): Publish {
         rememberMine(context, preset.id, token)
-        val service = uploadUrl(context)
-        if (service != null) {
-            val payload = JSONObject().put("title", issueTitle(preset)).put("body", issueBody(preset)).toString()
-            val resp = runCatching {
-                http.newCall(
-                    Request.Builder().url(service.trimEnd('/') + "/upload")
-                        .post(payload.toRequestBody("application/json".toMediaType())).build()
-                ).execute().use { r -> r.body?.string()?.let { JSONObject(it) }?.takeIf { r.isSuccessful } }
-            }.getOrNull()
-            if (resp != null && resp.optBoolean("ok")) return Publish.Sent(resp.optInt("issue"))
-            // Service down: GitHub still works.
-        }
-        val url = "https://github.com/$REPO/issues/new?title=" + Uri.encode(issueTitle(preset)) +
-            "&body=" + Uri.encode(issueBody(preset))
-        return if (url.length > 7800) Publish.Failed("This preset is too large for a link; save it to a file and share that.")
-        else Publish.OpenBrowser(url)
+        if (preset.toJson().toString().toByteArray().size > 256 * 1024)
+            return Publish.Failed(uiStr(R.string.pre_too_large), retry = false)
+        return submit(context, issueTitle(preset), issueBody(preset))
     }
 
-    /** Asks the library to remove a preset published from this phone. */
     fun delete(context: Context, id: String): Publish {
-        val token = myToken(context, id) ?: return Publish.Failed("This preset wasn't published from this phone.")
-        val title = "[preset-delete] $id"
+        val token = myToken(context, id) ?: return Publish.Failed(uiStr(R.string.pre_not_owner), retry = false)
         val body = "<!-- yurnlator-preset-delete -->\nid: $id\ntoken: $token\n"
-        val service = uploadUrl(context)
-        if (service != null) {
-            val payload = JSONObject().put("title", title).put("body", body).toString()
-            val ok = runCatching {
-                http.newCall(
-                    Request.Builder().url(service.trimEnd('/') + "/upload")
-                        .post(payload.toRequestBody("application/json".toMediaType())).build()
-                ).execute().use { r -> r.isSuccessful && r.body?.string()?.let { JSONObject(it).optBoolean("ok") } == true }
-            }.getOrDefault(false)
-            if (ok) { forgetMine(context, id); return Publish.Sent(0) }
+        return submit(context, "[preset-delete] $id", body).also {
+            if (it is Publish.Sent) forgetMine(context, id)
         }
-        return Publish.OpenBrowser("https://github.com/$REPO/issues/new?title=" + Uri.encode(title) + "&body=" + Uri.encode(body))
     }
 
     // ── likes and comments (the presets service; null / empty when it isn't set up) ─────────
@@ -281,7 +289,7 @@ object PresetHub {
 
     /** Likes / comments from the service for [ids], or null when there is no service or it's unreachable. */
     fun social(context: Context, ids: List<String>): Map<String, Social>? {
-        val service = uploadUrl(context)?.trimEnd('/') ?: return null
+        val service = uploadUrl(context)
         val out = HashMap<String, Social>()
         for (chunk in ids.distinct().chunked(150)) {
             val body = get("$service/social?ids=" + chunk.joinToString(",") + "&device=" + deviceId(context)) ?: return out.ifEmpty { null }
@@ -293,13 +301,13 @@ object PresetHub {
 
     /** Toggles this phone's like; the new (likes, liked), or null on failure. */
     fun toggleLike(context: Context, id: String): Pair<Int, Boolean>? {
-        val service = uploadUrl(context)?.trimEnd('/') ?: return null
+        val service = uploadUrl(context)
         val r = post("$service/like", JSONObject().put("id", id).put("device", deviceId(context))) ?: return null
         return if (r.optBoolean("ok")) r.optInt("likes") to r.optBoolean("liked") else null
     }
 
     fun comments(context: Context, id: String): List<Comment>? {
-        val service = uploadUrl(context)?.trimEnd('/') ?: return null
+        val service = uploadUrl(context)
         val body = get("$service/comments?id=$id") ?: return null
         val arr = runCatching { JSONArray(body) }.getOrNull() ?: return null
         val tag = myTag(context)
@@ -312,7 +320,7 @@ object PresetHub {
 
     /** Posts a comment; the stored comment, or an error message. */
     fun postComment(context: Context, id: String, name: String, text: String, hw: String): Pair<Comment?, String?> {
-        val service = uploadUrl(context)?.trimEnd('/') ?: return null to "The presets service isn't set up"
+        val service = uploadUrl(context)
         val r = post("$service/comment", JSONObject().put("id", id).put("device", deviceId(context))
             .put("name", name.trim().take(40)).put("text", text.trim().take(1000)).put("hw", hw.take(80)))
             ?: return null to "No connection"

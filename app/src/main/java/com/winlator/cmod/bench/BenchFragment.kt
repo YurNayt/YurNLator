@@ -276,6 +276,7 @@ private fun BenchScreen(
     var testMode by remember { mutableStateOf("yurnbench") }
     val gameMode = testMode == "game"
     val aioMode = testMode == "bannerlator"
+    var advancedOpen by remember { mutableStateOf(false) }
     val maliProfile = com.winlator.cmod.core.MaliCompat.active(context)
     var cubeMode by remember(maliProfile) { mutableStateOf(CubeMode.defaultFor(maliProfile)) }
     var aioX64 by remember { mutableStateOf(true) }
@@ -287,6 +288,12 @@ private fun BenchScreen(
     var gameUntilEnd by remember { mutableStateOf(false) }
     var gamePreset by remember { mutableStateOf<BenchPreset?>(null) }
     var showPresets by remember { mutableStateOf(false) }
+    var advanced by remember(container?.id, testMode, gamePath) { mutableStateOf(emptyMap<String, String>()) }
+    val games = remember(container?.id, gameMode) {
+        if (!gameMode) emptyList() else runCatching {
+            ContainerManager(context).loadShortcuts().filter { it.container.id == container?.id }
+        }.getOrDefault(emptyList())
+    }
     LaunchedEffect(container?.id) { gamePath = ""; gameName = "" }
     LaunchedEffect(state.value, historyRevision) { conflicts = Bench.conflicts(context) }
 
@@ -372,9 +379,6 @@ private fun BenchScreen(
                     SelectionFilterChip(selected = aioMode, onClick = { selectTestMode("bannerlator") }, label = { Text("Bannerlator · куб") })
                 }
                 if (gameMode) {
-                    val games = remember(container?.id) {
-                        runCatching { ContainerManager(context).loadShortcuts().filter { it.container.id == container?.id } }.getOrDefault(emptyList())
-                    }
                     if (games.isEmpty()) Text(uiStr(R.string.l_bench_no_games_in_this_container), style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         games.forEach { g ->
@@ -589,6 +593,17 @@ private fun BenchScreen(
                     }
                 }
             }
+            item(key = "advanced") {
+                CollapsibleSection(uiStr(R.string.bench_more), uiStr(R.string.bench_more_count, advanced.size),
+                    advancedOpen, onToggle = { advancedOpen = !advancedOpen }) {
+                    container?.let { c ->
+                        androidx.compose.runtime.key(c.id, testMode, gamePath) {
+                            BenchAdvanced(c, games.firstOrNull { it.file.path == gamePath }, testMode == "yurnbench",
+                                drivers.firstOrNull(), dxvks.firstOrNull(), vkd3ds.firstOrNull(), advanced) { advanced = it }
+                        }
+                    }
+                }
+            }
             item(key = "logs") {
                 SessionLogSettings(logMode, customLogs, uiStr(R.string.l_log_benchmark),
                     onModeChanged = { logMode = it }, onCustomChanged = { customLogs = it })
@@ -636,6 +651,7 @@ private fun BenchScreen(
                         boxPresets[box]?.let { (if (arm64) "WOWBox64 " else "Box64 ") + it },
                     ).joinToString(" · ")
                     combo.copy(
+                        advanced = advanced,
                         sceneRepeats = if (testMode != "yurnbench") 0 else 1,
                         sceneVersion = if (testMode != "yurnbench") 0 else Combo.SCENE_VERSION,
                         fexPreset = fex, boxPreset = box, crossPreset = cross, presetLabel = presetLabel,

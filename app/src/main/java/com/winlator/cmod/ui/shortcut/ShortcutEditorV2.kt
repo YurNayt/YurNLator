@@ -167,7 +167,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
-private val shortcutComponentRowsV2 = listOf(
+internal val shortcutComponentRowsV2 = listOf(
     "direct3d" to "Direct3D",
     "directsound" to "DirectSound",
     "directmusic" to "DirectMusic",
@@ -1320,7 +1320,7 @@ private fun ShortcutLogs(s: ShortcutEditorStateV2) {
 }
 
 @Composable
-private fun SharpnessSliderV2(label: String, value: String, onChanged: (String) -> Unit) {
+internal fun SharpnessSliderV2(label: String, value: String, onChanged: (String) -> Unit) {
     val numeric = value.toFloatOrNull()?.coerceIn(0f, 100f) ?: 100f
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth()) {
@@ -1404,7 +1404,7 @@ private fun ExecArgumentsEditorV2(value: String, onChanged: (String) -> Unit) {
 }
 
 @Composable
-private fun ShortcutVulkanExtensionsV2(context: Context, driver: String, blacklisted: String, onChanged: (String) -> Unit) {
+internal fun ShortcutVulkanExtensionsV2(context: Context, driver: String, blacklisted: String, onChanged: (String) -> Unit) {
     val extensions = remember(driver) { runCatching { GPUInformation.enumerateExtensions(driver, context).toList().sorted() }.getOrDefault(emptyList()) }
     if (extensions.isEmpty()) {
         SettingText("Disabled Vulkan Extensions", blacklisted, 2) { onChanged(it.replace(" ", "")) }

@@ -52,6 +52,9 @@ public final class SidebarInputPanel {
         if (spProfile == null) return;
 
         ArrayList<ControlsProfile> profiles = new ArrayList<>();
+        // Spinner dispatches the initial selection after layout. It must not clear a restored
+        // set (or a different selection made in the quick menu in the meantime).
+        int[] boundPosition = {0};
         Runnable loadProfiles = () -> {
             profiles.clear();
             profiles.addAll(manager.visibleProfiles(true));
@@ -67,6 +70,7 @@ public final class SidebarInputPanel {
             }
             ArrayAdapter<String> adapter = host.spinnerAdapter(items.toArray(new String[0]));
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+            boundPosition[0] = selected;
             spProfile.setAdapter(adapter);
             spProfile.setSelection(selected, false);
         };
@@ -111,7 +115,11 @@ public final class SidebarInputPanel {
         };
 
         spProfile.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) { apply.run(); }
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position == boundPosition[0]) return;
+                boundPosition[0] = position;
+                apply.run();
+            }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
         if (swShow != null) swShow.setOnCheckedChangeListener((b, c) -> apply.run());

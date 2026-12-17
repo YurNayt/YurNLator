@@ -280,10 +280,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         Runnable runnable = () -> {
             setupUI();
-            sidebar.setupInput();
             if (!isSyntheticBenchmark()) {
                 layoutSwitcher.select(lc.getControlsProfileId(), true, 0);
             }
+            // Populate the legacy spinner from the restored member, never from an empty view.
+            sidebar.setupInput();
             // A gamepad connected before the game started: its notice now, and the on-screen
             // buttons step aside (once the controls above are in place).
             timeoutHandler.postDelayed(() -> { if (winHandler != null) winHandler.announceConnectedPads(); }, 600);

@@ -325,7 +325,11 @@ private fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean,
 
 /** Horizontal chips, one selected. */
 @Composable
-private fun <T : Any> Chips(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+private fun <T : Any> Chips(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) =
+    IconChips(options, selected, null, onSelect)
+
+@Composable
+private fun <T : Any> IconChips(options: List<Pair<T, String>>, selected: T, leading: (@Composable (T) -> Unit)?, onSelect: (T) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(options, key = { it.first }) { (value, label) ->
@@ -337,7 +341,10 @@ private fun <T : Any> Chips(options: List<Pair<T, String>>, selected: T, onSelec
                 contentColor = if (on) scheme.onPrimary else scheme.onSurface,
                 border = scheme.selectionTileBorder(on)
             ) {
-                Text(label, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    leading?.invoke(value)
+                    Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
             }
         }
     }
@@ -987,7 +994,11 @@ private fun ControlsSection(bridge: QuickMenuBridge, opened: Int) {
     SectionPage(uiStr(R.string.l_qm_controls)) {
         Card {
             Text(uiStr(R.string.l_qm_on_screen_controls_profile), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            Chips(listOf(0 to uiStr(R.string.l_qm_none)) + profiles.map { it.id to it.name }, profile) { profile = it; bridge.setControlProfile(it) }
+            IconChips(listOf(0 to uiStr(R.string.l_qm_none)) + profiles.map { it.id to it.name }, profile,
+                leading = { com.winlator.cmod.ui.settings.LayoutIcon(it.toString(), "0") }) {
+                profile = it
+                bridge.setControlProfile(it)
+            }
             ActionRow(Icons.Outlined.Edit, uiStr(R.string.l_qm_edit_controls), uiStr(R.string.l_qm_open_the_editor_for_this_profile)) { bridge.editControls() }
         }
         Card {

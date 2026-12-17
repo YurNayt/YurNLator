@@ -111,7 +111,7 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
 }
 
 @Composable
-private fun LayoutIcon(key: String, inheritedId: String?) {
+internal fun LayoutIcon(key: String, inheritedId: String?) {
     if (inheritedId == null) return // The layout source picker also includes a blank template.
     val id = key.ifEmpty { inheritedId }.toIntOrNull() ?: return
     val icon = when {

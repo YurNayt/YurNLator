@@ -629,7 +629,6 @@
     <string name="l_pre_couldn_t_reach_the_library_showing">Библиотека недоступна — показана сохранённая копия.</string>
     <string name="l_pre_everyone_with_yurnlator_will_be_able">Все пользователи YurNLator смогут применить ваши настройки для %1$s. Входят: графический драйвер, DXVK / VKD3D, Box64 / FEXCore, рендерер, генерация кадров, звук, ввод и переменные окружения (пароли и токены удаляются). Не входят: ваши файлы, управление, обложки и список ядер CPU.</string>
     <string name="l_pre_include_launch_arguments_1_s">Добавить аргументы запуска: %1$s</string>
-    <string name="l_pre_publishing_uses_github_github_com_1">Публикация идёт через GitHub (github.com/%1$s): если браузер попросит, войдите и нажмите Submit. Удалить пресет потом можно только с этого телефона.</string>
     <string name="l_pre_shown_as_1_s_the_name">Подпись: «%1$s» — имя из «Поделиться настройками».</string>
     <string name="l_pre_by_1_s">автор: %1$s</string>
     <string name="l_pre_preset_applied_to_1_s">Пресет применён к %1$s</string>
@@ -1517,4 +1516,19 @@
     <string name="cross86_import_failed">Не удалось импортировать Cross86. Проверьте архив или выберите обе DLL и EXE одной версии для ARM64.</string>
     <string name="l_software_session_ui">Программная отрисовка интерфейса в игре</string>
     <string name="l_software_session_ui_hint">Попробуйте при зависаниях экрана. Со следующего запуска процессор будет рисовать интерфейс эмулятора. Рендерер игры останется прежним. Нагрузка на процессор может вырасти.</string>
+    <string name="pre_too_large">Пресет слишком большой. Сохраните его в файл для передачи.</string>
+    <string name="pre_rate">Достигнут лимит отправок. Попробуйте позже.</string>
+    <string name="pre_server">Ошибка сервиса (HTTP %1$d). Перед повтором проверьте библиотеку.</string>
+    <string name="pre_invalid">Сервис отклонил пресет. Проверьте его содержимое.</string>
+    <string name="pre_network">Нет подтверждения отправки. Проверьте соединение и библиотеку перед повтором.</string>
+    <string name="pre_not_owner">Удалить пресет можно с устройства, которое его опубликовало.</string>
+    <string name="pre_layout_set">Набор управления · %1$s</string>
+    <string name="pre_bad_layout">Проверьте управление. Раскладка отсутствует или управление пустое.</string>
+    <string name="pre_github_optional">Открыть GitHub вручную (нужен вход)</string>
+    <string name="pre_retry">Повторить</string>
+    <string name="pre_publish_hint">Публикация прямо из приложения без аккаунта GitHub. Удалить пресет можно с этого устройства.</string>
+    <string name="bench_more">Дополнительно</string>
+    <string name="bench_more_hint">Изменения для этой серии. Сброс возвращает исходные параметры запуска.</string>
+    <string name="bench_more_reset">Сбросить изменения</string>
+    <string name="bench_more_count">Изменено параметров · %1$d</string>
 </resources>

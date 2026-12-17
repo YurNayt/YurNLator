@@ -377,6 +377,23 @@ private fun PresetDetail(
         }
         return
     }
+    var uploadFailure by remember(p.id) { mutableStateOf<PresetHub.Publish.Failed?>(null) }
+    fun removePreset() {
+        scope.launch {
+            busy = uiStr(R.string.l_pre_removing)
+            val res = withContext(Dispatchers.IO) { PresetHub.delete(context, p.id) }
+            busy = null
+            when (res) {
+                is PresetHub.Publish.Sent -> {
+                    Toast.makeText(context, uiStr(R.string.l_pre_removal_requested_gone_within_a_few), Toast.LENGTH_LONG).show()
+                    done()
+                }
+                is PresetHub.Publish.Failed -> uploadFailure = res
+            }
+        }
+    }
+    uploadFailure?.let { UploadFailure(it, { uploadFailure = null }, { removePreset() }) }
+
     val otherGame = CommunityPreset.gameKey(p.game) != CommunityPreset.gameKey(shortcut.name) &&
         (p.exe.isBlank() || p.exe != CommunityPreset.exeOf(shortcut))
     val mine = PresetHub.myToken(context, p.id) != null
@@ -403,6 +420,10 @@ private fun PresetDetail(
                     Text(uiStr(R.string.l_pre_onscreen_controls), fontWeight = FontWeight.SemiBold)
                 }
                 Text(uiStr(R.string.l_pre_controls_summary, p.controlsName, p.controlsElements), style = MaterialTheme.typography.bodyMedium)
+                p.controls.optJSONArray("slots")?.let { slots ->
+                    Text((0 until slots.length()).joinToString(" · ") { slots.getJSONObject(it).getString("label") },
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 if (hasSettings) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { withControls = !withControls }) {
                     Checkbox(withControls, { withControls = it })
                     Text(uiStr(R.string.l_pre_also_set_controls), style = MaterialTheme.typography.bodyMedium)
@@ -483,18 +504,7 @@ private fun PresetDetail(
             TextButton(onClick = { shareText(context, "YurNLator preset: ${p.game}", PresetHub.exportText(p)) }) {
                 Icon(Icons.Outlined.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(uiStr(R.string.l_pre_send))
             }
-            if (mine && entry != null) TextButton(enabled = busy == null, onClick = {
-                scope.launch {
-                    busy = uiStr(R.string.l_pre_removing)
-                    val res = withContext(Dispatchers.IO) { PresetHub.delete(context, p.id) }
-                    busy = null
-                    when (res) {
-                        is PresetHub.Publish.Sent -> { Toast.makeText(context, uiStr(R.string.l_pre_removal_requested_gone_within_a_few), Toast.LENGTH_LONG).show(); done() }
-                        is PresetHub.Publish.OpenBrowser -> { openUrl(context, res.url); Toast.makeText(context, uiStr(R.string.l_pre_submit_the_issue_on_github_to), Toast.LENGTH_LONG).show() }
-                        is PresetHub.Publish.Failed -> Toast.makeText(context, res.reason, Toast.LENGTH_LONG).show()
-                    }
-                }
-            }) {
+            if (mine && entry != null) TextButton(enabled = busy == null, onClick = { removePreset() }) {
                 Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error); Spacer(Modifier.width(6.dp))
                 Text(uiStr(R.string.l_lib_remove_from_library), color = MaterialTheme.colorScheme.error)
             }
@@ -536,8 +546,12 @@ private fun ShareForm(shortcut: Shortcut, fileControls: JSONObject?, fileControl
     var built by remember { mutableStateOf<Pair<CommunityPreset, String>?>(null) }
     val hasArgs = remember { shortcut.getExtra("execArgs").isNotBlank() }
     var includeSettings by remember { mutableStateOf(fileControls == null) }
-    // Controls to share: 0 none, 1 the game's profile, 2 an .icp file.
-    val gameProfileId = remember { shortcut.getExtra("controlsProfile", "0").toIntOrNull() ?: 0 }
+    // 0 none, 1 current profile, 2 imported profile, 3 layout set.
+    val gameProfileId = remember(shortcut) {
+        shortcut.getExtra("controlsProfile").ifBlank { shortcut.container.getExtra("controlsProfile", "3") }.toIntOrNull() ?: 0
+    }
+    val sets = remember { com.winlator.cmod.inputcontrols.LayoutSets.all(context).filter { it.valid() } }
+    var selectedSet by remember { mutableIntStateOf(gameProfileId) }
     val gameProfileName = remember {
         if (gameProfileId <= 0) null
         else runCatching { com.winlator.cmod.inputcontrols.InputControlsManager(context).getProfile(gameProfileId)?.name }.getOrNull()
@@ -555,16 +569,43 @@ private fun ShareForm(shortcut: Shortcut, fileControls: JSONObject?, fileControl
     }
     val canShare = includeSettings || controlsFrom != 0
 
-    suspend fun build(): Pair<CommunityPreset, String> = withContext(Dispatchers.IO) {
+    suspend fun build(): Pair<CommunityPreset, String>? = withContext(Dispatchers.IO) {
         val token = CommunityPreset.newToken()
         val controls = when (controlsFrom) {
             1 -> CommunityPreset.controlsOfProfile(context, gameProfileId)
             2 -> file
+            3 -> CommunityPreset.controlsOfProfile(context, selectedSet)
             else -> null
         }
+        if (controlsFrom != 0 && controls == null) return@withContext null
         CommunityPreset.capture(context, shortcut, title, notes, author, includeArgs, (runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""), token,
             includeSettings = includeSettings, controls = controls) to token
     }
+
+    var failed by remember { mutableStateOf<PresetHub.Publish.Failed?>(null) }
+    fun send(previous: Pair<CommunityPreset, String>? = null) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                PresetHub.saveAuthor(context, author)
+                val b = previous ?: build()
+                if (b == null) {
+                    Toast.makeText(context, uiStr(R.string.pre_bad_layout), Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                built = b
+                when (val res = withContext(Dispatchers.IO) { PresetHub.publish(context, b.first, b.second) }) {
+                    is PresetHub.Publish.Sent -> {
+                        Toast.makeText(context, uiStr(R.string.l_pre_published_it_appears_in_the_library), Toast.LENGTH_LONG).show()
+                        done()
+                    }
+                    is PresetHub.Publish.Failed -> failed = res
+                }
+            } finally { busy = false }
+        }
+    }
+    failed?.let { UploadFailure(it, { failed = null }, { send(built) }) }
 
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val b = built ?: return@rememberLauncherForActivityResult
@@ -592,6 +633,14 @@ private fun ShareForm(shortcut: Shortcut, fileControls: JSONObject?, fileControl
         Text(uiStr(R.string.l_pre_onscreen_controls), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ControlsChoice(controlsFrom == 0, uiStr(R.string.l_pre_share_controls_none)) { controlsFrom = 0 }
         if (gameProfileName != null) ControlsChoice(controlsFrom == 1, uiStr(R.string.l_pre_share_controls_game, gameProfileName)) { controlsFrom = 1 }
+        sets.forEach { set ->
+            val name = "${set.name} (${set.slots.size})"
+            ControlsChoice(controlsFrom == 3 && selectedSet == set.id,
+                uiStr(R.string.pre_layout_set, name) + if (set.id == gameProfileId) " ✓" else "") {
+                selectedSet = set.id
+                controlsFrom = 3
+            }
+        }
         ControlsChoice(controlsFrom == 2, if (file != null) uiStr(R.string.l_pre_share_controls_from_file, pickedName.ifBlank { file?.optString("name").orEmpty() })
             else uiStr(R.string.l_pre_share_controls_file)) { if (file != null) controlsFrom = 2 else picker.launch(arrayOf("*/*")) }
         if (file != null) TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text(uiStr(R.string.l_pre_share_controls_other_file)) }
@@ -604,42 +653,25 @@ private fun ShareForm(shortcut: Shortcut, fileControls: JSONObject?, fileControl
         }
 
         Button(enabled = !busy && canShare, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp), onClick = {
-            scope.launch {
-                busy = true
-                PresetHub.saveAuthor(context, author)
-                val b = build()
-                built = b
-                val res = withContext(Dispatchers.IO) { PresetHub.publish(context, b.first, b.second) }
-                busy = false
-                when (res) {
-                    is PresetHub.Publish.Sent -> {
-                        Toast.makeText(context, uiStr(R.string.l_pre_published_it_appears_in_the_library), Toast.LENGTH_LONG).show()
-                        done()
-                    }
-                    is PresetHub.Publish.OpenBrowser -> {
-                        Toast.makeText(context, uiStr(R.string.l_pre_github_opens_tap_submit_new_issue), Toast.LENGTH_LONG).show()
-                        openUrl(context, res.url)
-                        done()
-                    }
-                    is PresetHub.Publish.Failed -> Toast.makeText(context, res.reason, Toast.LENGTH_LONG).show()
-                }
-            }
+            send()
         }) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             else { Icon(Icons.Outlined.CloudUpload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_pre_publish), fontWeight = FontWeight.SemiBold) }
         }
-        Text(uiStr(R.string.l_pre_publishing_uses_github_github_com_1, PresetHub.REPO),
+        Text(uiStr(R.string.pre_publish_hint),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(enabled = !busy && canShare, onClick = {
                 scope.launch {
-                    val b = build(); built = b
+                    val b = build() ?: return@launch Toast.makeText(context, uiStr(R.string.pre_bad_layout), Toast.LENGTH_LONG).show()
+                    built = b
                     saver.launch(shortcut.name.replace(Regex("[^A-Za-z0-9 _.-]"), "_") + ".yurnpreset.json")
                 }
             }) { Text(uiStr(R.string.l_pre_save_to_file)) }
             OutlinedButton(enabled = !busy && canShare, onClick = {
                 scope.launch {
-                    val b = build(); built = b
+                    val b = build() ?: return@launch Toast.makeText(context, uiStr(R.string.pre_bad_layout), Toast.LENGTH_LONG).show()
+                    built = b
                     shareText(context, "YurNLator preset: ${shortcut.name}", PresetHub.exportText(b.first))
                 }
             }) { Icon(Icons.Outlined.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(uiStr(R.string.l_pre_send)) }
@@ -697,4 +729,27 @@ private fun CommentsSection(id: String, comments: List<PresetHub.Comment>?, onAd
         Text(uiStr(R.string.l_pre_shown_as_1_s_the_name, PresetHub.savedAuthor(context).ifBlank { uiStr(R.string.l_pre_anonymous) }),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+
+@Composable
+private fun UploadFailure(error: PresetHub.Publish.Failed, dismiss: () -> Unit, retry: () -> Unit) {
+    val context = LocalContext.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = dismiss,
+        text = {
+            Column {
+                Text(error.reason)
+                error.url?.let { url ->
+                    TextButton(onClick = { dismiss(); openUrl(context, url) }) {
+                        Text(uiStr(R.string.pre_github_optional))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (error.retry) TextButton(onClick = { dismiss(); retry() }) { Text(uiStr(R.string.pre_retry)) }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text(context.getString(android.R.string.cancel)) } }
+    )
 }

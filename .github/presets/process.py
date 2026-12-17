@@ -116,12 +116,31 @@ def plain(v, depth=0):
     raise ValueError("bad controls")
 
 
-def clean_controls(c):
+def clean_controls(c, slot_count=0):
     """An on-screen controls profile (.icp) carried by a preset; None when there is none."""
     if not c:
         return None
     if not isinstance(c, dict):
         raise ValueError("bad controls")
+    if "slots" in c:
+        slots = c["slots"]
+        if slot_count or not isinstance(slots, list) or not 2 <= len(slots) <= 5:
+            raise ValueError("invalid layout set")
+        labels, cleaned = set(), []
+        for raw in slots:
+            if not isinstance(raw, dict):
+                raise ValueError("invalid layout")
+            label = text(raw.get("label"), 60).replace(chr(10), " ").strip()
+            if not label or label.lower() in labels:
+                raise ValueError("invalid or duplicate layout name")
+            labels.add(label.lower())
+            profile = clean_controls(raw, len(slots))
+            profile["label"] = label
+            cleaned.append(profile)
+        if not any(p["elements"] or p.get("controllers") for p in cleaned):
+            raise ValueError("empty layout set")
+        return {"name": text(c.get("name"), 60).replace("/", " ").replace(chr(92), " ") or "Controls",
+                "slots": cleaned}
     elements = c.get("elements") or []
     controllers = c.get("controllers") or []
     if not isinstance(elements, list) or not isinstance(controllers, list):
@@ -132,8 +151,15 @@ def clean_controls(c):
     for e in elements:
         if isinstance(e, dict) and e.get("type"):
             els.append({k: plain(v) for k, v in e.items() if k in ELEMENT_KEYS})
+            if slot_count and e.get("type") == "LAYOUT":
+                mode, targets = e.get("layoutMode", 0), e.get("slotTargets", [])
+                if type(mode) is not int or mode not in range(4) or not isinstance(targets, list):
+                    raise ValueError("invalid layout switch")
+                if len(targets) > 5 or any(type(t) is not int or not 0 <= t < slot_count for t in targets):
+                    raise ValueError("invalid layout target")
+                els[-1].update(layoutMode=mode, slotTargets=targets)
     ctrls = [plain(x) for x in controllers if isinstance(x, dict)]
-    if not els and not ctrls:
+    if not slot_count and not els and not ctrls:
         return None
     try:
         speed = float(c.get("cursorSpeed", 1))
@@ -142,6 +168,8 @@ def clean_controls(c):
     out = {"name": re.sub(r"[/\\]", " ", text(c.get("name"), 60)) or "Controls", "cursorSpeed": speed, "elements": els}
     if isinstance(c.get("themeColor"), int) and c["themeColor"]:
         out["themeColor"] = c["themeColor"]
+    if isinstance(c.get("layoutOpacity"), (float, int)):
+        out["layoutOpacity"] = min(1.0, max(0.1, c["layoutOpacity"]))
     if ctrls:
         out["controllers"] = ctrls
     return out

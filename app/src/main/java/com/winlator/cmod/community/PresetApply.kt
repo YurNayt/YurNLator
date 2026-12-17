@@ -150,6 +150,7 @@ internal object PresetApply {
         shortcut.putExtra(APPLIED, (p.title.ifBlank { p.id }).take(80) + " · " + p.author.ifBlank { "anonymous" })
         shortcut.saveData()
         if (controls != null) report.add(0, "On-screen controls: $controls")
+        else if (withControls && p.controls != null) report.add(0, com.winlator.cmod.ui.uiStr(com.winlator.cmod.R.string.l_pre_controls_failed))
         if (settings.isNotEmpty()) report.add(0, "Applied ${settings.size} settings")
         return report
     }
@@ -172,12 +173,45 @@ internal object PresetApply {
     fun importControls(context: Context, shortcut: Shortcut, p: CommunityPreset): String? {
         val src = p.controls ?: return null
         val manager = com.winlator.cmod.inputcontrols.InputControlsManager(context)
-        val taken = manager.getProfiles(false).map { it.name }.toSet()
+        val taken = manager.getProfiles(false).map { it.name }.toMutableSet()
+        val sets = com.winlator.cmod.inputcontrols.LayoutSets
+        taken.addAll(sets.all(context).map { it.name })
         val base = listOf(p.game.take(40), p.title.ifBlank { src.optString("name") }.take(40))
             .filter { it.isNotBlank() }.distinct().joinToString(" · ").ifBlank { "Community controls" }
         var name = base
         var n = 2
         while (name in taken) name = "$base (${n++})"
+        if (src.has("slots")) {
+            val slots = PortableLayouts.clean(src)?.getJSONArray("slots") ?: return null
+            val created = mutableListOf<com.winlator.cmod.inputcontrols.ControlsProfile>()
+            try {
+                val members = (0 until slots.length()).map { i ->
+                    val label = slots.getJSONObject(i).getString("label")
+                    val baseName = "$name · $label"
+                    var member = baseName
+                    var suffix = 2
+                    while (!taken.add(member)) member = "$baseName (${suffix++})"
+                    val profile = manager.createProfile(member) ?: error("Profile creation failed")
+                    created.add(profile)
+                    com.winlator.cmod.inputcontrols.LayoutSlot(profile.id, label)
+                }
+                val ids = members.map { it.id }
+                created.forEachIndexed { i, profile ->
+                    val data = PortableLayouts.materialize(slots.getJSONObject(i), ids)
+                        .put("name", profile.name).put("id", profile.id)
+                    com.winlator.cmod.inputcontrols.ControlsProfile.getProfileFile(context, profile.id)
+                        .writeText(data.toString())
+                    sets.markMember(context, profile.id)
+                }
+                val id = sets.newId(context)
+                sets.save(context, com.winlator.cmod.inputcontrols.LayoutSet(id, name, members))
+                shortcut.putExtra(CONTROLS, id.toString())
+                return name
+            } catch (_: Exception) {
+                created.forEach { manager.removeProfile(it) }
+                return null
+            }
+        }
         val data = JSONObject(src.toString()).put("id", 0).put("name", name)
         val profile = manager.importProfile(data) ?: return null
         return profile.name

@@ -90,7 +90,10 @@ data class CommunityPreset(
     val controlsName: String get() = controls?.optString("name").orEmpty().ifBlank { if (controls != null) "Controls" else "" }
 
     /** On-screen elements of the shared controls profile. */
-    val controlsElements: Int get() = controls?.optJSONArray("elements")?.length() ?: 0
+    val controlsElements: Int get() {
+        val slots = controls?.optJSONArray("slots") ?: return controls?.optJSONArray("elements")?.length() ?: 0
+        return (0 until slots.length()).sumOf { slots.getJSONObject(it).getJSONArray("elements").length() }
+    }
 
     /** Short "Adreno 830 · SM8750" style label. */
     val hardware: String get() = listOf(gpu, soc).filter { it.isNotBlank() }.distinct().joinToString(" · ")
@@ -324,11 +327,6 @@ data class CommunityPreset(
             )
         }
 
-        private val ELEMENT_KEYS = setOf(
-            "type", "shape", "bindings", "scale", "x", "y", "toggleSwitch", "text", "iconId", "opacity",
-            "customColor", "mouseMoveMode", "turbo", "range", "orientation",
-        )
-
         /**
          * A controls profile (.icp) in the form presets carry it: name, cursor speed, theme colour,
          * elements and controller bindings only. No id (a new one is given on import), no custom
@@ -336,24 +334,8 @@ data class CommunityPreset(
          */
         fun cleanControls(src: JSONObject?): JSONObject? {
             src ?: return null
-            val elements = src.optJSONArray("elements") ?: org.json.JSONArray()
-            val controllers = src.optJSONArray("controllers")
-            if (elements.length() == 0 && (controllers == null || controllers.length() == 0)) return null
-            if (elements.length() > 400 || (controllers?.length() ?: 0) > 16) return null
-            val out = JSONObject()
-            out.put("name", src.optString("name").replace(Regex("[\\u0000-\\u001f/\\\\]"), " ").trim().take(60).ifBlank { "Controls" })
-            out.put("cursorSpeed", src.optDouble("cursorSpeed", 1.0).takeIf { !it.isNaN() } ?: 1.0)
-            if (src.optInt("themeColor", 0) != 0) out.put("themeColor", src.optInt("themeColor"))
-            val cleanElements = org.json.JSONArray()
-            for (i in 0 until elements.length()) {
-                val e = elements.optJSONObject(i) ?: continue
-                val c = JSONObject()
-                e.keys().forEach { k -> if (k in ELEMENT_KEYS) c.put(k, e.get(k)) }
-                if (c.has("type")) cleanElements.put(c)
-            }
-            out.put("elements", cleanElements)
-            if (controllers != null && controllers.length() > 0) out.put("controllers", controllers)
-            return out
+            if (src.has("slots")) return PortableLayouts.clean(src)
+            return PortableLayouts.cleanSingle(src)
         }
 
         /** Reads a controls profile from .icp text; null when it isn't one. */
@@ -362,6 +344,12 @@ data class CommunityPreset(
 
         /** The controls profile [id] on this phone, as a preset carries it. */
         fun controlsOfProfile(context: Context, id: Int): JSONObject? {
+            if (id < -1) return runCatching {
+                val set = com.winlator.cmod.inputcontrols.LayoutSets.all(context).first { it.id == id }
+                PortableLayouts.export(set) { profileId ->
+                    JSONObject(com.winlator.cmod.inputcontrols.ControlsProfile.getProfileFile(context, profileId).readText())
+                }
+            }.getOrNull()
             if (id <= 0) return null
             val file = com.winlator.cmod.inputcontrols.ControlsProfile.getProfileFile(context, id)
             return runCatching { cleanControls(JSONObject(file.readText())) }.getOrNull()
