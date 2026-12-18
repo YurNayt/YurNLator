@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui.onboarding
 
+import com.winlator.cmod.ui.theme.appearanceBorder
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.components.CategoryTile
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -454,10 +457,10 @@ private fun ComponentList(
 @Composable
 private fun SourceSelector(local: () -> Unit) {
     Surface(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Row(Modifier.height(56.dp)) {
             SourcePart(Icons.Outlined.Dns, uiStr(R.string.l_ob_winlator_servers), true, {}, Modifier.weight(1f))
@@ -484,18 +487,11 @@ private fun SourcePart(icon: ImageVector, label: String, selected: Boolean, clic
 @Composable
 private fun CategorySelector(selected: String, categories: List<String>, select: (String) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        categories.forEach {
-            Surface(
-                onClick = { select(it) },
-                shape = MaterialTheme.shapes.medium,
-                color = if (selected == it) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Text(com.winlator.cmod.ui.L10nDict.t(it), Modifier.padding(horizontal = 13.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
-            }
+        categories.forEach { category ->
+            CategoryTile(com.winlator.cmod.ui.L10nDict.t(category), selected == category) { select(category) }
         }
     }
 }
@@ -512,10 +508,10 @@ private fun CoreComponentCard(
     onRemove: () -> Unit
 ) {
     Surface(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Column(Modifier.padding(13.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -561,10 +557,10 @@ private fun ComponentCard(
     cb: OnboardingCallbacks
 ) {
     Surface(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

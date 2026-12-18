@@ -54,7 +54,7 @@ internal fun LibraryRootWithoutEmptyDescription(
     ) {
         LibraryHeading(grid, search, callbacks)
         Row(
-            Modifier.horizontalScroll(rememberScrollState()),
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CategoryTile(uiStr(R.string.l_lib_all), true)

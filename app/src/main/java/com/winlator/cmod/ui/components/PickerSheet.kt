@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
-import com.winlator.cmod.ui.theme.appearanceBorder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -32,7 +30,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,7 +85,7 @@ fun PickerSheet(
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f, fill = false).fillMaxWidth().navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(actions, key = { "action:" + it.title }) { action ->
@@ -163,12 +160,11 @@ private fun SheetCard(
     content: @Composable () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    ChoiceSurface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
         color = if (selected) scheme.secondaryContainer else scheme.surface,
-        border = appearanceBorder(scheme.selectionTileBorder(selected))
+        border = scheme.selectionTileBorder(selected)
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = verticalPadding), verticalAlignment = Alignment.CenterVertically) { content() }
     }
@@ -236,7 +232,7 @@ fun ChoiceSheet(
                 if (option.installed) sheet.close()
             },
             modifier = Modifier.weight(1f, fill = false).fillMaxWidth().navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 18.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 18.dp),
             actions = actions,
             compactOptions = compactOptions,
             twoColumns = twoColumns
@@ -288,12 +284,11 @@ internal fun ChoiceList(
     ) {
         if (pinnedHeader != null) stickyHeader(key = "choice-header") { _ -> pinnedHeader() }
         items(actions, key = { "choice-action:" + it.title }) { action ->
-            Surface(
+            ChoiceSurface(
                 onClick = { if (!action.busy) action.onClick() },
-                modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
                 color = scheme.surface,
-                border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
+                border = BorderStroke(1.dp, scheme.outlineVariant)
             ) {
                 Row(
                     Modifier.padding(horizontal = 12.dp, vertical = ActionCardVerticalPadding),
@@ -407,12 +402,11 @@ internal fun ChoiceRow(
     val typography = MaterialTheme.typography
     val labelStyle = captionStyle ?: if (compact) typography.labelSmall else typography.labelMedium
     val isSelected = option.installed && option.value.equals(selected, ignoreCase = true)
-    Surface(
+    ChoiceSurface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.fillMaxWidth(),
         color = if (isSelected) scheme.secondaryContainer else scheme.surface,
-        border = appearanceBorder(border ?: scheme.selectionTileBorder(isSelected))
+        border = border ?: scheme.selectionTileBorder(isSelected)
     ) {
         Row(
             Modifier.padding(start = 12.dp, end = if (onToggle != null) 2.dp else 12.dp,

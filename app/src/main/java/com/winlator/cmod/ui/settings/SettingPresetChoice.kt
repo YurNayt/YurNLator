@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.components.ChoiceSurface
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
@@ -281,16 +282,14 @@ private fun PresetSheet(
         ) {
             // Presets in a row: built-in first, then yours, then "+ New".
             item(key = "presets") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(6.dp)) {
                     items(selectablePresets, key = { it.id }) { p ->
                         val sel = p.id == preset?.id
-                        Surface(
+                        ChoiceSurface(
                             onClick = { onSelected(p.id) },
-                            modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-                            shape = MaterialTheme.shapes.medium,
                             color = if (sel) scheme.primary else scheme.surface,
                             contentColor = if (sel) scheme.onPrimary else scheme.onSurface,
-                            border = appearanceBorder(scheme.selectionTileBorder(sel))
+                            border = scheme.selectionTileBorder(sel)
                         ) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!p.custom) {
@@ -302,16 +301,15 @@ private fun PresetSheet(
                         }
                     }
                     item(key = "+new") {
-                        Surface(
+                        ChoiceSurface(
                             onClick = {
                                 val newId = store.nextId()
                                 store.save(null, "My preset", envOf(values))
                                 onSelected(newId)
                                 onChanged()
                             },
-                            shape = MaterialTheme.shapes.medium,
                             color = scheme.surface,
-                            border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
+                            border = BorderStroke(1.dp, scheme.outlineVariant)
                         ) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Add, null, Modifier.size(16.dp))
@@ -425,17 +423,19 @@ private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChan
                 // apart. Unselected chips get a light fill and outline (any theme: tinted onSurface).
                 else -> LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 6.dp)
+                    contentPadding = PaddingValues(6.dp)
                 ) {
                     items(v.choices, key = { it }) { c ->
                         val sel = c == value
                         val shape = MaterialTheme.shapes.medium
+                        val border = appearanceBorder(scheme.selectionTileBorder(sel))
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 40.dp)
+                                .appearanceSurfaceEffect(shape)
                                 .clip(shape)
                                 .background(if (sel) scheme.primary else scheme.onSurface.copy(alpha = 0.11f))
-                                .border(scheme.selectionTileBorder(sel), shape)
+                                .then(if (border == null) Modifier else Modifier.border(border, shape))
                                 .clickable(role = Role.RadioButton) { if (!sel) onChange(c) },
                             contentAlignment = Alignment.Center
                         ) {

@@ -118,7 +118,7 @@ private fun AboutLinks(html: String) {
             linkStyles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
         )
     }
-    androidx.compose.material3.Text(text, style = MaterialTheme.typography.bodyMedium)
+    Text(text, style = MaterialTheme.typography.bodyMedium)
 }
 
 private val creditsHtml = """

@@ -1,5 +1,12 @@
 package com.winlator.cmod.ui.presets
 
+import androidx.compose.material3.contentColorFor
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.RowScope
+import com.winlator.cmod.ui.theme.appearanceBorder
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -51,7 +58,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -197,7 +203,7 @@ private fun PresetsScreen(shortcut: Shortcut, close: () -> Unit) {
                     when (page) { is Page.Share -> uiStr(R.string.l_pre_share_my_settings); is Page.Detail -> uiStr(R.string.l_pre_preset); else -> uiStr(R.string.l_lib_community_presets) },
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
                 )
-                Text(shortcut.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.material3.Text(shortcut.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (page is Page.List) {
                 IconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Outlined.FileOpen, uiStr(R.string.l_pre_import_file)) }
@@ -215,6 +221,35 @@ private fun PresetsScreen(shortcut: Shortcut, close: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun PresetBlock(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.surface,
+    contentColor: Color = contentColorFor(color),
+    border: BorderStroke? = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    content: @Composable () -> Unit
+) {
+    val shape = MaterialTheme.shapes.medium
+    Surface(modifier.appearanceSurfaceEffect(shape), shape = shape, color = color,
+        contentColor = contentColor, border = appearanceBorder(border), content = content)
+}
+
+@Composable
+private fun PresetButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    outlined: Boolean = false,
+    content: @Composable RowScope.() -> Unit
+) {
+    val shape = MaterialTheme.shapes.medium
+    Button(onClick = onClick, enabled = enabled, shape = shape,
+        modifier = modifier.heightIn(min = 48.dp).appearanceSurfaceEffect(shape),
+        colors = if (outlined) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.buttonColors(),
+        border = appearanceBorder(if (outlined) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null),
+        content = content)
 }
 
 @Composable
@@ -243,14 +278,14 @@ private fun PresetList(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Button(onClick = share, modifier = Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.medium) {
+            PresetButton(onClick = share, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                 Icon(Icons.Outlined.CloudUpload, null)
                 Spacer(Modifier.width(8.dp))
                 Text(uiStr(R.string.l_pre_share_my_settings_for_this_game), fontWeight = FontWeight.SemiBold)
             }
         }
         if (undoState >= 0 && PresetApply.canUndo(shortcut)) item {
-            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(.35f)) {
+            PresetBlock(color = MaterialTheme.colorScheme.primaryContainer.copy(.35f)) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(uiStr(R.string.l_pre_preset_applied), fontWeight = FontWeight.SemiBold)
@@ -264,13 +299,13 @@ private fun PresetList(
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                SelectionFilterChip(selected = !everything, onClick = { everything = false }, label = { Text(uiStr(R.string.l_pre_this_game)) })
-                SelectionFilterChip(selected = everything, onClick = { everything = true }, label = { Text(uiStr(R.string.l_pre_all_games)) })
-                SelectionFilterChip(selected = controlsOnly, onClick = { controlsOnly = !controlsOnly },
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SelectionFilterChip(useAppearanceEffects = true, shape = MaterialTheme.shapes.medium, selected = !everything, onClick = { everything = false }, label = { Text(uiStr(R.string.l_pre_this_game)) })
+                SelectionFilterChip(useAppearanceEffects = true, shape = MaterialTheme.shapes.medium, selected = everything, onClick = { everything = true }, label = { Text(uiStr(R.string.l_pre_all_games)) })
+                SelectionFilterChip(useAppearanceEffects = true, shape = MaterialTheme.shapes.medium, selected = controlsOnly, onClick = { controlsOnly = !controlsOnly },
                     leadingIcon = { Icon(Icons.Outlined.SportsEsports, null, Modifier.size(16.dp)) },
                     label = { Text(uiStr(R.string.l_pre_chip_controls)) })
-                Spacer(Modifier.weight(1f))
                 if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             }
         }
@@ -300,17 +335,14 @@ private fun PresetList(
 
 @Composable
 private fun Badge(text: String, color: Color) {
-    Surface(shape = MaterialTheme.shapes.medium, color = color.copy(.18f), contentColor = color) {
+    PresetBlock(color = color.copy(.18f), contentColor = color, border = null) {
         Text(text, Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun PresetCard(e: PresetHub.IndexEntry, sameChip: Boolean, sameGpu: Boolean, mine: Boolean, showGame: Boolean, social: PresetHub.Social?, onClick: () -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth().clickable(onClick = onClick), shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    PresetBlock(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(e.title.ifBlank { uiStr(R.string.l_pre_preset) }, Modifier.weight(1f, false), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -407,12 +439,12 @@ private fun PresetDetail(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (otherGame) Text(uiStr(R.string.l_pre_made_for_another_game_apply_it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        if (p.notes.isNotBlank()) Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        if (p.notes.isNotBlank()) PresetBlock() {
             Text(p.notes, Modifier.fillMaxWidth().padding(12.dp))
         }
 
         val hasSettings = p.settings.isNotEmpty()
-        if (p.controls != null) Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        if (p.controls != null) PresetBlock() {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.SportsEsports, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
@@ -462,13 +494,13 @@ private fun PresetDetail(
             }
         }
         result?.let { lines ->
-            Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer.copy(.35f)) {
+            PresetBlock(color = MaterialTheme.colorScheme.primaryContainer.copy(.35f)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) { lines.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) } }
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = busy == null && r != null, onClick = {
+            PresetButton(enabled = busy == null && r != null, onClick = {
                 scope.launch {
                     busy = uiStr(R.string.l_pre_preparing)
                     result = runCatching {
@@ -485,7 +517,7 @@ private fun PresetDetail(
             }) }
             if (entry != null && hasService) {
                 val liked = social?.liked == true
-                OutlinedButton(onClick = {
+                PresetButton(outlined = true, onClick = {
                     scope.launch {
                         val r = withContext(Dispatchers.IO) { PresetHub.toggleLike(context, entry.id) }
                         if (r == null) Toast.makeText(context, uiStr(R.string.l_pre_no_connection), Toast.LENGTH_SHORT).show()
@@ -496,7 +528,7 @@ private fun PresetDetail(
                     Spacer(Modifier.width(6.dp))
                     Text("${entry.likes + (social?.likes ?: 0)}")
                 }
-            } else if (p.issue > 0) OutlinedButton(onClick = { openUrl(context, PresetHub.issueUrl(p.issue)) }) {
+            } else if (p.issue > 0) PresetButton(outlined = true, onClick = { openUrl(context, PresetHub.issueUrl(p.issue)) }) {
                 Icon(Icons.Outlined.ThumbUp, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(uiStr(R.string.l_pre_like_comment))
             }
         }
@@ -652,7 +684,7 @@ private fun ShareForm(shortcut: Shortcut, fileControls: JSONObject?, fileControl
             Text(uiStr(R.string.l_pre_include_launch_arguments_1_s, shortcut.getExtra("execArgs").take(60)), style = MaterialTheme.typography.bodyMedium)
         }
 
-        Button(enabled = !busy && canShare, modifier = Modifier.fillMaxWidth().height(50.dp), shape = MaterialTheme.shapes.medium, onClick = {
+        PresetButton(enabled = !busy && canShare, modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
             send()
         }) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
@@ -661,14 +693,14 @@ private fun ShareForm(shortcut: Shortcut, fileControls: JSONObject?, fileControl
         Text(uiStr(R.string.pre_publish_hint),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(enabled = !busy && canShare, onClick = {
+            PresetButton(outlined = true, enabled = !busy && canShare, onClick = {
                 scope.launch {
                     val b = build() ?: return@launch Toast.makeText(context, uiStr(R.string.pre_bad_layout), Toast.LENGTH_LONG).show()
                     built = b
                     saver.launch(shortcut.name.replace(Regex("[^A-Za-z0-9 _.-]"), "_") + ".yurnpreset.json")
                 }
             }) { Text(uiStr(R.string.l_pre_save_to_file)) }
-            OutlinedButton(enabled = !busy && canShare, onClick = {
+            PresetButton(outlined = true, enabled = !busy && canShare, onClick = {
                 scope.launch {
                     val b = build() ?: return@launch Toast.makeText(context, uiStr(R.string.pre_bad_layout), Toast.LENGTH_LONG).show()
                     built = b
@@ -703,8 +735,7 @@ private fun CommentsSection(id: String, comments: List<PresetHub.Comment>?, onAd
             comments.isEmpty() -> Text(uiStr(R.string.l_pre_no_comments_yet_tried_it_say),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> comments.forEach { c ->
-                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, if (c.mine) MaterialTheme.colorScheme.primary.copy(.5f) else MaterialTheme.colorScheme.outlineVariant)) {
+                PresetBlock(border = BorderStroke(1.dp, if (c.mine) MaterialTheme.colorScheme.primary.copy(.5f) else MaterialTheme.colorScheme.outlineVariant)) {
                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(listOf(c.name + if (c.mine) uiStr(R.string.l_pre_you) else "", c.hw, date(c.created)).filter { it.isNotBlank() }.joinToString(" · "),
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -715,7 +746,7 @@ private fun CommentsSection(id: String, comments: List<PresetHub.Comment>?, onAd
         }
         OutlinedTextField(text, { text = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text(uiStr(R.string.l_pre_your_comment)) },
             placeholder = { Text(uiStr(R.string.l_pre_fps_what_works_what_to_change)) }, minLines = 2)
-        Button(enabled = !sending && text.trim().length >= 2, onClick = {
+        PresetButton(enabled = !sending && text.trim().length >= 2, onClick = {
             scope.launch {
                 sending = true
                 val (c, err) = withContext(Dispatchers.IO) {

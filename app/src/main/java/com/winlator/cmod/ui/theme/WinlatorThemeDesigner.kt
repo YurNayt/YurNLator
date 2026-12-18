@@ -19,7 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -65,14 +65,21 @@ fun WinlatorThemeDesignerCard(modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+                Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.size(11.dp))
             Column(Modifier.weight(1f)) {
-                Text("Конструктор оформления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                Text("${appearance.fontName} · ${appearance.cornerRadius} px", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Конструктор оформления", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val scheme = MaterialTheme.colorScheme
+                    for (color in listOf(scheme.primary, scheme.surfaceVariant, scheme.onSurface)) {
+                        Box(Modifier.size(12.dp).background(color, RoundedCornerShape(50)))
+                    }
+                    Text("${appearance.fontName} · ${appearance.cornerRadius} dp", style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant)
+                }
             }
-            Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (expanded) {
@@ -190,7 +197,7 @@ private fun ThemeDesignerSheet() {
             ColorSettingRow("Цвет блока", appearance.blockColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.surface.toArgb(), onColor = { colorTarget = "block" })
             OpacityControl("Прозрачность блоков", appearance.blockOpacity) { update(appearance.copy(blockOpacity = it)) }
             OpacityControl("Прозрачность окон", appearance.windowOpacity) { update(appearance.copy(windowOpacity = it)) }
-            Text("Скругление блоков: ${appearance.cornerRadius} px", style = MaterialTheme.typography.bodyMedium)
+            Text("Скругление блоков: ${appearance.cornerRadius} dp", style = MaterialTheme.typography.bodyMedium)
             Slider(value = appearance.cornerRadius.toFloat(), onValueChange = { update(appearance.copy(cornerRadius = it.roundToInt().coerceIn(0, 30))) }, valueRange = 0f..30f, steps = 29)
         }
         TextButton(onClick = { update(WinlatorAppearance()) }, modifier = Modifier.align(Alignment.End)) { Text("Сбросить оформление") }
@@ -262,9 +269,18 @@ private fun OpacityControl(label: String, value: Int, onValue: (Int) -> Unit) {
 
 @Composable
 private fun DesignerSection(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        content()
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.medium
+    Surface(
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape),
+        shape = shape, color = colors.surface,
+        border = appearanceBorder(androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            HorizontalDivider(color = colors.outlineVariant.copy(alpha = .55f))
+            content()
+        }
     }
 }
 
@@ -278,7 +294,7 @@ private fun StyleCheck(label: String, checked: Boolean, onChecked: (Boolean) -> 
 
 @Composable
 private fun ColorSettingRow(label: String, color: Int, onColor: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         ColorDot(color, onColor)
         RainbowSwatch(Modifier.size(24.dp).clickable(onClick = onColor))
@@ -287,9 +303,9 @@ private fun ColorSettingRow(label: String, color: Int, onColor: () -> Unit) {
 
 @Composable
 private fun EffectSettingRow(label: String, enabled: Boolean, color: Int, onToggle: (Boolean) -> Unit, onColor: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Switch(checked = enabled, onCheckedChange = onToggle)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked = enabled, onCheckedChange = onToggle)
         ColorDot(color, onColor)
         RainbowSwatch(Modifier.size(24.dp).clickable(onClick = onColor))
     }

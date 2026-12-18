@@ -144,12 +144,14 @@ internal fun LibraryRoot(
     }
     val controls: @Composable (Boolean) -> Unit = { onArtwork ->
         val tint = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground
-        if (search.active) {
-            Box(Modifier.fillMaxWidth().padding(top = 10.dp)) { searchField() }
-        } else {
-            LibraryHeading(grid, search, cb, tint)
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            if (search.active) {
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp)) { searchField() }
+            } else {
+                LibraryHeading(grid, search, cb, tint)
+            }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()),
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             libraryFilters(items).forEach { option ->
                 CategoryTile(filterLabel(option), option == filter, onArtwork = onArtwork) { filterName = option.name }
@@ -205,11 +207,11 @@ internal fun LibraryRoot(
     }
 
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize()) {
         controls(false)
         if (visible.isEmpty()) {
             if (query.isNotBlank() || (filter != LibraryFilter.All && items.isNotEmpty())) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     Text(
                         if (query.isNotBlank()) uiStr(R.string.l_lib_no_games_match_your_search) else uiStr(R.string.l_lib_no_games_in_this_section),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -250,7 +252,7 @@ internal fun LibraryRoot(
                 columns = GridCells.Adaptive(if (grid) 172.dp else 360.dp),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 112.dp + bottomNavigationInset),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp + bottomNavigationInset),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

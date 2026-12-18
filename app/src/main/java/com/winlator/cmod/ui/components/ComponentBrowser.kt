@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.components
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.uiStr
@@ -300,12 +301,11 @@ private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boo
     val installed = ofType.count { it.installed }
     val available = ofType.count { !it.installed }
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    ChoiceSurface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
         color = if (selected) scheme.secondaryContainer else scheme.surface,
-        border = appearanceBorder(scheme.selectionTileBorder(selected))
+        border = scheme.selectionTileBorder(selected)
     ) {
         Row(Modifier.padding(if (compact) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -542,7 +542,8 @@ private fun AuthorChip(
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        modifier = Modifier.minimumInteractiveComponentSize().appearanceSurfaceEffect(MaterialTheme.shapes.medium)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = MaterialTheme.shapes.medium,
         color = if (selected) scheme.primary else scheme.surface,
         contentColor = if (selected) scheme.onPrimary else scheme.onSurface,

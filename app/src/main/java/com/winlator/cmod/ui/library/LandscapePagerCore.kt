@@ -104,10 +104,10 @@ internal fun LandscapePagerCore(
             constraints.maxWidth, constraints.maxHeight
         )
         LandscapeArtworkBackdrop(artworkPath, item.fallbackIcon)
-        Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp + railInset, bottom = 12.dp)) {
+        Column(Modifier.fillMaxSize().padding(end = railInset, bottom = 12.dp)) {
             header()
             Spacer(Modifier.size(9.dp))
-            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1.16f)

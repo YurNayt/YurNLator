@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.appearanceBorder
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.components.ChoiceSurface
 import android.graphics.Point
 import android.os.Build
 import android.view.WindowManager
@@ -342,11 +345,10 @@ private fun ColumnScope.WideResolutionPanel(
                         for ((aspect, label) in aspectLabels()) {
                             val selected = mode == aspect
                             val colors = MaterialTheme.colorScheme
-                            Surface(
+                            ChoiceSurface(
                                 selected = selected,
                                 onClick = { onAspect(aspect) },
                                 modifier = Modifier.weight(1f).height(48.dp),
-                                shape = MaterialTheme.shapes.medium,
                                 color = if (selected) colors.secondaryContainer else colors.surface,
                                 border = colors.selectionTileBorder(selected)
                             ) {
@@ -406,10 +408,10 @@ private fun ResolutionPreview(
                 val frameWidth = minOf(maxWidth, maxHeight * frameRatio)
                 val frameHeight = minOf(maxHeight, frameWidth / frameRatio)
                 Surface(
-                    modifier = Modifier.width(frameWidth).height(frameHeight),
+                    modifier = Modifier.width(frameWidth).height(frameHeight).appearanceSurfaceEffect(MaterialTheme.shapes.medium),
                     shape = MaterialTheme.shapes.medium,
                     color = colors.surface,
-                    border = colors.selectionTileBorder(true)
+                    border = appearanceBorder(colors.selectionTileBorder(true))
                 ) {
                     Column(
                         Modifier.padding(horizontal = 4.dp),
@@ -587,9 +589,8 @@ private fun PresetTile(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(
+    ChoiceSurface(
         selected = selected, onClick = onClick, modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
         color = if (selected) colors.secondaryContainer else colors.surface,
         border = colors.selectionTileBorder(selected)
     ) {

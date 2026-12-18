@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import com.winlator.cmod.ui.theme.ThemedText as Text
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -66,7 +66,7 @@ object ShortcutTitle {
         outlined: Boolean
     ) {
         Box {
-            if (outlined && !com.winlator.cmod.ui.theme.WinlatorThemeManager.appearance.textOutlineEnabled) {
+            if (outlined) {
                 val width = with(LocalDensity.current) { 2.dp.toPx() }
                 Text(
                     text, modifier = Modifier.clearAndSetSemantics { }, color = Color.Black.copy(alpha = .9f),

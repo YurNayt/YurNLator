@@ -1,6 +1,8 @@
 package com.winlator.cmod.ui
 
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
+import com.winlator.cmod.ui.theme.applyLabelOutline
+import androidx.core.view.descendants
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
@@ -138,6 +140,7 @@ class WinZBottomNavigationView @JvmOverloads constructor(
         )
         itemTextColor = ColorStateList.valueOf(inactiveColor)
         val appearance = WinlatorThemeManager.appearance(context)
+        descendants.filterIsInstance<android.widget.TextView>().forEach { it.applyLabelOutline(appearance) }
         panelBackground.cornerRadius = appearance.panelRadius * density
         val panelColor = appearance.panelColor.takeIf { it != 0 } ?: WinlatorLegacyTheme.background(context)
         panelBackground.setColor(ColorUtils.setAlphaComponent(panelColor, (255 * WinlatorLegacyTheme.navigationOpacity(context) / 100f).toInt()))

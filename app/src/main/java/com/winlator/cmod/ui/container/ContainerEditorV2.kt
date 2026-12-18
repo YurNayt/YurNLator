@@ -940,8 +940,8 @@ internal fun ContainerEditorV2(
                     items(categories) { item -> EditorCategoryTile(item, category == item) { category = item } }
                 }
                 LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                    contentPadding = PaddingValues(bottom = 14.dp),
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (editing == null && copySource == null && category == "General") item("template") {
@@ -1489,9 +1489,9 @@ private fun ContainerTemplateCard(selected: String, onNormal: () -> Unit, onSetu
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(uiStr(R.string.l_tpl_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SelectionFilterChip(selected = selected == "normal", onClick = onNormal,
+                SelectionFilterChip(useAppearanceEffects = true, selected = selected == "normal", onClick = onNormal,
                     label = { Text(uiStr(R.string.l_tpl_normal)) })
-                SelectionFilterChip(selected = selected == "setup", onClick = onSetup,
+                SelectionFilterChip(useAppearanceEffects = true, selected = selected == "setup", onClick = onSetup,
                     label = { Text(uiStr(R.string.l_tpl_setup)) })
             }
             if (selected == "setup") {

@@ -763,7 +763,7 @@ internal fun ShortcutEditorV2(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { Text(state.nameInput.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { androidx.compose.material3.Text(state.nameInput.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = { closeEditor() }) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
                     CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {
@@ -834,8 +834,8 @@ internal fun ShortcutEditorV2(
                     }
                 }
                 LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                    contentPadding = PaddingValues(bottom = 14.dp),
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(category) {

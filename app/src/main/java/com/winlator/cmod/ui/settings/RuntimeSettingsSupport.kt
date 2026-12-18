@@ -683,7 +683,7 @@ internal fun InlineChoiceOptions(
     ExpandSettings(expanded) {
         if (options.size <= 4) {
             Column(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 for (option in options) {
@@ -696,7 +696,7 @@ internal fun InlineChoiceOptions(
                 selected = selected,
                 onPick = onPick,
                 modifier = Modifier.heightIn(max = 220.dp),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp),
                 compactOptions = true,
                 optionBorder = border
             )
@@ -770,7 +770,7 @@ internal fun SettingWineRuntimeChoice(
         mutableStateOf(if (selectedOption?.type.equals("Wine", true)) "Wine" else "Proton")
     }
     Box(Modifier.fillMaxWidth()) {
-        Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
+        Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = Color.Transparent) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -828,7 +828,7 @@ internal fun SettingWineRuntimeChoice(
                             SegmentedButton(
                                 selected = runtimeFamily == family,
                                 onClick = { runtimeFamily = family },
-                                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                                shape = SegmentedButtonDefaults.itemShape(index, 2, MaterialTheme.shapes.medium),
                                 label = { Text(family) }
                             )
                         }

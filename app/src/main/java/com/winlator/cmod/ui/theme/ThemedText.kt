@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.theme
 
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +43,29 @@ internal fun ThemedText(
     minLines: Int = 1,
     style: TextStyle = LocalTextStyle.current
 ) {
+    WithTextOutline(modifier, style) { outlined, report ->
+        Text(text, modifier = outlined, color = color, fontSize = fontSize, fontStyle = fontStyle,
+            fontWeight = fontWeight, fontFamily = fontFamily, letterSpacing = letterSpacing,
+            textDecoration = textDecoration, textAlign = textAlign, lineHeight = lineHeight,
+            overflow = overflow, softWrap = softWrap, maxLines = maxLines, minLines = minLines,
+            onTextLayout = report,
+            style = style)
+    }
+}
+
+@Composable
+internal fun ThemedText(text: AnnotatedString, style: TextStyle) {
+    WithTextOutline(Modifier, style) { modifier, report ->
+        Text(text, modifier = modifier, style = style, onTextLayout = report ?: {})
+    }
+}
+
+@Composable
+private fun WithTextOutline(
+    modifier: Modifier,
+    style: TextStyle,
+    content: @Composable (Modifier, ((TextLayoutResult) -> Unit)?) -> Unit
+) {
     val appearance = WinlatorThemeManager.appearance
     val layout = if (appearance.textOutlineEnabled && style.drawStyle !is Stroke) {
         remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -53,10 +77,5 @@ internal fun ThemedText(
                 drawStyle = Stroke(width = appearance.textOutlineWidth.dp.toPx(), join = StrokeJoin.Round))
         }
     }
-    Text(text, modifier = outlined, color = color, fontSize = fontSize, fontStyle = fontStyle,
-        fontWeight = fontWeight, fontFamily = fontFamily, letterSpacing = letterSpacing,
-        textDecoration = textDecoration, textAlign = textAlign, lineHeight = lineHeight,
-        overflow = overflow, softWrap = softWrap, maxLines = maxLines, minLines = minLines,
-        onTextLayout = if (layout == null) null else { result -> layout.value = result },
-        style = style)
+    content(outlined, if (layout == null) null else { result -> layout.value = result })
 }

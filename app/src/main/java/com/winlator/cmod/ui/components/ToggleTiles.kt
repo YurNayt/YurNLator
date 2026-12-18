@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
-import com.winlator.cmod.ui.theme.appearanceBorder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -49,12 +47,11 @@ internal fun ToggleTiles(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((idx, name) in row) {
                     val on = isOn(idx)
-                    Surface(
+                    ChoiceSurface(
                         onClick = { onToggle(idx, !on) },
-                        shape = MaterialTheme.shapes.medium,
                         color = if (on) scheme.primary else scheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = appearanceBorder(scheme.selectionTileBorder(on)),
-                        modifier = Modifier.weight(1f).height(46.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium)
+                        border = scheme.selectionTileBorder(on),
+                        modifier = Modifier.weight(1f).height(46.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
                             Text(
