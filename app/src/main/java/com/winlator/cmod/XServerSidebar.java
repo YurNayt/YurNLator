@@ -1,5 +1,6 @@
 package com.winlator.cmod;
 
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.widget.ArrayAdapter;
@@ -218,7 +219,7 @@ final class XServerSidebar {
                 GradientDrawable background = new GradientDrawable();
                 background.setColor(Color.parseColor("#0F2D42"));
                 background.setStroke((int) (1.1f * density), Color.parseColor("#0288D1"));
-                background.setCornerRadius(density * 15);
+                background.setCornerRadius(WinlatorLegacyTheme.cornerRadiusPx(a));
                 item.setBackground(background);
                 item.animate().scaleX(1.025f).scaleY(1.025f).setDuration(105).start();
             } else {

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Folder
@@ -144,7 +143,7 @@ private fun Entry(icon: androidx.compose.ui.graphics.vector.ImageVector, name: S
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).background(scheme.surfaceVariant, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).background(scheme.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(19.dp), tint = if (detail != null) scheme.primary else scheme.onSurfaceVariant)
             }
             Spacer(Modifier.width(12.dp))

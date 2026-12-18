@@ -56,7 +56,7 @@ fun DetectedGpuCard(detected: DetectedGpu, modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(42.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
+                Modifier.size(42.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.DeveloperBoard, null, tint = MaterialTheme.colorScheme.primary)
@@ -179,7 +179,7 @@ fun GpuProfilePreferenceCard(modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f), RoundedCornerShape(10.dp)),
+                Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f), MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.DeveloperBoard, null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)

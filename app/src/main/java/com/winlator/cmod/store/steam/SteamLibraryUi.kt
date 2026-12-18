@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -79,7 +78,6 @@ import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.store.RemoteImage
 import com.winlator.cmod.store.StoreButton
 import com.winlator.cmod.store.StoreSecondaryButton
-import com.winlator.cmod.store.LocalStoreStyle
 import com.winlator.cmod.store.StoreNet
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import com.winlator.cmod.ui.uiStr
@@ -146,7 +144,7 @@ private fun SignIn(auth: SteamSession.Auth) {
             is SteamSession.Auth.Qr -> {
                 val bmp = remember(auth.url) { qr(auth.url) }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Image(bmp.asImageBitmap(), null, Modifier.size(240.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(8.dp))
+                    Image(bmp.asImageBitmap(), null, Modifier.size(240.dp).clip(MaterialTheme.shapes.medium).background(Color.White).padding(8.dp))
                 }
                 Text(uiStr(R.string.l_sts_qr_hint), style = MaterialTheme.typography.bodyMedium)
                 StoreSecondaryButton(onClick = {
@@ -242,7 +240,7 @@ private fun Library(status: SteamSession.Status, onSignOut: () -> Unit) {
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(when (status.state) {
+                Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(when (status.state) {
                     SteamSession.State.ONLINE -> Color(0xFF5BC35B)
                     SteamSession.State.OFFLINE -> MaterialTheme.colorScheme.error
                     else -> Color(0xFFE0A030)
@@ -338,7 +336,7 @@ internal fun JobLine(j: SteamInstaller.Job) {
 
 @Composable
 private fun GameRow(a: SteamApp, job: SteamInstaller.Job?, inst: SteamInstaller.Installed?, onClick: () -> Unit) {
-    val card = LocalStoreStyle.current?.cardShape ?: RoundedCornerShape(10.dp)
+    val card = MaterialTheme.shapes.medium
     Row(Modifier.fillMaxWidth().clip(card).clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         RemoteImage(a.header, Modifier.width(128.dp).aspectRatio(460f / 215f).clip(card))
@@ -366,7 +364,7 @@ private fun GameSheet(a: SteamApp, job: SteamInstaller.Job?, inst: SteamInstalle
         KeepDialogFullscreen()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteImage(a.header, Modifier.fillMaxWidth().aspectRatio(460f / 215f).clip(LocalStoreStyle.current?.cardShape ?: RoundedCornerShape(14.dp)))
+            RemoteImage(a.header, Modifier.fillMaxWidth().aspectRatio(460f / 215f).clip(MaterialTheme.shapes.medium))
             Text(a.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             if (a.sizeBytes > 0) Text(size(a.sizeBytes) + if (free >= 0) "  ·  " + uiStr(R.string.l_sts_free_space, size(free)) else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -420,7 +418,7 @@ private fun GameSheet(a: SteamApp, job: SteamInstaller.Job?, inst: SteamInstalle
             text = {
                 Column {
                     list.forEach { c ->
-                        Text(c.name, Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable {
+                        Text(c.name, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable {
                             pickContainer = false
                             scope.launch {
                                 val exe = withContext(Dispatchers.IO) {
@@ -484,7 +482,7 @@ private fun AchievementsSection(appId: Int) {
     val fmt = remember { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM) }
     (if (all) l else l.take(6)).forEach { ach ->
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            RemoteImage(ach.icon, Modifier.size(44.dp).clip(RoundedCornerShape(4.dp)))
+            RemoteImage(ach.icon, Modifier.size(44.dp).clip(MaterialTheme.shapes.medium))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 val secret = ach.hidden && !ach.unlocked
@@ -511,7 +509,7 @@ private fun GoldbergRow(inst: SteamInstaller.Installed) {
     var state by remember(inst.appId) { mutableStateOf<Pair<Boolean, Boolean>?>(null) }
     var busy by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(inst.appId) { state = withContext(Dispatchers.IO) { runCatching { Goldberg.state(inst) }.getOrDefault(false to false) } }
-    Surface(shape = LocalStoreStyle.current?.cardShape ?: RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(uiStr(R.string.l_sts_goldberg), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

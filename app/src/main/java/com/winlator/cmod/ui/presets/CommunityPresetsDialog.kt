@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -300,7 +299,7 @@ private fun PresetList(
 
 @Composable
 private fun Badge(text: String, color: Color) {
-    Surface(shape = RoundedCornerShape(6.dp), color = color.copy(.18f), contentColor = color) {
+    Surface(shape = MaterialTheme.shapes.medium, color = color.copy(.18f), contentColor = color) {
         Text(text, Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -310,7 +309,7 @@ private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boo
     ) {
         Row(Modifier.padding(if (compact) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(if (compact) 32.dp else 42.dp).background(scheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                Modifier.size(if (compact) 32.dp else 42.dp).background(scheme.surfaceVariant, MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center
             ) { Icon(type.icon, null, tint = if (selected) scheme.primary else scheme.onSurface) }
             Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
@@ -544,7 +543,7 @@ private fun AuthorChip(
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(50),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) scheme.primary else scheme.surface,
         contentColor = if (selected) scheme.onPrimary else scheme.onSurface,
         border = appearanceBorder(scheme.selectionTileBorder(selected))

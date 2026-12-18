@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
@@ -200,7 +199,7 @@ private fun ArtButton(onClick: () -> Unit, content: @Composable () -> Unit) {
 private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcut: Shortcut?, favorite: Boolean, stats: GameStats,
                             callbacks: GameDetailCallbacks, toggle: () -> Unit) {
     val railInset = if (LocalContext.current is MainActivity) dimensionResource(R.dimen.landscape_navigation_width) else 0.dp
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF101218))) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxWidth, constraints.maxHeight)
         LandscapeArtworkBackdrop(artworkPath, artworkShortcut?.icon)
         Column(Modifier.fillMaxSize().padding(end = railInset)) {
@@ -246,7 +245,7 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcu
 @Composable
 private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut: Shortcut?, favorite: Boolean, stats: GameStats,
                            callbacks: GameDetailCallbacks, toggle: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 10f).background(Color(0xFF101218))) {
                 val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxWidth, constraints.maxHeight)

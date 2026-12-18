@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -116,7 +115,7 @@ private fun ThemePreview(colors: ThemePreviewColors) {
                 Modifier
                     .align(Alignment.TopStart)
                     .size(18.dp)
-                    .background(colors.surface, RoundedCornerShape(5.dp))
+                    .background(colors.surface, MaterialTheme.shapes.medium)
             )
             Box(
                 Modifier
@@ -151,7 +150,7 @@ fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
             Box(
                 Modifier
                     .size(40.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f), RoundedCornerShape(10.dp)),
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f), MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.theme.LocalWallpaperVisible
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -90,11 +91,14 @@ internal fun landscapeArtworkFromPaths(paths: List<String>, viewportWidth: Int, 
 
 @Composable
 internal fun BoxScope.LandscapeArtworkBackdrop(path: String?, fallback: Bitmap?) {
-    ArtworkCompat(
-        path, fallback, Modifier.matchParentSize(),
-        contentScale = if (path == null) ContentScale.Fit else ContentScale.Crop,
-        alignment = Alignment.TopCenter
-    )
+    if (!LocalWallpaperVisible.current) {
+        Box(Modifier.matchParentSize().background(Color(0xFF101218)))
+        ArtworkCompat(
+            path, fallback, Modifier.matchParentSize(),
+            contentScale = if (path == null) ContentScale.Fit else ContentScale.Crop,
+            alignment = Alignment.TopCenter
+        )
+    }
     Box(Modifier.matchParentSize().background(Brush.verticalGradient(
         listOf(Color.Black.copy(.58f), Color.Black.copy(.12f), Color.Black.copy(.74f))
     )))

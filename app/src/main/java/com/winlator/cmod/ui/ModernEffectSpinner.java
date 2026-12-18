@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui;
 
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -82,7 +83,7 @@ public class ModernEffectSpinner extends AppCompatSpinner {
             if (dialog.getWindow() != null) {
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(surface);
-                bg.setCornerRadius(dp(22));
+                bg.setCornerRadius(WinlatorLegacyTheme.cornerRadiusPx(getContext()));
                 bg.setStroke(dp(1), outline);
                 dialog.getWindow().setBackgroundDrawable(bg);
             }
@@ -122,7 +123,7 @@ public class ModernEffectSpinner extends AppCompatSpinner {
 
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(selected ? withAlpha(accent, 0.10f) : Color.TRANSPARENT);
-            bg.setCornerRadius(dp(14));
+            bg.setCornerRadius(WinlatorLegacyTheme.cornerRadiusPx(getContext()));
             if (selected) bg.setStroke(dp(1), withAlpha(accent, 0.65f));
             row.setBackground(bg);
             return row;

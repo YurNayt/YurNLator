@@ -3,7 +3,6 @@ package com.winlator.cmod.ui.library
 import com.winlator.cmod.ui.uiStr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +21,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
@@ -100,7 +98,7 @@ internal fun LandscapePagerCore(
         if (item.bannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF101218))) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val artworkPath = landscapeArtworkFromPaths(
             listOfNotNull(item.detailBannerPath, item.detailCapsulePath, item.bannerPath, item.coverPath),
             constraints.maxWidth, constraints.maxHeight

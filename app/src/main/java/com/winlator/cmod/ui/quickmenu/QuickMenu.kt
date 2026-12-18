@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.quickmenu
 
+import com.winlator.cmod.ui.theme.themeShapes
 import com.winlator.cmod.core.Fsr4NpuManager
 import com.winlator.cmod.core.RootThermalManager
 import com.winlator.cmod.perf.TempWatchdog
@@ -46,7 +47,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -152,7 +152,7 @@ private enum class Section(val titleRes: Int, val icon: ImageVector) {
 private fun QuickMenu(bridge: QuickMenuBridge, opened: Int) {
     val context = LocalContext.current
     val theme = WinlatorThemeManager.currentTheme(context).let { if (it == WinlatorThemeType.WHITE) WinlatorThemeType.BLACK else it }
-    MaterialTheme(colorScheme = winlatorColorScheme(theme)) {
+    MaterialTheme(colorScheme = winlatorColorScheme(theme), shapes = themeShapes()) {
         var section by remember { mutableStateOf(Section.HUD) }
         var paused by remember(opened) { mutableStateOf(bridge.isPaused()) }
         var confirmExit by remember { mutableStateOf(false) }
@@ -163,7 +163,7 @@ private fun QuickMenu(bridge: QuickMenuBridge, opened: Int) {
         Surface(
             modifier = Modifier.fillMaxHeight().width(panelWidth).then(swipe),
             color = scheme.background,
-            shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)
+            shape = MaterialTheme.shapes.medium.copy(topStart = androidx.compose.foundation.shape.CornerSize(0.dp), bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp))
         ) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 10.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +206,7 @@ private fun QuickMenu(bridge: QuickMenuBridge, opened: Int) {
             }
         }
         if (confirmExit) AlertDialog(
-            shape = RoundedCornerShape(28.dp), containerColor = QM_DIALOG_BG, tonalElevation = 0.dp,
+            shape = MaterialTheme.shapes.medium, containerColor = QM_DIALOG_BG, tonalElevation = 0.dp,
             onDismissRequest = { confirmExit = false },
             title = { Text(uiStr(R.string.l_qm_exit_the_game)) },
             text = { Text(uiStr(R.string.l_qm_unsaved_progress_in_the_game_will)) },
@@ -284,7 +284,7 @@ private fun RailButton(icon: ImageVector, label: String, selected: Boolean, dang
         selected -> scheme.primary
         else -> scheme.onSurfaceVariant
     }
-    Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = bg, modifier = Modifier.size(58.dp)) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.medium, color = bg, modifier = Modifier.size(58.dp)) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, label, tint = tint, modifier = Modifier.size(26.dp)) }
     }
 }
@@ -306,7 +306,7 @@ private fun SectionPage(title: String, content: @Composable () -> Unit) {
 private fun Card(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
     ) { Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() } }
 }
@@ -336,7 +336,7 @@ private fun <T : Any> IconChips(options: List<Pair<T, String>>, selected: T, lea
             val on = value == selected
             Surface(
                 onClick = { onSelect(value) },
-                shape = RoundedCornerShape(50),
+                shape = MaterialTheme.shapes.medium,
                 color = if (on) scheme.primary else Color.Transparent,
                 contentColor = if (on) scheme.onPrimary else scheme.onSurface,
                 border = scheme.selectionTileBorder(on)
@@ -416,7 +416,7 @@ private fun StepSlider(
 private fun StepButton(label: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.size(52.dp)
@@ -425,8 +425,8 @@ private fun StepButton(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun ActionRow(icon: ImageVector, title: String, subtitle: String? = null, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.width(12.dp))
@@ -840,7 +840,7 @@ private fun ScreenSection(bridge: QuickMenuBridge, opened: Int) {
                 }
                 if (shader != 0) {
                     Box {
-                        Surface(onClick = { shaderMenu = true }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface,
+                        Surface(onClick = { shaderMenu = true }, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(SHADERS.firstOrNull { it.first == shader }?.second ?: "", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -1101,7 +1101,7 @@ private fun TasksSection(bridge: QuickMenuBridge, opened: Int) {
     if (newTask) NewTaskDialog(bridge) { newTask = false }
     ending?.let { p ->
         AlertDialog(
-            shape = RoundedCornerShape(28.dp), containerColor = QM_DIALOG_BG, tonalElevation = 0.dp,
+            shape = MaterialTheme.shapes.medium, containerColor = QM_DIALOG_BG, tonalElevation = 0.dp,
             onDismissRequest = { ending = null },
             title = { Text(uiStr(R.string.l_qm_end_1_s, p.name)) },
             text = { Text(uiStr(R.string.l_qm_the_process_is_closed_without_saving)) },
@@ -1139,7 +1139,7 @@ private fun ActiveWindowsCard(bridge: QuickMenuBridge, opened: Int) {
                         pair.forEach { window ->
                             Surface(
                                 onClick = { bridge.activateWindow(window); bridge.close() },
-                                modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium,
                                 color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1186,7 +1186,7 @@ private fun ProcessRow(p: QmProcess, bridge: QuickMenuBridge, onCores: () -> Uni
         }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, uiStr(R.string.l_qm_actions)) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(18.dp),
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = MaterialTheme.shapes.medium,
                 containerColor = QM_DIALOG_BG, tonalElevation = 0.dp, shadowElevation = 12.dp) {
                 DropdownMenuItem(text = { Text(uiStr(R.string.l_qm_bring_to_front)) }, leadingIcon = { Icon(Icons.Outlined.OpenInNew, null) },
                     onClick = { menu = false; bridge.bringToFront(p.name); bridge.close() })
@@ -1317,16 +1317,16 @@ private fun CoresDialog(p: QmProcess, bridge: QuickMenuBridge, onDone: () -> Uni
 private fun NewTaskDialog(bridge: QuickMenuBridge, onDone: () -> Unit) {
     var command by remember { mutableStateOf("taskmgr.exe") }
     AlertDialog(
-        shape = RoundedCornerShape(28.dp), containerColor = QM_DIALOG_BG, tonalElevation = 0.dp,
+        shape = MaterialTheme.shapes.medium, containerColor = QM_DIALOG_BG, tonalElevation = 0.dp,
         onDismissRequest = onDone,
         title = { Text(uiStr(R.string.l_qm_new_task_2)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = command, onValueChange = { command = it }, singleLine = true,
-                    label = { Text(uiStr(R.string.l_qm_program)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                    label = { Text(uiStr(R.string.l_qm_program)) }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium)
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("taskmgr.exe", "cmd.exe", "regedit.exe", "winecfg.exe").forEach { c ->
-                        SelectionFilterChip(selected = command == c, onClick = { command = c }, label = { Text(c.removeSuffix(".exe")) }, shape = RoundedCornerShape(12.dp))
+                        SelectionFilterChip(selected = command == c, onClick = { command = c }, label = { Text(c.removeSuffix(".exe")) }, shape = MaterialTheme.shapes.medium)
                     }
                 }
             }

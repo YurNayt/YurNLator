@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -160,7 +159,7 @@ internal fun AppUpdateSheet(onDismiss: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (u.notes.isNotBlank()) Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f),
-                            shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                            shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
                         ) {
                             val notesScroll = rememberScrollState()
                             Text(u.notes, Modifier.padding(12.dp).then(sequentialScrollChild(notesScroll)).verticalScroll(notesScroll),

@@ -440,13 +440,15 @@ internal fun Modifier.appearanceSurfaceEffect(shape: androidx.compose.ui.graphic
     }
 }
 
-private fun themeShapes(): Shapes {
+internal fun themeShapes(): Shapes {
     val radius = WinlatorThemeManager.appearance.cornerRadius.dp
     return Shapes(
         extraSmall = RoundedCornerShape(radius * 0.4f), small = RoundedCornerShape(radius * 0.65f),
         medium = RoundedCornerShape(radius), large = RoundedCornerShape(radius), extraLarge = RoundedCornerShape(radius)
     )
 }
+
+internal val LocalWallpaperVisible = androidx.compose.runtime.compositionLocalOf { false }
 
 @Composable
 fun WinlatorTheme(content: @Composable () -> Unit) {
@@ -472,7 +474,10 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
                     modifier = androidx.compose.ui.Modifier.matchParentSize().alpha(appearance.backgroundImageOpacity.coerceIn(0, 100) / 100f),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
                 )
-                content()
+                CompositionLocalProvider(LocalWallpaperVisible provides
+                    (wallpaper != null && appearance.backgroundImageOpacity > 0)) {
+                    content()
+                }
             }
         }
     }

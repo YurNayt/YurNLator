@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -75,7 +74,7 @@ internal fun SettingsHomeCard(
         color = colors.surface, border = appearanceBorder(BorderStroke(1.dp, colors.outlineVariant))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).background(lerp(colors.surfaceVariant, accent, .07f), RoundedCornerShape(11.dp)),
+            Box(Modifier.size(38.dp).background(lerp(colors.surfaceVariant, accent, .07f), MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(21.dp), tint = lerp(colors.onSurface, accent, .34f))
             }

@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -287,8 +286,8 @@ private fun PresetSheet(
                         val sel = p.id == preset?.id
                         Surface(
                             onClick = { onSelected(p.id) },
-                            modifier = Modifier.appearanceSurfaceEffect(RoundedCornerShape(50)),
-                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium),
+                            shape = MaterialTheme.shapes.medium,
                             color = if (sel) scheme.primary else scheme.surface,
                             contentColor = if (sel) scheme.onPrimary else scheme.onSurface,
                             border = appearanceBorder(scheme.selectionTileBorder(sel))
@@ -310,7 +309,7 @@ private fun PresetSheet(
                                 onSelected(newId)
                                 onChanged()
                             },
-                            shape = RoundedCornerShape(50),
+                            shape = MaterialTheme.shapes.medium,
                             color = scheme.surface,
                             border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
                         ) {
@@ -430,7 +429,7 @@ private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChan
                 ) {
                     items(v.choices, key = { it }) { c ->
                         val sel = c == value
-                        val shape = RoundedCornerShape(8.dp)
+                        val shape = MaterialTheme.shapes.medium
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 40.dp)

@@ -1,5 +1,6 @@
 package com.winlator.cmod.store
 
+import androidx.compose.material3.MaterialTheme
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,7 +26,7 @@ fun StoreLaunchSwitch(key: String, title: String, hint: String, onChange: (Boole
     val context = androidx.compose.ui.platform.LocalContext.current
     var on by androidx.compose.runtime.remember(key) { androidx.compose.runtime.mutableStateOf(StoreLaunchPrefs.enabled(context, key)) }
     androidx.compose.material3.Surface(
-        shape = LocalStoreStyle.current?.cardShape ?: androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
         modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
     ) {

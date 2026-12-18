@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -62,7 +61,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.winlator.cmod.R
-import com.winlator.cmod.store.LocalStoreStyle
 import com.winlator.cmod.store.RemoteImage
 import com.winlator.cmod.store.StoreButton
 import com.winlator.cmod.store.StoreNet
@@ -169,7 +167,7 @@ private fun Library(name: String) {
     var askSignOut by remember { mutableStateOf(false) }
     LaunchedEffect(name) { if (EpicLibrary.games.value.isNullOrEmpty()) withContext(Dispatchers.IO) { EpicLibrary.refresh(context) } }
     val shown = games.orEmpty().filter { filter.isBlank() || it.title.contains(filter.trim(), true) }
-    val card = LocalStoreStyle.current?.cardShape ?: RoundedCornerShape(12.dp)
+    val card = MaterialTheme.shapes.medium
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomNavigationContentInset()),
@@ -246,7 +244,7 @@ private fun GameSheet(g: EpicGame, onDismiss: () -> Unit) {
         KeepDialogFullscreen()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteImage(g.wide ?: g.tall, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(LocalStoreStyle.current?.cardShape ?: RoundedCornerShape(14.dp)))
+            RemoteImage(g.wide ?: g.tall, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium))
             Text(g.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             if (g.developer.isNotBlank()) Text(g.developer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             when {
@@ -305,7 +303,7 @@ private fun GameSheet(g: EpicGame, onDismiss: () -> Unit) {
             text = {
                 Column {
                     list.forEach { c ->
-                        Text(c.name, Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable {
+                        Text(c.name, Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable {
                             pickContainer = false
                             scope.launch {
                                 val exe = withContext(Dispatchers.IO) {

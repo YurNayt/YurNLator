@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -181,7 +180,7 @@ private fun IconBox(icon: ImageVector, highlighted: Boolean) {
     Box(
         Modifier.size(42.dp).background(
             if (highlighted) scheme.primary.copy(alpha = 0.15f) else scheme.surfaceVariant,
-            RoundedCornerShape(10.dp)
+            MaterialTheme.shapes.medium
         ),
         contentAlignment = Alignment.Center
     ) { Icon(icon, null, tint = if (highlighted) scheme.primary else scheme.onSurface) }
@@ -301,7 +300,7 @@ internal fun ChoiceList(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        Modifier.size(42.dp).background(scheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                        Modifier.size(42.dp).background(scheme.surfaceVariant, MaterialTheme.shapes.medium),
                         contentAlignment = Alignment.Center
                     ) {
                         if (action.busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)

@@ -202,7 +202,7 @@ internal fun LibraryRoot(
         return
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize()) {
     // Landscape: header and chips in the same place as over the artwork (26 dp in, 12 dp down), so
     // switching between the two views doesn't move them.
     Column(Modifier.fillMaxSize().then(if (landscape) Modifier.padding(start = 26.dp, end = 26.dp, top = 12.dp) else Modifier.padding(horizontal = 14.dp))) {
@@ -459,7 +459,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
                     ArtworkCompat(
                         item.coverPath ?: item.iconPath,
                         item.fallbackIcon,
-                        Modifier.size(68.dp).clip(RoundedCornerShape(11.dp)),
+                        Modifier.size(68.dp).clip(MaterialTheme.shapes.medium),
                         ContentScale.Crop
                     )
                     com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.BottomEnd).padding(3.dp), 18.dp)

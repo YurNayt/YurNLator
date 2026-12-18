@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui
 
+import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
@@ -32,7 +33,6 @@ import com.winlator.cmod.store.StoresFragment
 import com.winlator.cmod.ui.theme.WinlatorLegacyTheme
 import com.winlator.cmod.ui.theme.accentOutlineColor
 
-internal val NavigationOutlineWidth = 1.dp
 internal val NavigationIconHighlightWidth = 56.dp
 internal val NavigationIconHighlightHeight = 32.dp
 internal const val NavigationIconHighlightAlpha = 0.14f
@@ -120,14 +120,17 @@ class WinZBottomNavigationView @JvmOverloads constructor(
             intArrayOf(primary, inactiveColor)
         )
         itemTextColor = ColorStateList.valueOf(inactiveColor)
-        val radius = WinlatorLegacyTheme.cornerRadius(context) * density
+        val radius = WinlatorLegacyTheme.cornerRadiusPx(context)
         panelBackground.cornerRadius = radius
         val panelColor = WinlatorLegacyTheme.background(context)
         panelBackground.setColor(ColorUtils.setAlphaComponent(panelColor, (255 * WinlatorLegacyTheme.navigationOpacity(context) / 100f).toInt()))
         iconHighlightPaint.color = ColorUtils.setAlphaComponent(
             primary, (255 * NavigationIconHighlightAlpha).toInt()
         )
-        outlinePaint.color = accentOutlineColor(WinlatorLegacyTheme.outlineVariant(context), primary)
+        val appearance = WinlatorThemeManager.appearance(context)
+        outlinePaint.strokeWidth = if (appearance.outlineEnabled) appearance.outlineWidth.coerceIn(1, 8) * density else 0f
+        outlinePaint.color = if (appearance.outlineCustomColor) appearance.outlineColor
+            else accentOutlineColor(WinlatorLegacyTheme.outlineVariant(context), primary)
         invalidate()
     }
 
@@ -135,9 +138,9 @@ class WinZBottomNavigationView @JvmOverloads constructor(
         val density = resources.displayMetrics.density
         drawSelectedIconHighlight(canvas, density)
         super.dispatchDraw(canvas)
-        outlinePaint.strokeWidth = NavigationOutlineWidth.value * density
+        if (outlinePaint.strokeWidth == 0f) return
         val inset = outlinePaint.strokeWidth / 2f
-        val radius = WinlatorLegacyTheme.cornerRadius(context) * density - inset
+        val radius = (panelBackground.cornerRadius - inset).coerceAtLeast(0f)
         canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, outlinePaint)
     }
 

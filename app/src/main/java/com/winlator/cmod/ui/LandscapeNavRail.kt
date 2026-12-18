@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui
 
+import androidx.compose.foundation.BorderStroke
+import com.winlator.cmod.ui.theme.appearanceBorder
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +78,7 @@ object LandscapeNavRail {
         val onArtwork = artworkBehindRail.value
         val outline = if (onArtwork) Color.White.copy(alpha = .30f)
             else Color(accentOutlineColor(colors.outlineVariant.toArgb(), colors.primary.toArgb()))
+        val stroke = appearanceBorder(BorderStroke(1.dp, outline))
         val shape = MaterialTheme.shapes.medium
         Box(
             Modifier.fillMaxHeight().width(dimensionResource(R.dimen.landscape_navigation_width))
@@ -84,7 +87,7 @@ object LandscapeNavRail {
             contentAlignment = Alignment.Center
         ) {
             Column(
-                Modifier.fillMaxWidth().border(NavigationOutlineWidth, outline, shape).clip(shape)
+                Modifier.fillMaxWidth().then(if (stroke == null) Modifier else Modifier.border(stroke, shape)).clip(shape)
                     .background(if (onArtwork) Color.Black.copy(alpha = .50f) else Color.Transparent)
                     .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -96,7 +99,7 @@ object LandscapeNavRail {
                     val color = if (on) accent else if (onArtwork) Color.White.copy(alpha = .78f) else colors.onSurfaceVariant
                     Column(
                         Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(MaterialTheme.shapes.medium)
                             .clickable(interactionSource = null, indication = null) {
                                 if (!on) activity.navigateToMainDestination(tab.id)
                             }

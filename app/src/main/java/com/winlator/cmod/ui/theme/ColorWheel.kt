@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -111,8 +110,8 @@ internal fun ColorWheelDialog(title: String, initial: Int, onDismiss: () -> Unit
                 Slider(value = value, onValueChange = { value = it }, valueRange = 0.25f..1f)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Start) {
-                    Box(Modifier.size(36.dp).background(Color(argb), RoundedCornerShape(10.dp))
-                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(10.dp)))
+                    Box(Modifier.size(36.dp).background(Color(argb), MaterialTheme.shapes.medium)
+                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), MaterialTheme.shapes.medium))
                     Spacer(Modifier.width(12.dp))
                     Text(String.format("#%06X", argb and 0xFFFFFF), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
                 }

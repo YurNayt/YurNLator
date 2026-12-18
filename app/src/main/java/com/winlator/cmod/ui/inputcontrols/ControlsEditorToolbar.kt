@@ -2,7 +2,6 @@ package com.winlator.cmod.ui.inputcontrols
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -27,7 +26,7 @@ object ControlsEditorToolbar {
                 var collapsed by rememberSaveable { mutableStateOf(false) }
                 val colors = MaterialTheme.colorScheme
                 val width = LocalConfiguration.current.screenWidthDp
-                Surface(shape = RoundedCornerShape(20.dp), shadowElevation = 4.dp,
+                Surface(shape = MaterialTheme.shapes.medium, shadowElevation = 4.dp,
                     border = BorderStroke(1.dp, colors.outlineVariant)) {
                     Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { collapsed = !collapsed }) {
@@ -40,7 +39,7 @@ object ControlsEditorToolbar {
                                     .padding(end = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.titleSmall)
                             }
-                            FilledIconButton(onClick = add::run, shape = RoundedCornerShape(12.dp)) {
+                            FilledIconButton(onClick = add::run, shape = MaterialTheme.shapes.medium) {
                                 Icon(Icons.Outlined.Add, uiStr(R.string.add))
                             }
                             IconButton(onClick = settings::run) {

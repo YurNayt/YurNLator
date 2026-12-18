@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -111,8 +110,6 @@ private enum class DxComponent(val key: String) {
     DXVK("DXVK"),
     VKD3D("VKD3D")
 }
-
-private val dxvkControlShape = RoundedCornerShape(10.dp)
 
 private val vkd3dLevels = listOf("12_0", "12_1", "12_2", "11_1", "11_0", "10_1", "10_0", "9_3", "9_2", "9_1")
 
@@ -255,7 +252,7 @@ private fun DxvkConfigurationDialog(
                     SegmentedButton(
                         selected = tab == component,
                         onClick = { tab = component },
-                        shape = SegmentedButtonDefaults.itemShape(index, DxComponent.entries.size, dxvkControlShape),
+                        shape = SegmentedButtonDefaults.itemShape(index, DxComponent.entries.size, MaterialTheme.shapes.medium),
                         colors = tabColors,
                         label = { Text(component.key) }
                     )
@@ -365,7 +362,7 @@ private fun InlineVersionPicker(
                 OutlinedIconButton(
                     onClick = onImport,
                     enabled = importEnabled,
-                    shape = dxvkControlShape,
+                    shape = MaterialTheme.shapes.medium,
                     border = border?.takeIf { importEnabled } ?: IconButtonDefaults.outlinedIconButtonBorder(importEnabled)
                 ) {
                     if (importing) {
