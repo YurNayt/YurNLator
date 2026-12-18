@@ -25,10 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -77,6 +83,7 @@ data class WinlatorAppearance(
     val textShadowColor: Int = 0xFF000000.toInt(),
     val textShadowSide: String = "Нижняя",
     val blockShadowEnabled: Boolean = false,
+    val blockShadowIntensity: Int = 50,
     val blockShadowColor: Int = 0xFF000000.toInt(),
     val windowShadowEnabled: Boolean = false,
     val windowShadowColor: Int = 0xFF000000.toInt(),
@@ -119,6 +126,7 @@ object WinlatorThemeManager {
                 textShadowEnabled = json.optBoolean("textShadowEnabled", json.optBoolean("shadowEnabled", false)),
                 textShadowColor = json.optInt("textShadowColor", json.optInt("shadowColor", 0xFF000000.toInt())),
                 textShadowSide = json.optString("textShadowSide", json.optString("shadowSide", "Нижняя")),
+                blockShadowIntensity = json.optInt("blockShadowIntensity", 50).coerceIn(0, 100),
                 blockShadowEnabled = json.optBoolean("blockShadowEnabled", false), blockShadowColor = json.optInt("blockShadowColor", 0xFF000000.toInt()),
                 windowShadowEnabled = json.optBoolean("windowShadowEnabled", false), windowShadowColor = json.optInt("windowShadowColor", 0xFF000000.toInt()),
                 backgroundColor = json.optInt("backgroundColor", 0), backgroundImagePath = json.optString("backgroundImagePath", ""),
@@ -183,6 +191,7 @@ object WinlatorThemeManager {
             put("bold", safe.bold); put("italic", safe.italic)
             put("outlineModeVersion", 1); put("outlineEnabled", safe.outlineEnabled); put("outlineCustomColor", safe.outlineCustomColor); put("outlineColor", safe.outlineColor); put("outlineWidth", safe.outlineWidth.coerceIn(1, 8))
             put("textShadowEnabled", safe.textShadowEnabled); put("textShadowColor", safe.textShadowColor); put("textShadowSide", safe.textShadowSide)
+            put("blockShadowIntensity", safe.blockShadowIntensity.coerceIn(0, 100))
             put("blockShadowEnabled", safe.blockShadowEnabled); put("blockShadowColor", safe.blockShadowColor)
             put("windowShadowEnabled", safe.windowShadowEnabled); put("windowShadowColor", safe.windowShadowColor)
             put("backgroundColor", safe.backgroundColor); put("backgroundImagePath", safe.backgroundImagePath)
@@ -429,14 +438,36 @@ internal fun appearanceBorder(default: androidx.compose.foundation.BorderStroke?
 @Composable
 internal fun Modifier.appearanceSurfaceEffect(shape: androidx.compose.ui.graphics.Shape, window: Boolean = false): Modifier {
     val appearance = WinlatorThemeManager.appearance
-    val enabled = if (window) appearance.windowShadowEnabled else appearance.blockShadowEnabled
-    val color = if (window) appearance.windowShadowColor else appearance.blockShadowColor
-    return graphicsLayer {
-        shadowElevation = if (enabled) (if (window) 10.dp else 5.dp).toPx() else 0f
-        ambientShadowColor = Color(color)
-        spotShadowColor = Color(color)
-        this.shape = shape
-        clip = false
+    if (window) {
+        if (!appearance.windowShadowEnabled) return this
+        return graphicsLayer {
+            shadowElevation = 10.dp.toPx()
+            ambientShadowColor = Color(appearance.windowShadowColor)
+            spotShadowColor = ambientShadowColor
+            this.shape = shape
+        }
+    }
+    val intensity = appearance.blockShadowIntensity.coerceIn(0, 100) / 100f
+    if (!appearance.blockShadowEnabled || intensity == 0f) return this
+    val color = Color(appearance.blockShadowColor)
+    // Keep the entire interior clear even for unfilled chips and translucent cards.
+    return drawWithCache {
+        val path = Path()
+        path.addOutline(shape.createOutline(size, layoutDirection, this))
+        // Stay within the 6 dp gap between adjacent category tiles.
+        val rings = List(6) { i ->
+            val weight = (6 - i) / 6f
+            val tint = color.copy(alpha = color.alpha * intensity * weight * 0.30f)
+            tint to Stroke(width = ((i + 1) * 1.5f).dp.toPx())
+        }
+        val offset = 1.5.dp.toPx()
+        onDrawBehind {
+            clipPath(path, clipOp = ClipOp.Difference) {
+                translate(top = offset) {
+                    for ((tint, stroke) in rings) drawPath(path, tint, style = stroke)
+                }
+            }
+        }
     }
 }
 
@@ -464,9 +495,7 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
             shadowElevation = 0.dp,
             tonalElevation = 0.dp
         ) {
-            val wallpaper = androidx.compose.runtime.remember(appearance.backgroundImagePath) {
-                runCatching { loadAppearanceWallpaper(appearance.backgroundImagePath)?.asImageBitmap() }.getOrNull()
-            }
+            val wallpaper = rememberWallpaper()
             androidx.compose.foundation.layout.Box {
                 if (wallpaper != null) androidx.compose.foundation.Image(
                     bitmap = wallpaper,
@@ -483,7 +512,7 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
     }
 }
 
-private fun loadAppearanceWallpaper(path: String): android.graphics.Bitmap? {
+internal fun loadAppearanceWallpaper(path: String): android.graphics.Bitmap? {
     if (path.isEmpty()) return null
     val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
     android.graphics.BitmapFactory.decodeFile(path, options)

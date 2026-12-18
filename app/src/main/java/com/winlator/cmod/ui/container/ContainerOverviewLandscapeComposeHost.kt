@@ -91,9 +91,10 @@ private fun LandscapeContainerOverview(model: ContainerOverviewModel, callbacks:
     val active = sections.firstOrNull { it.id == selected } ?: sections.first()
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
+            Surface(color = Color.Transparent) {
                 Button(
                     onClick = callbacks::onLaunch,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)

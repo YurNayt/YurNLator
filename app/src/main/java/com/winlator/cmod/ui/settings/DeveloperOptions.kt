@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.windowWallpaper
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import android.content.ContentValues
@@ -140,7 +141,7 @@ internal fun DriverSaverDialog(onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         KeepDialogFullscreen()
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().windowWallpaper()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ArrowBack, uiStr(R.string.l_lib_back)) }
                     Column(Modifier.weight(1f)) {

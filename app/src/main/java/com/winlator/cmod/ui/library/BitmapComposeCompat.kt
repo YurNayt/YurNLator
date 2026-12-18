@@ -141,9 +141,31 @@ internal fun LibraryRoot(
     val activity = LocalContext.current as? MainActivity
     val query = search.text.trim()
     // Keep the text field and its focus when the query switches between results and the empty state.
-    val landscapeHeader = remember(search, cb) {
-        movableContentOf { isGrid: Boolean, onArtwork: Boolean ->
-            LibraryLandscapeHeader(isGrid, onArtwork, search, cb::onGridViewChanged)
+    val searchField = remember(search) {
+        movableContentOf { LibrarySearchField(search, Modifier.fillMaxWidth()) }
+    }
+    val controls: @Composable (Boolean) -> Unit = { onArtwork ->
+        Row(Modifier.fillMaxWidth().height(if (search.active) 60.dp else 52.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (search.active) {
+                Box(Modifier.weight(1f)) { searchField() }
+            } else {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    libraryFilters(items).forEach { option ->
+                        LibraryFilterChip(filterLabel(option), option == filter, onArtwork) { filterName = option.name }
+                    }
+                }
+                IconButton(onClick = search::open) {
+                    Icon(Icons.Outlined.Search, uiStr(R.string.l_sc_search),
+                        tint = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground)
+                }
+            }
+            IconButton(onClick = { cb.onGridViewChanged(!grid) }) {
+                Icon(if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView,
+                    uiStr(if (grid) R.string.l_sc_list_view else R.string.l_sc_grid_view),
+                    tint = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground)
+            }
         }
     }
     val visible = remember(items, filter, query) {
@@ -158,7 +180,7 @@ internal fun LibraryRoot(
     }
     DisposableEffect(activity, landscape) {
         activity?.setBottomNavigationVisible(!landscape)
-        activity?.setMainToolbarVisible(!landscape)
+        activity?.setMainToolbarVisible(false)
         onDispose {
             // Only back in portrait: in landscape the next screen keeps them hidden, and showing
             // them here made the bottom bar flash and the next screen jump on every switch.
@@ -184,15 +206,7 @@ internal fun LibraryRoot(
                 callbacks = cb,
                 onSelection = onCarouselSelection,
                 railInset = railInset,
-                header = {
-                    landscapeHeader(grid, true)
-                    Spacer(Modifier.height(7.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        libraryFilters(items).forEach { option ->
-                            LibraryFilterChip(filterLabel(option), option == filter, onArtwork = true) { filterName = option.name }
-                        }
-                    }
-                },
+                header = { controls(true) },
                 footerActions = { item ->
                     IconButton(onClick = { onMenuOpen(item) }) { Icon(Icons.Outlined.MoreVert, uiStr(R.string.l_lib_more_options), tint = Color.White) }
                 }
@@ -206,15 +220,7 @@ internal fun LibraryRoot(
     // Landscape: header and chips in the same place as over the artwork (26 dp in, 12 dp down), so
     // switching between the two views doesn't move them.
     Column(Modifier.fillMaxSize().then(if (landscape) Modifier.padding(start = 26.dp, end = 26.dp, top = 12.dp) else Modifier.padding(horizontal = 14.dp))) {
-        if (landscape) {
-            landscapeHeader(grid, false)
-            Spacer(Modifier.height(7.dp))
-        }
-        Row(Modifier.padding(if (landscape) PaddingValues(bottom = 9.dp) else PaddingValues(vertical = 12.dp)).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (landscape) 7.dp else 8.dp)) {
-            libraryFilters(items).forEach { option ->
-                LibraryFilterChip(filterLabel(option), option == filter) { filterName = option.name }
-            }
-        }
+        controls(false)
         if (visible.isEmpty()) {
             if (query.isNotBlank() || (filter != LibraryFilter.All && items.isNotEmpty())) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -292,30 +298,6 @@ private fun AddGamesFab(activity: MainActivity?, modifier: Modifier, bottomInset
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary
     ) { Icon(Icons.Outlined.Add, uiStr(R.string.l_lib_add_games)) }
-}
-
-@Composable
-private fun LibraryLandscapeHeader(
-    grid: Boolean,
-    onArtwork: Boolean,
-    search: LibrarySearchState,
-    onGridViewChanged: (Boolean) -> Unit
-) {
-    val foreground = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (search.active) {
-            LibrarySearchField(search, Modifier.weight(1f))
-        } else {
-            Text(uiStr(R.string.l_lib_library), Modifier.weight(1f), color = foreground,
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
-            IconButton(onClick = search::open) {
-                Icon(Icons.Outlined.Search, uiStr(R.string.l_sc_search), tint = foreground)
-            }
-        }
-        LibraryTopIcon(if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView, false) {
-            onGridViewChanged(!grid)
-        }
-    }
 }
 
 @Composable

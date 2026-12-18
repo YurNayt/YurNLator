@@ -5,7 +5,6 @@ import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import android.content.Context
-import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.LandscapeMainNavigation
+import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.theme.WinZTheme
 
@@ -115,29 +113,10 @@ private fun ContainersScreen(
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
 
-    DisposableEffect(activity, landscape) {
-        if (landscape) {
-            activity?.setBottomNavigationVisible(false)
-            activity?.setMainToolbarVisible(false)
-        }
-        onDispose {
-            if (landscape && activity?.resources?.configuration?.orientation != Configuration.ORIENTATION_LANDSCAPE) {
-                activity?.setBottomNavigationVisible(true)
-                activity?.setMainToolbarVisible(true)
-            }
-        }
-    }
+    if (landscape) KeepLandscapeChromeHidden(activity)
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        if (landscape) {
-            LandscapeMainNavigation(
-                activity = activity,
-                selected = R.id.main_menu_containers,
-                title = uiStr(R.string.l_ctr_containers)
-            )
-        }
-
         if (containers.isEmpty()) {
             Box(
                 modifier = Modifier

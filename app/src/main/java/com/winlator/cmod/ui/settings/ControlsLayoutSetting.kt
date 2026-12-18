@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -153,7 +154,7 @@ private fun LayoutChoices(label: String, selected: String, entries: Map<String, 
 
 @Composable
 internal fun CopyLayoutDialog(name: String, onDismiss: () -> Unit, onCopy: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss,
+    AppearanceAlertDialog(onDismissRequest = onDismiss,
         title = { Text(name) },
         text = { Text(uiStr(R.string.do_you_want_to_duplicate_this_profile)) },
         confirmButton = { Button(onClick = { onDismiss(); onCopy() }) { Text(uiStr(R.string.l_ic_duplicate_profile)) } },
@@ -241,7 +242,7 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
         slots.filter { it.label.isNotBlank() }.groupBy { it.label.trim().lowercase() }.any { it.value.size > 1 }
     val reserved = title.contains("template", true) || grouped && slots.any { it.id == 0 && it.label.contains("template", true) }
     val valid = !reserved && title.isNotBlank() && !taken && (!grouped || !duplicates && slots.all { it.label.isNotBlank() })
-    AlertDialog(onDismissRequest = onDismiss, title = {
+    AppearanceAlertDialog(onDismissRequest = onDismiss, title = {
         Text(uiStr(if (original == null) R.string.layout_set_new else R.string.layout_set_edit))
     }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

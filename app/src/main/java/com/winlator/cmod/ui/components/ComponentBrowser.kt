@@ -200,7 +200,7 @@ fun ComponentBrowser(
 
     BackHandler(enabled = current != null && canGoToList) { currentKey = null }
 
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier.fillMaxSize()) {
         if (current == null) {
             TypeList(title, subtitle, types, visible, loading, onClose) { currentKey = it.key }
         } else {

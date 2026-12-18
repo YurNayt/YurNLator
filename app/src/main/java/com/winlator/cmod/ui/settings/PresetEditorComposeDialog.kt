@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.components.MotionSheet
 
 import com.winlator.cmod.ui.uiStr
@@ -30,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -141,7 +142,7 @@ private fun PresetEditorScreen(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Column(Modifier.fillMaxWidth().windowWallpaper().padding(horizontal = 18.dp, vertical = 16.dp)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (readOnly) uiStr(R.string.l_pe_bundled_preset_read_only) else uiStr(R.string.l_pe_edit_the_preset_name_and_environment),
@@ -248,7 +249,7 @@ private fun PresetEditorScreen(
     }
 
     helpText?.let { message ->
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { helpText = null },
             confirmButton = {
                 TextButton(onClick = { helpText = null }) { Text("OK") }

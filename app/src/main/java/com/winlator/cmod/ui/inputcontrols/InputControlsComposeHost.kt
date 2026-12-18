@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.inputcontrols
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.settings.CopyLayoutDialog
@@ -46,7 +47,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -238,7 +238,7 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
     if (deleting) {
         val group = model.selectedSet
         val colors = MaterialTheme.colorScheme
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text(group?.name ?: selectedName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = { Text(uiStr(if (group == null) R.string.do_you_want_to_remove_this_profile else R.string.layout_set_delete)) },
@@ -315,7 +315,7 @@ private fun RenameProfileDialog(model: InputControlsModel, initial: String,
         it.id != model.selectedProfileId && it.name.removePrefix("▤  ").equals(name, true)
     }
     val reserved = model.selectedSet != null && name.contains("template", true)
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.DriveFileRenameOutline, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(uiStr(R.string.l_fm_rename)) },

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.components
 
+import com.winlator.cmod.ui.theme.windowWallpaper
 import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
@@ -444,7 +445,7 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
             tonalElevation = 0.dp,
             border = if (side) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
         ) {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().windowWallpaper(look.containerColor.alpha)) {
                 // The handle: drag the sheet from here at any time.
                 if (!side) Box(
                     Modifier.fillMaxWidth().pointerInput(dismissEnabled, closing) {

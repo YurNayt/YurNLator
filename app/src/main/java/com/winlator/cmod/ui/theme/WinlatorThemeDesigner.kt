@@ -158,6 +158,11 @@ private fun ThemeDesignerSheet() {
                 }
             }
             EffectSettingRow("Тень блоков", appearance.blockShadowEnabled, appearance.blockShadowColor, { update(appearance.copy(blockShadowEnabled = it)) }, { colorTarget = "blockShadow" })
+            if (appearance.blockShadowEnabled) {
+                OpacityControl("Интенсивность тени блоков", appearance.blockShadowIntensity) {
+                    update(appearance.copy(blockShadowIntensity = it))
+                }
+            }
             EffectSettingRow("Тень окон", appearance.windowShadowEnabled, appearance.windowShadowColor, { update(appearance.copy(windowShadowEnabled = it)) }, { colorTarget = "windowShadow" })
         }
 

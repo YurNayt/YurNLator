@@ -2,6 +2,8 @@
 
 package com.winlator.cmod.ui.shortcut
 
+import androidx.compose.material3.TopAppBarDefaults
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -70,7 +72,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -757,9 +758,11 @@ internal fun ShortcutEditorV2(
     var settingsPaneBounds by remember(landscape) { mutableStateOf<Rect?>(null) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text(state.nameInput.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = { closeEditor() }) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
@@ -1421,7 +1424,7 @@ internal fun ShortcutVulkanExtensionsV2(context: Context, driver: String, blackl
     }
     if (open) {
         val selected = remember(blacklisted, open, extensions) { mutableStateListOf<String>().apply { addAll(extensions.filter { it !in disabled }) } }
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { open = false },
             confirmButton = {
                 TextButton(onClick = { onChanged(extensions.filterNot { it in selected }.joinToString(",")); open = false }) { Text(uiStr(R.string.l_ed_done)) }

@@ -2,6 +2,8 @@
 
 package com.winlator.cmod.ui.container
 
+import androidx.compose.material3.TopAppBarDefaults
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -70,7 +72,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -815,7 +816,7 @@ internal fun ContainerEditorV2(
         val familyChange = runCatching {
             WineInfo.fromIdentifier(context, contents, from).isArm64EC != WineInfo.fromIdentifier(context, contents, target).isArm64EC
         }.getOrDefault(false)
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { },
             title = { Text(uiStr(R.string.l_ed_switch_to_1_s, labelOf(target))) },
             text = {
@@ -852,9 +853,11 @@ internal fun ContainerEditorV2(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text(if (editing == null) uiStr(R.string.l_ed_new_container) else state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = ::goBack) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
@@ -866,7 +869,7 @@ internal fun ContainerEditorV2(
         },
         bottomBar = {
             if (editing == null) {
-                Surface(color = MaterialTheme.colorScheme.background) {
+                Surface(color = Color.Transparent) {
                     Button(
                         onClick = ::createContainer,
                         enabled = state.runtime.isNotBlank() && !creating && !containerNameTaken,
@@ -1422,7 +1425,7 @@ private fun ContainerVulkanExtensionsV2(
         val selected = remember(blacklisted, open, extensions) {
             mutableStateListOf<String>().apply { addAll(extensions.filter { it !in disabled }) }
         }
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { open = false },
             confirmButton = {
                 TextButton(onClick = {

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.theme.windowWallpaper
 import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +46,7 @@ internal object ShortcutRemovalDialog {
                     color = AlertDialogDefaults.containerColor,
                     tonalElevation = AlertDialogDefaults.TonalElevation
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().windowWallpaper().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 8.dp)) {
                         Text(
                             uiStr(R.string.l_ctr_remove),
                             style = MaterialTheme.typography.headlineSmall,

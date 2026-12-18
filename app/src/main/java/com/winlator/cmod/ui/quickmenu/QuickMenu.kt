@@ -67,7 +67,7 @@ import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.ZoomIn
-import androidx.compose.material3.AlertDialog
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -205,7 +205,7 @@ private fun QuickMenu(bridge: QuickMenuBridge, opened: Int) {
                 }
             }
         }
-        if (confirmExit) AlertDialog(
+        if (confirmExit) AppearanceAlertDialog(
             shape = MaterialTheme.shapes.medium, containerColor = QM_DIALOG_BG, tonalElevation = 0.dp,
             onDismissRequest = { confirmExit = false },
             title = { Text(uiStr(R.string.l_qm_exit_the_game)) },
@@ -1100,7 +1100,7 @@ private fun TasksSection(bridge: QuickMenuBridge, opened: Int) {
     cores?.let { p -> CoresDialog(p, bridge) { cores = null } }
     if (newTask) NewTaskDialog(bridge) { newTask = false }
     ending?.let { p ->
-        AlertDialog(
+        AppearanceAlertDialog(
             shape = MaterialTheme.shapes.medium, containerColor = QM_DIALOG_BG, tonalElevation = 0.dp,
             onDismissRequest = { ending = null },
             title = { Text(uiStr(R.string.l_qm_end_1_s, p.name)) },
@@ -1316,7 +1316,7 @@ private fun CoresDialog(p: QmProcess, bridge: QuickMenuBridge, onDone: () -> Uni
 @Composable
 private fun NewTaskDialog(bridge: QuickMenuBridge, onDone: () -> Unit) {
     var command by remember { mutableStateOf("taskmgr.exe") }
-    AlertDialog(
+    AppearanceAlertDialog(
         shape = MaterialTheme.shapes.medium, containerColor = QM_DIALOG_BG, tonalElevation = 0.dp,
         onDismissRequest = onDone,
         title = { Text(uiStr(R.string.l_qm_new_task_2)) },

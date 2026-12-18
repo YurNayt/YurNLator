@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.presets
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import android.content.Context
@@ -188,7 +189,7 @@ private fun PresetsScreen(shortcut: Shortcut, close: () -> Unit) {
 
     BackHandler { if (page is Page.List) close() else page = Page.List }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (page is Page.List) close() else page = Page.List }) { Icon(Icons.Outlined.ArrowBack, uiStr(R.string.l_lib_back)) }
             Column(Modifier.weight(1f)) {
@@ -734,7 +735,7 @@ private fun CommentsSection(id: String, comments: List<PresetHub.Comment>?, onAd
 @Composable
 private fun UploadFailure(error: PresetHub.Publish.Failed, dismiss: () -> Unit, retry: () -> Unit) {
     val context = LocalContext.current
-    androidx.compose.material3.AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = dismiss,
         text = {
             Column {

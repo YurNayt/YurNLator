@@ -294,9 +294,10 @@ private fun ContainerSectionScreen(
     var fexcorePreset by remember(initialFexcorePreset) { mutableStateOf(initialFexcorePreset) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
+            Surface(color = Color.Transparent) {
                 Button(
                     onClick = {
                         val savedScreen = if (screen.equals("Custom", true)) {

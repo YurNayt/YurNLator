@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
@@ -11,7 +13,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
 import com.winlator.cmod.core.LocalInstalls
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -92,6 +93,7 @@ internal fun DriverDownloadsDialog(
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             KeepDialogFullscreen()
             ComponentBrowser(
+                modifier = Modifier.windowWallpaper(),
                 items = items,
                 loading = false,
                 types = gpuType,
@@ -110,7 +112,7 @@ internal fun DriverDownloadsDialog(
     }
 
     removing?.let { item ->
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { removing = null },
             title = { Text(uiStr(R.string.l_pre_delete_1_s, DriverNames.parse(item.name).title)) },
             text = { Text(uiStr(R.string.l_dd_the_driver_files_are_removed_containers)) },

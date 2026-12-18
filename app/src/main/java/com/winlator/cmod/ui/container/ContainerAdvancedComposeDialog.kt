@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.windowWallpaper
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.L10nDict
 import com.winlator.cmod.ui.components.ChoiceOption
@@ -155,7 +156,7 @@ private fun AdvancedContainerScreen(containerId: Int, onCancel: () -> Unit, onSa
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Column(Modifier.fillMaxSize().windowWallpaper().padding(16.dp)) {
                 Text(L10nDict.t("Advanced"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Environment, Windows components, startup, game controller and processor affinity",

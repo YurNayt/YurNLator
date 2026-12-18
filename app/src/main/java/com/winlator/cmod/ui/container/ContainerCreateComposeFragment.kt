@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -14,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -185,7 +185,7 @@ class ContainerCreateComposeFragment : Fragment() {
                 }
 
                 if (copyFromId != null && copySource == null) {
-                    AlertDialog(
+                    AppearanceAlertDialog(
                         onDismissRequest = ::closeEditorSafely,
                         title = { Text(uiStr(R.string.l_cs_container_config_unavailable)) },
                         confirmButton = {
@@ -193,7 +193,7 @@ class ContainerCreateComposeFragment : Fragment() {
                         }
                     )
                 } else if (operationId != null) {
-                    AlertDialog(
+                    AppearanceAlertDialog(
                         onDismissRequest = ::closeEditorSafely,
                         title = { Text(uiStr(R.string.l_ed_creating)) },
                         text = { LinearProgressIndicator() },

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.components.MotionSheet
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -362,10 +362,10 @@ private fun PresetSheet(
     }
 
     help?.let { text ->
-        AlertDialog(onDismissRequest = { help = null }, confirmButton = { TextButton(onClick = { help = null }) { Text("OK") } }, text = { Text(text) })
+        AppearanceAlertDialog(onDismissRequest = { help = null }, confirmButton = { TextButton(onClick = { help = null }) { Text("OK") } }, text = { Text(text) })
     }
     if (confirmDelete && preset != null) {
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(uiStr(R.string.l_pre_delete_1_s, displayName(preset, slotName))) },
             text = { Text(uiStr(R.string.l_pre_containers_and_games_using_it_switch)) },

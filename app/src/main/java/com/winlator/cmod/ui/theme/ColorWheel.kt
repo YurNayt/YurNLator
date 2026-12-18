@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -72,7 +71,7 @@ internal fun ColorWheelDialog(title: String, initial: Int, onDismiss: () -> Unit
     var value by remember { mutableFloatStateOf(hsv[2].coerceAtLeast(0.25f)) }
     val argb = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value))
 
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

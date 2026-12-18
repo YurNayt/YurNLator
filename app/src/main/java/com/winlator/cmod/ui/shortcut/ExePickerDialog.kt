@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.shortcut
 
+import com.winlator.cmod.ui.theme.windowWallpaper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -88,7 +89,7 @@ fun ExePickerDialog(container: Container, start: File?, onPick: (File) -> Unit, 
         val insets = if (AppWindowMode.isFullscreen(LocalContext.current)) cutout
             else cutout.union(WindowInsets.navigationBarsIgnoringVisibility)
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+            Column(Modifier.fillMaxSize().windowWallpaper().windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ArrowBack, null) }
                     Column(Modifier.weight(1f)) {

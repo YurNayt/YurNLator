@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.BorderStroke
@@ -14,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -98,7 +98,7 @@ internal object ContainerSavesDialog {
                     if (pending == null) window.dismiss() else selected = null
                 }
             }
-            AlertDialog(
+            AppearanceAlertDialog(
                 onDismissRequest = close,
                 title = { Text(uiStr(if (pending == null) R.string.l_sv_title else R.string.l_sv_restore_title)) },
                 text = {

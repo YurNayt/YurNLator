@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.onboarding
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import com.winlator.cmod.core.LocalInstalls
@@ -47,7 +48,6 @@ import com.winlator.cmod.ui.settings.rememberCross86Importer
 import com.winlator.cmod.core.Cross86Import
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.container.ContainerManager
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
@@ -215,7 +215,7 @@ internal fun OnboardingComponentsScreen(
             }
         }.value
         removingCross.value?.let { id ->
-            AlertDialog(onDismissRequest = { removingCross.value = null },
+            AppearanceAlertDialog(onDismissRequest = { removingCross.value = null },
                 title = { Text(uiStr(R.string.l_ds_remove_1_s, "Cross86 $id")) },
                 confirmButton = {
                     TextButton(onClick = {

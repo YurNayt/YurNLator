@@ -1,5 +1,6 @@
 package com.winlator.cmod.store.steam
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.components.MotionSheet
 
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -295,7 +295,7 @@ private fun Library(status: SteamSession.Status, onSignOut: () -> Unit) {
         }
     }
     open?.let { a -> GameSheet(a, jobs[a.id], installed[a.id]) { open = null } }
-    if (askSignOut) AlertDialog(
+    if (askSignOut) AppearanceAlertDialog(
         onDismissRequest = { askSignOut = false },
         title = { Text(uiStr(R.string.l_sts_sign_out)) },
         confirmButton = { TextButton(onClick = { askSignOut = false; onSignOut() }) { Text(uiStr(R.string.l_sts_sign_out)) } },
@@ -412,7 +412,7 @@ private fun GameSheet(a: SteamApp, job: SteamInstaller.Job?, inst: SteamInstalle
     }
     if (pickContainer) {
         val list = remember { SteamInstaller.containers(context) }
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { pickContainer = false },
             title = { Text(uiStr(R.string.l_sts_pick_container)) },
             text = {
@@ -445,7 +445,7 @@ private fun GameSheet(a: SteamApp, job: SteamInstaller.Job?, inst: SteamInstalle
             dismissButton = { TextButton(onClick = { pickContainer = false }) { Text(uiStr(R.string.l_sts_cancel)) } },
         )
     }
-    if (askRemove && inst != null) AlertDialog(
+    if (askRemove && inst != null) AppearanceAlertDialog(
         onDismissRequest = { askRemove = false },
         title = { Text(uiStr(R.string.l_sts_uninstall)) },
         text = { Text(uiStr(R.string.l_sts_uninstall_q, a.name, if (a.sizeBytes > 0) size(a.sizeBytes) else "?")) },

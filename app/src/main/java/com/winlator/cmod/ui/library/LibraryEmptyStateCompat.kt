@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.selectionTileBorder
+import com.winlator.cmod.ui.theme.appearanceBorder
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 
 @Composable
 internal fun LibraryRootWithoutEmptyDescription(
@@ -94,9 +96,10 @@ internal fun LibraryRootWithoutEmptyDescription(
 @Composable
 private fun EmptyFilterChip(label: String, selected: Boolean) {
     Surface(
+        modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
         color = if (selected) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent,
-        border = MaterialTheme.colorScheme.selectionTileBorder(selected)
+        border = appearanceBorder(MaterialTheme.colorScheme.selectionTileBorder(selected))
     ) {
         Text(
             label,

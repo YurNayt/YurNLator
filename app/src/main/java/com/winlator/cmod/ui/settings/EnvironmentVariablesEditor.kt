@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.L10nDict
 import com.winlator.cmod.ui.Motion
 import com.winlator.cmod.ui.MotionKind
@@ -50,7 +51,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -228,7 +228,7 @@ fun EnvironmentVariablesEditor(
     }
 
     pendingRemoval?.let { name ->
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { pendingRemoval = null },
             title = { Text(uiStr(R.string.l_env_remove_variable, name)) },
             confirmButton = {
@@ -332,7 +332,7 @@ private fun EnvironmentVariableSwitch(name: String, value: String, options: List
 @Composable
 internal fun MultiEnvironmentChoice(options: List<String>, value: String, onChanged: (String) -> Unit, onDismiss: () -> Unit) {
     var draft by rememberSaveable(value) { mutableStateOf(value) }
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = {
