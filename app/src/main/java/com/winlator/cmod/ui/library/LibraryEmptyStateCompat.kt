@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui.library
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.winlator.cmod.ui.components.CategoryTile
 import com.winlator.cmod.ui.uiStr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +21,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,9 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.components.selectionTileBorder
-import com.winlator.cmod.ui.theme.appearanceBorder
-import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 
 @Composable
 internal fun LibraryRootWithoutEmptyDescription(
@@ -50,15 +50,16 @@ internal fun LibraryRootWithoutEmptyDescription(
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = 16.dp)
     ) {
+        LibraryHeading(grid, search, callbacks)
         Row(
-            Modifier.padding(vertical = 12.dp),
+            Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            EmptyFilterChip(uiStr(R.string.l_lib_all), true)
-            EmptyFilterChip(uiStr(R.string.l_lib_favorites), false)
-            EmptyFilterChip(uiStr(R.string.l_lib_recent), false)
+            CategoryTile(uiStr(R.string.l_lib_all), true)
+            CategoryTile(uiStr(R.string.l_lib_favorites), false)
+            CategoryTile(uiStr(R.string.l_lib_recent), false)
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Surface(
@@ -90,21 +91,5 @@ internal fun LibraryRootWithoutEmptyDescription(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun EmptyFilterChip(label: String, selected: Boolean) {
-    Surface(
-        modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent,
-        border = appearanceBorder(MaterialTheme.colorScheme.selectionTileBorder(selected))
-    ) {
-        Text(
-            label,
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.labelLarge
-        )
     }
 }

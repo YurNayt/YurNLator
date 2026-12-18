@@ -32,11 +32,11 @@ fun StoreLaunchSwitch(key: String, title: String, hint: String, onChange: (Boole
     ) {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(14.dp)) {
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                com.winlator.cmod.ui.theme.ThemedText(title, style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = androidx.compose.ui.Modifier.weight(1f))
                 androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; StoreLaunchPrefs.set(context, key, it); onChange(it) })
             }
-            androidx.compose.material3.Text(hint, style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            com.winlator.cmod.ui.theme.ThemedText(hint, style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                 color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

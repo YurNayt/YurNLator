@@ -1,7 +1,7 @@
 package com.winlator.cmod.ui.settings
 
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext

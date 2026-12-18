@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.outlined.Edit
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment

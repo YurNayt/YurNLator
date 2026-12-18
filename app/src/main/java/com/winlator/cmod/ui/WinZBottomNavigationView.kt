@@ -9,6 +9,8 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Path
+import android.widget.FrameLayout
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.View
@@ -43,6 +45,16 @@ internal fun bottomNavigationContentInset(): Dp {
     return with(LocalDensity.current) { inset.toDp() }
 }
 
+// Draw outside the navigation view without unclipping its children or the main screens.
+class MainWindowLayout(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        if (child is WinZBottomNavigationView && child.visibility == View.VISIBLE) {
+            child.drawPanelShadow(canvas)
+        }
+        return super.drawChild(canvas, child, drawingTime)
+    }
+}
+
 class WinZBottomNavigationView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -58,7 +70,12 @@ class WinZBottomNavigationView @JvmOverloads constructor(
     private val iconHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
+    private val shadowPath = Path()
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private var shadowIntensity = 0f
+
     init {
+        elevation = 0f
         backgroundTintList = null
         background = panelBackground
         clipToOutline = true
@@ -120,18 +137,41 @@ class WinZBottomNavigationView @JvmOverloads constructor(
             intArrayOf(primary, inactiveColor)
         )
         itemTextColor = ColorStateList.valueOf(inactiveColor)
-        val radius = WinlatorLegacyTheme.cornerRadiusPx(context)
-        panelBackground.cornerRadius = radius
-        val panelColor = WinlatorLegacyTheme.background(context)
+        val appearance = WinlatorThemeManager.appearance(context)
+        panelBackground.cornerRadius = appearance.panelRadius * density
+        val panelColor = appearance.panelColor.takeIf { it != 0 } ?: WinlatorLegacyTheme.background(context)
         panelBackground.setColor(ColorUtils.setAlphaComponent(panelColor, (255 * WinlatorLegacyTheme.navigationOpacity(context) / 100f).toInt()))
         iconHighlightPaint.color = ColorUtils.setAlphaComponent(
             primary, (255 * NavigationIconHighlightAlpha).toInt()
         )
-        val appearance = WinlatorThemeManager.appearance(context)
-        outlinePaint.strokeWidth = if (appearance.outlineEnabled) appearance.outlineWidth.coerceIn(1, 8) * density else 0f
-        outlinePaint.color = if (appearance.outlineCustomColor) appearance.outlineColor
+        shadowPaint.color = appearance.panelShadowColor
+        shadowIntensity = if (appearance.panelShadowEnabled) appearance.panelShadowIntensity / 100f else 0f
+        outlinePaint.strokeWidth = if (appearance.panelOutlineEnabled) appearance.panelOutlineWidth * density else 0f
+        outlinePaint.color = if (appearance.panelOutlineCustomColor) appearance.panelOutlineColor
             else accentOutlineColor(WinlatorLegacyTheme.outlineVariant(context), primary)
+        invalidateOutline()
         invalidate()
+        (parent as? View)?.invalidate()
+    }
+
+    internal fun drawPanelShadow(canvas: Canvas) {
+        if (shadowIntensity <= 0f || width == 0 || height == 0) return
+        val density = resources.displayMetrics.density
+        val radius = panelBackground.cornerRadius
+        shadowPath.rewind()
+        shadowPath.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Path.Direction.CW)
+        val saved = canvas.save()
+        canvas.translate(x, y)
+        canvas.clipOutPath(shadowPath)
+        canvas.translate(0f, 1.5f * density)
+        val baseAlpha = shadowPaint.alpha
+        for (i in 0 until 6) {
+            shadowPaint.strokeWidth = (i + 1) * 1.5f * density
+            shadowPaint.alpha = (baseAlpha * alpha * shadowIntensity * (6 - i) * .05f).toInt()
+            canvas.drawPath(shadowPath, shadowPaint)
+        }
+        shadowPaint.alpha = baseAlpha
+        canvas.restoreToCount(saved)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.library
 
+import androidx.compose.runtime.getValue
 import com.winlator.cmod.ui.uiStr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -26,11 +27,10 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -104,7 +104,7 @@ internal fun LandscapePagerCore(
             constraints.maxWidth, constraints.maxHeight
         )
         LandscapeArtworkBackdrop(artworkPath, item.fallbackIcon)
-        Column(Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp + railInset, top = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp + railInset, bottom = 12.dp)) {
             header()
             Spacer(Modifier.size(9.dp))
             Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {

@@ -22,8 +22,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ClipOp
@@ -32,7 +30,6 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -79,14 +76,21 @@ data class WinlatorAppearance(
     val outlineCustomColor: Boolean = false,
     val outlineColor: Int = 0xFF808080.toInt(),
     val outlineWidth: Int = 1,
-    val textShadowEnabled: Boolean = false,
-    val textShadowColor: Int = 0xFF000000.toInt(),
-    val textShadowSide: String = "Нижняя",
+    val textOutlineEnabled: Boolean = false,
+    val textOutlineColor: Int = 0xFF000000.toInt(),
+    val textOutlineWidth: Int = 1,
     val blockShadowEnabled: Boolean = false,
     val blockShadowIntensity: Int = 50,
     val blockShadowColor: Int = 0xFF000000.toInt(),
-    val windowShadowEnabled: Boolean = false,
-    val windowShadowColor: Int = 0xFF000000.toInt(),
+    val panelColor: Int = 0,
+    val panelRadius: Int = 14,
+    val panelOutlineEnabled: Boolean = true,
+    val panelOutlineCustomColor: Boolean = false,
+    val panelOutlineColor: Int = 0xFF808080.toInt(),
+    val panelOutlineWidth: Int = 1,
+    val panelShadowIntensity: Int = 50,
+    val panelShadowEnabled: Boolean = false,
+    val panelShadowColor: Int = 0xFF000000.toInt(),
     val backgroundColor: Int = 0,
     val backgroundImagePath: String = "",
     val backgroundImageOpacity: Int = 100,
@@ -123,12 +127,20 @@ object WinlatorThemeManager {
                 fontColor = json.optInt("fontColor", 0), bold = json.optBoolean("bold", false), italic = json.optBoolean("italic", false),
                 outlineEnabled = if (json.has("outlineModeVersion")) json.optBoolean("outlineEnabled", true) else true,
                 outlineCustomColor = if (json.has("outlineModeVersion")) json.optBoolean("outlineCustomColor", false) else json.optBoolean("outlineEnabled", false), outlineColor = json.optInt("outlineColor", 0xFF808080.toInt()), outlineWidth = json.optInt("outlineWidth", 1).coerceIn(1, 8),
-                textShadowEnabled = json.optBoolean("textShadowEnabled", json.optBoolean("shadowEnabled", false)),
-                textShadowColor = json.optInt("textShadowColor", json.optInt("shadowColor", 0xFF000000.toInt())),
-                textShadowSide = json.optString("textShadowSide", json.optString("shadowSide", "Нижняя")),
+                textOutlineEnabled = json.optBoolean("textOutlineEnabled", json.optBoolean("textShadowEnabled", json.optBoolean("shadowEnabled", false))),
+                textOutlineColor = json.optInt("textOutlineColor", json.optInt("textShadowColor", json.optInt("shadowColor", 0xFF000000.toInt()))),
+                textOutlineWidth = json.optInt("textOutlineWidth", 1).coerceIn(1, 3),
                 blockShadowIntensity = json.optInt("blockShadowIntensity", 50).coerceIn(0, 100),
                 blockShadowEnabled = json.optBoolean("blockShadowEnabled", false), blockShadowColor = json.optInt("blockShadowColor", 0xFF000000.toInt()),
-                windowShadowEnabled = json.optBoolean("windowShadowEnabled", false), windowShadowColor = json.optInt("windowShadowColor", 0xFF000000.toInt()),
+                panelColor = json.optInt("panelColor", 0),
+                panelRadius = json.optInt("panelRadius", json.optInt("cornerRadius", 14)).coerceIn(0, 30),
+                panelOutlineEnabled = json.optBoolean("panelOutlineEnabled", !json.has("outlineModeVersion") || json.optBoolean("outlineEnabled", true)),
+                panelOutlineCustomColor = json.optBoolean("panelOutlineCustomColor", json.optBoolean("outlineCustomColor", json.optBoolean("outlineEnabled", false))),
+                panelOutlineColor = json.optInt("panelOutlineColor", json.optInt("outlineColor", 0xFF808080.toInt())),
+                panelOutlineWidth = json.optInt("panelOutlineWidth", json.optInt("outlineWidth", 1)).coerceIn(1, 8),
+                panelShadowIntensity = json.optInt("panelShadowIntensity", 50).coerceIn(0, 100),
+                panelShadowEnabled = json.optBoolean("panelShadowEnabled", json.optBoolean("windowShadowEnabled", false)),
+                panelShadowColor = json.optInt("panelShadowColor", json.optInt("windowShadowColor", 0xFF000000.toInt())),
                 backgroundColor = json.optInt("backgroundColor", 0), backgroundImagePath = json.optString("backgroundImagePath", ""),
                 backgroundImageOpacity = json.optInt("backgroundImageOpacity", 100).coerceIn(0, 100),
                 blockColor = json.optInt("blockColor", 0), blockOpacity = json.optInt("blockOpacity", 100).coerceIn(0, 100),
@@ -190,10 +202,17 @@ object WinlatorThemeManager {
             put("fontName", safe.fontName); put("customFontPath", safe.customFontPath); put("fontColor", safe.fontColor)
             put("bold", safe.bold); put("italic", safe.italic)
             put("outlineModeVersion", 1); put("outlineEnabled", safe.outlineEnabled); put("outlineCustomColor", safe.outlineCustomColor); put("outlineColor", safe.outlineColor); put("outlineWidth", safe.outlineWidth.coerceIn(1, 8))
-            put("textShadowEnabled", safe.textShadowEnabled); put("textShadowColor", safe.textShadowColor); put("textShadowSide", safe.textShadowSide)
+            put("textOutlineEnabled", safe.textOutlineEnabled); put("textOutlineColor", safe.textOutlineColor); put("textOutlineWidth", safe.textOutlineWidth)
             put("blockShadowIntensity", safe.blockShadowIntensity.coerceIn(0, 100))
             put("blockShadowEnabled", safe.blockShadowEnabled); put("blockShadowColor", safe.blockShadowColor)
-            put("windowShadowEnabled", safe.windowShadowEnabled); put("windowShadowColor", safe.windowShadowColor)
+            put("panelColor", safe.panelColor)
+            put("panelRadius", safe.panelRadius)
+            put("panelOutlineEnabled", safe.panelOutlineEnabled)
+            put("panelOutlineCustomColor", safe.panelOutlineCustomColor)
+            put("panelOutlineColor", safe.panelOutlineColor)
+            put("panelOutlineWidth", safe.panelOutlineWidth)
+            put("panelShadowIntensity", safe.panelShadowIntensity)
+            put("panelShadowEnabled", safe.panelShadowEnabled); put("panelShadowColor", safe.panelShadowColor)
             put("backgroundColor", safe.backgroundColor); put("backgroundImagePath", safe.backgroundImagePath)
             put("backgroundImageOpacity", safe.backgroundImageOpacity); put("blockColor", safe.blockColor)
             put("blockOpacity", safe.blockOpacity); put("panelOpacity", safe.panelOpacity); put("windowOpacity", safe.windowOpacity)
@@ -398,13 +417,6 @@ private fun themeTypography(): Typography {
             else -> android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
         }
     }.getOrDefault(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL))
-    val shadowOffset = when (appearance.textShadowSide) {
-        "Верхняя" -> Offset(0f, -2f)
-        "Слева" -> Offset(-2f, 0f)
-        "Справа" -> Offset(2f, 0f)
-        else -> Offset(0f, 2f)
-    }
-    val textShadow = if (appearance.textShadowEnabled) Shadow(Color(appearance.textShadowColor), shadowOffset, 4f) else null
     fun text(size: Int, line: Int, defaultWeight: FontWeight = FontWeight.Normal, spacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified): TextStyle {
         val bold = appearance.bold || defaultWeight.weight >= FontWeight.SemiBold.weight
         val styleBits = (if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL) or
@@ -413,7 +425,7 @@ private fun themeTypography(): Typography {
         // same bold/italic treatment when a custom font lacks those glyphs or style faces.
         val styledFamily = androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create(baseTypeface, styleBits))
         return TextStyle(fontFamily = styledFamily, fontWeight = FontWeight.Normal,
-            fontStyle = androidx.compose.ui.text.font.FontStyle.Normal, shadow = textShadow,
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Normal,
             fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing)
     }
     return Typography(
@@ -436,20 +448,12 @@ internal fun appearanceBorder(default: androidx.compose.foundation.BorderStroke?
 }
 
 @Composable
-internal fun Modifier.appearanceSurfaceEffect(shape: androidx.compose.ui.graphics.Shape, window: Boolean = false): Modifier {
+internal fun Modifier.appearanceSurfaceEffect(shape: androidx.compose.ui.graphics.Shape, panel: Boolean = false): Modifier {
     val appearance = WinlatorThemeManager.appearance
-    if (window) {
-        if (!appearance.windowShadowEnabled) return this
-        return graphicsLayer {
-            shadowElevation = 10.dp.toPx()
-            ambientShadowColor = Color(appearance.windowShadowColor)
-            spotShadowColor = ambientShadowColor
-            this.shape = shape
-        }
-    }
-    val intensity = appearance.blockShadowIntensity.coerceIn(0, 100) / 100f
-    if (!appearance.blockShadowEnabled || intensity == 0f) return this
-    val color = Color(appearance.blockShadowColor)
+    val enabled = if (panel) appearance.panelShadowEnabled else appearance.blockShadowEnabled
+    val intensity = (if (panel) appearance.panelShadowIntensity else appearance.blockShadowIntensity).coerceIn(0, 100) / 100f
+    if (!enabled || intensity == 0f) return this
+    val color = Color(if (panel) appearance.panelShadowColor else appearance.blockShadowColor)
     // Keep the entire interior clear even for unfilled chips and translucent cards.
     return drawWithCache {
         val path = Path()
@@ -557,8 +561,7 @@ private fun ApplyLegacyChrome(colors: ColorScheme) {
     DisposableEffect(activity, colors) {
         activity?.let { host ->
             val background = colors.background.toArgb()
-            val panelAlpha = WinlatorThemeManager.appearance(host).panelOpacity.coerceIn(0, 100) / 100f
-            val surface = colors.surface.copy(alpha = colors.surface.alpha * panelAlpha).toArgb()
+            val surface = colors.surface.toArgb()
             val onSurface = colors.onSurface.toArgb()
 
             host.window.decorView.setBackgroundColor(background)

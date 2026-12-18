@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -118,7 +118,7 @@ private fun AboutLinks(html: String) {
             linkStyles = TextLinkStyles(style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline))
         )
     }
-    Text(text, style = MaterialTheme.typography.bodyMedium)
+    androidx.compose.material3.Text(text, style = MaterialTheme.typography.bodyMedium)
 }
 
 private val creditsHtml = """

@@ -1,14 +1,14 @@
 package com.winlator.cmod.ui.settings
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.winlator.cmod.ui.components.TabHeading
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.AppWindowMode
-import androidx.preference.PreferenceManager
-import android.widget.Toast
 import androidx.compose.material.icons.outlined.Download
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color
 import android.view.View
 import androidx.compose.foundation.BorderStroke
@@ -35,7 +35,6 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
@@ -59,7 +58,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -70,11 +69,9 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -223,11 +220,12 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
         LazyColumn(
             state = if (page == null) homeScroll else rememberLazyListState(),
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 30.dp + bottomNavigationContentInset()),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (page == null) 0.dp else 10.dp, bottom = 30.dp + bottomNavigationContentInset()),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             when (page) {
                 null -> {
+                    item("title") { TabHeading(uiStr(R.string.l_set_settings)) }
                     item("build") { SettingsBuildLine(version, AppUpdater.flavor) }
                     fun LazyListScope.pageCard(section: SettingsPage, badge: String? = null) {
                         item(section.name) {

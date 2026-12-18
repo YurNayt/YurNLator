@@ -31,7 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,7 +90,6 @@ private fun ThemeDesignerSheet() {
     var appearance by remember { mutableStateOf(WinlatorThemeManager.appearance(context)) }
     var colorTarget by remember { mutableStateOf<String?>(null) }
     var fontMenu by remember { mutableStateOf(false) }
-    var shadowMenu by remember { mutableStateOf(false) }
     fun update(next: WinlatorAppearance) {
         appearance = next
         WinlatorThemeManager.setAppearance(context, next)
@@ -140,22 +139,19 @@ private fun ThemeDesignerSheet() {
                 QuickColor("Белый", Color.White) { update(appearance.copy(fontColor = android.graphics.Color.WHITE)) }
                 TextButton(onClick = { update(appearance.copy(fontColor = 0)) }) { Text("По теме") }
             }
+            EffectSettingRow("Обводка текста", appearance.textOutlineEnabled, appearance.textOutlineColor, { update(appearance.copy(textOutlineEnabled = it)) }, { colorTarget = "textOutline" })
+            if (appearance.textOutlineEnabled) {
+                Text("Толщина обводки текста: ${appearance.textOutlineWidth * 0.5f} dp")
+                Slider(value = appearance.textOutlineWidth.toFloat(), onValueChange = { update(appearance.copy(textOutlineWidth = it.roundToInt())) }, valueRange = 1f..3f, steps = 1)
+            }
+        }
+
+        DesignerSection("Контур и тень блоков") {
             EffectSettingRow("Обводка блоков", appearance.outlineEnabled, if (appearance.outlineCustomColor) appearance.outlineColor else MaterialTheme.colorScheme.outlineVariant.toArgb(), { update(appearance.copy(outlineEnabled = it)) }, { colorTarget = "outline" })
             if (appearance.outlineEnabled) {
                 TextButton(onClick = { update(appearance.copy(outlineCustomColor = false)) }) { Text("Цвет по теме") }
                 Text("Толщина обводки: ${appearance.outlineWidth} dp", style = MaterialTheme.typography.bodyMedium)
                 Slider(value = appearance.outlineWidth.toFloat(), onValueChange = { update(appearance.copy(outlineWidth = it.roundToInt().coerceIn(1, 8))) }, valueRange = 1f..8f, steps = 6)
-            }
-            EffectSettingRow("Тень текста", appearance.textShadowEnabled, appearance.textShadowColor, { update(appearance.copy(textShadowEnabled = it)) }, { colorTarget = "textShadow" })
-            if (appearance.textShadowEnabled) {
-                Box {
-                    TextButton(onClick = { shadowMenu = true }) { Text("Сторона тени: ${appearance.textShadowSide}") }
-                    DropdownMenu(expanded = shadowMenu, onDismissRequest = { shadowMenu = false }) {
-                        listOf("Верхняя", "Нижняя", "Слева", "Справа").forEach { side ->
-                            DropdownMenuItem(text = { Text(side) }, onClick = { shadowMenu = false; update(appearance.copy(textShadowSide = side)) })
-                        }
-                    }
-                }
             }
             EffectSettingRow("Тень блоков", appearance.blockShadowEnabled, appearance.blockShadowColor, { update(appearance.copy(blockShadowEnabled = it)) }, { colorTarget = "blockShadow" })
             if (appearance.blockShadowEnabled) {
@@ -163,7 +159,24 @@ private fun ThemeDesignerSheet() {
                     update(appearance.copy(blockShadowIntensity = it))
                 }
             }
-            EffectSettingRow("Тень окон", appearance.windowShadowEnabled, appearance.windowShadowColor, { update(appearance.copy(windowShadowEnabled = it)) }, { colorTarget = "windowShadow" })
+        }
+
+        DesignerSection("Панель навигации") {
+            ColorSettingRow("Заливка панели", appearance.panelColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.background.toArgb(), onColor = { colorTarget = "panel" })
+            TextButton(onClick = { update(appearance.copy(panelColor = 0)) }) { Text("Заливка по теме") }
+            OpacityControl("Непрозрачность панели", appearance.panelOpacity) { update(appearance.copy(panelOpacity = it)) }
+            Text("Скругление панели: ${appearance.panelRadius} dp")
+            Slider(value = appearance.panelRadius.toFloat(), onValueChange = { update(appearance.copy(panelRadius = it.roundToInt())) }, valueRange = 0f..30f, steps = 29)
+            EffectSettingRow("Обводка панели", appearance.panelOutlineEnabled, if (appearance.panelOutlineCustomColor) appearance.panelOutlineColor else MaterialTheme.colorScheme.outlineVariant.toArgb(), { update(appearance.copy(panelOutlineEnabled = it)) }, { colorTarget = "panelOutline" })
+            if (appearance.panelOutlineEnabled) {
+                TextButton(onClick = { update(appearance.copy(panelOutlineCustomColor = false)) }) { Text("Обводка по теме") }
+                Text("Толщина обводки панели: ${appearance.panelOutlineWidth} dp")
+                Slider(value = appearance.panelOutlineWidth.toFloat(), onValueChange = { update(appearance.copy(panelOutlineWidth = it.roundToInt())) }, valueRange = 1f..8f, steps = 6)
+            }
+            EffectSettingRow("Тень панели", appearance.panelShadowEnabled, appearance.panelShadowColor, { update(appearance.copy(panelShadowEnabled = it)) }, { colorTarget = "panelShadow" })
+            if (appearance.panelShadowEnabled) {
+                OpacityControl("Интенсивность тени панели", appearance.panelShadowIntensity) { update(appearance.copy(panelShadowIntensity = it)) }
+            }
         }
 
         DesignerSection("Фон и блоки") {
@@ -176,7 +189,6 @@ private fun ThemeDesignerSheet() {
             if (appearance.backgroundImagePath.isNotEmpty()) OpacityControl("Непрозрачность изображения", appearance.backgroundImageOpacity) { update(appearance.copy(backgroundImageOpacity = it)) }
             ColorSettingRow("Цвет блока", appearance.blockColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.surface.toArgb(), onColor = { colorTarget = "block" })
             OpacityControl("Прозрачность блоков", appearance.blockOpacity) { update(appearance.copy(blockOpacity = it)) }
-            OpacityControl("Прозрачность панелей", appearance.panelOpacity) { update(appearance.copy(panelOpacity = it)) }
             OpacityControl("Прозрачность окон", appearance.windowOpacity) { update(appearance.copy(windowOpacity = it)) }
             Text("Скругление блоков: ${appearance.cornerRadius} px", style = MaterialTheme.typography.bodyMedium)
             Slider(value = appearance.cornerRadius.toFloat(), onValueChange = { update(appearance.copy(cornerRadius = it.roundToInt().coerceIn(0, 30))) }, valueRange = 0f..30f, steps = 29)
@@ -187,20 +199,35 @@ private fun ThemeDesignerSheet() {
         val selected = when (target) {
             "font" -> appearance.fontColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.onSurface.toArgb()
             "outline" -> if (appearance.outlineCustomColor) appearance.outlineColor else MaterialTheme.colorScheme.outlineVariant.toArgb()
-            "textShadow" -> appearance.textShadowColor
+            "textOutline" -> appearance.textOutlineColor
             "blockShadow" -> appearance.blockShadowColor
-            "windowShadow" -> appearance.windowShadowColor
+            "panel" -> appearance.panelColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.background.toArgb()
+            "panelOutline" -> if (appearance.panelOutlineCustomColor) appearance.panelOutlineColor else MaterialTheme.colorScheme.outlineVariant.toArgb()
+            "panelShadow" -> appearance.panelShadowColor
             "background" -> appearance.backgroundColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.background.toArgb()
             else -> appearance.blockColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.surface.toArgb()
         }
-        ColorWheelDialog(title = when (target) { "font" -> "Заливка текста"; "outline" -> "Цвет обводки"; "textShadow" -> "Тень текста"; "blockShadow" -> "Тень блоков"; "windowShadow" -> "Тень окон"; "background" -> "Цвет фона"; else -> "Цвет блока" }, initial = selected,
+        val title = when (target) {
+            "font" -> "Заливка текста"
+            "outline" -> "Обводка блоков"
+            "textOutline" -> "Обводка текста"
+            "blockShadow" -> "Тень блоков"
+            "panel" -> "Заливка панели"
+            "panelOutline" -> "Обводка панели"
+            "panelShadow" -> "Тень панели"
+            "background" -> "Цвет фона"
+            else -> "Цвет блока"
+        }
+        ColorWheelDialog(title = title, initial = selected,
             onDismiss = { colorTarget = null }, onPick = { color ->
                 when (target) {
                     "font" -> update(appearance.copy(fontColor = color))
                     "outline" -> update(appearance.copy(outlineColor = color, outlineCustomColor = true))
-                    "textShadow" -> update(appearance.copy(textShadowColor = color))
+                    "textOutline" -> update(appearance.copy(textOutlineColor = color))
                     "blockShadow" -> update(appearance.copy(blockShadowColor = color))
-                    "windowShadow" -> update(appearance.copy(windowShadowColor = color))
+                    "panel" -> update(appearance.copy(panelColor = color))
+                    "panelOutline" -> update(appearance.copy(panelOutlineColor = color, panelOutlineCustomColor = true))
+                    "panelShadow" -> update(appearance.copy(panelShadowColor = color))
                     "background" -> update(appearance.copy(backgroundColor = color))
                     else -> update(appearance.copy(blockColor = color))
                 }

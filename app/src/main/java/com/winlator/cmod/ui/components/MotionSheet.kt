@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
-import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -437,8 +436,7 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
                     else translationY = offset.coerceAtLeast(0f)
                     alpha = if (large) fraction else 1f
                 }
-                .then(listDrag)
-                .appearanceSurfaceEffect(sheetShape, window = true),
+                .then(listDrag),
             shape = sheetShape,
             color = look.containerColor,
             shadowElevation = 0.dp,

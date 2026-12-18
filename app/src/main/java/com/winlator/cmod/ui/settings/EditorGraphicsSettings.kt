@@ -1,7 +1,8 @@
 package com.winlator.cmod.ui.settings
 
-import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
-import com.winlator.cmod.ui.theme.appearanceBorder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.winlator.cmod.ui.components.CategoryTile
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.BorderStroke
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -21,13 +21,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,7 +43,6 @@ import com.winlator.cmod.ui.L10nDict
 import com.winlator.cmod.ui.components.MotionSheet
 import com.winlator.cmod.ui.components.SequentialScrollColumn
 import com.winlator.cmod.ui.components.rememberScrollViewport
-import com.winlator.cmod.ui.components.selectionTileBorder
 import com.winlator.cmod.ui.uiStr
 
 internal val editorCategories = listOf("General", "Video", "Compatibility", "Input", "Advanced")
@@ -82,21 +79,7 @@ internal fun ColorOrderSetting(format: String, onChange: (String) -> Unit) {
 
 @Composable
 internal fun EditorCategoryTile(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) colors.surfaceVariant else Color.Transparent,
-        border = appearanceBorder(colors.selectionTileBorder(selected)),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium)
-    ) {
-        Text(
-            L10nDict.t(label),
-            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) colors.onSurface else colors.onSurfaceVariant
-        )
-    }
+    CategoryTile(L10nDict.t(label), selected, Modifier.fillMaxWidth(), onClick = onClick)
 }
 
 @Composable
