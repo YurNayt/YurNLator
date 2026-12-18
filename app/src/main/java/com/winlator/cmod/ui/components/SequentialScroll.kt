@@ -27,6 +27,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 
 internal class ScrollViewport(val state: ScrollState) {
     var coordinates: LayoutCoordinates? = null
@@ -47,6 +50,7 @@ internal fun SequentialScrollColumn(
     modifier: Modifier = Modifier,
     viewport: ScrollViewport = rememberScrollViewport(),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    verticalContentPadding: Dp = 0.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val nestedModifier = sequentialScrollChild(viewport.state)
@@ -56,7 +60,11 @@ internal fun SequentialScrollColumn(
         propagateMinConstraints = true
     ) {
         CompositionLocalProvider(LocalScrollViewport provides viewport) {
-            Column(Modifier.verticalScroll(viewport.state), verticalArrangement = verticalArrangement, content = content)
+            Column(
+                Modifier.verticalScroll(viewport.state).padding(vertical = verticalContentPadding),
+                verticalArrangement = verticalArrangement,
+                content = content
+            )
         }
     }
 }

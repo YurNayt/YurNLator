@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -246,7 +246,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
                     verticalScroll = aspectScroll, onSelect = onAspect)
                 Column(Modifier.weight(3f).fillMaxHeight()) {
                     Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ResolutionFields(width, height, onWidth, onHeight)
@@ -318,7 +318,7 @@ private fun ColumnScope.WideResolutionPanel(
                         onSelect = onAspect
                     )
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll),
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         ResolutionPreview(
@@ -331,7 +331,7 @@ private fun ColumnScope.WideResolutionPanel(
             }
         } else {
             Row(
-                Modifier.weight(1f, fill = landscape).fillMaxWidth().verticalScroll(scroll).padding(top = 8.dp),
+                Modifier.weight(1f, fill = landscape).fillMaxWidth().verticalScroll(scroll).padding(top = 8.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(22.dp)
             ) {
                 Column(
@@ -348,6 +348,7 @@ private fun ColumnScope.WideResolutionPanel(
                             ChoiceSurface(
                                 selected = selected,
                                 onClick = { onAspect(aspect) },
+                                shape = RectangleShape,
                                 modifier = Modifier.weight(1f).height(48.dp),
                                 color = if (selected) colors.secondaryContainer else colors.surface,
                                 border = colors.selectionTileBorder(selected)
@@ -567,7 +568,7 @@ private fun PresetOptions(
         }
     } else {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             for (preset in presets) {
@@ -630,7 +631,7 @@ private fun AspectTile(
     val foreground = if (selected) colors.primary else colors.onSurfaceVariant
     Surface(
         selected = selected, onClick = onClick, modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
+        shape = RectangleShape,
         color = Color.Transparent
     ) {
         PhoneAspectPreview(label, ratio, displayAspect, foreground, previewHeight, minimumHeight, selected)

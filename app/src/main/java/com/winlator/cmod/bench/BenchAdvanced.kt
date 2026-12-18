@@ -3,6 +3,7 @@ package com.winlator.cmod.bench
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.*
@@ -45,10 +46,10 @@ internal fun BenchAdvanced(
     Text(uiStr(R.string.bench_more_hint), style = MaterialTheme.typography.bodySmall)
     TextButton(enabled = edits.isNotEmpty(), onClick = { changed(emptyMap()) }) { Text(uiStr(R.string.bench_more_reset)) }
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Video", "GPU / DXVK", "CPU", "General", "Compatibility", "Environment Variables")
             .forEachIndexed { i, label ->
-                com.winlator.cmod.ui.components.SelectionFilterChip(selected = section == i, onClick = { section = i }, label = { Text(L10nDict.t(label)) })
+                com.winlator.cmod.ui.components.ThemedChoiceChip(selected = section == i, onClick = { section = i }, label = { Text(L10nDict.t(label)) })
             }
     }
     if (section == 0) SettingsCard {

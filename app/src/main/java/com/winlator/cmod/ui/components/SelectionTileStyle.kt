@@ -46,12 +46,12 @@ internal fun ChoiceSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
+    shape: Shape = MaterialTheme.shapes.medium,
     color: Color,
     contentColor: Color = contentColorFor(color),
     border: BorderStroke?,
     content: @Composable () -> Unit
 ) {
-    val shape = MaterialTheme.shapes.medium
     val input = if (selected == null) Modifier.clickable(onClick = onClick)
         else Modifier.selectable(selected, onClick = onClick)
     Surface(
@@ -104,4 +104,16 @@ internal fun SelectionFilterChip(
             }
         }
     } else chip(modifier)
+}
+
+@Composable
+internal fun ThemedChoiceChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit
+) {
+    SelectionFilterChip(
+        selected = selected, onClick = onClick, label = label,
+        shape = MaterialTheme.shapes.medium, useAppearanceEffects = true
+    )
 }

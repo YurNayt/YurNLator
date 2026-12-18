@@ -88,6 +88,7 @@ internal fun EditorConfigurationSheet(
             SequentialScrollColumn(
                 Modifier.weight(1f),
                 viewport = viewport,
+                verticalContentPadding = 6.dp,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) { content(border) }
             if (!landscape) ConfigurationSheetActions(onDismiss, onApply, modifier = Modifier.align(Alignment.End))

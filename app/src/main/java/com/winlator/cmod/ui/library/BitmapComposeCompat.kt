@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import com.winlator.cmod.ui.components.TabHeading
 import com.winlator.cmod.ui.components.CategoryTile
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.components.ChoiceSurface
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.components.MotionSheet
@@ -620,10 +621,9 @@ private fun LibraryActionTileCompat(
     click: () -> Unit
 ) {
     val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Surface(
+    ChoiceSurface(
         onClick = click,
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
         color = if (destructive)
             MaterialTheme.colorScheme.errorContainer.copy(alpha = .22f)
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f),

@@ -93,7 +93,7 @@ import com.winlator.cmod.ui.settings.SettingPresetChoice
 import com.winlator.cmod.ui.settings.PresetKind
 import com.winlator.cmod.ui.settings.loadSettingsCatalog
 import com.winlator.cmod.ui.theme.WinZTheme
-import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.components.ThemedChoiceChip
 import com.winlator.cmod.ui.components.selectionTileBorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -374,15 +374,15 @@ private fun BenchScreen(
             CollapsibleSection(uiStr(R.string.l_bench_what_to_run), testSummary, testOptionsOpen,
                 onToggle = { testOptionsOpen = !testOptionsOpen }) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectionFilterChip(selected = testMode == "yurnbench", onClick = { selectTestMode("yurnbench") }, label = { Text("YurNBench") })
-                    SelectionFilterChip(selected = gameMode, onClick = { selectTestMode("game") }, label = { Text(uiStr(R.string.l_bench_a_game)) })
-                    SelectionFilterChip(selected = aioMode, onClick = { selectTestMode("bannerlator") }, label = { Text("Bannerlator · куб") })
+                    ThemedChoiceChip(selected = testMode == "yurnbench", onClick = { selectTestMode("yurnbench") }, label = { Text("YurNBench") })
+                    ThemedChoiceChip(selected = gameMode, onClick = { selectTestMode("game") }, label = { Text(uiStr(R.string.l_bench_a_game)) })
+                    ThemedChoiceChip(selected = aioMode, onClick = { selectTestMode("bannerlator") }, label = { Text("Bannerlator · куб") })
                 }
                 if (gameMode) {
                     if (games.isEmpty()) Text(uiStr(R.string.l_bench_no_games_in_this_container), style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         games.forEach { g ->
-                            SelectionFilterChip(selected = gamePath == g.file.path, onClick = {
+                            ThemedChoiceChip(selected = gamePath == g.file.path, onClick = {
                                 gamePath = g.file.path; gameName = g.name
                                 // The game's own benchmark, found by its .exe (or its name).
                                 val p = BenchGame.presetFor(g.path.orEmpty().replace('/', '\\').substringAfterLast('\\').trim('"'), g.name)
@@ -400,11 +400,11 @@ private fun BenchScreen(
                         }
                         if (showPresets) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BenchPreset.ALL.forEach { p ->
-                                SelectionFilterChip(selected = gamePreset == p, onClick = {
+                                ThemedChoiceChip(selected = gamePreset == p, onClick = {
                                     gamePreset = p; gameArgs = p.args; gameUntilEnd = p.untilEnd; showPresets = false
                                 }, label = { Text(p.title) })
                             }
-                            SelectionFilterChip(selected = gamePreset == null, onClick = { gamePreset = null; gameArgs = ""; showPresets = false },
+                            ThemedChoiceChip(selected = gamePreset == null, onClick = { gamePreset = null; gameArgs = ""; showPresets = false },
                                 label = { Text(uiStr(R.string.l_qm_custom)) })
                         }
                         gamePreset?.note?.takeIf { it.isNotEmpty() }?.let {
@@ -430,14 +430,14 @@ private fun BenchScreen(
                     Text(uiStr(R.string.l_bench_aio_details), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectionFilterChip(selected = aioX64, onClick = { aioX64 = true }, label = { Text("x64") })
-                        SelectionFilterChip(selected = !aioX64, onClick = { aioX64 = false }, label = { Text("x86") })
+                        ThemedChoiceChip(selected = aioX64, onClick = { aioX64 = true }, label = { Text("x64") })
+                        ThemedChoiceChip(selected = !aioX64, onClick = { aioX64 = false }, label = { Text("x86") })
                     }
                     Text("GPU · " + com.winlator.cmod.core.GpuProfileManager.detect(context).renderer,
                         style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CubeMode.values().forEach { mode ->
-                            SelectionFilterChip(selected = cubeMode == mode, onClick = { cubeMode = mode },
+                            ThemedChoiceChip(selected = cubeMode == mode, onClick = { cubeMode = mode },
                                 label = { Text(mode.tag) })
                         }
                     }
@@ -482,7 +482,7 @@ private fun BenchScreen(
             Section(uiStr(R.string.l_bench_container)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     containers.forEach { c ->
-                        SelectionFilterChip(selected = container?.id == c.id, onClick = { container = c },
+                        ThemedChoiceChip(selected = container?.id == c.id, onClick = { container = c },
                             label = { Text(c.name + " · " + c.getWineVersion().orEmpty().substringBefore("-arm64ec").take(24)) })
                     }
                 }
@@ -499,7 +499,7 @@ private fun BenchScreen(
                     if (ch.drivers.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_drivers), style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ch.drivers.forEach { (id, label) ->
-                            SelectionFilterChip(selected = id in drivers, onClick = {
+                            ThemedChoiceChip(selected = id in drivers, onClick = {
                                 if (id in drivers) toggleSelection(drivers, id, aioMode)
                                 else chooseDriver("$id $label", null) { toggleSelection(drivers, id, aioMode) }
                             }, label = { Text(label) })
@@ -517,10 +517,10 @@ private fun BenchScreen(
                         uiStr(R.string.l_bench_from_container) + (installed.firstOrNull { it.id == containerWrapper }?.let { " (${it.name})" } ?: "")
                     }, wrappersOpen, onToggle = { wrappersOpen = !wrappersOpen }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectionFilterChip(selected = wrappers.isEmpty(), onClick = { wrappers.clear() },
+                        ThemedChoiceChip(selected = wrappers.isEmpty(), onClick = { wrappers.clear() },
                             label = { Text(uiStr(R.string.l_bench_from_container) + (installed.firstOrNull { it.id == containerWrapper }?.let { " (${it.name})" } ?: "")) })
                         installed.forEach { w ->
-                            SelectionFilterChip(selected = w.id in wrappers, onClick = { toggleSelection(wrappers, w.id, aioMode) },
+                            ThemedChoiceChip(selected = w.id in wrappers, onClick = { toggleSelection(wrappers, w.id, aioMode) },
                                 label = { Text(w.name + (w.author?.let { " · $it" } ?: "")) })
                         }
                     }
@@ -534,17 +534,17 @@ private fun BenchScreen(
                 CollapsibleSection("DXVK / VKD3D", layerSummary, layersOpen, onToggle = { layersOpen = !layersOpen }) {
                     Text("DXVK", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectionFilterChip(selected = dxvks.noBenchVersion(), onClick = { dxvks.selectBenchVersion("None", aioMode) },
+                        ThemedChoiceChip(selected = dxvks.noBenchVersion(), onClick = { dxvks.selectBenchVersion("None", aioMode) },
                             label = { Text(uiStr(R.string.l_bench_none_use_container)) })
-                        ch.dxvk.forEach { v -> SelectionFilterChip(selected = v in dxvks,
+                        ch.dxvk.forEach { v -> ThemedChoiceChip(selected = v in dxvks,
                             onClick = { dxvks.selectBenchVersion(v, aioMode) }, label = { Text(v) }) }
                     }
                     if (ch.dxvk.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_dxvk), style = MaterialTheme.typography.bodySmall)
                     Text("VKD3D", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectionFilterChip(selected = vkd3ds.noBenchVersion(), onClick = { vkd3ds.selectBenchVersion("None", aioMode) },
+                        ThemedChoiceChip(selected = vkd3ds.noBenchVersion(), onClick = { vkd3ds.selectBenchVersion("None", aioMode) },
                             label = { Text(uiStr(R.string.l_bench_none_use_container)) })
-                        ch.vkd3d.forEach { v -> SelectionFilterChip(selected = v in vkd3ds,
+                        ch.vkd3d.forEach { v -> ThemedChoiceChip(selected = v in vkd3ds,
                             onClick = { vkd3ds.selectBenchVersion(v, aioMode) }, label = { Text(v) }) }
                     }
                     if (ch.vkd3d.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_vkd3d), style = MaterialTheme.typography.bodySmall)
@@ -556,7 +556,7 @@ private fun BenchScreen(
                     onToggle = { emulatorsOpen = !emulatorsOpen }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ch.emulators.forEach { e ->
-                            SelectionFilterChip(selected = e in emus, onClick = { toggleSelection(emus, e, aioMode) },
+                            ThemedChoiceChip(selected = e in emus, onClick = { toggleSelection(emus, e, aioMode) },
                                 label = { Text(if (e.first == Cross86Runtime.EMULATOR) uiStr(R.string.l_cross86_experimental, e.second)
                                     else translatorLabelForUi(e.first, e.second)) })
                         }
@@ -573,14 +573,14 @@ private fun BenchScreen(
                             "benchmark-cross86", crossRevision = emus.firstOrNull {
                                 it.first == Cross86Runtime.EMULATOR && it.second == "c250de87"
                             }?.second) { crossPreset = it }
-                        SelectionFilterChip(selected = crossPreset.isBlank(), onClick = { crossPreset = "" },
+                        ThemedChoiceChip(selected = crossPreset.isBlank(), onClick = { crossPreset = "" },
                             label = { Text(uiStr(R.string.l_bench_container_preset)) })
                     }
                     if (emus.any { it.first == "FEXCore" }) {
                         SettingPresetChoice(uiStr(R.string.l_bench_fex_preset), PresetKind.FEXCORE,
                             fexPreset.ifBlank { container?.getFEXCorePreset().orEmpty().ifBlank { FEXCorePreset.INTERMEDIATE } },
                             "benchmark-fex", onSelected = { fexPreset = it }, hideAutoScopedCustom = true)
-                        SelectionFilterChip(selected = fexPreset.isBlank(), onClick = { fexPreset = "" },
+                        ThemedChoiceChip(selected = fexPreset.isBlank(), onClick = { fexPreset = "" },
                             label = { Text(uiStr(R.string.l_bench_container_preset)) })
                     }
                     if (emus.any { it.first == "Box64" }) {
@@ -588,7 +588,7 @@ private fun BenchScreen(
                         SettingPresetChoice(uiStr(label), PresetKind.BOX64,
                             boxPreset.ifBlank { container?.getBox64Preset().orEmpty().ifBlank { com.winlator.cmod.box64.Box64Preset.COMPATIBILITY } },
                             "benchmark-box64", onSelected = { boxPreset = it }, hideAutoScopedCustom = true)
-                        SelectionFilterChip(selected = boxPreset.isBlank(), onClick = { boxPreset = "" },
+                        ThemedChoiceChip(selected = boxPreset.isBlank(), onClick = { boxPreset = "" },
                             label = { Text(uiStr(R.string.l_bench_container_preset)) })
                     }
                 }
@@ -854,7 +854,7 @@ private fun LoadStages(runKey: String, data: org.json.JSONObject) {
     val current = phase.takeIf { id -> phases.any { it.first == id } } ?: phases.first().first
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         phases.forEach { (id, label) ->
-            SelectionFilterChip(selected = id == current, onClick = { phase = id }, label = { Text(label) })
+            ThemedChoiceChip(selected = id == current, onClick = { phase = id }, label = { Text(label) })
         }
     }
     val rows = data.optJSONArray(current) ?: return
@@ -1042,13 +1042,13 @@ private fun TestLogSection(historyRevision: Int) {
                 Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     values.forEach { v ->
-                        SelectionFilterChip(selected = v in sel, onClick = { filters[name] = if (v in sel) sel - v else sel + v },
+                        ThemedChoiceChip(selected = v in sel, onClick = { filters[name] = if (v in sel) sel - v else sel + v },
                             label = { Text(v, style = MaterialTheme.typography.bodySmall) })
                     }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SelectionFilterChip(selected = failed, onClick = { failed = !failed }, label = { Text(uiStr(R.string.l_bench_show_failed)) })
+                ThemedChoiceChip(selected = failed, onClick = { failed = !failed }, label = { Text(uiStr(R.string.l_bench_show_failed)) })
                 Spacer(Modifier.width(8.dp))
                 if (filters.values.any { it.isNotEmpty() }) TextButton(onClick = { filters.clear() }) { Text(uiStr(R.string.l_bench_reset_filters)) }
             }

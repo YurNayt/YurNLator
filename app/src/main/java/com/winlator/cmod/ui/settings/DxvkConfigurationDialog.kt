@@ -261,6 +261,7 @@ private fun DxvkConfigurationDialog(
             SequentialScrollColumn(
                 Modifier.weight(1f),
                 viewport = viewport,
+                verticalContentPadding = 6.dp,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 key(component) {
