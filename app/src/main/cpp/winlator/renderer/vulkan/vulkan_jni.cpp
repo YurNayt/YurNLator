@@ -73,14 +73,20 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeInit(
         env->ReleaseStringUTFChars(jNativeLibDir, nld);
     }
 
+    VulkanRendererContext* renderer;
     try {
-        return reinterpret_cast<jlong>(
-            new VulkanRendererContext(win, w, h, adrenotoolsHandle));
+        renderer = new VulkanRendererContext(win, w, h, adrenotoolsHandle);
     } catch (...) {
         ANativeWindow_release(win);
         if (adrenotoolsHandle) dlclose(adrenotoolsHandle);
         return 0;
     }
+    if (!renderer->startRenderThread()) {
+        delete renderer; // Also closes the driver handle.
+        ANativeWindow_release(win);
+        return 0;
+    }
+    return reinterpret_cast<jlong>(renderer);
 }
 
 extern "C" JNIEXPORT void JNICALL
