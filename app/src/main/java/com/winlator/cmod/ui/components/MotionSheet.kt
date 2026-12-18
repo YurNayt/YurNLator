@@ -133,9 +133,8 @@ fun MotionSheet(
     // window takes the focus and makes the system show and hide its bars again, which cost a frame
     // in the middle of the slide (it paused and went on). The theme and the rest come along
     // through the parent composition. A window too small for it (a small dialog) gets a Dialog.
-    val appearance = WinlatorThemeManager.appearance(LocalContext.current)
     val sheetColor = if (containerColor == Color.Unspecified)
-        MaterialTheme.colorScheme.surface.copy(alpha = appearance.windowOpacity.coerceIn(0, 100) / 100f)
+        MaterialTheme.colorScheme.surface.copy(alpha = 1f)
     else containerColor
     val root = rememberOverlayRoot()
     val paneBounds = LocalSettingsPaneBounds.current
@@ -202,9 +201,8 @@ internal fun MotionSheetContent(
     swipeDismissAtTop: (() -> Boolean)? = null,
     content: @Composable ColumnScope.(MotionSheetScope) -> Unit
 ) {
-    val appearance = WinlatorThemeManager.appearance(LocalContext.current)
     val sheetColor = if (containerColor == Color.Unspecified)
-        MaterialTheme.colorScheme.surface.copy(alpha = appearance.windowOpacity.coerceIn(0, 100) / 100f)
+        MaterialTheme.colorScheme.surface.copy(alpha = 1f)
     else containerColor
     var close by remember { mutableStateOf<(() -> Unit)?>(null) }
     BackHandler { if (dismissEnabled) close?.invoke() ?: onDismissRequest() }

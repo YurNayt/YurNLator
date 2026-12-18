@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.actionStyle
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -336,11 +337,13 @@ private fun SettingsContainerCard(
 
 @Composable
 private fun ActionButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, action: () -> Unit) {
+    val style = actionStyle()
     Surface(
         onClick = action,
-        modifier = modifier,
+        modifier = style.decorate(modifier),
+        border = style.border,
         color = Color.Transparent,
-        shape = MaterialTheme.shapes.medium
+        shape = style.shape
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 9.dp),

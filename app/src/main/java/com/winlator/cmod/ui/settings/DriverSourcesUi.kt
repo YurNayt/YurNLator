@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -88,8 +89,8 @@ internal fun DriverSourceActionsDialog(
     AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(source.name) },
-        confirmButton = { TextButton(onClick = onEdit) { Text(uiStr(R.string.l_set_edit)) } },
-        dismissButton = { TextButton(onClick = onRemove) { Text(uiStr(R.string.l_ctr_remove)) } }
+        confirmButton = { ThemedTextButton(onClick = onEdit) { Text(uiStr(R.string.l_set_edit)) } },
+        dismissButton = { ThemedTextButton(onClick = onRemove) { Text(uiStr(R.string.l_ctr_remove)) } }
     )
 }
 

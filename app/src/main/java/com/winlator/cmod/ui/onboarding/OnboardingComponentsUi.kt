@@ -38,12 +38,12 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable

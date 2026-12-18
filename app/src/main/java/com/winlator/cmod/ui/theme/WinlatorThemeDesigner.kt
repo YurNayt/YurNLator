@@ -83,8 +83,7 @@ fun WinlatorThemeDesignerCard(modifier: Modifier = Modifier) {
         }
     }
     if (expanded) {
-        val appearance = WinlatorThemeManager.appearance(context)
-        MotionSheet(onDismissRequest = { expanded = false }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = appearance.windowOpacity.coerceIn(0, 100) / 100f)) { _ ->
+        MotionSheet(onDismissRequest = { expanded = false }) { _ ->
             ThemeDesignerSheet()
         }
     }
@@ -101,8 +100,23 @@ private fun ThemeDesignerSheet() {
         appearance = next
         WinlatorThemeManager.setAppearance(context, next)
     }
+    val fontNames = remember(context) { context.getSharedPreferences("appearance_fonts", Context.MODE_PRIVATE) }
+    val fonts = remember(context, appearance.customFontPath) {
+        File(context.filesDir, "appearance").listFiles().orEmpty()
+            .filter { it.isFile && it.name.startsWith("font_") && it.length() > 0 }
+            .sortedBy { it.name }
+    }
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) importAppearanceFile(context, uri, "font")?.let { file -> update(appearance.copy(fontName = "Пользовательский", customFontPath = file.absolutePath)) }
+        if (uri != null) importAppearanceFile(context, uri, "font")?.let { file ->
+            val column = android.provider.OpenableColumns.DISPLAY_NAME
+            val name = runCatching {
+                context.contentResolver.query(uri, arrayOf(column), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0)?.substringBeforeLast('.') else null
+                }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension
+            fontNames.edit().putString(file.name, name).apply()
+            update(appearance.copy(fontName = name, customFontPath = file.absolutePath))
+        }
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importAppearanceFile(context, uri, "background")?.let { file -> update(appearance.copy(backgroundImagePath = file.absolutePath)) }
@@ -118,8 +132,10 @@ private fun ThemeDesignerSheet() {
 
         DesignerSection("Шрифт") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box {
-                    TextButton(onClick = { fontMenu = true }) { Text(appearance.fontName) }
+                Box(Modifier.weight(1f)) {
+                    TextButton(onClick = { fontMenu = true }) {
+                        Text(appearance.fontName, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                     DropdownMenu(expanded = fontMenu, onDismissRequest = { fontMenu = false }) {
                         listOf("Arial", "Times New Roman", "Courier New", "Cursive").forEach { font ->
                             DropdownMenuItem(text = { Text(font) }, onClick = {
@@ -127,9 +143,16 @@ private fun ThemeDesignerSheet() {
                                 update(appearance.copy(fontName = font, customFontPath = ""))
                             })
                         }
+                        if (fonts.isNotEmpty()) HorizontalDivider()
+                        fonts.forEachIndexed { index, file ->
+                            val name = fontNames.getString(file.name, null) ?: "Пользовательский ${index + 1}"
+                            DropdownMenuItem(text = { Text(name) }, onClick = {
+                                fontMenu = false
+                                update(appearance.copy(fontName = name, customFontPath = file.absolutePath))
+                            })
+                        }
                     }
                 }
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream")) }) { Text("Загрузить свой") }
             }
             Text("Системные варианты содержат кириллицу и латиницу. Для TTF/OTF нужны оба набора символов.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -168,6 +191,37 @@ private fun ThemeDesignerSheet() {
             }
         }
 
+        DesignerSection("Кнопки действий") {
+            StyleCheck("Своё оформление кнопок", appearance.customButtons) { update(appearance.copy(customButtons = it)) }
+            Text("Установить, редактировать, скачать и другие действия", style = MaterialTheme.typography.bodySmall)
+            if (appearance.customButtons) {
+                Text("Скругление кнопок: ${appearance.buttonRadius} dp")
+                Slider(value = appearance.buttonRadius.toFloat(),
+                    onValueChange = { update(appearance.copy(buttonRadius = it.roundToInt())) },
+                    valueRange = 0f..30f, steps = 29)
+                EffectSettingRow("Обводка кнопок", appearance.buttonOutlineEnabled,
+                    if (appearance.buttonOutlineCustomColor) appearance.buttonOutlineColor else MaterialTheme.colorScheme.outline.toArgb(),
+                    { update(appearance.copy(buttonOutlineEnabled = it)) }, { colorTarget = "buttonOutline" })
+                if (appearance.buttonOutlineEnabled) {
+                    TextButton(onClick = { update(appearance.copy(buttonOutlineCustomColor = false)) }) { Text("Цвет по теме") }
+                    Text("Толщина обводки: ${appearance.buttonOutlineWidth} dp")
+                    Slider(value = appearance.buttonOutlineWidth.toFloat(),
+                        onValueChange = { update(appearance.copy(buttonOutlineWidth = it.roundToInt())) },
+                        valueRange = 1f..8f, steps = 6)
+                }
+                EffectSettingRow("Тень кнопок", appearance.buttonShadowEnabled, appearance.buttonShadowColor,
+                    { update(appearance.copy(buttonShadowEnabled = it)) }, { colorTarget = "buttonShadow" })
+                if (appearance.buttonShadowEnabled) {
+                    OpacityControl("Интенсивность тени кнопок", appearance.buttonShadowIntensity) {
+                        update(appearance.copy(buttonShadowIntensity = it))
+                    }
+                }
+                ThemedButton(onClick = { colorTarget = "buttonOutline" }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Выбрать цвет обводки")
+                }
+            }
+        }
+
         DesignerSection("Панель навигации") {
             ColorSettingRow("Заливка панели", appearance.panelColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.background.toArgb(), onColor = { colorTarget = "panel" })
             TextButton(onClick = { update(appearance.copy(panelColor = 0)) }) { Text("Заливка по теме") }
@@ -196,7 +250,6 @@ private fun ThemeDesignerSheet() {
             if (appearance.backgroundImagePath.isNotEmpty()) OpacityControl("Непрозрачность изображения", appearance.backgroundImageOpacity) { update(appearance.copy(backgroundImageOpacity = it)) }
             ColorSettingRow("Цвет блока", appearance.blockColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.surface.toArgb(), onColor = { colorTarget = "block" })
             OpacityControl("Прозрачность блоков", appearance.blockOpacity) { update(appearance.copy(blockOpacity = it)) }
-            OpacityControl("Прозрачность окон", appearance.windowOpacity) { update(appearance.copy(windowOpacity = it)) }
             Text("Скругление блоков: ${appearance.cornerRadius} dp", style = MaterialTheme.typography.bodyMedium)
             Slider(value = appearance.cornerRadius.toFloat(), onValueChange = { update(appearance.copy(cornerRadius = it.roundToInt().coerceIn(0, 30))) }, valueRange = 0f..30f, steps = 29)
         }
@@ -210,6 +263,8 @@ private fun ThemeDesignerSheet() {
             "blockShadow" -> appearance.blockShadowColor
             "panel" -> appearance.panelColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.background.toArgb()
             "panelOutline" -> if (appearance.panelOutlineCustomColor) appearance.panelOutlineColor else MaterialTheme.colorScheme.outlineVariant.toArgb()
+            "buttonOutline" -> if (appearance.buttonOutlineCustomColor) appearance.buttonOutlineColor else MaterialTheme.colorScheme.outline.toArgb()
+            "buttonShadow" -> appearance.buttonShadowColor
             "panelShadow" -> appearance.panelShadowColor
             "background" -> appearance.backgroundColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.background.toArgb()
             else -> appearance.blockColor.takeIf { it != 0 } ?: MaterialTheme.colorScheme.surface.toArgb()
@@ -221,6 +276,8 @@ private fun ThemeDesignerSheet() {
             "blockShadow" -> "Тень блоков"
             "panel" -> "Заливка панели"
             "panelOutline" -> "Обводка панели"
+            "buttonOutline" -> "Обводка кнопок"
+            "buttonShadow" -> "Тень кнопок"
             "panelShadow" -> "Тень панели"
             "background" -> "Цвет фона"
             else -> "Цвет блока"
@@ -234,6 +291,8 @@ private fun ThemeDesignerSheet() {
                     "blockShadow" -> update(appearance.copy(blockShadowColor = color))
                     "panel" -> update(appearance.copy(panelColor = color))
                     "panelOutline" -> update(appearance.copy(panelOutlineColor = color, panelOutlineCustomColor = true))
+                    "buttonOutline" -> update(appearance.copy(buttonOutlineColor = color, buttonOutlineCustomColor = true, buttonOutlineEnabled = true))
+                    "buttonShadow" -> update(appearance.copy(buttonShadowColor = color))
                     "panelShadow" -> update(appearance.copy(panelShadowColor = color))
                     "background" -> update(appearance.copy(backgroundColor = color))
                     else -> update(appearance.copy(blockColor = color))
@@ -327,6 +386,14 @@ private fun ColorDot(color: Int, onClick: () -> Unit) {
 private fun importAppearanceFile(context: Context, uri: Uri, kind: String): File? = runCatching {
     val ext = context.contentResolver.getType(uri)?.substringAfter('/')?.takeIf { it.matches(Regex("[A-Za-z0-9]+")) } ?: if (kind == "font") "ttf" else "img"
     val destination = File(File(context.filesDir, "appearance").apply { mkdirs() }, "${kind}_${System.currentTimeMillis()}.$ext")
-    context.contentResolver.openInputStream(uri).use { input -> requireNotNull(input).use { source -> destination.outputStream().use(source::copyTo) } }
-    destination
+    try {
+        requireNotNull(context.contentResolver.openInputStream(uri)).use { source ->
+            destination.outputStream().use(source::copyTo)
+        }
+        if (kind == "font") android.graphics.Typeface.createFromFile(destination)
+        destination
+    } catch (error: Exception) {
+        destination.delete()
+        throw error
+    }
 }.getOrNull()

@@ -68,8 +68,6 @@ private fun ThemeChoiceRow(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val context = LocalContext.current
-    val appearance = WinlatorThemeManager.appearance(context)
     val preview = themeBadge(theme)
     Surface(
         onClick = onClick,
@@ -131,7 +129,6 @@ private fun ThemePreview(colors: ThemePreviewColors) {
 @Composable
 fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val appearance = WinlatorThemeManager.appearance(context)
     val current = WinlatorThemeManager.currentTheme()
     var expanded by remember { mutableStateOf(false) }
 
@@ -165,7 +162,7 @@ fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
     }
 
     if (expanded) {
-        MotionSheet(onDismissRequest = { expanded = false }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = appearance.windowOpacity.coerceIn(0, 100) / 100f)) { _ ->
+        MotionSheet(onDismissRequest = { expanded = false }) { _ ->
             Column(
                 Modifier
                     .fillMaxWidth()

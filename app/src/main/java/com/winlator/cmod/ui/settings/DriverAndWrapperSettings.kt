@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -95,7 +96,7 @@ internal fun DriverAndWrapperSettings(
                 }
             },
             confirmButton = {
-                TextButton(enabled = !applying, onClick = {
+                ThemedTextButton(enabled = !applying, onClick = {
                     applying = true
                     failed = false
                     scope.launch {

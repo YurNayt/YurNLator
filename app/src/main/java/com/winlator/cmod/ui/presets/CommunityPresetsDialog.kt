@@ -51,7 +51,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -246,7 +246,7 @@ private fun PresetButton(
 ) {
     val shape = MaterialTheme.shapes.medium
     Button(onClick = onClick, enabled = enabled, shape = shape,
-        modifier = modifier.heightIn(min = 48.dp).appearanceSurfaceEffect(shape),
+        modifier = modifier.heightIn(min = 48.dp), blockShadow = true,
         colors = if (outlined) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.buttonColors(),
         border = appearanceBorder(if (outlined) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null),
         content = content)
@@ -278,10 +278,11 @@ private fun PresetList(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            PresetButton(onClick = share, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+            PresetButton(onClick = share, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                 Icon(Icons.Outlined.CloudUpload, null)
                 Spacer(Modifier.width(8.dp))
-                Text(uiStr(R.string.l_pre_share_my_settings_for_this_game), fontWeight = FontWeight.SemiBold)
+                Text(uiStr(R.string.l_pre_share_my_settings_for_this_game), modifier = Modifier.weight(1f, fill = false),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = FontWeight.SemiBold)
             }
         }
         if (undoState >= 0 && PresetApply.canUndo(shortcut)) item {
@@ -684,7 +685,7 @@ private fun ShareForm(shortcut: Shortcut, fileControls: JSONObject?, fileControl
             Text(uiStr(R.string.l_pre_include_launch_arguments_1_s, shortcut.getExtra("execArgs").take(60)), style = MaterialTheme.typography.bodyMedium)
         }
 
-        PresetButton(enabled = !busy && canShare, modifier = Modifier.fillMaxWidth().height(50.dp), onClick = {
+        PresetButton(enabled = !busy && canShare, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), onClick = {
             send()
         }) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)

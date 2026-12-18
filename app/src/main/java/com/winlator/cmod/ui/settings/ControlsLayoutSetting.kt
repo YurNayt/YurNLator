@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.content.Context
 import android.content.Intent
@@ -96,12 +99,12 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
     ) {
         LayoutChoices(uiStr(R.string.l_lbl_controls_profile), if (inherit) "" else effective, entries, inheritedId = parent, onSelect = onSelect)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { state.draft = LayoutDraft(null) }) {
+            ThemedTextButton(onClick = { state.draft = LayoutDraft(null) }) {
                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(uiStr(R.string.layout_set_new))
             }
-            TextButton(enabled = effective != "0", onClick = {
+            ThemedTextButton(enabled = effective != "0", onClick = {
                 if (set != null) state.draft = LayoutDraft(set) else edit(effective.toInt())
             }) { Text(uiStr(if (set == null) R.string.l_ic_controls_editor else R.string.layout_set_edit)) }
         }
@@ -278,14 +281,14 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                     val canCreate = title.isNotBlank() && slot.label.isNotBlank() && !reserved && !taken &&
                         slots.count { it.label.trim().equals(slot.label.trim(), true) } == 1
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { onEdit(index) }, enabled = !new || canCreate,
+                        ThemedTextButton(onClick = { onEdit(index) }, enabled = !new || canCreate,
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
                             Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(uiStr(if (new) R.string.layout_draw else R.string.layout_separate))
                         }
-                        TextButton(onClick = { choosing = if (choosing == index) -1 else index },
+                        ThemedTextButton(onClick = { choosing = if (choosing == index) -1 else index },
                             modifier = Modifier.weight(1f)) {
                             Text(uiStr(if (new) R.string.layout_use_existing else R.string.layout_source))
                         }

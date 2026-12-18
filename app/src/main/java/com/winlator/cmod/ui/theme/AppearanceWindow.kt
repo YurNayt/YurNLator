@@ -34,7 +34,7 @@ internal fun rememberWallpaper(): ImageBitmap? {
 }
 
 @Composable
-internal fun Modifier.windowWallpaper(opacity: Float = WinlatorThemeManager.appearance.windowOpacity / 100f): Modifier {
+internal fun Modifier.windowWallpaper(opacity: Float = 1f): Modifier {
     val image = rememberWallpaper() ?: return this
     val alpha = opacity * WinlatorThemeManager.appearance.backgroundImageOpacity / 100f
     if (alpha <= 0f) return this

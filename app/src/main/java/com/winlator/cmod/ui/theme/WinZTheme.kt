@@ -6,6 +6,10 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.ColorStateList
 import android.view.View
+import androidx.core.view.ancestors
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalConfiguration
+import com.winlator.cmod.ui.MainWindowLayout
 import androidx.appcompat.widget.Toolbar
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -82,6 +86,15 @@ data class WinlatorAppearance(
     val blockShadowEnabled: Boolean = false,
     val blockShadowIntensity: Int = 50,
     val blockShadowColor: Int = 0xFF000000.toInt(),
+    val customButtons: Boolean = false,
+    val buttonRadius: Int = 14,
+    val buttonOutlineEnabled: Boolean = true,
+    val buttonOutlineCustomColor: Boolean = false,
+    val buttonOutlineWidth: Int = 1,
+    val buttonOutlineColor: Int = 0xFF808080.toInt(),
+    val buttonShadowEnabled: Boolean = false,
+    val buttonShadowColor: Int = 0xFF000000.toInt(),
+    val buttonShadowIntensity: Int = 50,
     val panelColor: Int = 0,
     val panelRadius: Int = 14,
     val panelOutlineEnabled: Boolean = true,
@@ -97,7 +110,6 @@ data class WinlatorAppearance(
     val blockColor: Int = 0,
     val blockOpacity: Int = 100,
     val panelOpacity: Int = 100,
-    val windowOpacity: Int = 100,
     val cornerRadius: Int = 14
 )
 
@@ -132,6 +144,15 @@ object WinlatorThemeManager {
                 textOutlineWidth = json.optInt("textOutlineWidth", 1).coerceIn(1, 3),
                 blockShadowIntensity = json.optInt("blockShadowIntensity", 50).coerceIn(0, 100),
                 blockShadowEnabled = json.optBoolean("blockShadowEnabled", false), blockShadowColor = json.optInt("blockShadowColor", 0xFF000000.toInt()),
+                customButtons = json.optBoolean("customButtons", false),
+                buttonRadius = json.optInt("buttonRadius", 14).coerceIn(0, 30),
+                buttonOutlineEnabled = json.optBoolean("buttonOutlineEnabled", true),
+                buttonOutlineCustomColor = json.optBoolean("buttonOutlineCustomColor", false),
+                buttonOutlineWidth = json.optInt("buttonOutlineWidth", 1).coerceIn(1, 8),
+                buttonOutlineColor = json.optInt("buttonOutlineColor", 0xFF808080.toInt()),
+                buttonShadowEnabled = json.optBoolean("buttonShadowEnabled", false),
+                buttonShadowColor = json.optInt("buttonShadowColor", 0xFF000000.toInt()),
+                buttonShadowIntensity = json.optInt("buttonShadowIntensity", 50).coerceIn(0, 100),
                 panelColor = json.optInt("panelColor", 0),
                 panelRadius = json.optInt("panelRadius", json.optInt("cornerRadius", 14)).coerceIn(0, 30),
                 panelOutlineEnabled = json.optBoolean("panelOutlineEnabled", !json.has("outlineModeVersion") || json.optBoolean("outlineEnabled", true)),
@@ -144,7 +165,7 @@ object WinlatorThemeManager {
                 backgroundColor = json.optInt("backgroundColor", 0), backgroundImagePath = json.optString("backgroundImagePath", ""),
                 backgroundImageOpacity = json.optInt("backgroundImageOpacity", 100).coerceIn(0, 100),
                 blockColor = json.optInt("blockColor", 0), blockOpacity = json.optInt("blockOpacity", 100).coerceIn(0, 100),
-                panelOpacity = json.optInt("panelOpacity", 100).coerceIn(0, 100), windowOpacity = json.optInt("windowOpacity", 100).coerceIn(0, 100),
+                panelOpacity = json.optInt("panelOpacity", 100).coerceIn(0, 100),
                 cornerRadius = json.optInt("cornerRadius", 14).coerceIn(0, 30)
             )
         }.getOrDefault(WinlatorAppearance())
@@ -206,6 +227,15 @@ object WinlatorThemeManager {
             put("blockShadowIntensity", safe.blockShadowIntensity.coerceIn(0, 100))
             put("blockShadowEnabled", safe.blockShadowEnabled); put("blockShadowColor", safe.blockShadowColor)
             put("panelColor", safe.panelColor)
+            put("customButtons", safe.customButtons)
+            put("buttonRadius", safe.buttonRadius)
+            put("buttonOutlineEnabled", safe.buttonOutlineEnabled)
+            put("buttonOutlineCustomColor", safe.buttonOutlineCustomColor)
+            put("buttonOutlineWidth", safe.buttonOutlineWidth)
+            put("buttonOutlineColor", safe.buttonOutlineColor)
+            put("buttonShadowEnabled", safe.buttonShadowEnabled)
+            put("buttonShadowColor", safe.buttonShadowColor)
+            put("buttonShadowIntensity", safe.buttonShadowIntensity)
             put("panelRadius", safe.panelRadius)
             put("panelOutlineEnabled", safe.panelOutlineEnabled)
             put("panelOutlineCustomColor", safe.panelOutlineCustomColor)
@@ -215,7 +245,7 @@ object WinlatorThemeManager {
             put("panelShadowEnabled", safe.panelShadowEnabled); put("panelShadowColor", safe.panelShadowColor)
             put("backgroundColor", safe.backgroundColor); put("backgroundImagePath", safe.backgroundImagePath)
             put("backgroundImageOpacity", safe.backgroundImageOpacity); put("blockColor", safe.blockColor)
-            put("blockOpacity", safe.blockOpacity); put("panelOpacity", safe.panelOpacity); put("windowOpacity", safe.windowOpacity)
+            put("blockOpacity", safe.blockOpacity); put("panelOpacity", safe.panelOpacity)
             put("cornerRadius", safe.cornerRadius)
         }
         PreferenceManager.getDefaultSharedPreferences(context.applicationContext).edit().putString(PREF_APPEARANCE, json.toString()).apply()
@@ -452,8 +482,12 @@ internal fun Modifier.appearanceSurfaceEffect(shape: androidx.compose.ui.graphic
     val appearance = WinlatorThemeManager.appearance
     val enabled = if (panel) appearance.panelShadowEnabled else appearance.blockShadowEnabled
     val intensity = (if (panel) appearance.panelShadowIntensity else appearance.blockShadowIntensity).coerceIn(0, 100) / 100f
-    if (!enabled || intensity == 0f) return this
     val color = Color(if (panel) appearance.panelShadowColor else appearance.blockShadowColor)
+    return if (enabled) contourShadow(shape, color, intensity) else this
+}
+
+internal fun Modifier.contourShadow(shape: androidx.compose.ui.graphics.Shape, color: Color, intensity: Float): Modifier {
+    if (intensity <= 0f) return this
     // Keep the entire interior clear even for unfilled chips and translucent cards.
     return drawWithCache {
         val path = Path()
@@ -491,17 +525,22 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
     val colors = winlatorColorScheme(theme)
     val appearance = WinlatorThemeManager.appearance
     ApplySystemBarAppearance(theme)
-    ApplyLegacyChrome(colors)
+    val wallpaper = rememberWallpaper()
+    val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val backdrop = if (landscape && appearance.backgroundImageOpacity > 0) wallpaper?.asAndroidBitmap() else null
+    val shared = backdrop != null && LocalView.current.ancestors.any {
+        it is View && it.id == R.id.FLFragmentContainer
+    }
+    ApplyLegacyChrome(colors, backdrop, appearance.backgroundImageOpacity)
     MaterialTheme(colorScheme = colors, typography = themeTypography(), shapes = themeShapes()) {
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = if (shared) Color.Transparent else MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
             shadowElevation = 0.dp,
             tonalElevation = 0.dp
         ) {
-            val wallpaper = rememberWallpaper()
             androidx.compose.foundation.layout.Box {
-                if (wallpaper != null) androidx.compose.foundation.Image(
+                if (!shared && wallpaper != null) androidx.compose.foundation.Image(
                     bitmap = wallpaper,
                     contentDescription = null,
                     modifier = androidx.compose.ui.Modifier.matchParentSize().alpha(appearance.backgroundImageOpacity.coerceIn(0, 100) / 100f),
@@ -556,9 +595,9 @@ private fun ApplySystemBarAppearance(theme: WinlatorThemeType) {
 }
 
 @Composable
-private fun ApplyLegacyChrome(colors: ColorScheme) {
+private fun ApplyLegacyChrome(colors: ColorScheme, backdrop: android.graphics.Bitmap?, opacity: Int) {
     val activity = LocalContext.current.findActivity()
-    DisposableEffect(activity, colors) {
+    DisposableEffect(activity, colors, backdrop, opacity) {
         activity?.let { host ->
             val background = colors.background.toArgb()
             val surface = colors.surface.toArgb()
@@ -571,7 +610,11 @@ private fun ApplyLegacyChrome(colors: ColorScheme) {
                     drawerLayout.getChildAt(0)?.setBackgroundColor(background)
                 }
             }
-            host.findViewById<View>(R.id.FLFragmentContainer)?.setBackgroundColor(background)
+            val main = host.findViewById<MainWindowLayout>(R.id.MainWindowContent)
+            main?.setLandscapeWallpaper(backdrop, opacity)
+            host.findViewById<View>(R.id.FLFragmentContainer)?.setBackgroundColor(
+                if (main != null && backdrop != null) android.graphics.Color.TRANSPARENT else background
+            )
 
             val toolbar = host.findViewById<Toolbar>(R.id.Toolbar)
             toolbar?.setBackgroundColor(surface)

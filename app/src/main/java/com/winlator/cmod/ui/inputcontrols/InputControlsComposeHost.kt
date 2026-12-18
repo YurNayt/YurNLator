@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.inputcontrols
 
+import com.winlator.cmod.ui.theme.actionStyle
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
@@ -48,13 +49,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ButtonDefaults
 import com.winlator.cmod.inputcontrols.LayoutSet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
@@ -291,13 +292,13 @@ private fun TransferActions(callbacks: InputControlsCallbacks) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(
             onClick = callbacks::onImportProfile,
-            modifier = Modifier.weight(1f).height(48.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium),
+            modifier = Modifier.weight(1f).height(48.dp), blockShadow = true,
             shape = MaterialTheme.shapes.medium,
             border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
         ) { Icon(Icons.Outlined.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_import)) }
         OutlinedButton(
             onClick = callbacks::onExportProfile,
-            modifier = Modifier.weight(1f).height(48.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium),
+            modifier = Modifier.weight(1f).height(48.dp), blockShadow = true,
             shape = MaterialTheme.shapes.medium,
             border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
         ) { Icon(Icons.Outlined.FileUpload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_export)) }
@@ -393,10 +394,12 @@ private fun ProfilePicker(model: InputControlsModel, selectedName: String, callb
 @Composable
 private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String,
                         enabled: Boolean = true, onClick: () -> Unit) {
+    val style = actionStyle(enabled = enabled)
     Surface(
         onClick = onClick, enabled = enabled,
-        modifier = Modifier.size(44.dp),
-        shape = MaterialTheme.shapes.medium,
+        modifier = style.decorate(Modifier.size(44.dp)),
+        border = style.border,
+        shape = style.shape,
         color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     ) {

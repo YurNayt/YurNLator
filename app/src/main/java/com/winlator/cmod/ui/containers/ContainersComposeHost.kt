@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.containers
 
+import com.winlator.cmod.ui.theme.actionStyle
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import com.winlator.cmod.ui.components.TabHeading
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
@@ -319,10 +320,12 @@ private fun ContainerIconAction(
     label: String,
     onClick: () -> Unit
 ) {
+    val style = actionStyle()
     Surface(
         onClick = onClick,
-        modifier = Modifier.size(40.dp),
-        shape = MaterialTheme.shapes.medium,
+        modifier = style.decorate(Modifier.size(40.dp)),
+        border = style.border,
+        shape = style.shape,
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     ) {

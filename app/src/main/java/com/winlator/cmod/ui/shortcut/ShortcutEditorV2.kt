@@ -4,8 +4,6 @@ package com.winlator.cmod.ui.shortcut
 
 import androidx.compose.material3.TopAppBarDefaults
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
-import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -51,7 +49,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,7 +71,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -106,7 +103,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -783,9 +780,7 @@ internal fun ShortcutEditorV2(
             ) {
                 Surface(
                     Modifier.width(220.dp).fillMaxHeight().padding(vertical = 10.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = Color.Transparent
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -921,9 +916,8 @@ private fun ShortcutCategoryV2(
                 SettingsDivider()
                 Button(
                     onClick = enterContainer,
-                    modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 48.dp)
-                        .appearanceSurfaceEffect(ButtonDefaults.shape),
-                    shape = ButtonDefaults.shape
+                    modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 48.dp),
+                    blockShadow = true
                 ) {
                     Icon(Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.size(7.dp))
