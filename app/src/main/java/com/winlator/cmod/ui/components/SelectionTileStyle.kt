@@ -110,10 +110,13 @@ internal fun SelectionFilterChip(
 internal fun ThemedChoiceChip(
     selected: Boolean,
     onClick: () -> Unit,
-    label: @Composable () -> Unit
+    label: @Composable () -> Unit,
+    enabled: Boolean = true,
+    accentFill: Boolean = true
 ) {
     SelectionFilterChip(
         selected = selected, onClick = onClick, label = label,
+        enabled = enabled, accentFill = accentFill,
         shape = MaterialTheme.shapes.medium, useAppearanceEffects = true
     )
 }

@@ -41,7 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.core.LsfgNative
 import com.winlator.cmod.core.WinFrameGen
-import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.components.ThemedChoiceChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,7 +106,7 @@ fun FrameGenPreferenceCard() {
             Text(uiStr(R.string.l_fg_default_engine), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(WinFrameGen.ENGINE_WINFG to "Win-FG", WinFrameGen.ENGINE_WFG to "WFG", WinFrameGen.ENGINE_LSFG to "LSFG").forEach { (id, label) ->
-                    SelectionFilterChip(accentFill = false, selected = engine == id, onClick = {
+                    ThemedChoiceChip(accentFill = false, selected = engine == id, onClick = {
                         engine = id
                         WinFrameGen.setDefaultEngine(context, id)
                     }, label = { Text(label) })

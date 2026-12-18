@@ -209,7 +209,10 @@ fun GpuProfilePreferenceCard(modifier: Modifier = Modifier) {
             onDismissRequest = { open = false },
             title = { Text(uiStr(R.string.l_gpu_gpu_profile)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     DetectedGpuCard(detected)
                     Text(
                         uiStr(R.string.l_gpu_applies_to_containers_you_create_from),

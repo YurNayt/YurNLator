@@ -42,7 +42,7 @@ import com.winlator.cmod.core.AppUpdater.Transfer
 import com.winlator.cmod.ui.components.DownloadProgress
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import com.winlator.cmod.ui.uiStr
-import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.components.ThemedChoiceChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -123,9 +123,9 @@ internal fun AppUpdateSheet(onDismiss: () -> Unit) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val canSwitchChannel = transfer !is Transfer.Downloading
-                SelectionFilterChip(accentFill = false, selected = !dev, enabled = canSwitchChannel,
+                ThemedChoiceChip(accentFill = false, selected = !dev, enabled = canSwitchChannel,
                     onClick = { selectChannel(false) }, label = { Text(uiStr(R.string.l_upd_stable)) })
-                SelectionFilterChip(accentFill = false, selected = dev, enabled = canSwitchChannel,
+                ThemedChoiceChip(accentFill = false, selected = dev, enabled = canSwitchChannel,
                     onClick = { selectChannel(true) }, label = { Text(uiStr(R.string.l_upd_dev)) })
             }
             Text(uiStr(if (dev) R.string.l_upd_dev_hint else R.string.l_upd_stable_hint),

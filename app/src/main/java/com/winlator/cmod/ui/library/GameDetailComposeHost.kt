@@ -279,7 +279,9 @@ private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut
 @Composable
 private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean = false) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(callbacks::onPlay, Modifier.weight(1f).heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium,
+        Button(callbacks::onPlay,
+            Modifier.weight(1f).heightIn(min = 52.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium),
+            shape = MaterialTheme.shapes.medium, border = null,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) {
             Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp))
             Text(uiStr(R.string.l_lib_play), fontWeight = FontWeight.Bold, maxLines = 1)

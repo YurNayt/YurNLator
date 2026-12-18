@@ -701,6 +701,7 @@ private fun WineDebugChannelsDialog(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(uiStr(R.string.l_set_search_channels)) },
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -777,7 +778,10 @@ private fun EditableValueCard(label: String, initial: String, onSave: (String) -
 private fun EditableInlineValue(label: String, initial: String, onSave: (String) -> Unit) {
     var value by remember(initial) { mutableStateOf(initial) }
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(
+            value = value, onValueChange = { value = it }, label = { Text(label) },
+            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = MaterialTheme.shapes.medium
+        )
         Button(onClick = { onSave(value) }, modifier = Modifier.align(Alignment.End)) { Text(uiStr(R.string.l_set_save)) }
     }
 }

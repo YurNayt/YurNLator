@@ -169,6 +169,7 @@ internal fun DriverSaverDialog(onDismiss: () -> Unit) {
                     }
                 }
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
                     leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("Turnip 26, v805, Mesa…") })
                 val shown = list.filter { (author == null || it.sourceId == author) && (query.isBlank() || it.name.contains(query, true)) }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.bench.RootMode
 import com.winlator.cmod.core.HudSensorAccess
 import com.winlator.cmod.core.HudSensorFeed
-import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.components.ThemedChoiceChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -99,7 +99,7 @@ fun HudSensorsCard() {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(HudSensorAccess.OFF to uiStr(R.string.l_qm_off), HudSensorAccess.ROOT to "Root", HudSensorAccess.ADB to "ADB (Shizuku)").forEach { (key, label) ->
-                    SelectionFilterChip(accentFill = false, selected = mode == key, onClick = { choose(key) }, label = { Text(label) }, enabled = !busy)
+                    ThemedChoiceChip(accentFill = false, selected = mode == key, onClick = { choose(key) }, label = { Text(label) }, enabled = !busy)
                 }
             }
             if (mode != HudSensorAccess.OFF) {

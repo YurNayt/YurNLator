@@ -4,6 +4,8 @@ package com.winlator.cmod.ui.shortcut
 
 import androidx.compose.material3.TopAppBarDefaults
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -917,7 +919,12 @@ private fun ShortcutCategoryV2(
                     }
                 }
                 SettingsDivider()
-                Button(onClick = enterContainer, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                Button(
+                    onClick = enterContainer,
+                    modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 48.dp)
+                        .appearanceSurfaceEffect(ButtonDefaults.shape),
+                    shape = ButtonDefaults.shape
+                ) {
                     Icon(Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.size(7.dp))
                     Text(uiStr(R.string.l_lib_enter_container))
