@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797540609,
+ "updated": 1797623067,
  "presets": [
+  {
+   "id": "2c0a2610978e",
+   "game": "Crysis 2 Remastered",
+   "game_key": "crysis2remastered",
+   "exe": "crysis2remastered.exe",
+   "title": "30+ высокая графика 720р",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1797623044,
+   "app_version": "1.1.4-dev.650",
+   "issue": 27,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1797623067
+  },
   {
    "id": "e9b70620995d",
    "game": "Cyberpunk 2077",
