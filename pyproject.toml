@@ -12,4 +12,11 @@ requires-python = ">=3.10"
 ydc = "ydc.cli:main"
 
 [tool.setuptools]
-packages = ["ydc"]
+packages = ["ydc", "ydc.data", "ydc.rules"]
+
+[tool.setuptools.package-dir]
+"ydc.rules" = "rules"
+
+[tool.setuptools.package-data]
+"ydc.data" = ["*.json"]
+"ydc.rules" = ["*.json"]

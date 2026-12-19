@@ -13,7 +13,12 @@
       "action": "Проверьте разрядность DLL и установите требуемый runtime или компонент в контейнер.",
       "confidence": "high",
       "stage": 3,
-      "stage_failed": true
+      "stage_failed": true,
+      "logs": [
+        "loaddll",
+        "module",
+        "imports"
+      ]
     },
     {
       "id": "dll-load-failed",
@@ -29,7 +34,12 @@
       "action": "Проверьте overrides DLL, наличие файла и соответствие архитектуры процесса.",
       "confidence": "high",
       "stage": 3,
-      "stage_failed": true
+      "stage_failed": true,
+      "logs": [
+        "loaddll",
+        "module",
+        "imports"
+      ]
     },
     {
       "id": "builtin-native-conflict",
@@ -40,7 +50,11 @@
       "cause": "Возможен конфликт builtin/native DLL или неудачный override.",
       "action": "Сбросьте override проблемной DLL и проверьте, какой вариант Wine загружает.",
       "confidence": "medium",
-      "stage": 3
+      "stage": 3,
+      "logs": [
+        "loaddll",
+        "module"
+      ]
     },
     {
       "id": "vulkan-extension-missing",
@@ -54,7 +68,14 @@
       "action": "Проверьте Vulkan-драйвер устройства и требования игры к расширениям.",
       "confidence": "high",
       "stage": 5,
-      "stage_failed": true
+      "stage_failed": true,
+      "logs": [
+        "vulkan",
+        "dxgi",
+        "DXVK_LOG_LEVEL=debug",
+        "VKD3D_DEBUG=info",
+        "logcat"
+      ]
     },
     {
       "id": "vulkan-error",
@@ -68,7 +89,14 @@
       "action": "Сверьте код Vulkan и соседние строки; проверьте драйвер, память и совместимость враппера.",
       "confidence": "medium",
       "stage": 5,
-      "stage_failed": true
+      "stage_failed": true,
+      "logs": [
+        "vulkan",
+        "dxgi",
+        "DXVK_LOG_LEVEL=debug",
+        "VKD3D_DEBUG=info",
+        "logcat"
+      ]
     },
     {
       "id": "d3d-feature-level",
@@ -81,7 +109,14 @@
       "action": "Проверьте возможности GPU и выбранную версию DXVK/VKD3D; попробуйте совместимый режим игры.",
       "confidence": "high",
       "stage": 5,
-      "stage_failed": true
+      "stage_failed": true,
+      "logs": [
+        "d3d11",
+        "d3d12",
+        "dxgi",
+        "DXVK_LOG_LEVEL=debug",
+        "VKD3D_DEBUG=info"
+      ]
     },
     {
       "id": "seh-exception",
@@ -91,11 +126,17 @@
       "channels": [
         "seh"
       ],
-      "pattern": "(exception|page fault|unhandled|code)",
+      "pattern": "unhandled|unhandled_exception",
       "cause": "Необработанное исключение Windows произошло при запуске.",
       "action": "Изучите адрес и модуль исключения, а также предшествующие ошибки загрузки DLL и графики.",
       "confidence": "high",
-      "stage": 2
+      "stage": 2,
+      "logs": [
+        "seh",
+        "unwind",
+        "module",
+        "loaddll"
+      ]
     },
     {
       "id": "box64-sigill",
@@ -107,7 +148,13 @@
       "cause": "Box64 или гостевой процесс получил SIGILL (недопустимая инструкция).",
       "action": "Проверьте ABI/архитектуру, настройки Box64 и совместимость используемой сборки.",
       "confidence": "high",
-      "stage": 2
+      "stage": 2,
+      "logs": [
+        "BOX64_LOG=2",
+        "BOX64_DYNAREC_MISSING=1",
+        "BOX64_SHOWBT=1",
+        "logcat"
+      ]
     },
     {
       "id": "box64-sigsegv",
@@ -119,7 +166,14 @@
       "cause": "Box64 или гостевой процесс получил SIGSEGV.",
       "action": "Соберите строки Box64 вокруг падения и проверьте проблемный модуль или несовместимый runtime.",
       "confidence": "high",
-      "stage": 2
+      "stage": 2,
+      "logs": [
+        "BOX64_LOG=2",
+        "BOX64_SHOWSEGV=1",
+        "BOX64_SHOWBT=1",
+        "seh",
+        "logcat"
+      ]
     },
     {
       "id": "out-of-memory",
@@ -132,7 +186,12 @@
       "cause": "Процессу не удалось выделить память.",
       "action": "Закройте фоновые приложения, уменьшите нагрузку и проверьте объём памяти контейнера.",
       "confidence": "high",
-      "stage": 2
+      "stage": 2,
+      "logs": [
+        "virtual",
+        "heap",
+        "logcat"
+      ]
     },
     {
       "id": "android-lowmemory-killer",
@@ -143,7 +202,12 @@
       "cause": "Android завершил процесс из-за давления на память.",
       "action": "Освободите ОЗУ, закройте фоновые приложения и проверьте, какой процесс был завершён.",
       "confidence": "high",
-      "stage": 7
+      "stage": 7,
+      "logs": [
+        "process",
+        "pid",
+        "logcat"
+      ]
     },
     {
       "id": "audio-xaudio",
@@ -157,7 +221,12 @@
       "cause": "Ошибка или неподдерживаемый вызов XAudio2.",
       "action": "Проверьте аудиокомпоненты и настройки звука; для проверки отключите звук в игре.",
       "confidence": "medium",
-      "stage": 2
+      "stage": 2,
+      "logs": [
+        "xaudio2",
+        "mmdevapi",
+        "dsound"
+      ]
     },
     {
       "id": "audio-mmdevapi",
@@ -171,7 +240,12 @@
       "cause": "Wine не смог инициализировать устройство или endpoint через MMDevAPI.",
       "action": "Проверьте аудиоустройство Android и аудиодрайвер Wine; сравните запуск с отключённым звуком.",
       "confidence": "medium",
-      "stage": 2
+      "stage": 2,
+      "logs": [
+        "mmdevapi",
+        "pulse",
+        "alsa"
+      ]
     },
     {
       "id": "vcrun-runtime",
@@ -182,7 +256,12 @@
       "cause": "Вероятно, отсутствует или не загружается Microsoft Visual C++ runtime.",
       "action": "Установите требуемую версию Visual C++ runtime в контейнер и проверьте overrides.",
       "confidence": "medium",
-      "stage": 3
+      "stage": 3,
+      "logs": [
+        "loaddll",
+        "module",
+        "msvcrt"
+      ]
     },
     {
       "id": "dotnet-runtime",
@@ -193,7 +272,12 @@
       "cause": "Вероятно, игре требуется отсутствующая версия .NET/CLR.",
       "action": "Определите требуемую версию .NET и установите совместимый runtime в контейнер.",
       "confidence": "medium",
-      "stage": 2
+      "stage": 2,
+      "logs": [
+        "mscoree",
+        "loaddll",
+        "module"
+      ]
     },
     {
       "id": "font-missing",
@@ -204,7 +288,12 @@
       "cause": "Wine не нашёл шрифт, который запрашивает приложение.",
       "action": "Установите требуемые шрифты или базовые компоненты шрифтов в контейнер.",
       "confidence": "low",
-      "stage": 2
+      "stage": 2,
+      "logs": [
+        "font",
+        "dwrite",
+        "gdi"
+      ]
     },
     {
       "id": "dxgi-device-removed",
@@ -221,7 +310,13 @@
       "action": "Проверьте ошибки драйвера/Vulkan перед этим сообщением и совместимость графического враппера.",
       "confidence": "high",
       "stage": 5,
-      "stage_failed": true
+      "stage_failed": true,
+      "logs": [
+        "dxgi",
+        "vulkan",
+        "DXVK_LOG_LEVEL=debug",
+        "logcat"
+      ]
     },
     {
       "id": "vkd3d-init-failed",
@@ -236,7 +331,13 @@
       "action": "Проверьте поддержку требуемых Vulkan-функций драйвером и соответствие версии VKD3D требованиям игры.",
       "confidence": "medium",
       "stage": 5,
-      "stage_failed": true
+      "stage_failed": true,
+      "logs": [
+        "d3d12",
+        "vulkan",
+        "VKD3D_DEBUG=info",
+        "VKD3D_SHADER_DEBUG=warn"
+      ]
     },
     {
       "id": "wine-process-terminated",
@@ -246,11 +347,16 @@
       "channels": [
         "process"
       ],
-      "pattern": "(terminated|exited|failed to start|exit code)",
+      "pattern": "failed to start|abnormal termination|exit code[ =:]+(?!0(?:x0+)?\\b)\\w+",
       "cause": "Wine сообщает о завершении или неудачном старте процесса.",
       "action": "Проверьте код выхода и ближайшие ошибки Wine/Box64 до завершения.",
       "confidence": "medium",
-      "stage": 2
+      "stage": 2,
+      "logs": [
+        "process",
+        "seh",
+        "module"
+      ]
     }
   ]
 }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from .catalog import recommendations
 import re
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
@@ -10,7 +11,7 @@ from typing import Iterable, Iterator
 
 LOG_FILES = {"wine": "wine.log", "box64": "box64.log", "logcat": "logcat.log"}
 LINE_RE = re.compile(r"^(?:(?P<prefix>\S+):\s*)?(?:(?P<level>trace|warn|err|fixme|info|debug):)?(?:(?P<channel>[^:]+):)?\s*(?P<message>.*)$", re.I)
-WINE_PREFIX_RE = re.compile(r"^(?P<tid>[0-9a-fA-F]+):(?P<level>trace|warn|err|fixme):(?P<channel>[^:]+):\s*(?P<message>.*)$", re.I)
+WINE_PREFIX_RE = re.compile(r"^\s*(?:(?P<time>[0-9]+[.][0-9]+):)?(?:(?P<pid>[0-9a-fA-F]+):)?(?P<tid>[0-9a-fA-F]+):(?P<level>trace|warn|err|fixme):(?P<channel>[^:]+):\s*(?P<message>.*)$", re.I)
 BOX64_PREFIX_RE = re.compile(r"^(?P<time>\S+)?\s*\d+:\s*(?P<level>Warning|Error|Info|Debug|Dynarec|Trace):\s*(?P<message>.*)$", re.I)
 LOGCAT_RE = re.compile(r"^(?:(?P<time>\d{2}-\d{2}\s+\S+)\s+)?(?:(?P<pid>\d+)\s+)?(?:(?P<tid>\d+)\s+)?(?P<level>[VDIWEF])\s+(?P<tag>[^:]+):\s*(?P<message>.*)$")
 
@@ -50,7 +51,7 @@ def parse_file(path: Path, source: str) -> Iterator[Record]:
             if source == "wine":
                 match = WINE_PREFIX_RE.match(line)
                 if match:
-                    yield Record(source, number, match["message"], tid=match["tid"], level=match["level"].lower(), channel=match["channel"])
+                    yield Record(source, number, match["message"], time=match["time"], pid=match["pid"], tid=match["tid"], level=match["level"].lower(), channel=match["channel"])
                     continue
             if source == "box64":
                 match = BOX64_PREFIX_RE.match(line)
@@ -199,7 +200,7 @@ def analyze_records(records: list[Record], metadata: dict, rules: list[dict]) ->
     stages = [{"number": i + 1, "name": name, "status": "пройдена" if stage_hits[i] else ("не пройдена" if stage_failures[i] else "неизвестно"), "evidence": stage_hits[i], "failure_evidence": stage_failures[i]} for i, name in enumerate(STAGE_NAMES)]
     highest = max((s["number"] for s in stages if s["status"] == "пройдена"), default=0)
     cause = next(iter(sorted(grouped.values(), key=lambda item: (item["confidence"] != "high", -item["count"]))), None)
-    return {"summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": outcome.get("exit_reason", outcome.get("termination", outcome.get("exit_code"))), "likely_cause": cause["cause"] if cause else None}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
+    return {"recommended_logs": recommendations(grouped.values(), rules, unknown), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": outcome.get("exit_reason", outcome.get("termination", outcome.get("exit_code"))), "likely_cause": cause["cause"] if cause else None}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
 
 
 def analyze_session(session_dir: Path, rules_dir: Path) -> dict:
@@ -231,7 +232,9 @@ def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
     for p in report["problems"]:
         refs = ", ".join(f"`{r}`" for r in p["references"])
         lines.extend([f"### {p['rule_id']} — {p['cause']}", f"Уверенность: {p['confidence']}; совпадений: {p['count']}.", f"Что попробовать: {p['action']}", f"Строки: {refs}", ""])
-    lines.extend(["## Неопознанные ошибки", ""])
+    lines.extend(["## Что включить при повторном запуске", "", "Настройки → Диагностика", ""])
+    lines.extend(f"- {path}" for path in report["recommended_logs"].values())
+    lines.extend(["", "## Неопознанные ошибки", ""])
     if not report["unknown_errors"]:
         lines.append("Неопознанных ошибок нет.")
     for item in report["unknown_errors"]:

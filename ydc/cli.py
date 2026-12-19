@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from .core import analyze_session, compare_reports, render_markdown
 
-DEFAULT_RULES = Path(__file__).resolve().parent.parent / "rules"
+from .catalog import DEFAULT_RULES, catalog
 
 def _write(data: dict, fmt: str, out: str | None, title: str) -> None:
     rendered = json.dumps(data, ensure_ascii=False, indent=2) if fmt == "json" else render_markdown(data, title)
@@ -17,6 +17,10 @@ def _write(data: dict, fmt: str, out: str | None, title: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ydc", description="Offline diagnostics for Wine + Box64 game launch sessions")
     sub = parser.add_subparsers(dest="command", required=True)
+    channels = sub.add_parser("channels", help="find a logging option in YurNLator")
+    channels.add_argument("query", nargs="?", default="")
+    channels.add_argument("--format", choices=("md", "json"), default="md")
+    channels.add_argument("--out")
     analyze = sub.add_parser("analyze", help="analyze one log session directory")
     analyze.add_argument("session", type=Path)
     analyze.add_argument("--format", choices=("md", "json"), default="md")
@@ -30,7 +34,16 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("--rules", type=Path, default=DEFAULT_RULES)
     args = parser.parse_args(argv)
     try:
-        if args.command == "analyze":
+        if args.command == "channels":
+            result = {k: v for k, v in catalog().items()
+                      if args.query.casefold() in f"{k} {v}".casefold()}
+            rendered = (json.dumps(result, ensure_ascii=False, indent=2) if args.format == "json"
+                        else "\n".join(f"- {k} — {v}" for k, v in result.items()))
+            if args.out:
+                Path(args.out).write_text(rendered + "\n", encoding="utf-8")
+            else:
+                print(rendered or "Канал не найден")
+        elif args.command == "analyze":
             a = analyze_session(args.session, args.rules)
             _write(a, args.format, args.out, f"YDC report — {args.session.name}")
         else:

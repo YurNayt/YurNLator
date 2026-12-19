@@ -10,6 +10,7 @@ data class SessionLogs(
     val channels: String,
     val box64: Boolean,
     val system: Boolean,
+    val components: String = "",
 ) {
     companion object {
         const val MODE = "logMode"
@@ -20,9 +21,17 @@ data class SessionLogs(
         const val CHANNELS = "logWineChannels"
         const val BOX64 = "logBox64"
         const val SYSTEM = "logSystem"
+        const val COMPONENTS = "logComponents"
         const val SYSTEM_PREF = "enable_system_logs"
 
         val DISABLED = SessionLogs(false, false, LaunchEnv.DEFAULT_DEBUG_CHANNELS, false, false)
+
+        fun componentValues(encoded: String) = encoded.split(',').filter { ':' in it }
+            .associate { it.substringBefore(':') to it.substringAfter(':') }
+
+        fun hasIndependentLogs(encoded: String) = encoded.split(',').any {
+            ':' in it && !it.startsWith("BOX64_") && !it.startsWith("LOGCAT_")
+        }
 
         fun global(prefs: SharedPreferences): SessionLogs {
             val wine = prefs.getBoolean("enable_wine_debug", false)
@@ -30,7 +39,9 @@ data class SessionLogs(
             val system = prefs.getBoolean(SYSTEM_PREF, false)
             val channels = prefs.getString("wine_debug_channels", null)
                 ?.takeIf { it.isNotBlank() } ?: LaunchEnv.DEFAULT_DEBUG_CHANNELS
-            return SessionLogs(wine || box64 || system, wine, channels, box64, system)
+            val components = prefs.getString(COMPONENTS, "").orEmpty()
+            val active = hasIndependentLogs(components)
+            return SessionLogs(wine || box64 || system || active, wine, channels, box64, system, components)
         }
 
         fun custom(prefs: SharedPreferences, shortcut: Shortcut?): SessionLogs = SessionLogs(
@@ -39,6 +50,7 @@ data class SessionLogs(
             shortcut?.getExtra(CHANNELS)?.takeIf { it.isNotBlank() } ?: global(prefs).channels,
             shortcut?.getExtra(BOX64) == "1",
             shortcut?.getExtra(SYSTEM) == "1",
+            shortcut?.getExtra(COMPONENTS).orEmpty(),
         )
 
         @JvmStatic
@@ -54,12 +66,12 @@ data class SessionLogs(
         fun fromJson(json: JSONObject?): SessionLogs = if (json == null) DISABLED else SessionLogs(
             json.optBoolean(MODE), json.optBoolean(WINE),
             json.optString(CHANNELS, LaunchEnv.DEFAULT_DEBUG_CHANNELS),
-            json.optBoolean(BOX64), json.optBoolean(SYSTEM),
+            json.optBoolean(BOX64), json.optBoolean(SYSTEM), json.optString(COMPONENTS),
         )
     }
 
     fun toJson(): JSONObject = JSONObject().put(MODE, enabled).put(WINE, wine)
-        .put(CHANNELS, channels).put(BOX64, box64).put(SYSTEM, system)
+        .put(CHANNELS, channels).put(BOX64, box64).put(SYSTEM, system).put(COMPONENTS, components)
 
     fun shortcutExtras(): Map<String, String> = mapOf(
         MODE to if (enabled) CUSTOM else OFF,
@@ -67,7 +79,16 @@ data class SessionLogs(
         CHANNELS to channels,
         BOX64 to if (box64) "1" else "0",
         SYSTEM to if (system) "1" else "0",
+        COMPONENTS to components,
     )
 
-    fun wineDebug(): String = if (wine && channels.isNotBlank()) "+" + channels.replace(",", ",+") else "-all"
+    fun logcatLevel() = componentValues(components)["LOGCAT_LEVEL"]
+        ?.takeIf { it.length == 1 && it[0] in "VDIWEF" } ?: "V"
+
+    fun wineDebug(): String {
+        if (!enabled || !wine || channels.isBlank()) return "-all"
+        val selected = channels.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val (levels, names) = selected.partition { it in setOf("err", "warn", "fixme", "trace") }
+        return (listOf("-all") + levels.map { "$it+all" } + names.map { "+$it" }).joinToString(",")
+    }
 }

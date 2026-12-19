@@ -248,7 +248,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         sessionLogs = com.winlator.cmod.session.SessionLogs.resolve(preferences, shortcut);
         boolean enableLogs = sessionLogs.getEnabled();
         if (sessionLogs.getSystem()) {
-            systemLogcat = com.winlator.cmod.session.SystemSessionLog.start(this);
+            systemLogcat = com.winlator.cmod.session.SystemSessionLog.start(this, sessionLogs.logcatLevel());
         }
         sidebar.wire(enableLogs);
         quickMenuLogs = enableLogs;
