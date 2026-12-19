@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.container
 
 import com.winlator.cmod.ui.settings.SettingSelection
+import com.winlator.cmod.ui.settings.RuntimeVersionSelection
 import com.winlator.cmod.ui.components.ChoiceOption
 import com.winlator.cmod.ui.components.ChoiceSheet
 import androidx.compose.foundation.BorderStroke
@@ -234,7 +235,7 @@ private fun VCDownloadChoice(label: String, selected: String, entries: Array<Str
     Box {
         Surface(onClick = { open = true }, color = Color.Transparent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                SettingSelection(label, com.winlator.cmod.core.VersionGroups.selectionTitle(selected, type))
+                RuntimeVersionSelection(label, selected, type)
             }
         }
         if (open) ChoiceSheet(

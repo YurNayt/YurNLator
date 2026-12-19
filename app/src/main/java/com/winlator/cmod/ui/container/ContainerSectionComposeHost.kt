@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.container
 
 import com.winlator.cmod.ui.settings.SettingSelection
+import com.winlator.cmod.ui.settings.RuntimeVersionSelection
 import com.winlator.cmod.ui.settings.settingPickerHeader
 import com.winlator.cmod.ui.components.MotionSheet
 
@@ -674,12 +675,11 @@ private fun ChoiceSetting(
                     SettingIcon(icon)
                     Spacer(Modifier.width(13.dp))
                 }
-                val value = when (label) {
-                    "FEXCore Version", "DXVK Version", "VKD3D Version" ->
-                        com.winlator.cmod.core.VersionGroups.selectionTitle(selected, label.substringBefore(' '))
-                    else -> selected
+                when (label) {
+                    "FEXCore Version", "Box64 Version", "WOWBox64 Version", "DXVK Version", "VKD3D Version" ->
+                        RuntimeVersionSelection(L10nDict.t(label), selected, label.substringBefore(' '))
+                    else -> SettingSelection(L10nDict.t(label), L10nDict.t(selected))
                 }
-                SettingSelection(L10nDict.t(label), L10nDict.t(value))
             }
         }
     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -94,18 +95,18 @@ internal fun SettingsHomeCard(
 }
 
 @Composable
-internal fun SettingsBadge(value: String) {
+internal fun SettingsBadge(value: String, expandedWidth: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
-    Surface(shape = CircleShape, color = accent.copy(alpha = NavigationIconHighlightAlpha),
+    Surface(shape = RoundedCornerShape(14.dp), color = accent.copy(alpha = NavigationIconHighlightAlpha),
         border = BorderStroke(1.dp, accent.copy(alpha = .22f))) {
-        Text(value, Modifier.widthIn(max = 136.dp).padding(horizontal = 8.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val width = if (expandedWidth) Modifier else Modifier.widthIn(max = 136.dp)
+        Text(value, width.padding(horizontal = 8.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-internal fun SettingSelection(label: String, value: String) {
+internal fun SettingSelection(label: String, value: String, forceBadge: Boolean = false) {
     val compact = value.isNotBlank() && value.length * LocalDensity.current.fontScale <= 16 && '\n' !in value
     if (compact) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -116,7 +117,10 @@ internal fun SettingSelection(label: String, value: String) {
     } else {
         Column(Modifier.fillMaxWidth()) {
             Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            if (value.isNotBlank()) Text(value, style = MaterialTheme.typography.bodyMedium,
+            if (forceBadge && value.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Box(Modifier.align(Alignment.End)) { SettingsBadge(value, expandedWidth = true) }
+            } else if (value.isNotBlank()) Text(value, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

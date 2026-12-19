@@ -123,22 +123,14 @@ internal fun DxvkConfigurationSetting(
 ) {
     var open by remember { mutableStateOf(false) }
     Surface(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
-        Row(
+        Column(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("DXVK / VKD3D", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    uiStr(R.string.l_dx_configuration),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            val versions = listOf(dxvkVersion to "DXVK", vkd3dVersion to "VKD3D")
-                .filter { it.first.isNotBlank() }
-                .joinToString(" / ") { (version, type) -> VersionGroups.selectionTitle(version, type) }
-            if (versions.isNotBlank()) SettingsBadge(versions)
+            SettingSelection("DXVK", dxvkVersion, forceBadge = true)
+            SettingSelection("VKD3D", vkd3dVersion, forceBadge = true)
+            Text(uiStr(R.string.l_dx_configuration), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (open) {

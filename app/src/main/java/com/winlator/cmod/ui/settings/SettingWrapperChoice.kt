@@ -64,11 +64,21 @@ internal fun SettingWrapperChoice(selected: String, onSelected: (String) -> Unit
         Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
+                    val custom = currentItem?.fromFile == true || current.startsWith("custom-")
+                    val name = when {
+                        current == WrapperManager.BUILTIN_ID -> "Built-in"
+                        custom -> currentItem?.name
+                        current == "mali-wrapper-gamenative" -> "GameNative"
+                        current == "mali-wrapper-gamenative-2" -> "GameNative 2"
+                        WrapperManager.isBundled(current) -> currentItem?.name?.removePrefix("Winlator ")
+                        else -> currentItem?.author?.takeIf { it.isNotBlank() } ?: currentItem?.name
+                    }
                     SettingSelection(settingFieldLabel("Vulkan Wrapper"),
-                        currentItem?.name ?: uiStr(R.string.l_wrp_built_in_wrapper_selected_one_is))
-                    val sub = listOfNotNull(currentItem?.author, currentItem?.let { WrapperManager.targetsLabel(it.targets) })
-                    if (sub.isNotEmpty()) {
-                        Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        name ?: uiStr(R.string.l_wrp_built_in_wrapper_selected_one_is), forceBadge = !custom)
+                    if (custom && currentItem != null) {
+                        val sub = listOfNotNull(currentItem.author, WrapperManager.targetsLabel(currentItem.targets))
+                        if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 GlossaryHelpIcon("Vulkan Wrapper")

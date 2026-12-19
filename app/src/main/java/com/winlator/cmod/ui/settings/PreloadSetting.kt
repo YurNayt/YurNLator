@@ -12,5 +12,6 @@ internal fun PreloadSetting(mode: String, inherit: Boolean, change: (String) -> 
     choices["light"] = uiStr(R.string.preload_light)
     choices["extended"] = uiStr(R.string.preload_full)
     choices["auto"] = uiStr(R.string.preload_auto)
-    SettingMappedChoice(uiStr(R.string.preload_title), mode, choices, inline = false, onSelectedId = change)
+    SettingMappedChoice(uiStr(R.string.preload_title), mode, choices, inline = false,
+        summary = choices[mode]?.substringAfter('·')?.trim(), onSelectedId = change)
 }

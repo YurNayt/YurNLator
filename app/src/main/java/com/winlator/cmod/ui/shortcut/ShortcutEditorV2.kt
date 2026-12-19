@@ -1229,7 +1229,8 @@ private fun ShortcutCategoryV2(
 
         "Input" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
-                SettingMappedChoice("Gamepad API", s.padApi, linkedMapOf("" to "As container", "auto" to "Auto", "xinput" to "XInput", "both" to "XInput + DirectInput", "pc" to "PC (keyboard + mouse)")) { s.choosePadApi(it) }
+                SettingMappedChoice("Gamepad API", s.padApi, linkedMapOf("" to "As container", "auto" to "Auto", "xinput" to "XInput", "both" to "XInput + DirectInput", "pc" to "PC (keyboard + mouse)"),
+                    summary = if (s.padApi == "both" && s.disableXInput) "DInput" else null) { s.choosePadApi(it) }
                 if (com.winlator.cmod.session.GamepadApi.mode(s.container, s.shortcut) == com.winlator.cmod.session.GamepadApi.PC || s.padApi == com.winlator.cmod.session.GamepadApi.PC)
                     com.winlator.cmod.ui.settings.PcStickSpeedSetting(com.winlator.cmod.inputcontrols.PcInput.speed(s.container, s.shortcut)) {
                         com.winlator.cmod.inputcontrols.PcInput.save(s.container, s.shortcut, it)

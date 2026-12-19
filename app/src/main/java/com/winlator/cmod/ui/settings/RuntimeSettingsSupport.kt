@@ -85,6 +85,7 @@ import androidx.preference.PreferenceManager
 import com.winlator.cmod.R
 import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentProfile
+import com.winlator.cmod.core.Cross86Import
 import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.RemoteFetch
 import com.winlator.cmod.contents.ContentsManager
@@ -570,6 +571,7 @@ internal fun SettingChoiceRow(
     selected: String,
     supportingText: String? = null,
     showHelp: Boolean = true,
+    summary: String? = null,
     onClick: () -> Unit
 ) {
     Surface(
@@ -582,7 +584,10 @@ internal fun SettingChoiceRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                SettingSelection(settingFieldLabel(label), settingDisplayLabel(selected))
+                val value = summary ?: choiceLabel(label, selected, settingDisplayLabel(selected))
+                val badge = label == "Rendering Mode" || label == "Startup Selection" ||
+                    selected == "Builtin (Wine)" || selected == "Native (Windows)"
+                SettingSelection(settingFieldLabel(label), value, forceBadge = badge)
                 SettingHint(SettingHints.of(label))
                 if (supportingText != null) {
                     Text(
@@ -606,6 +611,7 @@ internal fun SettingChoice(
     inline: Boolean? = null,
     inlineOptionBorder: BorderStroke? = null,
     showHelp: Boolean = true,
+    summary: String? = null,
     onSelected: (String) -> Unit
 ) {
     val displayLabel = settingFieldLabel(label)
@@ -615,7 +621,7 @@ internal fun SettingChoice(
     var expanded by remember(label, expandsInline) { mutableStateOf(false) }
     val options = displayEntries.map { ChoiceOption(it, settingDisplayLabel(it)) }
     Column(Modifier.fillMaxWidth()) {
-        SettingChoiceRow(label, displaySelected, supportingText, showHelp = showHelp) {
+        SettingChoiceRow(label, displaySelected, supportingText, showHelp = showHelp, summary = summary) {
             expanded = !expandsInline || !expanded
         }
         if (expandsInline) {
@@ -693,10 +699,13 @@ internal fun SettingMappedChoice(
     entries: Map<String, String>,
     inline: Boolean? = null,
     inlineOptionBorder: BorderStroke? = null,
+    summary: String? = null,
     onSelectedId: (String) -> Unit
 ) {
     val shown = entries[selectedId] ?: selectedId
-    SettingChoice(label, shown, entries.values.toList(), inline = inline, inlineOptionBorder = inlineOptionBorder) { selectedLabel ->
+    val caption = summary ?: if (label == "Renderer Driver" && selectedId != "system") DriverNames.selection(shown) else null
+    SettingChoice(label, shown, entries.values.toList(), inline = inline, inlineOptionBorder = inlineOptionBorder,
+        summary = caption) { selectedLabel ->
         onSelectedId(entries.entries.firstOrNull { it.value == selectedLabel }?.key ?: selectedId)
     }
 }
@@ -895,6 +904,26 @@ internal fun rememberRuntimeFileImporter(
     return importing to { importLauncher.launch(arrayOf("*/*")) }
 }
 
+private fun fullTranslatorVersion(context: Context, prefix: String, value: String): Boolean = when (prefix) {
+    Cross86Runtime.EMULATOR -> !Cross86Import.local(value)
+    "FEXCore", "Box64", "WOWBox64" -> !LocalInstalls.contains(context, LocalInstalls.key(prefix, value))
+    else -> false
+}
+
+@Composable
+internal fun RuntimeVersionSelection(label: String, value: String, prefix: String) {
+    val context = LocalContext.current
+    val full = remember(context, prefix, value, LocalInstalls.revision.intValue) {
+        value.isNotBlank() && fullTranslatorVersion(context, prefix, value)
+    }
+    val caption = when {
+        value.isBlank() -> uiStr(R.string.l_rt_choose_a_version)
+        full -> value
+        else -> VersionGroups.selectionTitle(value, prefix)
+    }
+    SettingSelection(label, caption, forceBadge = full)
+}
+
 @Composable
 internal fun SettingInstallChoice(
     label: String,
@@ -917,8 +946,7 @@ internal fun SettingInstallChoice(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    SettingSelection(L10nDict.t(label),
-                        if (selected.isBlank()) uiStr(R.string.l_rt_choose_a_version) else VersionGroups.selectionTitle(selected, prefix))
+                    RuntimeVersionSelection(L10nDict.t(label), selected, prefix)
                 }
                 GlossaryHelpIcon(label)
             }
@@ -976,7 +1004,8 @@ internal fun runtimeVersionOptions(
         members.map { value ->
             val key = "$prefix:$value"
             ChoiceOption(
-                value, VersionGroups.title(value, prefix), VersionGroups.note(value),
+                value, if (fullTranslatorVersion(context, prefix, value)) value else VersionGroups.title(value, prefix),
+                VersionGroups.note(value),
                 installed = isInstalled(value), busy = key in installing, group = family, downloadKey = key
             )
         }
@@ -1040,7 +1069,10 @@ internal fun SettingDriverChoice(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    SettingSelection(settingFieldLabel(label), DriverNames.parse(selectedOption?.label ?: selected).title)
+                    val name = selectedOption?.label ?: selected
+                    val source = selectedOption?.sourceId
+                    SettingSelection(settingFieldLabel(label), DriverNames.selection(name, source),
+                        forceBadge = name.contains("rutabaga", true) || source == "builtin:rutabaga")
                     SettingHint(SettingHints.of(label))
                 }
                 GlossaryHelpIcon(label)

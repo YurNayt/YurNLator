@@ -539,7 +539,7 @@ private fun PresetChoiceRow(
                 ) {
                     SmallIcon(icon)
                     Spacer(Modifier.width(11.dp))
-                    SettingSelection(title, selected?.name.orEmpty())
+                    SettingSelection(title, selected?.let { presetLabel(it.id, it.name) }.orEmpty(), forceBadge = true)
                 }
             }
             Box {

@@ -182,7 +182,9 @@ fun SettingPresetChoice(
         Surface(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    SettingSelection(L10nDict.t(label), current?.let { displayName(it, slotName) } ?: selectedId)
+                    SettingSelection(L10nDict.t(label), current?.let {
+                        if (it.custom) displayName(it, slotName) else presetLabel(it.id, it.name)
+                    } ?: selectedId, forceBadge = true)
                     Text(
                         if (current?.custom == true) uiStr(R.string.l_pre_your_preset_tap_to_edit) else uiStr(R.string.l_pre_tap_to_see_and_change_its),
                         style = MaterialTheme.typography.bodySmall,
