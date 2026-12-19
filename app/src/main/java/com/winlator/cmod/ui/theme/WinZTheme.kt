@@ -119,7 +119,8 @@ data class WinlatorAppearance(
     val backgroundColor: Int = 0,
     val backgroundImagePath: String = "",
     val backgroundImageOpacity: Int = 100,
-    val lockPortraitWallpaper: Boolean = false,
+    val wallpaperTurns: Int = 0,
+    val wallpaperLocked: Boolean = false,
     val windowColor: Int = 0,
     val windowTransparency: Int = 100,
     val windowRadius: Int = 14,
@@ -185,7 +186,8 @@ object WinlatorThemeManager {
                 panelShadowEnabled = json.optBoolean("panelShadowEnabled", json.optBoolean("windowShadowEnabled", false)),
                 panelShadowColor = json.optInt("panelShadowColor", json.optInt("windowShadowColor", 0xFF000000.toInt())),
                 backgroundColor = json.optInt("backgroundColor", 0), backgroundImagePath = json.optString("backgroundImagePath", ""),
-                lockPortraitWallpaper = json.optBoolean("lockPortraitWallpaper", false),
+                wallpaperTurns = Math.floorMod(json.optInt("wallpaperTurns", 0), 4),
+                wallpaperLocked = json.optBoolean("wallpaperLocked", json.optBoolean("lockPortraitWallpaper", false)),
                 windowColor = json.optInt("windowColor", 0),
                 windowTransparency = json.optInt("windowTransparency", 100).coerceIn(0, 100),
                 windowRadius = json.optInt("windowRadius", json.optInt("cornerRadius", 14)).coerceIn(0, 30),
@@ -276,7 +278,8 @@ object WinlatorThemeManager {
             put("panelShadowIntensity", safe.panelShadowIntensity)
             put("panelShadowEnabled", safe.panelShadowEnabled); put("panelShadowColor", safe.panelShadowColor)
             put("backgroundColor", safe.backgroundColor); put("backgroundImagePath", safe.backgroundImagePath)
-            put("lockPortraitWallpaper", safe.lockPortraitWallpaper)
+            put("wallpaperTurns", safe.wallpaperTurns)
+            put("wallpaperLocked", safe.wallpaperLocked)
             put("windowColor", safe.windowColor)
             put("windowTransparency", safe.windowTransparency)
             put("windowRadius", safe.windowRadius)
@@ -597,7 +600,8 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
     val shared = backdrop != null && LocalView.current.ancestors.any {
         it is View && it.id == R.id.FLFragmentContainer
     }
-    ApplyLegacyChrome(colors, backdrop, appearance.backgroundImageOpacity, wallpaperRotation())
+    val rotation = wallpaperRotation()
+    ApplyLegacyChrome(colors, backdrop, appearance.backgroundImageOpacity, rotation)
     InterfaceTheme(colors) {
         Surface(
             color = if (shared) Color.Transparent else MaterialTheme.colorScheme.background,
@@ -607,7 +611,7 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
         ) {
             androidx.compose.foundation.layout.Box {
                 if (!shared && wallpaper != null) androidx.compose.foundation.layout.Box(
-                    Modifier.matchParentSize().paintWallpaper(wallpaper, appearance.backgroundImageOpacity / 100f)
+                    Modifier.matchParentSize().paintWallpaper(wallpaper, appearance.backgroundImageOpacity / 100f, rotation)
                 )
                 CompositionLocalProvider(LocalWallpaperVisible provides
                     (wallpaper != null && appearance.backgroundImageOpacity > 0)) {

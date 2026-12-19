@@ -24,6 +24,9 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.RotateRight
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.material.icons.outlined.WebAsset
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -134,7 +137,9 @@ private fun ThemeDesignerSheet() {
         fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype", "application/octet-stream"))
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) importAppearanceFile(context, uri, "background")?.let { file -> update(appearance.copy(backgroundImagePath = file.absolutePath)) }
+        if (uri != null) importAppearanceFile(context, uri, "background")?.let { file ->
+            update(appearance.copy(backgroundImagePath = file.absolutePath, wallpaperTurns = 0, wallpaperLocked = false))
+        }
     }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 26.dp),
@@ -185,7 +190,54 @@ private fun ThemeDesignerSheet() {
             }
         }
 
+        DesignerSection("Фон", Icons.Outlined.Wallpaper) {
+            DesignerColors("Цвет фона", appearance.backgroundColor, MaterialTheme.colorScheme.background) {
+                update(appearance.copy(backgroundColor = it))
+            }
+            val hasImage = appearance.backgroundImagePath.isNotEmpty()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (hasImage) File(appearance.backgroundImagePath).name else "Изображение не выбрано",
+                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                    maxLines = if (hasImage) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                UploadButton("Загрузить", { imagePicker.launch(arrayOf("image/*")) })
+            }
+            if (hasImage) {
+                val view = LocalView.current
+                val padding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                    ThemedOutlinedButton(
+                        onClick = { update(appearance.copy(wallpaperTurns = (appearance.wallpaperTurns + 1) % 4)) },
+                        shape = defaultActionShape, contentPadding = padding
+                    ) {
+                        Icon(Icons.Outlined.RotateRight, "Повернуть по часовой стрелке", Modifier.size(20.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text("90°")
+                    }
+                    ThemedOutlinedButton(
+                        onClick = { update(appearance.copy(backgroundImagePath = "", wallpaperTurns = 0, wallpaperLocked = false)) },
+                        modifier = Modifier.weight(1f, fill = false), shape = defaultActionShape, contentPadding = padding
+                    ) { Text("Сбросить изображение") }
+                }
+                DesignerSwitch("Сохранять ориентацию изображения", appearance.wallpaperLocked) { locked ->
+                    val display = view.display?.rotation ?: 0
+                    val visible = WallpaperOrientation.visibleTurns(appearance.wallpaperTurns, appearance.wallpaperLocked, display)
+                    update(appearance.copy(wallpaperLocked = locked,
+                        wallpaperTurns = WallpaperOrientation.storeTurns(visible, locked, display)))
+                }
+                OpacityControl("Непрозрачность изображения", appearance.backgroundImageOpacity) {
+                    update(appearance.copy(backgroundImageOpacity = it))
+                }
+            }
+        }
+
         DesignerSection("Контур и тень блоков", Icons.Outlined.Layers) {
+            DesignerColors("Цвет блока", appearance.blockColor, MaterialTheme.colorScheme.surface) {
+                update(appearance.copy(blockColor = it))
+            }
+            OpacityControl("Непрозрачность блоков", appearance.blockOpacity) { update(appearance.copy(blockOpacity = it)) }
+            RadiusControl("Скругление блоков", appearance.cornerRadius) { update(appearance.copy(cornerRadius = it)) }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             DesignerOutline("Обводка блоков", appearance.outlineEnabled, appearance.outlineWidth,
                 if (appearance.outlineCustomColor) appearance.outlineColor else 0,
                 onToggle = { update(appearance.copy(outlineEnabled = it)) },
@@ -259,32 +311,6 @@ private fun ThemeDesignerSheet() {
             RadiusControl("Скругление окон", appearance.windowRadius) { update(appearance.copy(windowRadius = it)) }
         }
 
-        DesignerSection("Фон и блоки", Icons.Outlined.Wallpaper) {
-            DesignerColors("Цвет фона", appearance.backgroundColor, MaterialTheme.colorScheme.background) {
-                update(appearance.copy(backgroundColor = it))
-            }
-            val hasImage = appearance.backgroundImagePath.isNotEmpty()
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (hasImage) File(appearance.backgroundImagePath).name else "Изображение не выбрано",
-                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
-                    maxLines = if (hasImage) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
-                UploadButton("Загрузить", { imagePicker.launch(arrayOf("image/*")) })
-            }
-            if (hasImage) {
-                DesignerSwitch("Сохранять портретную ориентацию фона", appearance.lockPortraitWallpaper) {
-                    update(appearance.copy(lockPortraitWallpaper = it))
-                }
-                OpacityControl("Непрозрачность изображения", appearance.backgroundImageOpacity) {
-                    update(appearance.copy(backgroundImageOpacity = it))
-                }
-                TextButton(onClick = { update(appearance.copy(backgroundImagePath = "")) }) { Text("Сбросить изображение") }
-            }
-            DesignerColors("Цвет блока", appearance.blockColor, MaterialTheme.colorScheme.surface) {
-                update(appearance.copy(blockColor = it))
-            }
-            OpacityControl("Непрозрачность блоков", appearance.blockOpacity) { update(appearance.copy(blockOpacity = it)) }
-            RadiusControl("Скругление блоков", appearance.cornerRadius) { update(appearance.copy(cornerRadius = it)) }
-        }
         TextButton(onClick = { update(WinlatorAppearance()) }, modifier = Modifier.align(Alignment.End)) { Text("Сбросить оформление") }
     }
 }
