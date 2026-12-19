@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797624895,
+ "updated": 1797693713,
  "presets": [
+  {
+   "id": "f4b23da1ccee",
+   "game": "DRAGON BALL Sparking! ZERO",
+   "game_key": "dragonballsparkingzero",
+   "exe": "sparkingzero-win64-shipping.exe",
+   "title": "dragon ball",
+   "author": "",
+   "device": "nubia Z2464N",
+   "soc": "UMS9632",
+   "gpu": "Mali-G57",
+   "created": 1797693701,
+   "app_version": "v1.3.1",
+   "issue": 29,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1797693713
+  },
   {
    "id": "ef8a6571ebf9",
    "game": "BootstrapPackagedGame",
