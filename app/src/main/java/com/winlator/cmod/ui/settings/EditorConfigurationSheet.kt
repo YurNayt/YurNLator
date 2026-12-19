@@ -28,11 +28,9 @@ import com.winlator.cmod.ui.components.rememberScrollViewport
 internal fun EditorConfigurationRow(title: String, summary: String, onClick: () -> Unit) {
     SettingsCard {
         Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SettingSelection(title, summary)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

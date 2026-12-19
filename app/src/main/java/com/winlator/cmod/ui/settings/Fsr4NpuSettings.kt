@@ -163,6 +163,7 @@ internal fun Fsr4NpuSettingsCards(
             selectedId = primaryId,
             entries = primaryBackendEntries.mapValues { uiStr(it.value) },
             inline = true,
+            stacked = true,
             inlineOptionBorder = border,
             onSelectedId = { chosen ->
                 if (chosen == PRIMARY_OFF) {
@@ -209,6 +210,7 @@ internal fun Fsr4NpuSettingsCards(
                 selectedId = curVer,
                 entries = fsr4VersionEntries.filterKeys { isNpu || it != FSR4_VER_402 }
                     .mapValues { uiStr(it.value) },
+                stacked = true,
                 inlineOptionBorder = border,
                 onSelectedId = { v -> onEngineChanged(combineFsr4Backend(v, curTarget)) }
             )
@@ -219,6 +221,7 @@ internal fun Fsr4NpuSettingsCards(
                     label = "FSR 4 Execution Target",
                     selectedId = curTarget,
                     entries = fsr4TargetEntries.mapValues { uiStr(it.value) },
+                    stacked = true,
                     inlineOptionBorder = border,
                     onSelectedId = { t -> onEngineChanged(combineFsr4Backend(curVer, t)) }
                 )
@@ -231,6 +234,7 @@ internal fun Fsr4NpuSettingsCards(
                 label = "NPU Sync Mode",
                 selectedId = normSync,
                 entries = npuSyncEntries.mapValues { uiStr(it.value) },
+                stacked = true,
                 inlineOptionBorder = border,
                 onSelectedId = { onNpuSyncChanged(Fsr4NpuManager.normalizeNpuSync(it)) }
             )
@@ -240,6 +244,7 @@ internal fun Fsr4NpuSettingsCards(
                 label = "Hexagon NPU Power Profile",
                 selectedId = normPower,
                 entries = fsr4PowerEntries.mapValues { uiStr(it.value) },
+                stacked = true,
                 inlineOptionBorder = border,
                 onSelectedId = { onPowerChanged(Fsr4NpuManager.normalizePower(it)) }
             )
@@ -279,6 +284,7 @@ internal fun Fsr4NpuSettingsCards(
             selectedId = normMode,
             entries = fsr4HookModeEntries.mapValues { uiStr(it.value) },
             inline = true,
+            stacked = true,
             inlineOptionBorder = border,
             onSelectedId = { onModeChanged(Fsr4NpuManager.normalizeMode(it)) }
         )

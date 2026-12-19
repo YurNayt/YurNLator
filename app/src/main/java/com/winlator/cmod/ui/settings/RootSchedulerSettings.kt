@@ -95,6 +95,7 @@ internal fun RootSchedulerSetting(
                 selectedId = draft.mode,
                 entries = modes.mapValues { uiStr(it.value) },
                 inline = true,
+                stacked = true,
                 inlineOptionBorder = border
             ) { draft = draft.copy(mode = it) }
             Text(
