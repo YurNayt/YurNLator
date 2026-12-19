@@ -97,6 +97,7 @@ class ContainersSettingsActivity : AppCompatActivity() {
     private val containersState = mutableStateOf<List<Container>>(emptyList())
     private val propertiesState = mutableStateOf<Container?>(null)
     private var showingEditor = false
+    private var copying = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,12 +109,12 @@ class ContainersSettingsActivity : AppCompatActivity() {
         supportFragmentManager.addOnBackStackChangedListener {
             if (supportFragmentManager.backStackEntryCount == 0 && showingEditor) {
                 showingEditor = false
-                refresh()
-                showHome()
+                if (!copying) refresh()
+                copying = false
             }
         }
 
-        if (savedInstanceState == null) showHome()
+        showHome()
         val coordinator = (application as com.winlator.cmod.YurnApp).containerCopyCoordinator
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -122,7 +123,7 @@ class ContainersSettingsActivity : AppCompatActivity() {
                         .filter { !it.acknowledged }
                         .forEach { operation ->
                             val result = coordinator.claimResult(operation.operationId) ?: return@forEach
-                            refresh()
+                            if (result.createdContainerId != null) refresh()
                             Toast.makeText(this@ContainersSettingsActivity,
                                 containerCopyResultMessage(result), Toast.LENGTH_LONG).show()
                         }
@@ -139,7 +140,6 @@ class ContainersSettingsActivity : AppCompatActivity() {
     }
 
     private fun showHome() {
-        root.removeAllViews()
         root.addView(ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
@@ -163,11 +163,12 @@ class ContainersSettingsActivity : AppCompatActivity() {
         }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
 
-    private fun openFragment(fragment: androidx.fragment.app.Fragment) {
+    private fun openFragment(fragment: androidx.fragment.app.Fragment, copy: Boolean = false) {
+        copying = copy
         propertiesState.value = null
         showingEditor = true
         supportFragmentManager.beginTransaction()
-            .replace(root.id, fragment)
+            .add(root.id, fragment)
             .addToBackStack(null)
             .commit()
     }
@@ -178,7 +179,7 @@ class ContainersSettingsActivity : AppCompatActivity() {
     }
 
     private fun duplicateContainer(id: Int) {
-        openFragment(ContainerCreateComposeFragment.forCopy(id))
+        openFragment(ContainerCreateComposeFragment.forCopy(id), copy = true)
     }
 
     private fun removeContainer(id: Int) {

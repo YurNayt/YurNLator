@@ -1011,7 +1011,7 @@ private fun ContainerCategoryV2(
                     )
                 }
                 SettingsDivider()
-                SettingWineRuntimeChoice("Wine / Proton", s.runtime, runtimes, installing, installWine, stacked = true) { s.runtime = it }
+                SettingWineRuntimeChoice("Wine / Proton", s.runtime, runtimes, installing, installWine) { s.runtime = it }
             }
             SettingsCard {
                 // 0 off, 2 YurNLator HUD, 3 MangoHud, 4 Bannerlator styles (the classic HUD, 1, opens the YurNLator one).

@@ -53,9 +53,13 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
         refresh()
     }
 
-    // The editor is a layer above this screen (it stays resumed): refresh when the editor closes.
+    // Copy results arrive through the coordinator. Closing its dialog alone changes no cards.
+    private var copying = false
     private val backStackListener = androidx.fragment.app.FragmentManager.OnBackStackChangedListener {
-        if (isAdded && view != null && parentFragmentManager.backStackEntryCount == 0) refresh()
+        if (isAdded && view != null && parentFragmentManager.backStackEntryCount == 0) {
+            if (!copying) refresh()
+            copying = false
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -69,7 +73,7 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
                         .filter { !it.acknowledged }
                         .forEach { operation ->
                             val result = coordinator.claimResult(operation.operationId) ?: return@forEach
-                            refresh()
+                            if (result.createdContainerId != null) refresh()
                             val ctx = context ?: return@forEach
                             Toast.makeText(ctx, containerCopyResultMessage(result), Toast.LENGTH_LONG).show()
                         }
@@ -92,17 +96,19 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
         val generation = refreshState.begin()
         val manager = ContainerManager(ctx)
         val containers = manager.containers.toList()
-        latestContainers = containers.map { c ->
+        val rows = containers.map { c ->
             ContainerUiModel(c.id, c.name, c.wineVersion.orEmpty(), c.screenSize.orEmpty(), updatingRuntime = c.id in updatingContainers)
         } + manager.invalidContainers.map { c ->
             ContainerUiModel(c.id, c.name, c.wineVersion.orEmpty(), c.screenSize.orEmpty(), configurationValid = false)
         }
+        latestContainers = refreshState.keepRuntimeUpdates(latestContainers, rows)
         currentHost.submitList(latestContainers)
         // Then look for newer Proton / Wine builds using the saved catalogs.
         viewLifecycleOwner.lifecycleScope.launch {
-            val updates = withContext(Dispatchers.IO) { runCatching { protonUpdates(ctx, containers) }.getOrDefault(emptyMap()) }
-            if (!refreshState.isCurrent(generation) || updates.isEmpty()) return@launch
-            currentHost.submitList(refreshState.applyProtonUpdates(latestContainers, updates))
+            val updates = withContext(Dispatchers.IO) { runCatching { protonUpdates(ctx, containers) }.getOrNull() }
+            if (!refreshState.isCurrent(generation) || updates == null) return@launch
+            latestContainers = refreshState.applyProtonUpdates(latestContainers, updates)
+            currentHost.submitList(latestContainers)
         }
     }
 
@@ -152,11 +158,12 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
      * Opens the Compose container editor as a full-screen layer above everything (toolbar and
      * bottom bar included), so nothing below changes size or jumps while it fades in and out.
      */
-    private fun openEditor(fragment: Fragment) {
+    private fun openEditor(fragment: Fragment, copy: Boolean = false) {
+        copying = copy
         parentFragmentManager.beginTransaction()
             .setReorderingAllowed(true)
             // The editor animates after its data is ready. Copy uses a separate dialog window.
-            .setCustomAnimations(0, 0, 0, R.anim.pop_exit)
+            .setCustomAnimations(0, 0, 0, if (copy) 0 else R.anim.pop_exit)
             .addToBackStack(null)
             .add(android.R.id.content, fragment)
             .commit()
@@ -176,7 +183,7 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
     }
 
     override fun onDuplicate(containerId: Int) =
-        openEditor(ContainerCreateComposeFragment.forCopy(containerId))
+        openEditor(ContainerCreateComposeFragment.forCopy(containerId), copy = true)
 
     override fun onRecover(containerId: Int) {
         val ctx = context ?: return

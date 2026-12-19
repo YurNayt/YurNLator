@@ -28,23 +28,25 @@ import com.winlator.cmod.ui.uiStr
 @Composable
 internal fun BenchAdvanced(
     c: Container, game: Shortcut?, synthetic: Boolean, driver: String?, dxvk: String?, vkd3d: String?,
-    edits: Map<String, String>, changed: (Map<String, String>) -> Unit
+    edits: Map<String, String>, changed: (BenchChanges) -> Unit
 ) {
     val context = LocalContext.current
-    fun value(key: String, default: String = "") = edits[key] ?: game?.getExtra(key, default) ?: default
-    fun flag(key: String, default: Boolean = false) = value(key, if (default) "1" else "0") == "1"
-    fun put(key: String, v: String) = changed(BenchOptions.clean(edits + (key to v)))
+    val base = remember(c, game, synthetic) { benchDefaults(c, game, synthetic) }
+    fun value(key: String) = edits[key] ?: base[key].orEmpty()
+    fun flag(key: String) = value(key) == "1"
+    fun update(next: Map<String, String>) = changed(BenchChanges.from(base, BenchOptions.clean(next)))
+    fun put(key: String, v: String) = update(edits + (key to v))
     fun toggle(key: String, v: Boolean) = put(key, if (v) "1" else "0")
-    val graphics = value("graphicsDriverConfig").ifBlank { c.getGraphicsDriverConfig() }
-    val dx = value("dxwrapperConfig").ifBlank { c.getDXWrapperConfig() }
-    val overrides = value("wincomponents", c.getWinComponents())
+    val graphics = value("graphicsDriverConfig")
+    val dx = value("dxwrapperConfig")
+    val overrides = value("wincomponents")
     fun gpu(key: String, default: String = "") = readConfig(graphics, key, ';').ifBlank { default }
     fun setGpu(key: String, v: String) = put("graphicsDriverConfig", writeConfig(graphics, key, v, ';'))
-    val env = value("envVars", c.getEnvVars())
-    val renderer = if (flag("useDisplayX")) "DisplayX" else if (flag("rendererNative", c.isRendererNative())) "EGL" else "Vulkan"
+    val env = value("envVars")
+    val renderer = if (flag("useDisplayX")) "DisplayX" else if (flag("rendererNative")) "EGL" else "Vulkan"
 
     Text(uiStr(R.string.bench_more_hint), style = MaterialTheme.typography.bodySmall)
-    TextButton(enabled = edits.isNotEmpty(), onClick = { changed(emptyMap()) }) { Text(uiStr(R.string.bench_more_reset)) }
+    TextButton(enabled = edits.isNotEmpty(), onClick = { changed(BenchChanges()) }) { Text(uiStr(R.string.bench_more_reset)) }
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Video", "GPU / DXVK", "CPU", "General", "Compatibility", "Environment Variables")
@@ -53,31 +55,31 @@ internal fun BenchAdvanced(
             }
     }
     if (section == 0) SettingsCard {
-        ResolutionSetting(edits["screenSize"] ?: "1920x1080") { put("screenSize", it) }
-        SettingToggle("Fullscreen", flag("fullscreenStretched", c.isFullscreenStretched())) { toggle("fullscreenStretched", it) }
+        ResolutionSetting(value("screenSize")) { put("screenSize", it) }
+        SettingToggle("Fullscreen", flag("fullscreenStretched")) { toggle("fullscreenStretched", it) }
         PreloadSetting(value("preload"), true) { put("preload", it) }
         SettingMappedChoice("Display backend", value("displayBackend"), linkedMapOf(
             "" to "Container default", "x11" to "X11", "xplus" to "X++", "wayland" to "Wayland (experimental)"
         )) { put("displayBackend", it) }
         SettingChoice("Renderer", renderer, listOf("Vulkan", "EGL", "DisplayX")) {
-            changed(edits + mapOf("rendererNative" to if (it == "EGL") "1" else "0",
+            update(edits + mapOf("rendererNative" to if (it == "EGL") "1" else "0",
                 "useDisplayX" to if (it == "DisplayX") "1" else "0"))
         }
         if (renderer == "DisplayX") {
-            SettingToggle("Bypass X11", flag("trueDisplayX", c.getTrueDisplayX())) { toggle("trueDisplayX", it) }
-            SettingToggle("Performance mode", flag("displayXPerformanceMode", c.getDisplayXPerformanceMode())) { toggle("displayXPerformanceMode", it) }
-            SettingToggle("Present at refresh rate", flag("displayXPresentAtRefreshRate", c.getDisplayXPresentAtRefreshRate())) { toggle("displayXPresentAtRefreshRate", it) }
+            SettingToggle("Bypass X11", flag("trueDisplayX")) { toggle("trueDisplayX", it) }
+            SettingToggle("Performance mode", flag("displayXPerformanceMode")) { toggle("displayXPerformanceMode", it) }
+            SettingToggle("Present at refresh rate", flag("displayXPresentAtRefreshRate")) { toggle("displayXPresentAtRefreshRate", it) }
         } else {
             val filters = listOf("Bilinear", "Nearest neighbor", "Snapdragon Super Resolution",
                 "AMD FidelityFX Super Resolution", "Lanczos 2 (16-tap)").take(if (renderer == "EGL") 2 else 5)
-            SettingMappedChoice("Texture Filter", value("rendererFilterMode", c.getRendererFilterMode().toString()),
+            SettingMappedChoice("Texture Filter", value("rendererFilterMode"),
                 filters.indices.associate { it.toString() to filters[it] }) { put("rendererFilterMode", it) }
         }
         if (renderer == "Vulkan") {
             SettingChoice("Vulkan Version", gpu("vulkanVersion", "1.3"), listOf("1.1", "1.2", "1.3")) { setGpu("vulkanVersion", it) }
-            SettingChoice("Present Mode", value("rendererPresentMode", c.getRendererPresentMode()), listOf("fifo", "mailbox")) { put("rendererPresentMode", it) }
+            SettingChoice("Present Mode", value("rendererPresentMode"), listOf("fifo", "mailbox")) { put("rendererPresentMode", it) }
         }
-        if (!synthetic) ColorOrderSetting(value("surfaceFormat", c.getSurfaceFormat())) { put("surfaceFormat", it) }
+        if (!synthetic) ColorOrderSetting(value("surfaceFormat")) { put("surfaceFormat", it) }
     }
     if (section == 1) SettingsCard {
         GpuNameSetting(gpu("gpuName", "Device")) { setGpu("gpuName", it) }
@@ -97,36 +99,35 @@ internal fun BenchAdvanced(
         SettingChoice("Resource Type", gpu("resourceType", "auto"), listOf("auto", "dmabuf", "ahb", "opaque")) { setGpu("resourceType", it) }
         DxvkConfigurationSetting(dx, dxvk ?: readConfig(dx, "version", ','), vkd3d ?: readConfig(dx, "vkd3dVersion", ','),
             null, emptySet(), { _, _, _ -> }, { put("dxwrapperConfig", it) }, useVersionRules = false)
-        SettingChoice("Sharpness Effect", value("sharpnessEffect", "None"), listOf("None", "CAS", "DLS")) { put("sharpnessEffect", it) }
-        SharpnessSliderV2("Sharpness Level", value("sharpnessLevel", "100")) { put("sharpnessLevel", it) }
-        SharpnessSliderV2("Sharpness Denoise", value("sharpnessDenoise", "100")) { put("sharpnessDenoise", it) }
+        SettingChoice("Sharpness Effect", value("sharpnessEffect"), listOf("None", "CAS", "DLS")) { put("sharpnessEffect", it) }
+        SharpnessSliderV2("Sharpness Level", value("sharpnessLevel")) { put("sharpnessLevel", it) }
+        SharpnessSliderV2("Sharpness Denoise", value("sharpnessDenoise")) { put("sharpnessDenoise", it) }
     }
     if (section == 2) SettingsCard {
-        SettingToggle("Sync CPU Topology", flag("syncCpuTopology", synthetic || c.isSyncCpuTopology())) { toggle("syncCpuTopology", it) }
+        SettingToggle("Sync CPU Topology", flag("syncCpuTopology")) { toggle("syncCpuTopology", it) }
         if (GPUInformation.isAdrenoGPU(context)) {
             SettingToggle("Force SSBS (CPU speed fix, arm64ec)", flag("forceSsbs")) { toggle("forceSsbs", it) }
         }
-        val fallback = Container.getFallbackCPUList()
-        val cpu64 = value("cpuList", if (synthetic) fallback else c.getCPUList(true))
-        val cpu32 = value("cpuListWoW64", cpu64).ifBlank { cpu64 }
+        val cpu64 = value("cpuList")
+        val cpu32 = value("cpuListWoW64")
         fun cores(raw: String): List<Boolean> {
             val ids = raw.split(',').map { it.trim() }.toSet()
             return List(Runtime.getRuntime().availableProcessors().coerceAtLeast(1)) { it.toString() in ids }
         }
         fun selected(list: List<Boolean>) = list.indices.filter { list[it] }.joinToString(",")
         CpuAffinitySelectors(cores(cpu64), cores(cpu32),
-            { changed(edits + mapOf("cpuList" to selected(it), "cpuListWoW64" to cpu32)) },
+            { update(edits + mapOf("cpuList" to selected(it), "cpuListWoW64" to cpu32)) },
             { put("cpuListWoW64", selected(it)) })
-        SettingMappedChoice("Startup Selection", value("startupSelection", c.getStartupSelection().toString()),
+        SettingMappedChoice("Startup Selection", value("startupSelection"),
             linkedMapOf("0" to "Normal (Load all services)", "1" to "Essential (Load only essential services)",
                 "2" to "Aggressive (Stop services on startup)")) { put("startupSelection", it) }
         SettingSyncChoice(env) { put("envVars", it) }
     }
     if (section == 3) SettingsCard {
         val audio = context.resources.getStringArray(R.array.audio_driver_entries).toList()
-        SettingMappedChoice("Audio Driver", value("audioDriver", c.getAudioDriver()),
+        SettingMappedChoice("Audio Driver", value("audioDriver"),
             audio.associateBy { StringUtils.parseIdentifier(it) }) { put("audioDriver", it) }
-        SettingChoice("Locale (LC_ALL)", localeDisplayValue(value("lc_all", c.getLC_ALL())),
+        SettingChoice("Locale (LC_ALL)", localeDisplayValue(value("lc_all")),
             listOf("Default") + context.resources.getStringArray(R.array.some_lc_all).toList()) {
             put("lc_all", normalizeLocaleValue(it))
         }
@@ -151,4 +152,38 @@ internal fun BenchAdvanced(
         }
     }
     if (section == 5) EnvironmentVariablesEditor(env, onChanged = { put("envVars", it) })
+}
+
+private fun benchDefaults(c: Container, game: Shortcut?, synthetic: Boolean): Map<String, String> {
+    fun extra(key: String, fallback: String = "") = game?.getExtra(key, fallback) ?: fallback
+    fun bit(value: Boolean) = if (value) "1" else "0"
+    val cpu = extra("cpuList", if (synthetic) Container.getFallbackCPUList() else c.getCPUList(true))
+    return buildMap {
+        put("screenSize", "1920x1080")
+        put("graphicsDriverConfig", extra("graphicsDriverConfig").ifBlank { c.getGraphicsDriverConfig() })
+        put("dxwrapperConfig", extra("dxwrapperConfig").ifBlank { c.getDXWrapperConfig() })
+        put("wincomponents", extra("wincomponents", c.getWinComponents()))
+        put("envVars", extra("envVars", c.getEnvVars()))
+        put("cpuList", cpu)
+        put("cpuListWoW64", extra("cpuListWoW64").ifBlank { cpu })
+        put("rendererNative", extra("rendererNative", bit(c.isRendererNative())))
+        put("fullscreenStretched", extra("fullscreenStretched", bit(c.isFullscreenStretched())))
+        put("trueDisplayX", extra("trueDisplayX", bit(c.getTrueDisplayX())))
+        put("displayXPerformanceMode", extra("displayXPerformanceMode", bit(c.getDisplayXPerformanceMode())))
+        put("displayXPresentAtRefreshRate", extra("displayXPresentAtRefreshRate", bit(c.getDisplayXPresentAtRefreshRate())))
+        put("rendererFilterMode", extra("rendererFilterMode", c.getRendererFilterMode().toString()))
+        put("rendererPresentMode", extra("rendererPresentMode", c.getRendererPresentMode()))
+        put("surfaceFormat", extra("surfaceFormat", c.getSurfaceFormat()))
+        put("sharpnessEffect", extra("sharpnessEffect", "None"))
+        put("sharpnessLevel", extra("sharpnessLevel", "100"))
+        put("sharpnessDenoise", extra("sharpnessDenoise", "100"))
+        put("syncCpuTopology", extra("syncCpuTopology", bit(synthetic || c.isSyncCpuTopology())))
+        put("startupSelection", extra("startupSelection", c.getStartupSelection().toString()))
+        put("audioDriver", extra("audioDriver", c.getAudioDriver()))
+        put("lc_all", extra("lc_all", c.getLC_ALL()))
+        for (key in listOf("useDisplayX", "forceSsbs", "disableMouse", "simTouchScreen")) put(key, extra(key, "0"))
+        for (key in listOf("displayBackend", "preload", "controlsProfile", "builtinDecoder", "softwareDecoding")) {
+            put(key, extra(key))
+        }
+    }
 }

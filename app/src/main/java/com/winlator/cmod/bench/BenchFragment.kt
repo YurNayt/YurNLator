@@ -290,7 +290,7 @@ private fun BenchScreen(
     var gameUntilEnd by remember { mutableStateOf(false) }
     var gamePreset by remember { mutableStateOf<BenchPreset?>(null) }
     var showPresets by remember { mutableStateOf(false) }
-    var advanced by remember(container?.id, testMode, gamePath) { mutableStateOf(emptyMap<String, String>()) }
+    var advanced by remember(container?.id, testMode, gamePath) { mutableStateOf(BenchChanges()) }
     val games = remember(container?.id, gameMode) {
         if (!gameMode) emptyList() else runCatching {
             ContainerManager(context).loadShortcuts().filter { it.container.id == container?.id }
@@ -600,12 +600,12 @@ private fun BenchScreen(
                 }
             }
             item(key = "advanced") {
-                CollapsibleSection(uiStr(R.string.bench_more), uiStr(R.string.bench_more_count, advanced.size),
+                CollapsibleSection(uiStr(R.string.bench_more), uiStr(R.string.bench_more_count, advanced.count),
                     advancedOpen, onToggle = { advancedOpen = !advancedOpen }) {
                     container?.let { c ->
                         androidx.compose.runtime.key(c.id, testMode, gamePath) {
                             BenchAdvanced(c, games.firstOrNull { it.file.path == gamePath }, testMode == "yurnbench",
-                                drivers.firstOrNull(), dxvks.firstOrNull(), vkd3ds.firstOrNull(), advanced) { advanced = it }
+                                drivers.firstOrNull(), dxvks.firstOrNull(), vkd3ds.firstOrNull(), advanced.values) { advanced = it }
                         }
                     }
                 }
@@ -657,7 +657,7 @@ private fun BenchScreen(
                         boxPresets[box]?.let { (if (arm64) "WOWBox64 " else "Box64 ") + it },
                     ).joinToString(" · ")
                     combo.copy(
-                        advanced = advanced,
+                        advanced = advanced.values,
                         sceneRepeats = if (testMode != "yurnbench") 0 else 1,
                         sceneVersion = if (testMode != "yurnbench") 0 else Combo.SCENE_VERSION,
                         fexPreset = fex, boxPreset = box, crossPreset = cross, presetLabel = presetLabel,

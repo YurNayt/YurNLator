@@ -7,6 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ContainersRefreshStateTest {
+    @Test fun refreshPreservesUpdateRowsOnlyForUnchangedRuntimes() {
+        val state = ContainersRefreshState()
+        val old = ContainerUiModel(1, "Original", "Proton 11", "1280x720", "New build", "new")
+        val fresh = old.copy(name = "Renamed", updateLabel = null, updateRuntimeId = null)
+        val rows = state.keepRuntimeUpdates(listOf(old), listOf(fresh, fresh.copy(id = 2)))
+        assertEquals(old.copy(name = "Renamed"), rows.first())
+        assertEquals(null, rows.last().updateLabel)
+        assertEquals(null, state.applyProtonUpdates(rows, emptyMap()).first().updateLabel)
+        for (row in listOf(fresh.copy(wineVersion = "Wine"), fresh.copy(configurationValid = false))) {
+            assertEquals(row, state.keepRuntimeUpdates(listOf(old), listOf(row)).single())
+        }
+    }
+
     @Test fun delayedProtonResultCannotReplaceNewerRefresh() {
         val state = ContainersRefreshState()
         val oldRequest = state.begin()

@@ -1314,7 +1314,7 @@ private fun ShortcutLogs(s: ShortcutEditorStateV2) {
         mutableStateOf(shortcut.getExtra(SessionLogs.MODE, SessionLogs.OFF))
     }
     var custom by remember(shortcut) { mutableStateOf(SessionLogs.custom(prefs, shortcut)) }
-    SessionLogSettings(mode, custom, uiStr(R.string.l_log_game), stacked = true, onModeChanged = {
+    SessionLogSettings(mode, custom, uiStr(R.string.l_log_game), onModeChanged = {
         mode = it
         s.extra(SessionLogs.MODE, it)
     }, onCustomChanged = {

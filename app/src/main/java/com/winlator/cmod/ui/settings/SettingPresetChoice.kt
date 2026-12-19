@@ -164,6 +164,7 @@ fun SettingPresetChoice(
     /** Keep the auto-generated per-scope edit copy usable, but out of the selectable preset list. */
     hideAutoScopedCustom: Boolean = false,
     crossRevision: String? = null,
+    settingsRow: Boolean = false,
     onSelected: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -178,7 +179,39 @@ fun SettingPresetChoice(
     val current = presets.firstOrNull { it.id == selectedId }
     var open by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxWidth()) {
+    if (settingsRow) {
+        var deleting by remember { mutableStateOf<PresetInfo?>(null) }
+        PresetChoiceRow(
+            title = label,
+            choices = presets.map { SettingChoice(it.id, displayName(it, slotName)) },
+            selectedId = selectedId,
+            kind = kind.prefix,
+            onSelected = onSelected,
+            canRemove = current?.custom == true,
+            onAction = { _, id, action ->
+                when (action) {
+                    "edit" -> open = true
+                    "remove" -> deleting = current
+                    "add", "duplicate" -> {
+                        val source = if (action == "add") kind.defaultId else id
+                        val newId = store.nextId()
+                        val name = if (action == "add") "My preset" else displayName(current ?: presets.first(), slotName) + " (2)"
+                        store.save(null, name, store.values(source))
+                        revision++
+                        onSelected(newId)
+                        open = true
+                    }
+                }
+            }
+        )
+        deleting?.let { preset ->
+            PresetDeleteDialog(preset, slotName, onDismiss = { deleting = null }) {
+                store.remove(preset.id)
+                onSelected(kind.defaultId)
+                revision++
+            }
+        }
+    } else Box(Modifier.fillMaxWidth()) {
         Surface(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -354,21 +387,28 @@ private fun PresetSheet(
         AppearanceAlertDialog(onDismissRequest = { help = null }, confirmButton = { TextButton(onClick = { help = null }) { Text("OK") } }, text = { Text(text) })
     }
     if (confirmDelete && preset != null) {
-        AppearanceAlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(uiStr(R.string.l_pre_delete_1_s, displayName(preset, slotName))) },
-            text = { Text(uiStr(R.string.l_pre_containers_and_games_using_it_switch)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    store.remove(preset.id)
-                    onSelected(store.kind.defaultId)
-                    onChanged()
-                }) { Text(uiStr(R.string.l_set_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(uiStr(R.string.l_qm_cancel)) } }
-        )
+        PresetDeleteDialog(preset, slotName, onDismiss = { confirmDelete = false }) {
+            store.remove(preset.id)
+            onSelected(store.kind.defaultId)
+            onChanged()
+        }
     }
+}
+
+@Composable
+private fun PresetDeleteDialog(preset: PresetInfo, slotName: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    AppearanceAlertDialog(
+        onDismissRequest = { onDismiss() },
+        title = { Text(uiStr(R.string.l_pre_delete_1_s, displayName(preset, slotName))) },
+        text = { Text(uiStr(R.string.l_pre_containers_and_games_using_it_switch)) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onDelete()
+            }) { Text(uiStr(R.string.l_set_delete)) }
+        },
+        dismissButton = { TextButton(onClick = { onDismiss() }) { Text(uiStr(R.string.l_qm_cancel)) } }
+    )
 }
 
 /** One variable, compact: switch for on/off, value chips for a few choices, text for free input. */

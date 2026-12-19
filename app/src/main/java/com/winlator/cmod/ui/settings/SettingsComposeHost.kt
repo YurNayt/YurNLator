@@ -316,7 +316,6 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     item("presets") {
                         GroupCard {
                             PresetChoiceRow(
-                                icon = Icons.Outlined.Memory,
                                 title = stringResource(R.string.box64_preset),
                                 choices = model.box64Presets,
                                 selectedId = model.selectedBox64Preset,
@@ -326,7 +325,6 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                             )
                             GroupDivider()
                             PresetChoiceRow(
-                                icon = Icons.Outlined.Speed,
                                 title = stringResource(R.string.fexcore_preset),
                                 choices = model.fexPresets,
                                 selectedId = model.selectedFexPreset,
@@ -336,8 +334,8 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                             )
                             GroupDivider()
                             var crossPreset by remember(context) { mutableStateOf(Cross86Presets.forNewContainer(context)) }
-                            SettingPresetChoice(uiStr(R.string.settings_cross86_default), PresetKind.CROSS86,
-                                crossPreset, "settings") { id ->
+                            SettingPresetChoice(uiStr(R.string.l_cross86_preset), PresetKind.CROSS86,
+                                crossPreset, "settings", settingsRow = true) { id ->
                                 Cross86Presets.setDefault(context, id)
                                 crossPreset = id
                             }
@@ -513,13 +511,13 @@ private fun CursorSpeedRow(value: Int, onChanged: (Int) -> Unit) {
 }
 
 @Composable
-private fun PresetChoiceRow(
-    icon: ImageVector,
+internal fun PresetChoiceRow(
     title: String,
     choices: List<SettingChoice>,
     selectedId: String,
     kind: String,
     onSelected: (String) -> Unit,
+    canRemove: Boolean = true,
     onAction: (String, String, String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -537,7 +535,7 @@ private fun PresetChoiceRow(
                     Modifier.fillMaxWidth().padding(start = 14.dp, top = 11.dp, bottom = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SmallIcon(icon)
+                    SmallIcon(Icons.Outlined.Settings)
                     Spacer(Modifier.width(11.dp))
                     SettingSelection(title, selected?.let { presetLabel(it.id, it.name) }.orEmpty(), forceBadge = true)
                 }
@@ -572,7 +570,7 @@ private fun PresetChoiceRow(
                                 onAction(kind, selectedId, "edit")
                             }
                         )
-                        DropdownMenuItem(
+                        if (canRemove) DropdownMenuItem(
                             text = { Text(uiStr(R.string.l_set_delete)) },
                             leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
                             onClick = {

@@ -783,7 +783,6 @@ internal fun SettingWineRuntimeChoice(
     options: List<WineRuntimeOption>,
     installing: Set<String>,
     onInstall: (WineRuntimeOption) -> Unit,
-    stacked: Boolean = false,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -806,8 +805,7 @@ internal fun SettingWineRuntimeChoice(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             val value = selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.l_rt_choose_a_version) }
-                            if (stacked) StackedSelection(L10nDict.t(label), value)
-                            else SettingSelection(L10nDict.t(label), value)
+                            StackedSelection(L10nDict.t(label), value)
                         }
                         GlossaryHelpIcon(label)
                     }
