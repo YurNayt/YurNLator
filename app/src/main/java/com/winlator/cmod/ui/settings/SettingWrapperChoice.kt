@@ -43,6 +43,16 @@ import com.winlator.cmod.ui.components.WrapperItems
 import com.winlator.cmod.ui.components.componentTypeIcon
 import com.winlator.cmod.ui.components.rememberWrapperItems
 
+internal fun WrapperManager.Installed.selectionLabel(): String = when {
+    id == WrapperManager.BUILTIN_ID -> "Built-in"
+    fromFile || id.startsWith("custom-") -> name
+    id == "mali-wrapper-gamenative" -> "GameNative"
+    id == "mali-wrapper-gamenative-2" -> "GameNative 2"
+    id == "wx-wrapper-default" -> "WinXclipse"
+    WrapperManager.isBundled(id) -> name.removePrefix("Winlator ")
+    else -> author?.takeIf { it.isNotBlank() } ?: name
+}
+
 /**
  * "Vulkan Wrapper" row in container / game settings. Lists installed wrappers
  * (built-in first), installs one from a .tzst file, or opens the download screen
@@ -65,15 +75,7 @@ internal fun SettingWrapperChoice(selected: String, onSelected: (String) -> Unit
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     val custom = currentItem?.fromFile == true || current.startsWith("custom-")
-                    val name = when {
-                        current == WrapperManager.BUILTIN_ID -> "Built-in"
-                        custom -> currentItem?.name
-                        current == "mali-wrapper-gamenative" -> "GameNative"
-                        current == "mali-wrapper-gamenative-2" -> "GameNative 2"
-                        current == "wx-wrapper-default" -> "WinXclipse"
-                        WrapperManager.isBundled(current) -> currentItem?.name?.removePrefix("Winlator ")
-                        else -> currentItem?.author?.takeIf { it.isNotBlank() } ?: currentItem?.name
-                    }
+                    val name = currentItem?.selectionLabel()
                     SettingSelection(settingFieldLabel("Vulkan Wrapper"),
                         name ?: uiStr(R.string.l_wrp_built_in_wrapper_selected_one_is), forceBadge = !custom)
                     if (custom && currentItem != null) {

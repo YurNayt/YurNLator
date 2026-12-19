@@ -80,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.R
@@ -574,12 +575,20 @@ private fun WallpaperPreview() {
 }
 
 @Composable
+private fun StackedSelection(label: String, value: String) {
+    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
 internal fun SettingChoiceRow(
     label: String,
     selected: String,
     supportingText: String? = null,
     showHelp: Boolean = true,
     summary: String? = null,
+    stacked: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
@@ -593,10 +602,11 @@ internal fun SettingChoiceRow(
         ) {
             Column(Modifier.weight(1f)) {
                 val value = summary ?: choiceLabel(label, selected, settingDisplayLabel(selected))
-                val badge = label == "Rendering Mode" || label == "Startup Selection" ||
+                val badge = label == "Rendering Mode" || label == "Startup Selection" || label == "Renderer Driver" ||
                     selected == "Builtin (Wine)" || selected == "Native (Windows)"
                 val title = settingFieldLabel(label)
-                SettingSelection(if (label == "BCn layer (Winlator Mali)") title.substringBefore(" (") else title,
+                if (stacked) StackedSelection(title, value)
+                else SettingSelection(if (label == "BCn layer (Winlator Mali)") title.substringBefore(" (") else title,
                     value, forceBadge = badge,
                     plain = label == "Texture Filter" || label == "GPU Name")
                 SettingHint(SettingHints.of(label))
@@ -623,6 +633,7 @@ internal fun SettingChoice(
     inlineOptionBorder: BorderStroke? = null,
     showHelp: Boolean = true,
     summary: String? = null,
+    stacked: Boolean = false,
     onSelected: (String) -> Unit
 ) {
     val displayLabel = settingFieldLabel(label)
@@ -632,7 +643,7 @@ internal fun SettingChoice(
     var expanded by remember(label, expandsInline) { mutableStateOf(false) }
     val options = displayEntries.map { ChoiceOption(it, settingDisplayLabel(it)) }
     Column(Modifier.fillMaxWidth()) {
-        SettingChoiceRow(label, displaySelected, supportingText, showHelp = showHelp, summary = summary) {
+        SettingChoiceRow(label, displaySelected, supportingText, showHelp = showHelp, summary = summary, stacked = stacked) {
             expanded = !expandsInline || !expanded
         }
         if (expandsInline) {
@@ -711,14 +722,26 @@ internal fun SettingMappedChoice(
     inline: Boolean? = null,
     inlineOptionBorder: BorderStroke? = null,
     summary: String? = null,
+    stacked: Boolean = false,
     onSelectedId: (String) -> Unit
 ) {
     val shown = entries[selectedId] ?: selectedId
-    val caption = summary ?: if (label == "Renderer Driver" && selectedId != "system") DriverNames.selection(shown) else null
     SettingChoice(label, shown, entries.values.toList(), inline = inline, inlineOptionBorder = inlineOptionBorder,
-        summary = caption) { selectedLabel ->
+        summary = summary, stacked = stacked) { selectedLabel ->
         onSelectedId(entries.entries.firstOrNull { it.value == selectedLabel }?.key ?: selectedId)
     }
+}
+
+internal fun DriverOption.selectionLabel(): String =
+    if (id == AutoMaliDriver.ID) "Mesa ${AutoMaliDriver.VERSION}-devel" else DriverNames.selection(label, sourceId)
+
+@Composable
+internal fun RendererDriverChoice(selected: String, catalog: SettingsCatalog, onSelected: (String) -> Unit) {
+    val option = catalog.drivers.firstOrNull { it.id.equals(selected, true) }
+    val summary = if (selected.equals("system", true)) null else
+        (option?.selectionLabel() ?: DriverNames.selection(catalog.rendererDrivers[selected] ?: selected))
+            .substringBefore(" (").trimEnd()
+    SettingMappedChoice("Renderer Driver", selected, catalog.rendererDrivers, summary = summary, onSelectedId = onSelected)
 }
 
 internal fun arm64TranslatorChoiceId(emulator: String, wineVersion: String): String {
@@ -740,7 +763,8 @@ internal fun SettingArm64Translator(wineVersion: String, emulator: String, onSel
     val revision = Cross86Runtime.revision(effective)
     val translator = if (revision != null) Cross86Runtime.EMULATOR else effective
     var lastRevision by remember(wineVersion) { mutableStateOf(revision ?: Cross86Runtime.REVISIONS.last()) }
-    SettingMappedChoice(label, translator, entries) { id ->
+    SettingMappedChoice(label, translator, entries,
+        summary = Cross86Runtime.EMULATOR.takeIf { revision != null }) { id ->
         if (revision != null) lastRevision = revision
         onSelected(if (id == Cross86Runtime.EMULATOR) Cross86Runtime.selection(lastRevision) else id)
     }
@@ -759,6 +783,7 @@ internal fun SettingWineRuntimeChoice(
     options: List<WineRuntimeOption>,
     installing: Set<String>,
     onInstall: (WineRuntimeOption) -> Unit,
+    stacked: Boolean = false,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -780,8 +805,9 @@ internal fun SettingWineRuntimeChoice(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            SettingSelection(L10nDict.t(label),
-                                selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.l_rt_choose_a_version) })
+                            val value = selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.l_rt_choose_a_version) }
+                            if (stacked) StackedSelection(L10nDict.t(label), value)
+                            else SettingSelection(L10nDict.t(label), value)
                         }
                         GlossaryHelpIcon(label)
                     }
@@ -1080,9 +1106,7 @@ internal fun SettingDriverChoice(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    val name = selectedOption?.label ?: selected
-                    val source = selectedOption?.sourceId
-                    val caption = if (selected == AutoMaliDriver.ID) "Mesa ${AutoMaliDriver.VERSION}-devel" else DriverNames.selection(name, source)
+                    val caption = selectedOption?.selectionLabel() ?: DriverNames.selection(selected)
                     SettingSelection(settingFieldLabel(label), caption, forceBadge = true)
                     SettingHint(SettingHints.of(label))
                 }

@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BenchVersionsTest {
+    @Test fun summaryKeepsAllSelectedBuildsAndUsesPlaceholderForNone() {
+        assertEquals("—", emptyList<String>().benchVersionSummary("—"))
+        assertEquals("—", listOf("None").benchVersionSummary("—"))
+        assertEquals("3.1.1-1-gplasync-arm64ec · 2.4.1",
+            listOf("3.1.1-1-gplasync-arm64ec", "2.4.1").benchVersionSummary("—"))
+    }
+
     @Test fun dx12PresentationUsesModernDxgiWithoutChangingTheTestSelection() {
         assertEquals("2.3.1-arm64ec-gplasync", benchDxgi("1.10.3", true))
         assertEquals("2.3.1", benchDxgi("None", false))

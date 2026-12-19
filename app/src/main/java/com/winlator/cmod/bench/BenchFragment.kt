@@ -55,8 +55,6 @@ import com.winlator.cmod.ui.theme.ThemedText as Text
 import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -75,11 +73,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.session.SessionLogs
+import com.winlator.cmod.ui.settings.DriverOption
+import com.winlator.cmod.ui.settings.SettingSelection
+import com.winlator.cmod.ui.settings.presetLabel
+import com.winlator.cmod.ui.settings.selectionLabel
 import com.winlator.cmod.ui.settings.SessionLogSettings
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.session.GpuDeviceError
@@ -193,7 +194,7 @@ class BenchFragment : Fragment() {
 }
 
 private data class Choices(
-    val drivers: List<Pair<String, String>>,   // id to label
+    val drivers: List<DriverOption>,
     val dxvk: List<String>,
     val emulators: List<Pair<String, String>>, // emulator to version
     val vkd3d: List<String> = emptyList(),
@@ -202,7 +203,7 @@ private data class Choices(
 private fun translatorLabelForUi(id: String, version: String): String = when (id) {
     "FEXCore" -> "FEX $version"
     "Box64" -> "Box64 $version"
-    Cross86Runtime.EMULATOR -> "Cross86 $version (experimental)"
+    Cross86Runtime.EMULATOR -> "Cross86 $version"
     else -> "$id $version"
 }
 
@@ -244,6 +245,7 @@ private fun BenchScreen(
     val crossName = Cross86Presets.builtins[crossPreset] ?: crossPreset
     var boxPreset by remember(container?.id) { mutableStateOf("") }
     var testOptionsOpen by remember { mutableStateOf(false) }
+    var containerOpen by remember { mutableStateOf(false) }
     var driversOpen by remember { mutableStateOf(false) }
     var wrappersOpen by remember { mutableStateOf(false) }
     var layersOpen by remember { mutableStateOf(false) }
@@ -309,14 +311,14 @@ private fun BenchScreen(
                 Cross86Runtime.revisions(context).map { Cross86Runtime.EMULATOR to it }
             } else emptyList()
         choices = Choices(
-            cat.drivers.filter { it.installed }.map { it.id to it.label },
+            cat.drivers.filter { it.installed },
             cat.dxvk.installed.filter { it.isNotBlank() && !it.equals("None", true) },
             emuList,
             cat.vkd3d.installed.filter { it.isNotBlank() && !it.equals("None", true) },
         )
         // Start from what the container uses now.
         val cfgDriver = Regex("(?:^|;)version=([^;]*)").find(c.getGraphicsDriverConfig())?.groupValues?.get(1).orEmpty()
-        choices?.drivers?.firstOrNull { it.first.equals(cfgDriver, true) }?.let { drivers += it.first }
+        choices?.drivers?.firstOrNull { it.id.equals(cfgDriver, true) }?.let { drivers += it.id }
         val cfgDxvk = Regex("(?:^|,)version=([^,]*)").find(c.getDXWrapperConfig())?.groupValues?.get(1).orEmpty()
         dxvks += cfgDxvk.takeIf { it in (choices?.dxvk ?: emptyList()) } ?: "None"
         val cfgVkd3d = Regex("(?:^|,)vkd3dVersion=([^,]*)").find(c.getDXWrapperConfig())?.groupValues?.get(1).orEmpty()
@@ -479,10 +481,11 @@ private fun BenchScreen(
             }
         }
         item {
-            Section(uiStr(R.string.l_bench_container)) {
+            CollapsibleSection(uiStr(R.string.l_bench_container), container?.name.orEmpty(),
+                containerOpen, onToggle = { containerOpen = !containerOpen }) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     containers.forEach { c ->
-                        ThemedChoiceChip(selected = container?.id == c.id, onClick = { container = c },
+                        ThemedChoiceChip(selected = container?.id == c.id, onClick = { container = c; containerOpen = false },
                             label = { Text(c.name + " · " + c.getWineVersion().orEmpty().substringBefore("-arm64ec").take(24)) })
                     }
                 }
@@ -494,14 +497,15 @@ private fun BenchScreen(
         if (ch != null) {
             item {
                 CollapsibleSection(uiStr(R.string.l_bench_gpu_drivers_1_s, drivers.size),
-                    drivers.mapNotNull { id -> ch.drivers.firstOrNull { it.first == id }?.second }.joinToString(" · ").ifBlank { uiStr(R.string.l_bench_from_container) },
+                    drivers.mapNotNull { id -> ch.drivers.firstOrNull { it.id == id }?.selectionLabel() }.joinToString(" · ").ifBlank { uiStr(R.string.l_bench_from_container) },
                     driversOpen, onToggle = { driversOpen = !driversOpen }) {
                     if (ch.drivers.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_drivers), style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ch.drivers.forEach { (id, label) ->
+                        ch.drivers.forEach { option ->
+                            val (id, label) = option
                             ThemedChoiceChip(selected = id in drivers, onClick = {
                                 if (id in drivers) toggleSelection(drivers, id, aioMode)
-                                else chooseDriver("$id $label", null) { toggleSelection(drivers, id, aioMode) }
+                                else chooseDriver("$id $label", option.sourceId) { toggleSelection(drivers, id, aioMode) }
                             }, label = { Text(label) })
                         }
                     }
@@ -513,8 +517,8 @@ private fun BenchScreen(
                     Regex("(?:^|;)wrapper=([^;]*)").find(it.getGraphicsDriverConfig().orEmpty())?.groupValues?.get(1)
                 }.orEmpty()
                 CollapsibleSection(uiStr(R.string.l_bench_vulkan_wrappers_1_s, wrappers.size.coerceAtLeast(1)),
-                    wrappers.mapNotNull { id -> installed.firstOrNull { it.id == id }?.name }.joinToString(" · ").ifBlank {
-                        uiStr(R.string.l_bench_from_container) + (installed.firstOrNull { it.id == containerWrapper }?.let { " (${it.name})" } ?: "")
+                    wrappers.mapNotNull { id -> installed.firstOrNull { it.id == id }?.selectionLabel() }.joinToString(" · ").ifBlank {
+                        uiStr(R.string.l_bench_from_container) + (installed.firstOrNull { it.id == containerWrapper }?.let { " (${it.selectionLabel()})" } ?: "")
                     }, wrappersOpen, onToggle = { wrappersOpen = !wrappersOpen }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemedChoiceChip(selected = wrappers.isEmpty(), onClick = { wrappers.clear() },
@@ -527,11 +531,9 @@ private fun BenchScreen(
                 }
             }
             item {
-                val layerSummary = listOf(
-                    "DXVK: " + dxvks.filterNot { it == "None" }.joinToString(" · ").ifBlank { uiStr(R.string.l_bench_none_use_container) },
-                    "VKD3D: " + vkd3ds.filterNot { it == "None" }.joinToString(" · ").ifBlank { uiStr(R.string.l_bench_none_use_container) },
-                ).joinToString(" · ")
-                CollapsibleSection("DXVK / VKD3D", layerSummary, layersOpen, onToggle = { layersOpen = !layersOpen }) {
+                val none = uiStr(R.string.l_bench_none_use_container)
+                CollapsibleSection("DXVK", dxvks.benchVersionSummary(none), layersOpen, onToggle = { layersOpen = !layersOpen },
+                    secondRow = "VKD3D" to vkd3ds.benchVersionSummary(none)) {
                     Text("DXVK", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemedChoiceChip(selected = dxvks.noBenchVersion(), onClick = { dxvks.selectBenchVersion("None", aioMode) },
@@ -565,7 +567,11 @@ private fun BenchScreen(
             }
             if (emus.isNotEmpty()) item {
                 CollapsibleSection(uiStr(R.string.l_bench_translator_presets),
-                    listOfNotNull(crossName.takeIf { it.isNotBlank() }?.let { "Cross86: $it" }, fexPresets[fexPreset]?.let { "FEX: $it" }, boxPresets[boxPreset]?.let { "Box64: $it" }).joinToString(" · ").ifBlank { uiStr(R.string.l_bench_from_container) },
+                    listOfNotNull(
+                        crossName.takeIf { it.isNotBlank() }?.let { "Cross86: " + presetLabel(crossPreset, it) },
+                        fexPresets[fexPreset]?.let { "FEX: " + presetLabel(fexPreset, it) },
+                        boxPresets[boxPreset]?.let { "Box64: " + presetLabel(boxPreset, it) }
+                    ).joinToString(" · ").ifBlank { uiStr(R.string.l_bench_from_container) },
                     presetsOpen, onToggle = { presetsOpen = !presetsOpen }) {
                     if (emus.any { it.first == Cross86Runtime.EMULATOR }) {
                         SettingPresetChoice(uiStr(R.string.l_cross86_preset), PresetKind.CROSS86,
@@ -621,7 +627,7 @@ private fun BenchScreen(
                 val vkd3dVersions = vkd3ds.benchVersions(synthetic, currentVkd3dForRun)
                 // VKD3D still needs DXGI. This dependency must never enqueue a DX11 run.
                 val dxgi = if (synthetic) benchDxgi(currentDxvkForRun, arm64) else currentDxvkForRun
-                fun label(d: String) = ch.drivers.firstOrNull { it.first == d }?.second ?: d
+                fun label(d: String) = ch.drivers.firstOrNull { it.id == d }?.label ?: d
                 val wrapperNames = com.winlator.cmod.contents.WrapperManager.installed(context).associate { it.id to it.name }
                 val ws = if (wrappers.isEmpty()) listOf("") else wrappers.toList()
                 val base = if (aioMode) {
@@ -782,6 +788,7 @@ private fun CollapsibleSection(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    secondRow: Pair<String, String>? = null,
     content: @Composable () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -792,17 +799,10 @@ private fun CollapsibleSection(
         border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
     ) {
         Column(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onToggle).padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, fontWeight = FontWeight.SemiBold)
-                    if (summary.isNotBlank()) Text(summary, style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                    contentDescription = null, tint = scheme.onSurfaceVariant)
+            Column(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 11.dp)) {
+                SettingSelection(title, summary, forceBadge = true)
+                secondRow?.let { (label, value) -> SettingSelection(label, value, forceBadge = true) }
             }
             AnimatedVisibility(
                 visible = expanded && enabled,

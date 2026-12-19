@@ -13,6 +13,7 @@ internal fun SessionLogSettings(
     mode: String,
     custom: SessionLogs,
     customLabel: String,
+    stacked: Boolean = false,
     onModeChanged: (String) -> Unit,
     onCustomChanged: (SessionLogs) -> Unit,
 ) {
@@ -22,7 +23,7 @@ internal fun SessionLogSettings(
             SessionLogs.OFF to uiStr(R.string.l_qm_off),
             SessionLogs.GLOBAL to uiStr(R.string.l_log_global),
             SessionLogs.CUSTOM to customLabel,
-        ), onSelectedId = onModeChanged)
+        ), stacked = stacked, onSelectedId = onModeChanged)
         ExpandSettings(mode == SessionLogs.CUSTOM) {
             SettingsDivider()
             SettingToggle(uiStr(R.string.enable_wine_debug), custom.wine) {

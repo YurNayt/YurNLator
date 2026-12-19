@@ -3,6 +3,9 @@ package com.winlator.cmod.bench
 // SnapshotStateList must be read through its contents, not compared to a regular list.
 internal fun List<String>.noBenchVersion() = isEmpty() || "None" in this
 
+internal fun List<String>.benchVersionSummary(none: String): String =
+    filterNot { it.equals("None", true) }.joinToString(" · ").ifBlank { none }
+
 internal fun MutableList<String>.selectBenchVersion(version: String, single: Boolean) {
     if (version == "None" || single) {
         clear()

@@ -42,7 +42,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import com.winlator.cmod.ui.components.TabHeading
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -194,24 +195,33 @@ private fun PresetsScreen(shortcut: Shortcut, close: () -> Unit) {
         }
     }
 
-    BackHandler { if (page is Page.List) close() else page = Page.List }
+    val back: () -> Unit = { if (page is Page.List) close() else page = Page.List }
+    BackHandler(onBack = back)
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (page is Page.List) close() else page = Page.List }) { Icon(Icons.Outlined.ArrowBack, uiStr(R.string.l_lib_back)) }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    when (page) { is Page.Share -> uiStr(R.string.l_pre_share_my_settings); is Page.Detail -> uiStr(R.string.l_pre_preset); else -> uiStr(R.string.l_lib_community_presets) },
-                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
-                )
-                Text(shortcut.name, useOutline = false, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            TabHeading(
+                title = when (page) {
+                    is Page.Share -> uiStr(R.string.l_pre_share_my_settings)
+                    is Page.Detail -> uiStr(R.string.l_pre_preset)
+                    else -> uiStr(R.string.l_lib_community_presets)
+                },
+                maxLines = 2,
+                navigation = {
+                    IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_lib_back)) }
+                }
+            ) {
+                if (page is Page.List) {
+                    IconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
+                        Icon(Icons.Outlined.FileOpen, uiStr(R.string.l_pre_import_file))
+                    }
+                    IconButton(onClick = { reload++ }) { Icon(Icons.Outlined.Refresh, uiStr(R.string.l_pre_refresh)) }
+                }
             }
-            if (page is Page.List) {
-                IconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Outlined.FileOpen, uiStr(R.string.l_pre_import_file)) }
-                IconButton(onClick = { reload++ }) { Icon(Icons.Outlined.Refresh, uiStr(R.string.l_pre_refresh)) }
-            }
+            Text(shortcut.name, Modifier.padding(start = 48.dp), useOutline = false,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(.5f))
         Box(Modifier.fillMaxSize()) {
             when (val p = page) {
                 is Page.List -> PresetList(shortcut, all, social, loading, offline, soc, gpu.value,

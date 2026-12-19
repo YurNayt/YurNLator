@@ -141,6 +141,7 @@ import com.winlator.cmod.ui.settings.SettingWineRuntimeChoice
 import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
 import com.winlator.cmod.ui.settings.fristOneRrGraphicsConfig
 import com.winlator.cmod.ui.settings.SettingInstallChoice
+import com.winlator.cmod.ui.settings.RendererDriverChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
 import com.winlator.cmod.ui.settings.SettingToggle
@@ -893,7 +894,7 @@ private fun ShortcutCategoryV2(
                 s.execArgs = it; s.extra("execArgs", it.ifBlank { null })
             }
             SettingsCard {
-                SettingWineRuntimeChoice("Wine / Proton", s.wineVersion, wineRuntimes, s.installing, installWine, selectWine)
+                SettingWineRuntimeChoice("Wine / Proton", s.wineVersion, wineRuntimes, s.installing, installWine, onSelected = selectWine)
             }
             SettingsCard {
                 val currentLabel = environmentLabel(s.container)
@@ -1094,7 +1095,7 @@ private fun ShortcutCategoryV2(
                 }
                 catalog?.let { c ->
                     SettingsDivider()
-                    SettingMappedChoice("Renderer Driver", s.rendererDriver, c.rendererDrivers) {
+                    RendererDriverChoice(s.rendererDriver, c) {
                         s.rendererDriver = it
                         s.rendererDriverFollowsVulkan = it.equals(s.driverVersion, true)
                         s.saveRenderer()
@@ -1313,7 +1314,7 @@ private fun ShortcutLogs(s: ShortcutEditorStateV2) {
         mutableStateOf(shortcut.getExtra(SessionLogs.MODE, SessionLogs.OFF))
     }
     var custom by remember(shortcut) { mutableStateOf(SessionLogs.custom(prefs, shortcut)) }
-    SessionLogSettings(mode, custom, uiStr(R.string.l_log_game), onModeChanged = {
+    SessionLogSettings(mode, custom, uiStr(R.string.l_log_game), stacked = true, onModeChanged = {
         mode = it
         s.extra(SessionLogs.MODE, it)
     }, onCustomChanged = {

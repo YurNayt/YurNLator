@@ -129,6 +129,7 @@ import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
 import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
 import com.winlator.cmod.ui.settings.fristOneRrGraphicsConfig
 import com.winlator.cmod.ui.settings.SettingInstallChoice
+import com.winlator.cmod.ui.settings.RendererDriverChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
 import com.winlator.cmod.ui.settings.SettingToggle
@@ -1010,7 +1011,7 @@ private fun ContainerCategoryV2(
                     )
                 }
                 SettingsDivider()
-                SettingWineRuntimeChoice("Wine / Proton", s.runtime, runtimes, installing, installWine) { s.runtime = it }
+                SettingWineRuntimeChoice("Wine / Proton", s.runtime, runtimes, installing, installWine, stacked = true) { s.runtime = it }
             }
             SettingsCard {
                 // 0 off, 2 YurNLator HUD, 3 MangoHud, 4 Bannerlator styles (the classic HUD, 1, opens the YurNLator one).
@@ -1198,7 +1199,7 @@ private fun ContainerCategoryV2(
                 }
                 catalog?.let { c ->
                     SettingsDivider()
-                    SettingMappedChoice("Renderer Driver", s.rendererDriver, c.rendererDrivers) {
+                    RendererDriverChoice(s.rendererDriver, c) {
                         s.rendererDriver = it
                         s.rendererDriverFollowsVulkan = it.equals(s.driverVersion, true)
                     }

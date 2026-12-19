@@ -128,8 +128,6 @@ internal fun DxvkConfigurationSetting(
         ) {
             SettingSelection("DXVK", dxvkVersion, forceBadge = true)
             SettingSelection("VKD3D", vkd3dVersion, forceBadge = true)
-            Text(uiStr(R.string.l_dx_configuration), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (open) {
