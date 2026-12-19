@@ -66,8 +66,8 @@ object DriverSources {
             "Rutabaga builds", true, "adreno"),
         // PanVK (open-source Mesa Vulkan for Mali, kbase backend), as listed by Winlator Mali+.
         // Experimental: the System driver stays the safe choice on Mali.
-        DriverSource("builtin:panvk-faux123", "PanVK · faux123", listOf(DriverFeed.Github("faux123", "panvk-faux123-driver-ace")),
-            "PanVK for Mali", true, "mali", listOf("g57", "g77", "g610", "g615", "g710")),
+        DriverSource(PanVkTargets.FAUX_SOURCE, "PanVK · faux123", listOf(DriverFeed.Github("faux123", "panvk-faux123-driver-ace")),
+            "PanVK for Mali", true, "mali", PanVkTargets.fauxModels),
         DriverSource("builtin:panvk-zenithblue", "PanVK · zenithblue", listOf(DriverFeed.Github("zenithblue-oss", "panvk-kbase-android")),
             "Mali PanVK: G57, G615, G710, G715, G720", true, "mali", PanVkTargets.models.keys.filterNot { it == "g71" }),
         DriverSource("builtin:panvk-gunacharanteja", "PanVK · GunaCharanTeja", listOf(DriverFeed.Github("GunaCharanTeja", "panvk-kbase-android")),

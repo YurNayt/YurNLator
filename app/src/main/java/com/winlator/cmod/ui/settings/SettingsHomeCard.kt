@@ -95,32 +95,37 @@ internal fun SettingsHomeCard(
 }
 
 @Composable
-internal fun SettingsBadge(value: String, expandedWidth: Boolean = false) {
+internal fun SettingsBadge(value: String, modifier: Modifier = Modifier.widthIn(max = 136.dp)) {
     val accent = MaterialTheme.colorScheme.primary
-    Surface(shape = RoundedCornerShape(14.dp), color = accent.copy(alpha = NavigationIconHighlightAlpha),
+    Surface(modifier = modifier, shape = RoundedCornerShape(14.dp), color = accent.copy(alpha = NavigationIconHighlightAlpha),
         border = BorderStroke(1.dp, accent.copy(alpha = .22f))) {
-        val width = if (expandedWidth) Modifier else Modifier.widthIn(max = 136.dp)
-        Text(value, width.padding(horizontal = 8.dp, vertical = 3.dp),
+        Text(value, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-internal fun SettingSelection(label: String, value: String, forceBadge: Boolean = false) {
-    val compact = value.isNotBlank() && value.length * LocalDensity.current.fontScale <= 16 && '\n' !in value
-    if (compact) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            SettingsBadge(value)
+internal fun SettingSelection(
+    label: String,
+    value: String,
+    forceBadge: Boolean = false,
+    plain: Boolean = false
+) {
+    val compact = value.length * LocalDensity.current.fontScale <= 16 && '\n' !in value
+    if (!plain && value.isNotBlank() && (forceBadge || compact)) {
+        // Reserve room for the label. Long identifiers wrap inside the badge on the same row.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val limit = maxWidth * 0.56f
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                SettingsBadge(value, Modifier.widthIn(max = limit))
+            }
         }
     } else {
         Column(Modifier.fillMaxWidth()) {
             Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            if (forceBadge && value.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.align(Alignment.End)) { SettingsBadge(value, expandedWidth = true) }
-            } else if (value.isNotBlank()) Text(value, style = MaterialTheme.typography.bodyMedium,
+            if (value.isNotBlank()) Text(value, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

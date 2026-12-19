@@ -1,5 +1,6 @@
 package com.winlator.cmod.core
 
+import com.winlator.cmod.contents.PanVkTargets
 import com.winlator.cmod.ui.settings.choiceLabel
 import com.winlator.cmod.ui.settings.presetLabel
 import org.junit.Assert.assertEquals
@@ -14,8 +15,27 @@ class SelectionLabelsTest {
         assertEquals("v32", DriverNames.selection("tu_v32 — mainline-turnip-sync-V32.zip"))
         val other = "Turnip_MTR_v1.9.1-p_Axxx"
         assertEquals(DriverNames.parse(other).title, DriverNames.selection(other))
-        val full = "Rutabaga Mesa v27.0.0 Test"
-        assertEquals(full, DriverNames.selection(full))
+        assertEquals("Rutabaga 26.10.30", DriverNames.selection("Rutabaga-26.10.30 Mesa 26.3.0-devel"))
+    }
+
+    @Test fun maliReleaseLabels() {
+        assertEquals("Mesa 26.3.1-devel", DriverNames.selection("Mesa-PanVK-26.3.1 (git-795ca7ff)"))
+        assertEquals("Mesa 26.3.1-devel", DriverNames.selection("panvk-kbase-v26.3.1"))
+        assertEquals("FristOneRR 3.0", DriverNames.selection("FristOneRR 3.0 (Mesa 26.3.0-devel)"))
+        assertEquals("FristOneRR 4.0.1", DriverNames.selection("PanVK-FristOneRR-v4.0.1.zip"))
+        assertEquals("Faux123 2.0.0", DriverNames.selection(PanVkTargets.FAUX_ASSET))
+        assertEquals("Faux123 2.0.0", DriverNames.selection(PanVkTargets.FAUX_ID))
+        assertEquals("Faux123 1.1.9", DriverNames.selection("panvk_faux123_v1.1.9.adpkg.zip"))
+        assertEquals("July 13", choiceLabel("BCn layer (Winlator Mali)", "july13", "July 13 (пара Wrapper-Default)"))
+    }
+
+    @Test fun bundledFauxTargets() {
+        for (gpu in listOf("G57", "G77", "G610", "G615", "G710")) {
+            assertEquals(true, PanVkTargets.model("Mali-$gpu MC2") in PanVkTargets.fauxModels)
+            assertEquals(null, PanVkTargets.warningTarget("Mali-$gpu", PanVkTargets.FAUX_ID))
+        }
+        assertEquals(false, PanVkTargets.model("Mali-G720") in PanVkTargets.fauxModels)
+        assertEquals(false, PanVkTargets.model("Adreno 740") in PanVkTargets.fauxModels)
     }
 
     @Test fun maliModelsAndArchitecturesAreNotVersions() {

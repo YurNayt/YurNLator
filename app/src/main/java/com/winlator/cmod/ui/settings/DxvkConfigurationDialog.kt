@@ -124,8 +124,7 @@ internal fun DxvkConfigurationSetting(
     var open by remember { mutableStateOf(false) }
     Surface(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)
         ) {
             SettingSelection("DXVK", dxvkVersion, forceBadge = true)
             SettingSelection("VKD3D", vkd3dVersion, forceBadge = true)

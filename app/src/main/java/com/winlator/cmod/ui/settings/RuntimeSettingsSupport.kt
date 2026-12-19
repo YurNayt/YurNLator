@@ -91,6 +91,7 @@ import com.winlator.cmod.core.RemoteFetch
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.contents.DriverSources
 import com.winlator.cmod.contents.PanVkTargets
+import com.winlator.cmod.contents.AutoMaliDriver
 import com.winlator.cmod.core.GpuProfileManager
 import com.winlator.cmod.contents.RemoteDriverCatalog
 import com.winlator.cmod.core.DefaultVersion
@@ -292,11 +293,16 @@ internal suspend fun loadSettingsCatalog(
     val gpu = GpuProfileManager.detect(context)
     val rendererDrivers = linkedMapOf("system" to "System")
     val driverOptions = linkedMapOf<String, DriverOption>()
-    if (com.winlator.cmod.contents.AutoMaliDriver.supported(context)) {
-        val id = com.winlator.cmod.contents.AutoMaliDriver.ID
+    if (AutoMaliDriver.supported(context)) {
+        val id = AutoMaliDriver.ID
         val arch = PanVkTargets.models[PanVkTargets.model(gpu.renderer)]
         val label = context.getString(R.string.l_gpu_driver_auto_mali) + (arch?.let { " · PanVK v$it" } ?: "")
         driverOptions[id] = DriverOption(id, label, true)
+        if (PanVkTargets.model(gpu.renderer) in PanVkTargets.fauxModels) {
+            val faux = DriverSources.BUILT_IN.first { it.id == PanVkTargets.FAUX_SOURCE }
+            driverOptions[PanVkTargets.FAUX_ID] = DriverOption(PanVkTargets.FAUX_ID,
+                "PanVK Faux123 universal v2.0.0", true, author = faux.name, sourceId = faux.id)
+        }
     }
 
     context.resources.getStringArray(R.array.wrapper_graphics_driver_version_entries).forEach { version ->
@@ -326,6 +332,8 @@ internal suspend fun loadSettingsCatalog(
             }
             return@forEach
         }
+        if (PanVkTargets.FAUX_ID in driverOptions && remote.sourceId == PanVkTargets.FAUX_SOURCE &&
+            remote.url.substringAfterLast('/') == PanVkTargets.FAUX_ASSET) return@forEach
         driverOptions[remote.id] =
             DriverOption(remote.name, remote.name, false, remote.url, remote.repository, remote.sourceId)
     }
@@ -587,7 +595,10 @@ internal fun SettingChoiceRow(
                 val value = summary ?: choiceLabel(label, selected, settingDisplayLabel(selected))
                 val badge = label == "Rendering Mode" || label == "Startup Selection" ||
                     selected == "Builtin (Wine)" || selected == "Native (Windows)"
-                SettingSelection(settingFieldLabel(label), value, forceBadge = badge)
+                val title = settingFieldLabel(label)
+                SettingSelection(if (label == "BCn layer (Winlator Mali)") title.substringBefore(" (") else title,
+                    value, forceBadge = badge,
+                    plain = label == "Texture Filter" || label == "GPU Name")
                 SettingHint(SettingHints.of(label))
                 if (supportingText != null) {
                     Text(
@@ -1071,8 +1082,8 @@ internal fun SettingDriverChoice(
                 Column(Modifier.weight(1f)) {
                     val name = selectedOption?.label ?: selected
                     val source = selectedOption?.sourceId
-                    SettingSelection(settingFieldLabel(label), DriverNames.selection(name, source),
-                        forceBadge = name.contains("rutabaga", true) || source == "builtin:rutabaga")
+                    val caption = if (selected == AutoMaliDriver.ID) "Mesa ${AutoMaliDriver.VERSION}-devel" else DriverNames.selection(name, source)
+                    SettingSelection(settingFieldLabel(label), caption, forceBadge = true)
                     SettingHint(SettingHints.of(label))
                 }
                 GlossaryHelpIcon(label)

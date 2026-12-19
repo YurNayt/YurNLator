@@ -2,6 +2,11 @@ package com.winlator.cmod.contents
 
 /** Mesa PAN_ARCH, not the package's release number. See zenithblue-oss/panvk-kbase-android/docs/MALI-GPU-ARCHITECTURES.md. */
 object PanVkTargets {
+    const val FAUX_ID = "panvk-faux123-v2.0.0"
+    const val FAUX_SOURCE = "builtin:panvk-faux123"
+    const val FAUX_ASSET = "panvk_faux123_universal_v2.0.0.adpkg.zip"
+    val fauxModels = listOf("g57", "g77", "g610", "g615", "g710")
+
     val models = mapOf(
         "g71" to 6, "g72" to 6, "g31" to 7, "g51" to 7, "g52" to 7, "g76" to 7,
         "g57" to 9, "g68" to 9, "g77" to 9, "g78" to 9,
@@ -31,8 +36,8 @@ object PanVkTargets {
             explicit.isNotEmpty() -> explicit
             generations.isNotEmpty() -> return if (models[gpu] in generations) null
                 else generations.joinToString(" / ") { "v$it" }
-            "faux123" in name || source == "builtin:panvk-faux123" ->
-                if ("v0." in name) setOf("g610") else setOf("g57", "g77", "g610", "g615", "g710")
+            "faux123" in name || source == FAUX_SOURCE ->
+                if ("v0." in name) setOf("g610") else fauxModels.toSet()
             "gunacharanteja" in name || source == "builtin:panvk-gunacharanteja" -> setOf("g615")
             "noysz" in name || source == "builtin:panvk-noysz" -> setOf("g57")
             "26.3.1" in name && ("kbase" in name || "mesa-panvk" in name) ->

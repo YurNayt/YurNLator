@@ -70,6 +70,7 @@ internal fun SettingWrapperChoice(selected: String, onSelected: (String) -> Unit
                         custom -> currentItem?.name
                         current == "mali-wrapper-gamenative" -> "GameNative"
                         current == "mali-wrapper-gamenative-2" -> "GameNative 2"
+                        current == "wx-wrapper-default" -> "WinXclipse"
                         WrapperManager.isBundled(current) -> currentItem?.name?.removePrefix("Winlator ")
                         else -> currentItem?.author?.takeIf { it.isNotBlank() } ?: currentItem?.name
                     }

@@ -17,13 +17,30 @@ object DriverNames {
     private val shortBuild = Regex("""(?i)(?:^|[\s_-])v(\d{1,3})(?!\d|\.\d)""")
     private val qualcommVersion = Regex("""(?i)(?<![\d.])v?(\d{3}\.\d+(?:\.\d+)?)""")
     private val maliVersion = Regex("""(?i)(?:^|[\s_-])v(\d+\.\d+(?:\.\d+)?)""")
+    private val releaseNumber = Regex("""(?i)(?<![\d.])v?\.?(\d+\.\d+(?:\.\d+)?)""")
     private val maliRelease = Regex("""(?i)r\d+p\d+""")
     private val dd = Regex("""(?i)(?:^|[\s_-])dd(?:$|[\s_-])|droiddeck""")
     private val turnip = Regex("""(?i)turnip|(?:^|[\s_-])tu[\s_-]""")
 
     fun selection(name: String, source: String? = null): String {
         val family = (name + " " + source.orEmpty()).lowercase()
-        if ("rutabaga" in family) return name
+        val author = when {
+            "rutabaga" in family -> "Rutabaga"
+            "fristonerr" in family || source == "builtin:panvk-frist" -> "FristOneRR"
+            "faux123" in family -> "Faux123"
+            else -> null
+        }
+        if (author != null) {
+            val number = releaseNumber.find(name)?.groupValues?.get(1) ?: return author
+            return "$author $number"
+        }
+        if ("panvk" in family && ("mesa" in family || "kbase" in family || "zenithblue" in family)) {
+            mesaVersion.find(name)?.let {
+                val version = it.groupValues[1]
+                val suffix = if (version == "26.3.1" || "devel" in family) "-devel" else ""
+                return "Mesa $version$suffix"
+            }
+        }
         val mali = "mali" in family || "panvk" in family
         if (mali) maliRelease.find(name)?.let { return it.value.lowercase() }
         val deck = dd.containsMatchIn(family)

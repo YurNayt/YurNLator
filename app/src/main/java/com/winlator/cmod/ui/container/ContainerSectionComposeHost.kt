@@ -678,7 +678,8 @@ private fun ChoiceSetting(
                 when (label) {
                     "FEXCore Version", "Box64 Version", "WOWBox64 Version", "DXVK Version", "VKD3D Version" ->
                         RuntimeVersionSelection(L10nDict.t(label), selected, label.substringBefore(' '))
-                    else -> SettingSelection(L10nDict.t(label), L10nDict.t(selected))
+                    else -> SettingSelection(L10nDict.t(label), L10nDict.t(selected),
+                        plain = label == "Texture Filter" || label == "GPU Name")
                 }
             }
         }

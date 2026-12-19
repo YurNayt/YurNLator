@@ -20,7 +20,7 @@ internal fun presetLabel(id: String, name: String): String = when (id.uppercase(
 
 internal fun choiceLabel(label: String, raw: String, translated: String): String = when {
     raw == "Wayland (experimental)" -> "Wayland"
-    label == "Startup Selection" -> translated.substringBefore('(').trimEnd()
+    label == "Startup Selection" || label == "BCn layer (Winlator Mali)" -> translated.substringBefore('(').trimEnd()
     label == "Gamepad API" -> when (raw) {
         "XInput" -> "XInput"
         "DirectInput", "dinput" -> "DInput"
