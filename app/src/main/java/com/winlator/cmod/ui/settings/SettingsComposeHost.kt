@@ -64,7 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import com.winlator.cmod.ui.components.SettingsPageHeading
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
@@ -209,23 +209,18 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
     if (landscape) KeepLandscapeChromeHidden(activity)
 
     Column(Modifier.fillMaxSize()) {
-        if (page != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
-                IconButton(onClick = { state.page = null }) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_lib_back))
-                }
-                Text(uiStr(page.title), style = MaterialTheme.typography.titleLarge)
-            }
-        }
         LazyColumn(
             state = if (page == null) homeScroll else rememberLazyListState(),
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (page == null) 0.dp else 10.dp, bottom = 30.dp + bottomNavigationContentInset()),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 30.dp + bottomNavigationContentInset()),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+            item("title") {
+                if (page == null) TabHeading(uiStr(R.string.l_set_settings))
+                else SettingsPageHeading(uiStr(page.title)) { state.page = null }
+            }
             when (page) {
                 null -> {
-                    item("title") { TabHeading(uiStr(R.string.l_set_settings)) }
                     item("build") { SettingsBuildLine(version, AppUpdater.flavor) }
                     fun LazyListScope.pageCard(section: SettingsPage, badge: String? = null) {
                         item(section.name) {

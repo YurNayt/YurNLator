@@ -30,13 +30,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import com.winlator.cmod.ui.components.SettingsPageHeading
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
@@ -144,15 +142,11 @@ internal fun DriverSaverDialog(onDismiss: () -> Unit) {
         KeepDialogFullscreen()
         Surface(Modifier.fillMaxSize(), color = windowFill(MaterialTheme.colorScheme.background)) {
             Column(Modifier.fillMaxSize().windowWallpaper()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ArrowBack, uiStr(R.string.l_lib_back)) }
-                    Column(Modifier.weight(1f)) {
-                        Text(uiStr(R.string.l_dev_save_gpu_drivers), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text(uiStr(R.string.l_dev_to_1_s_not_installed, DeveloperOptions.FOLDER), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    SettingsPageHeading(uiStr(R.string.l_dev_save_gpu_drivers), onDismiss)
+                    Text(uiStr(R.string.l_dev_to_1_s_not_installed, DeveloperOptions.FOLDER),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(.5f))
                 val list = entries
                 if (list == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

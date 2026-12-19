@@ -64,7 +64,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -84,7 +83,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.LandscapeMainNavigation
+import com.winlator.cmod.ui.KeepLandscapeChromeHidden
+import com.winlator.cmod.ui.components.SettingsPageHeading
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.theme.WinZTheme
@@ -158,22 +158,13 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
 
-    DisposableEffect(activity, landscape) {
-        if (landscape) {
-            activity?.setBottomNavigationVisible(false)
-            activity?.setMainToolbarVisible(false)
-        }
-        onDispose {
-            if (landscape && activity?.resources?.configuration?.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-                activity?.setBottomNavigationVisible(true)
-                activity?.setMainToolbarVisible(true)
-            }
-        }
-    }
+    if (landscape) KeepLandscapeChromeHidden(activity)
 
     Column(Modifier.fillMaxSize()) {
-        if (landscape) LandscapeMainNavigation(activity, activity?.selectedDestination ?: R.id.main_menu_settings, uiStr(R.string.l_set_input_controls))
         if (landscape) {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                SettingsPageHeading(uiStr(R.string.l_set_input_controls)) { activity?.leaveSubScreen() }
+            }
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -214,11 +205,13 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
 @Composable
 private fun PortraitContent(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks,
                             editor: LayoutEditorState, openEditor: () -> Unit) {
+    val activity = LocalContext.current as? MainActivity
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp + bottomNavigationContentInset()),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp + bottomNavigationContentInset()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item("title") { SettingsPageHeading(uiStr(R.string.l_set_input_controls)) { activity?.leaveSubScreen() } }
         item { ProfileSection(model, selectedName, callbacks, editor, openEditor) }
         item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
         item { TransferActions(callbacks) }

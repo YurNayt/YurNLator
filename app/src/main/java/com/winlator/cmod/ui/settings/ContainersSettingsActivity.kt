@@ -34,7 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowBack
+import com.winlator.cmod.ui.components.SettingsPageHeading
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
@@ -49,13 +49,11 @@ import androidx.compose.material3.DropdownMenuItem
 import com.winlator.cmod.ui.theme.ThemedFloatingActionButton as FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
 import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -231,10 +229,9 @@ private fun ContainersSettingsScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                title = { Text(uiStr(R.string.l_ctr_containers)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, null) } }
-            )
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                SettingsPageHeading(uiStr(R.string.l_ctr_containers), onBack)
+            }
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) { Icon(Icons.Outlined.Add, uiStr(R.string.l_ed_new_container)) }

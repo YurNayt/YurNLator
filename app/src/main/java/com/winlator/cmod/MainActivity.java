@@ -592,7 +592,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     /** Screens that use the full content area in portrait. */
     private static boolean hidesMainToolbar(Fragment f) {
         return f instanceof ShortcutsFragment || f instanceof ContainersFragment || f instanceof SettingsFragment
-                || f instanceof com.winlator.cmod.store.StoresFragment
+                || f instanceof InputControlsFragment || f instanceof com.winlator.cmod.store.StoresFragment
                 || f instanceof com.winlator.cmod.bench.BenchFragment || f instanceof FileManagerFragment;
     }
 

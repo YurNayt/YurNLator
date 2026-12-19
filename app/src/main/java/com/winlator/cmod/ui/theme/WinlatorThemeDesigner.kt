@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.TouchApp
@@ -69,7 +69,7 @@ fun WinlatorThemeDesignerCard(modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Outlined.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.size(11.dp))
             Column(Modifier.weight(1f)) {
@@ -317,10 +317,10 @@ private fun ThemeDesignerSheet() {
 
 @Composable
 private fun ThemePreviewCard(appearance: WinlatorAppearance) {
-    val shape = appearanceShape(appearance.cornerRadius.dp)
+    val shape = MaterialTheme.shapes.medium
     Surface(
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape), shape = shape,
-        color = (appearance.blockColor.takeIf { it != 0 }?.let(::Color) ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 1f)).copy(alpha = appearance.blockOpacity / 100f),
+        color = MaterialTheme.colorScheme.surface,
         border = appearanceBorder(androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)),
         shadowElevation = 0.dp, tonalElevation = 0.dp
     ) {

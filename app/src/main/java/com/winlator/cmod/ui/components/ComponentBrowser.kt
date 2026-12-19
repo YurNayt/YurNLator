@@ -275,17 +275,14 @@ private fun TypeList(
     onOpen: (ComponentType) -> Unit
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(L10nDict.t(subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            TabHeading(L10nDict.t(title), maxLines = 2) {
                 IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, uiStr(R.string.l_qm_close)) }
             }
+            Text(L10nDict.t(subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
         }
         items(types, key = { it.key }) { type ->
@@ -424,21 +421,13 @@ private fun TypePage(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Top bar: menu (switch type) on the left, title, close on the right.
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (types.size > 1) {
-                IconButton(onClick = onOpenMenu) { Icon(Icons.Outlined.Menu, uiStr(R.string.l_cb_component_types)) }
-            } else {
-                Spacer(Modifier.width(12.dp))
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            TabHeading(L10nDict.t(type.title), maxLines = 2) {
+                if (types.size > 1) {
+                    IconButton(onClick = onOpenMenu) { Icon(Icons.Outlined.Menu, uiStr(R.string.l_cb_component_types)) }
+                }
+                IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, uiStr(R.string.l_qm_close)) }
             }
-            Text(
-                L10nDict.t(type.title),
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, uiStr(R.string.l_qm_close)) }
         }
 
         // Author selector, scrolls sideways.
