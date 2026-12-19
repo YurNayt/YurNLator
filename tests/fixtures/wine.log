@@ -1,0 +1,5 @@
+0024:fixme:ntdll:NtQuerySystemInformation info class SYSTEM_PERFORMANCE_INFORMATION
+0024:err:module:import_dll Library VCRUNTIME140.dll not found
+0024:trace:loaddll:build_module Loaded L"C:\\windows\\system32\\d3d11.dll" builtin
+0024:err:seh:raise_exception Unhandled exception code c0000005 flags 0
+0024:err:d3d12:device_init VK_ERROR_EXTENSION_NOT_PRESENT
