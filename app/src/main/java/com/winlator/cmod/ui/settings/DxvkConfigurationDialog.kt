@@ -337,9 +337,13 @@ private fun InlineVersionPicker(
     val versionHeader: @Composable () -> Unit = {
         ListItem(
             headlineContent = {
-                SettingSelection(component.key,
-                    if (selected.isBlank()) uiStr(R.string.l_rt_choose_a_version)
-                    else VersionGroups.selectionTitle(selected, component.key))
+                Text(
+                    if (selected.isBlank()) uiStr(R.string.l_rt_choose_a_version) else VersionGroups.title(selected, component.key),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             },
             leadingContent = {
                 ActionIconSurface(

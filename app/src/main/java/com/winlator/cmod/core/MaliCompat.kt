@@ -9,9 +9,8 @@ import java.util.Locale
  * Mali runs games through the system Vulkan driver (plus a wrapper), so:
  *  - GPU drivers (adrenotools: Turnip, Qualcomm builds) load only on Adreno -> hidden;
  *    PanVK builds (open Mesa driver for Mali) stay.
- *  - DXVK: all non-Adreno-only builds are available; newer versions may need Vulkan 1.3 and a
+ *  - DXVK and VKD3D: all non-Adreno-only builds are available; newer versions may need Vulkan 1.3 and a
  *    compatible wrapper, so users can try versions beyond the older Mali-tested range.
- *  - VKD3D-Proton up to 2.14 (Winlator Mali ships 2.8 and 2.14.1); 2.8 max on Vulkan < 1.3.
  *  - Wine / Proton, Box64, FEX are CPU-side and fit any GPU; only builds marked for
  *    Adreno / Turnip are hidden.
  * Builds named for Mali always fit.
@@ -40,7 +39,10 @@ object MaliCompat {
      * "VKD3D", "AdrenoTools", "Wine", "Proton"…), [name] its version name.
      */
     @JvmStatic
-    fun fits(context: Context, type: String, name: String): Boolean {
+    fun fits(@Suppress("UNUSED_PARAMETER") context: Context, type: String, name: String): Boolean =
+        fits(type, name)
+
+    internal fun fits(type: String, name: String): Boolean {
         val t = type.lowercase(Locale.ENGLISH)
         val n = name.lowercase(Locale.ENGLISH)
         if ("mali" in n) return true
@@ -53,19 +55,10 @@ object MaliCompat {
                 if (adrenoOnly.containsMatchIn(n)) return false
                 true
             }
-            "vkd3d" -> {
-                if (adrenoOnly.containsMatchIn(n)) return false
-                val v = lead(t, name) ?: return true
-                val maxMinor = if (hasVulkan13(context)) 14 else 8
-                v[0] < 2 || (v[0] == 2L && v.getOrElse(1) { 0L } <= maxMinor)
-            }
             "wrapper" -> true
             else -> !adrenoOnly.containsMatchIn(n)
         }
     }
-
-    private fun lead(type: String, name: String): List<Long>? =
-        VersionGroups.parse(type, name).lead.takeIf { it.isNotEmpty() }
 
     /**
      * Benchmark-named builds (antutu…) with a Winlator Mali wrapper: the current BCn layer asks
