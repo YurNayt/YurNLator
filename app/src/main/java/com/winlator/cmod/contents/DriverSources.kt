@@ -1,5 +1,6 @@
 package com.winlator.cmod.contents
 
+import com.winlator.cmod.core.Adreno850
 import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.preference.PreferenceManager
@@ -48,6 +49,8 @@ object DriverSources {
 
     @JvmField
     val BUILT_IN: List<DriverSource> = listOf(
+        DriverSource(Adreno850.SOURCE, "DD Turnip (DroidDeck)", listOf(DriverFeed.Github("Droid-Deck", "Drivers")),
+            "DD Turnip for Android emulators", true, "adreno"),
         DriverSource("builtin:stevenmxz", "StevenMXZ", listOf(DriverFeed.Github("StevenMXZ", "freedreno_turnip-CI")),
             "Turnip builds, Ludashi's default", true, "adreno"),
         DriverSource("builtin:whitebelyash", "whitebelyash", listOf(DriverFeed.Github("whitebelyash", "AdrenoToolsDrivers")),

@@ -80,6 +80,21 @@ object GpuProfileManager {
 
     @Volatile private var cachedDetection: DetectedGpu? = null
 
+    private val hardware850 by lazy {
+        fun kgsl(key: String) = runCatching {
+            java.io.File("/sys/class/kgsl/kgsl-3d0/$key").bufferedReader().use { it.readLine() }
+        }.getOrNull().orEmpty()
+        val soc = if (android.os.Build.VERSION.SDK_INT >= 31) android.os.Build.SOC_MODEL else ""
+        Adreno850.matches("", kgsl("gpu_model"), kgsl("gpu_chipid"), soc)
+    }
+
+    @JvmStatic
+    fun isAdreno850(context: Context): Boolean {
+        val gpu = detect(context)
+        return gpu.vendor == GpuVendor.QUALCOMM &&
+            (Adreno850.matches(gpu.renderer, "", "", "") || hardware850)
+    }
+
     /** Reads the GPU through the system Vulkan driver. Never throws. */
     @JvmStatic
     fun detect(context: Context): DetectedGpu {
@@ -89,6 +104,7 @@ object GpuProfileManager {
         val vendorId = runCatching { GPUInformation.getVendorID(null, context) }.getOrDefault(0)
         var vendor = GpuVendor.fromVulkanId(vendorId)
         if (vendor == GpuVendor.UNKNOWN) vendor = GpuVendor.fromRenderer(renderer)
+        if (vendor == GpuVendor.UNKNOWN && hardware850) vendor = GpuVendor.QUALCOMM
         return DetectedGpu(vendor, renderer.ifBlank { "Unknown GPU" }).also { cachedDetection = it }
     }
 
@@ -151,6 +167,7 @@ object GpuProfileManager {
         GpuProfile.ADRENO -> {
             val realAdreno = detect(context).vendor == GpuVendor.QUALCOMM
             when {
+                isAdreno850(context) -> Adreno850.DRIVER
                 // Real Adreno: keep Ludashi's check (some older Adreno can't load this wrapper)
                 realAdreno && !runCatching {
                     GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context)

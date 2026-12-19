@@ -58,6 +58,7 @@ object DriverNames {
                 return (if (deck) "DD v" else "v") + it.groupValues[1] + suffix
             }
         }
+        if (deck) releaseNumber.find(name)?.let { return "DD v" + it.groupValues[1] }
         if (mali) return maliVersion.find(name)?.let { "v" + it.groupValues[1] } ?: name
         return parse(name).title
     }

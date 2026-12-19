@@ -259,7 +259,7 @@ private class ContainerEditorStateV2(
     var displayXPresentAtRefreshRate by mutableStateOf(source?.getDisplayXPresentAtRefreshRate() ?: true)
 
     var graphicsDriver by mutableStateOf(
-        source?.graphicsDriver ?: if (preferredDriver == DefaultVersion.WRAPPER_ADRENO) {
+        source?.graphicsDriver ?: if (com.winlator.cmod.core.OpenGLDriverDefaults.isTurnipDriver(preferredDriver)) {
             "freedreno"
         } else Container.DEFAULT_GRAPHICS_DRIVER
     )

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.core.Adreno850
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.L10nDict
 import com.winlator.cmod.ui.Motion
@@ -294,6 +295,12 @@ internal suspend fun loadSettingsCatalog(
     val gpu = GpuProfileManager.detect(context)
     val rendererDrivers = linkedMapOf("system" to "System")
     val driverOptions = linkedMapOf<String, DriverOption>()
+    if (GpuProfileManager.isAdreno850(context)) {
+        val dd = DriverSources.BUILT_IN.first { it.id == Adreno850.SOURCE }
+        rendererDrivers[Adreno850.DRIVER] = Adreno850.LABEL
+        driverOptions[Adreno850.DRIVER] = DriverOption(Adreno850.DRIVER, Adreno850.LABEL,
+            true, author = dd.name, sourceId = dd.id)
+    }
     if (AutoMaliDriver.supported(context)) {
         val id = AutoMaliDriver.ID
         val arch = PanVkTargets.models[PanVkTargets.model(gpu.renderer)]
@@ -333,6 +340,8 @@ internal suspend fun loadSettingsCatalog(
             }
             return@forEach
         }
+        if (Adreno850.DRIVER in driverOptions && remote.sourceId == Adreno850.SOURCE &&
+            remote.url.substringAfterLast('/') == Adreno850.ASSET) return@forEach
         if (PanVkTargets.FAUX_ID in driverOptions && remote.sourceId == PanVkTargets.FAUX_SOURCE &&
             remote.url.substringAfterLast('/') == PanVkTargets.FAUX_ASSET) return@forEach
         driverOptions[remote.id] =

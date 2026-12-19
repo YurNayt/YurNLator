@@ -1,5 +1,6 @@
 package com.winlator.cmod.contents;
 
+import com.winlator.cmod.core.Adreno850;
 import android.content.Context;
 import android.net.Uri;
 
@@ -119,10 +120,11 @@ public final class RemoteDriverCatalog {
     /** GitHub releases API response: every .zip asset of a release is one driver. */
     private static void parseGithubReleases(DriverSource source, String body, List<Entry> result) {
         try {
+            boolean deck = Adreno850.SOURCE.equals(source.getId());
             JSONArray releases = new JSONArray(body);
             for (int i = 0; i < releases.length(); i++) {
                 JSONObject release = releases.optJSONObject(i);
-                if (release == null) continue;
+                if (release == null || release.optBoolean("draft")) continue;
                 JSONArray assets = release.optJSONArray("assets");
                 if (assets == null) continue;
 
@@ -133,6 +135,8 @@ public final class RemoteDriverCatalog {
                     if (asset == null) continue;
                     String url = asset.optString("browser_download_url", "").trim();
                     String assetName = asset.optString("name", "");
+                    // The other DD archive combines Linux and Android in nested directories.
+                    if (deck && !Adreno850.accepts(assetName)) continue;
                     // Linux (glibc) builds next to the Android ones can't load here.
                     if (isHttpUrl(url) && assetName.toLowerCase(Locale.ENGLISH).endsWith(".zip")
                             && !assetName.toLowerCase(Locale.ENGLISH).contains("glibc")) {
@@ -151,7 +155,7 @@ public final class RemoteDriverCatalog {
                     String url = asset.optString("browser_download_url", "").trim();
                     String assetLabel = asset.optString("name", "").replaceFirst("(?i)\\.zip$", "").trim();
                     // One asset: the release title reads best. Several: each asset is its own driver.
-                    String name = zipAssets.size() > 1 || "mali".equals(source.getGpu())
+                    String name = deck || zipAssets.size() > 1 || "mali".equals(source.getGpu())
                             ? (assetLabel.isEmpty() ? releaseName : assetLabel)
                             : (releaseName.isEmpty() ? assetLabel : releaseName);
                     if ("mali".equals(source.getGpu())) name = name.replaceFirst("(?i)[.]adpkg$", "");

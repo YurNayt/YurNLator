@@ -52,3 +52,15 @@ Codec settings (session/MediaDecoder) follow Bannerlator's MediaDecoder.
 ## 7-Zip (app/src/main/jniLibs/arm64-v8a/lib7zz.so)
 7-Zip 24.08 console, (c) Igor Pavlov, GNU LGPL with unRAR restriction, built for Android/bionic;
 taken from Bannerlator. See NOTICE_7ZIP.txt.
+
+## DD Turnip Emu v1.8.0 (assets/graphics_driver/adrenotools-dd-turnip-v1.8.0.tzst)
+DroidDeck, Mesa 27.0.0-devel at 856efacd5c77bf2c2bb826714123e1075ce6b1e5.
+The Android emulator package is repacked with its NOTICE and licenses (GPL-3.0 and
+Mesa license texts). Corresponding source, patches and build scripts are in
+[DD-Turnip-v1.8.0-source.tar.xz](https://github.com/Droid-Deck/Drivers/releases/download/DD-Turnip-v1.8.0/DD-Turnip-v1.8.0-source.tar.xz).
+
+## Banners-AIO Wayland (assets/wayland/banners-aio-r4.tzst)
+The412Banner, Mesa Turnip and libdrm, v27.0.0-20261207-r4-Wayland.
+Unmodified libraries and metadata from
+[Bannerlator](https://github.com/The412Banner/Bannerlator/tree/ab6116d8c5dfd56bde6e679c716312377073a465/app/src/main/assets/wayland/aio).
+Wayland fallback based on Bannerlator (GPL-3.0).

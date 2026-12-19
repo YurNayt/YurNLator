@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.core.Adreno850
 import com.winlator.cmod.ui.theme.windowWallpaper
 import com.winlator.cmod.ui.theme.windowFill
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
@@ -68,7 +69,7 @@ internal fun DriverDownloadsDialog(
                 author = o.author,
                 installed = o.installed,
                 removable = o.installed && o.id != "System" && o.id != com.winlator.cmod.contents.AutoMaliDriver.ID &&
-                    o.id != PanVkTargets.FAUX_ID,
+                    o.id != PanVkTargets.FAUX_ID && o.id != Adreno850.DRIVER,
                 localKey = if (o.installed) LocalInstalls.key(GPU_DRIVER, o.id) else null,
                 driverSourceId = o.sourceId
             )

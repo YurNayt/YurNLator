@@ -9,6 +9,8 @@ import android.widget.Toast;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contents.AdrenotoolsManager;
+import com.winlator.cmod.core.Adreno850;
+import com.winlator.cmod.core.GpuProfileManager;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.GPUInformation;
 import com.winlator.cmod.wayland.WaylandCompositor;
@@ -36,6 +38,13 @@ public final class WaylandLaunch {
         if (WaylandSupport.adapterUnusableReason(activity, driverId) == null) {
             AdrenotoolsManager atm = new AdrenotoolsManager(activity);
             return new Driver(atm.getDriverPath(driverId), atm.getLibraryName(driverId));
+        }
+        // The compositor needs Android Turnip to import the AIO game's dma-bufs.
+        if (GpuProfileManager.isAdreno850(activity)) {
+            AdrenotoolsManager atm = new AdrenotoolsManager(activity);
+            if (atm.extractDriverFromResources(Adreno850.DRIVER) &&
+                    WaylandSupport.adapterUnusableReason(activity, Adreno850.DRIVER) == null)
+                return new Driver(atm.getDriverPath(Adreno850.DRIVER), atm.getLibraryName(Adreno850.DRIVER));
         }
         if (GPUInformation.isAdrenoGPU(activity))
             Toast.makeText(activity, UiStrings.get(R.string.l_xs_wayland_on_adreno_needs_a_turnip), Toast.LENGTH_LONG).show();

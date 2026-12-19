@@ -875,7 +875,12 @@ static VkResult VKAPI_CALL hook_vkEnumerateDeviceExtensionProperties(VkPhysicalD
     pthread_mutex_unlock(&g_mu);
     if (!down) return VK_ERROR_INITIALIZATION_FAILED;
 
-    if (pLayerName || !spoof_dlss_enabled()) {
+    // A850 / Full FSR 4.1: VKD3D descriptor bindings conflict with the layer's passes.
+    // Only filter the game view. vkCreateDevice still queries the driver directly.
+    const char *app_db = getenv("WINLATOR_FSR4_APP_DESCRIPTOR_BUFFER");
+    int hide_db = app_db && !strcmp(app_db, "0");
+    int spoof = spoof_dlss_enabled();
+    if (pLayerName || (!spoof && !hide_db)) {
         return down(pd, pLayerName, pPropertyCount, pProperties);
     }
 
@@ -887,9 +892,18 @@ static VkResult VKAPI_CALL hook_vkEnumerateDeviceExtensionProperties(VkPhysicalD
     r = down(pd, NULL, &real_count, real_exts);
     if (r != VK_SUCCESS) { free(real_exts); return r; }
 
+    if (hide_db) {
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < real_count; i++) {
+            if (strcmp(real_exts[i].extensionName, "VK_EXT_descriptor_buffer"))
+                real_exts[kept++] = real_exts[i];
+        }
+        real_count = kept;
+    }
+
     static const char *const k_fake_nvx[] = {"VK_NVX_binary_import", "VK_NVX_image_view_handle"};
     uint32_t extra = 0;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; spoof && i < 2; i++) {
         if (!ext_in_list(real_exts, real_count, k_fake_nvx[i])) extra++;
     }
     uint32_t total = real_count + extra;
@@ -901,7 +915,7 @@ static VkResult VKAPI_CALL hook_vkEnumerateDeviceExtensionProperties(VkPhysicalD
     uint32_t cap = *pPropertyCount;
     uint32_t out_n = 0;
     for (uint32_t i = 0; i < real_count && out_n < cap; i++) pProperties[out_n++] = real_exts[i];
-    for (int i = 0; i < 2 && out_n < cap; i++) {
+    for (int i = 0; spoof && i < 2 && out_n < cap; i++) {
         if (!ext_in_list(real_exts, real_count, k_fake_nvx[i])) {
             memset(&pProperties[out_n], 0, sizeof pProperties[out_n]);
             snprintf(pProperties[out_n].extensionName, sizeof pProperties[out_n].extensionName, "%s", k_fake_nvx[i]);
