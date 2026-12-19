@@ -64,3 +64,12 @@ The412Banner, Mesa Turnip and libdrm, v27.0.0-20261207-r4-Wayland.
 Unmodified libraries and metadata from
 [Bannerlator](https://github.com/The412Banner/Bannerlator/tree/ab6116d8c5dfd56bde6e679c716312377073a465/app/src/main/assets/wayland/aio).
 Wayland fallback based on Bannerlator (GPL-3.0).
+
+## UnhobbleX 0.0.1
+The optional experimental CPU PhysX integration uses the unmodified x86 PhysXLoader.dll
+from [UnhobbleX 0.0.1](https://github.com/villevu/UnhobbleX/releases/tag/v0.0.1).
+Copyright (c) 2026 UnhobbleX authors, MIT. See assets/unhobblex/LICENSE and
+assets/unhobblex/THIRD_PARTY_NOTICES.txt. Game compatibility data follows UnhobbleX
+Games.cs. The offline MSI extraction approach follows
+[Decky-UnhobbleX](https://github.com/mazillka/Decky-UnhobbleX).
+NVIDIA game runtime files are supplied by the game and are not included here.

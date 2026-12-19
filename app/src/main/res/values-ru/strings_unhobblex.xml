@@ -1,0 +1,16 @@
+<resources>
+    <string name="ux_title">UnhobbleX (экспериментально)</string>
+    <string name="ux_enable">Многопоточная физика на CPU</string>
+    <string name="ux_threads">Потоки физики</string>
+    <string name="ux_count">Потоки: %1$s</string>
+    <string name="ux_note">Сначала закройте игру. «Применить» сразу меняет загрузчик в папке игры для всех её ярлыков. Чтобы восстановить исходный загрузчик, выключите опцию и нажмите «Применить».</string>
+    <string name="ux_mafia">Mafia II Classic. В игре установите APEX PhysX на средний или высокий уровень. Оставьте оригинальный установщик PhysX в папке 3rd.</string>
+    <string name="ux_worked">После последнего изменения настроек загрузчик подтвердил работу в несколько потоков.</string>
+    <string name="ux_pending">Установлено. Работа в несколько потоков пока не подтверждена.</string>
+    <string name="ux_busy">Обновление файлов игры…</string>
+    <string name="ux_restore">Установка не завершена. Нажмите «Применить», чтобы восстановить исходные файлы.</string>
+    <string name="ux_core">Версия PhysX не поддерживается или не хватает библиотек. Проверьте исходные файлы игры.</string>
+    <string name="ux_msi">Рядом с папкой pc не найден оригинальный файл 3rd/PhysX_9.10.0513_SystemSoftware.msi (26 978 304 байта).</string>
+    <string name="ux_conflict">Файлы игры или резервные копии отличаются от ожидаемых. Проверьте папку игры перед повторной попыткой.</string>
+    <string name="ux_io">Не удалось обновить PhysX. Проверьте доступ к папке, свободное место и установщик игры.</string>
+</resources>
