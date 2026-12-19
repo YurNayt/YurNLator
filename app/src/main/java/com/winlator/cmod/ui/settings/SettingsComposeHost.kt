@@ -1,18 +1,18 @@
 package com.winlator.cmod.ui.settings
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.winlator.cmod.ui.components.TabHeading
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.AppWindowMode
-import androidx.preference.PreferenceManager
-import android.widget.Toast
 import androidx.compose.material.icons.outlined.Download
 import android.content.Context
-import android.content.Intent
 import android.graphics.Color
 import android.view.View
 import androidx.compose.foundation.BorderStroke
 import com.winlator.cmod.ui.gpu.GpuProfilePreferenceCard
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,18 +29,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.MusicNote
@@ -48,8 +44,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -61,23 +56,20 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import com.winlator.cmod.ui.components.SettingsPageHeading
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -95,7 +87,7 @@ import com.winlator.cmod.core.GpuProfileManager
 import com.winlator.cmod.midi.MidiManager
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.LandscapeMainNavigation
+import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceCard
 import com.winlator.cmod.ui.theme.WinlatorThemeDesignerCard
@@ -212,35 +204,19 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
     var showDriverSaver by remember { mutableStateOf(false) }
     if (showDriverSaver) DriverSaverDialog { showDriverSaver = false }
 
-    DisposableEffect(activity, landscape) {
-        if (landscape) {
-            activity?.setBottomNavigationVisible(false)
-            activity?.setMainToolbarVisible(false)
-        }
-        onDispose {
-            if (landscape && activity?.resources?.configuration?.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-                activity?.setBottomNavigationVisible(true)
-                activity?.setMainToolbarVisible(true)
-            }
-        }
-    }
+    if (landscape) KeepLandscapeChromeHidden(activity)
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (landscape) LandscapeMainNavigation(activity, R.id.main_menu_settings, uiStr(R.string.l_set_settings))
-        if (page != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
-                IconButton(onClick = { state.page = null }) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_lib_back))
-                }
-                Text(uiStr(page.title), style = MaterialTheme.typography.titleLarge)
-            }
-        }
+    Column(Modifier.fillMaxSize()) {
         LazyColumn(
             state = if (page == null) homeScroll else rememberLazyListState(),
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 30.dp + bottomNavigationContentInset()),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 30.dp + bottomNavigationContentInset()),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+            item("title") {
+                if (page == null) TabHeading(uiStr(R.string.l_set_settings))
+                else SettingsPageHeading(uiStr(page.title)) { state.page = null }
+            }
             when (page) {
                 null -> {
                     item("build") { SettingsBuildLine(version, AppUpdater.flavor) }
@@ -340,7 +316,6 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     item("presets") {
                         GroupCard {
                             PresetChoiceRow(
-                                icon = Icons.Outlined.Memory,
                                 title = stringResource(R.string.box64_preset),
                                 choices = model.box64Presets,
                                 selectedId = model.selectedBox64Preset,
@@ -350,7 +325,6 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                             )
                             GroupDivider()
                             PresetChoiceRow(
-                                icon = Icons.Outlined.Speed,
                                 title = stringResource(R.string.fexcore_preset),
                                 choices = model.fexPresets,
                                 selectedId = model.selectedFexPreset,
@@ -360,8 +334,8 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                             )
                             GroupDivider()
                             var crossPreset by remember(context) { mutableStateOf(Cross86Presets.forNewContainer(context)) }
-                            SettingPresetChoice(uiStr(R.string.settings_cross86_default), PresetKind.CROSS86,
-                                crossPreset, "settings") { id ->
+                            SettingPresetChoice(uiStr(R.string.l_cross86_preset), PresetKind.CROSS86,
+                                crossPreset, "settings", settingsRow = true) { id ->
                                 Cross86Presets.setDefault(context, id)
                                 crossPreset = id
                             }
@@ -500,14 +474,13 @@ private fun NavigationRow(icon: ImageVector, title: String, subtitle: String?, o
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
 
 @Composable
 private fun SmallIcon(icon: ImageVector) {
-    Surface(Modifier.size(38.dp), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Surface(Modifier.size(38.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, null, modifier = Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurface) }
     }
 }
@@ -526,7 +499,7 @@ private fun CursorSpeedRow(value: Int, onChanged: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(uiStr(R.string.l_set_cursor_speed), modifier = Modifier.weight(1f))
-            Text("${draft.roundToInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SettingsBadge("${draft.roundToInt()}%")
         }
         Slider(
             value = draft,
@@ -538,13 +511,13 @@ private fun CursorSpeedRow(value: Int, onChanged: (Int) -> Unit) {
 }
 
 @Composable
-private fun PresetChoiceRow(
-    icon: ImageVector,
+internal fun PresetChoiceRow(
     title: String,
     choices: List<SettingChoice>,
     selectedId: String,
     kind: String,
     onSelected: (String) -> Unit,
+    canRemove: Boolean = true,
     onAction: (String, String, String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -562,13 +535,9 @@ private fun PresetChoiceRow(
                     Modifier.fillMaxWidth().padding(start = 14.dp, top = 11.dp, bottom = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SmallIcon(icon)
+                    SmallIcon(Icons.Outlined.Settings)
                     Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(title, fontWeight = FontWeight.Medium)
-                        Text(selected?.name.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurface)
+                    SettingSelection(title, selected?.let { presetLabel(it.id, it.name) }.orEmpty(), forceBadge = true)
                 }
             }
             Box {
@@ -601,7 +570,7 @@ private fun PresetChoiceRow(
                                 onAction(kind, selectedId, "edit")
                             }
                         )
-                        DropdownMenuItem(
+                        if (canRemove) DropdownMenuItem(
                             text = { Text(uiStr(R.string.l_set_delete)) },
                             leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null) },
                             onClick = {
@@ -666,17 +635,7 @@ internal fun WineDebugChannelsRow(
             .padding(horizontal = 15.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(uiStr(R.string.l_set_wine_debug_channels), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+        SettingSelection(uiStr(R.string.l_set_wine_debug_channels), summary)
     }
 
     if (dialogOpen) {
@@ -709,7 +668,7 @@ private fun WineDebugChannelsDialog(
         if (query.isBlank()) allOptions else allOptions.filter { it.contains(query.trim(), ignoreCase = true) }
     }
 
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(uiStr(R.string.l_set_wine_debug_channels)) },
         text = {
@@ -718,6 +677,7 @@ private fun WineDebugChannelsDialog(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(uiStr(R.string.l_set_search_channels)) },
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -794,7 +754,10 @@ private fun EditableValueCard(label: String, initial: String, onSave: (String) -
 private fun EditableInlineValue(label: String, initial: String, onSave: (String) -> Unit) {
     var value by remember(initial) { mutableStateOf(initial) }
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(
+            value = value, onValueChange = { value = it }, label = { Text(label) },
+            modifier = Modifier.fillMaxWidth(), singleLine = true, shape = MaterialTheme.shapes.medium
+        )
         Button(onClick = { onSave(value) }, modifier = Modifier.align(Alignment.End)) { Text(uiStr(R.string.l_set_save)) }
     }
 }

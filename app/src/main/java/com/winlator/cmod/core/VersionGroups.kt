@@ -7,7 +7,7 @@ import java.util.Locale
 
 /**
  * Groups versions of the same component "family" so long lists stay short: one row per
- * family (its newest build), the other versions behind an arrow.
+ * family (its newest build), the other versions in the expandable group.
  *
  * The family is the name without its version numbers, commit hashes and layer "(vNN)":
  *   "Proton-11.0-2-arm64ec (v16)", "Proton-11.0-1-arm64ec (v15)", "proton-10.0-arm64ec" -> Proton arm64ec
@@ -124,11 +124,11 @@ object VersionGroups {
         }
     }
 
-    /** Types grouped by version (variants behind the arrow) instead of by family. */
+    /** Types grouped by version (variants in the expandable group) instead of by family. */
     private val BY_VERSION = setOf("fexcore", "dxvk", "vkd3d", "box64", "wowbox64")
 
     /**
-     * One row per version, its variants behind the arrow, newest first:
+     * One row per version, its variants in the expandable group, newest first:
      *   DXVK 2.3.1 -> gplasync, arm64ec, gplasync arm64ec…;  FEX 2610 -> PPA, unix, PPA unix;
      *   daily FEX builds -> one row per day ("20261030").
      * The plain build leads each group.
@@ -178,6 +178,15 @@ object VersionGroups {
             else -> return t
         }
         return "$label $t"
+    }
+
+    /** Short labels only for the current selection. Picker rows retain complete build names. */
+    fun selectionTitle(name: String, type: String): String {
+        if (type.lowercase(Locale.ROOT) !in setOf("dxvk", "vkd3d", "fexcore", "fex")) return title(name, type)
+        val clean = layerRe.replace(name.lowercase(Locale.ROOT), " ").replace("x86_64", "x8664").replace("x86-64", "x8664")
+        return clean.split('-', '_', '+', ' ', '/').firstNotNullOfOrNull {
+            numericRe.matchEntire(it)?.groupValues?.get(1)
+        } ?: name
     }
 
     /** Short note under the name: "Nightly · d321f49fb" for daily FEX builds. */

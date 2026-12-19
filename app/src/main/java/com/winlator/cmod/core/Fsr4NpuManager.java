@@ -750,6 +750,10 @@ public final class Fsr4NpuManager {
         envVars.put("DM_FSR4_DIR", fsr4PrivateDir.getAbsolutePath());
         envVars.put("WINLATOR_FSR4_POWER", power);
         envVars.put("WINLATOR_FSR4_BACKEND", engine);
+        if ((BACKEND_FSR4_1_FULL_GPU.equals(engine) || BACKEND_FSR4_1_FULL_NPU.equals(engine))
+                && GpuProfileManager.isAdreno850(context) && !envVars.has("WINLATOR_FSR4_APP_DESCRIPTOR_BUFFER")) {
+            envVars.put("WINLATOR_FSR4_APP_DESCRIPTOR_BUFFER", "0");
+        }
         envVars.put("WINLATOR_FSR4_ENGINE", engine);
         envVars.put("WINLATOR_FSR4_NPU_SYNC", npuSync);
         envVars.put("WINLATOR_FSR4_SHARPNESS", String.format(java.util.Locale.ENGLISH, "%.2f", sharpnessPct / 100.0f));

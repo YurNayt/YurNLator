@@ -1,17 +1,21 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.core.Adreno850
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import com.winlator.cmod.core.GpuProfileManager
 import com.winlator.cmod.core.DriverNames
 import com.winlator.cmod.contents.DriverSources
+import com.winlator.cmod.contents.PanVkTargets
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import com.winlator.cmod.core.LocalInstalls
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,7 +68,8 @@ internal fun DriverDownloadsDialog(
                 name = o.label,
                 author = o.author,
                 installed = o.installed,
-                removable = o.installed && o.id != "System" && o.id != com.winlator.cmod.contents.AutoMaliDriver.ID,
+                removable = o.installed && o.id != "System" && o.id != com.winlator.cmod.contents.AutoMaliDriver.ID &&
+                    o.id != PanVkTargets.FAUX_ID && o.id != Adreno850.DRIVER,
                 localKey = if (o.installed) LocalInstalls.key(GPU_DRIVER, o.id) else null,
                 driverSourceId = o.sourceId
             )
@@ -89,9 +94,10 @@ internal fun DriverDownloadsDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(Modifier.fillMaxSize(), color = windowFill(MaterialTheme.colorScheme.background)) {
             KeepDialogFullscreen()
             ComponentBrowser(
+                modifier = Modifier.windowWallpaper(),
                 items = items,
                 loading = false,
                 types = gpuType,
@@ -110,7 +116,7 @@ internal fun DriverDownloadsDialog(
     }
 
     removing?.let { item ->
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { removing = null },
             title = { Text(uiStr(R.string.l_pre_delete_1_s, DriverNames.parse(item.name).title)) },
             text = { Text(uiStr(R.string.l_dd_the_driver_files_are_removed_containers)) },

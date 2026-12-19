@@ -164,7 +164,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
         slider.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Math.round(UnitUtils.dpToPx(48))));
         value.setTextColor(accent);
-        value.setBackground(roundedFill(0xff262f3e, 10));
+        value.setBackground(roundedFill(0xff262f3e, (int) WinlatorLegacyTheme.cornerRadius(this)));
         int horizontal = Math.round(UnitUtils.dpToPx(10));
         int vertical = Math.round(UnitUtils.dpToPx(3));
         value.setPadding(horizontal, vertical, horizontal, vertical);
@@ -175,7 +175,7 @@ public class ControlsEditorActivity extends AppCompatActivity {
         GradientDrawable panel = new GradientDrawable();
         panel.setColor(0xff1a202a);
         panel.setStroke((int) UnitUtils.dpToPx(1), 0xff384454);
-        panel.setCornerRadius(UnitUtils.dpToPx(18));
+        panel.setCornerRadius(WinlatorLegacyTheme.cornerRadiusPx(this));
         int width = Math.min((int) UnitUtils.dpToPx(widthDp),
                 anchor.getRootView().getWidth() - (int) UnitUtils.dpToPx(16));
         // Keep the last scrollable row clear of the system home gesture, even in immersive mode.

@@ -2,6 +2,9 @@
 
 package com.winlator.cmod.ui.shortcut
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
+import androidx.compose.material3.TopAppBarDefaults
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -47,7 +50,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,8 +72,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -82,7 +83,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.activity.compose.BackHandler
@@ -103,7 +104,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -140,6 +141,7 @@ import com.winlator.cmod.ui.settings.SettingWineRuntimeChoice
 import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
 import com.winlator.cmod.ui.settings.fristOneRrGraphicsConfig
 import com.winlator.cmod.ui.settings.SettingInstallChoice
+import com.winlator.cmod.ui.settings.RendererDriverChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
 import com.winlator.cmod.ui.settings.SettingToggle
@@ -757,10 +759,12 @@ internal fun ShortcutEditorV2(
     var settingsPaneBounds by remember(landscape) { mutableStateOf<Rect?>(null) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
-                title = { Text(state.nameInput.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                title = { Text(state.nameInput.text, useOutline = false, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = { closeEditor() }) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
                     CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {
@@ -778,9 +782,7 @@ internal fun ShortcutEditorV2(
             ) {
                 Surface(
                     Modifier.width(220.dp).fillMaxHeight().padding(vertical = 10.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = Color.Transparent
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -831,8 +833,8 @@ internal fun ShortcutEditorV2(
                     }
                 }
                 LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                    contentPadding = PaddingValues(bottom = 14.dp),
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(category) {
@@ -892,7 +894,7 @@ private fun ShortcutCategoryV2(
                 s.execArgs = it; s.extra("execArgs", it.ifBlank { null })
             }
             SettingsCard {
-                SettingWineRuntimeChoice("Wine / Proton", s.wineVersion, wineRuntimes, s.installing, installWine, selectWine)
+                SettingWineRuntimeChoice("Wine / Proton", s.wineVersion, wineRuntimes, s.installing, installWine, onSelected = selectWine)
             }
             SettingsCard {
                 val currentLabel = environmentLabel(s.container)
@@ -914,7 +916,10 @@ private fun ShortcutCategoryV2(
                     }
                 }
                 SettingsDivider()
-                Button(onClick = enterContainer, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                Button(
+                    onClick = enterContainer,
+                    modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 48.dp)
+                ) {
                     Icon(Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.size(7.dp))
                     Text(uiStr(R.string.l_lib_enter_container))
@@ -1090,7 +1095,7 @@ private fun ShortcutCategoryV2(
                 }
                 catalog?.let { c ->
                     SettingsDivider()
-                    SettingMappedChoice("Renderer Driver", s.rendererDriver, c.rendererDrivers) {
+                    RendererDriverChoice(s.rendererDriver, c) {
                         s.rendererDriver = it
                         s.rendererDriverFollowsVulkan = it.equals(s.driverVersion, true)
                         s.saveRenderer()
@@ -1128,6 +1133,7 @@ private fun ShortcutCategoryV2(
         }
 
         "Compatibility" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (com.winlator.cmod.BuildConfig.DEV_FEATURES) UnhobbleXSetting(s.shortcut)
             SettingsCard {
                 val shown = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
                 SettingChoice("DX Wrapper", shown, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it); s.extra("dxwrapper", s.wrapper) }
@@ -1225,7 +1231,8 @@ private fun ShortcutCategoryV2(
 
         "Input" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsCard {
-                SettingMappedChoice("Gamepad API", s.padApi, linkedMapOf("" to "As container", "auto" to "Auto", "xinput" to "XInput", "both" to "XInput + DirectInput", "pc" to "PC (keyboard + mouse)")) { s.choosePadApi(it) }
+                SettingMappedChoice("Gamepad API", s.padApi, linkedMapOf("" to "As container", "auto" to "Auto", "xinput" to "XInput", "both" to "XInput + DirectInput", "pc" to "PC (keyboard + mouse)"),
+                    summary = if (s.padApi == "both" && s.disableXInput) "DInput" else null) { s.choosePadApi(it) }
                 if (com.winlator.cmod.session.GamepadApi.mode(s.container, s.shortcut) == com.winlator.cmod.session.GamepadApi.PC || s.padApi == com.winlator.cmod.session.GamepadApi.PC)
                     com.winlator.cmod.ui.settings.PcStickSpeedSetting(com.winlator.cmod.inputcontrols.PcInput.speed(s.container, s.shortcut)) {
                         com.winlator.cmod.inputcontrols.PcInput.save(s.container, s.shortcut, it)
@@ -1421,12 +1428,12 @@ internal fun ShortcutVulkanExtensionsV2(context: Context, driver: String, blackl
     }
     if (open) {
         val selected = remember(blacklisted, open, extensions) { mutableStateListOf<String>().apply { addAll(extensions.filter { it !in disabled }) } }
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = { onChanged(extensions.filterNot { it in selected }.joinToString(",")); open = false }) { Text(uiStr(R.string.l_ed_done)) }
+                ThemedTextButton(onClick = { onChanged(extensions.filterNot { it in selected }.joinToString(",")); open = false }) { Text(uiStr(R.string.l_ed_done)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(uiStr(R.string.l_qm_cancel)) } },
+            dismissButton = { ThemedTextButton(onClick = { open = false }) { Text(uiStr(R.string.l_qm_cancel)) } },
             title = { Text(uiStr(R.string.l_ed_vulkan_extensions)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 460.dp)) {

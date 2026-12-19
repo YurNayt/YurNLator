@@ -53,7 +53,7 @@ internal fun SettingSyncChoice(env: String, note: String? = null, onChanged: (St
         current == SyncMode.NTSYNC && !SyncMode.ntsyncSupported -> uiStr(R.string.l_sync_this_phone_s_kernel_has_no)
         else -> note
     }
-    SettingChoiceRow("Sync", current, hint, expanded = open) { open = !open }
+    SettingChoiceRow("Sync", current, hint) { open = !open }
     val options = buildList {
         add(ChoiceOption(SyncMode.ESYNC, "esync", uiStr(R.string.l_sync_fast_works_on_every_phone_default)))
         if (SyncMode.ntsyncSupported || current == SyncMode.NTSYNC) {

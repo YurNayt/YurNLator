@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.shortcut
 
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -24,7 +26,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Folder
@@ -34,7 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,8 +89,8 @@ fun ExePickerDialog(container: Container, start: File?, onPick: (File) -> Unit, 
         val cutout = WindowInsets.displayCutout
         val insets = if (AppWindowMode.isFullscreen(LocalContext.current)) cutout
             else cutout.union(WindowInsets.navigationBarsIgnoringVisibility)
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+        Surface(Modifier.fillMaxSize(), color = windowFill(MaterialTheme.colorScheme.background)) {
+            Column(Modifier.fillMaxSize().windowWallpaper().windowInsetsPadding(insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ArrowBack, null) }
                     Column(Modifier.weight(1f)) {
@@ -144,7 +145,7 @@ private fun Entry(icon: androidx.compose.ui.graphics.vector.ImageVector, name: S
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).background(scheme.surfaceVariant, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(34.dp).background(scheme.surfaceVariant, MaterialTheme.shapes.medium), contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(19.dp), tint = if (detail != null) scheme.primary else scheme.onSurfaceVariant)
             }
             Spacer(Modifier.width(12.dp))

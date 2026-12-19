@@ -31,7 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -39,11 +39,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -419,8 +419,8 @@ private fun ComponentsScreen(container: Container, exe: File?, recs: List<Depend
             if (!landscape) item { search(Modifier.fillMaxWidth()) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectionFilterChip(useAppearanceEffects = true, selected = !onlyInstalled, onClick = { onlyInstalled = false }, label = { Text(uiStr(R.string.l_lib_all)) })
-                    SelectionFilterChip(useAppearanceEffects = true, selected = onlyInstalled, onClick = { onlyInstalled = true }, label = { Text(uiStr(R.string.l_wc_installed_1_s, installed.size)) })
+                    SelectionFilterChip(useAppearanceEffects = true, shape = MaterialTheme.shapes.medium, selected = !onlyInstalled, onClick = { onlyInstalled = false }, label = { Text(uiStr(R.string.l_lib_all)) })
+                    SelectionFilterChip(useAppearanceEffects = true, shape = MaterialTheme.shapes.medium, selected = onlyInstalled, onClick = { onlyInstalled = true }, label = { Text(uiStr(R.string.l_wc_installed_1_s, installed.size)) })
                 }
             }
             val shown = list.filter { c ->

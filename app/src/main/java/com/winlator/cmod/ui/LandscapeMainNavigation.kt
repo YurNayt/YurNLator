@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Inventory2
@@ -24,7 +23,7 @@ import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -77,7 +76,7 @@ fun KeepLandscapeChromeHidden(activity: MainActivity?, restoreChromeOnPortrait: 
             if (restoreChromeOnPortrait &&
                 activity?.resources?.configuration?.orientation != Configuration.ORIENTATION_LANDSCAPE
             ) {
-                toolbar?.visibility = View.VISIBLE
+                activity?.setMainToolbarVisible(true)
                 activity?.setBottomNavigationVisible(true)
                 // The side menu stays closed: every item of it is in the bottom bar / Settings.
                 drawer?.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED)
@@ -147,7 +146,7 @@ private fun Destination(
     Surface(
         onClick = onClick,
         modifier = Modifier.padding(horizontal = 3.dp),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
         color = background,
         contentColor = iconColor
     ) {

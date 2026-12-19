@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.gpu
 
+import com.winlator.cmod.ui.settings.SettingsBadge
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.L10nDict
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -21,16 +23,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +56,7 @@ fun DetectedGpuCard(detected: DetectedGpu, modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(42.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), RoundedCornerShape(10.dp)),
+                Modifier.size(42.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.DeveloperBoard, null, tint = MaterialTheme.colorScheme.primary)
@@ -99,7 +99,7 @@ fun GpuProfileOptions(
     }
 
     pendingMismatch?.let { profile ->
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { pendingMismatch = null },
             icon = { Icon(Icons.Outlined.WarningAmber, null, tint = MaterialTheme.colorScheme.error) },
             title = { Text(uiStr(R.string.l_gpu_use_the_1_s_profile, L10nDict.t(profile.title))) },
@@ -179,7 +179,7 @@ fun GpuProfilePreferenceCard(modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f), RoundedCornerShape(10.dp)),
+                Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f), MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.DeveloperBoard, null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -188,7 +188,7 @@ fun GpuProfilePreferenceCard(modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Text(uiStr(R.string.l_gpu_gpu_profile), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    "${L10nDict.t(current.title)} · ${detected.renderer}",
+                    detected.renderer,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -200,16 +200,19 @@ fun GpuProfilePreferenceCard(modifier: Modifier = Modifier) {
                     )
                 }
             }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface)
+            SettingsBadge(L10nDict.t(current.title))
         }
     }
 
     if (open) {
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { open = false },
             title = { Text(uiStr(R.string.l_gpu_gpu_profile)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     DetectedGpuCard(detected)
                     Text(
                         uiStr(R.string.l_gpu_applies_to_containers_you_create_from),

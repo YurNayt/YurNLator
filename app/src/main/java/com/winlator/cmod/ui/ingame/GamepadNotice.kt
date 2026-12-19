@@ -15,13 +15,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -131,7 +130,7 @@ private fun Notice(title: String, subtitle: String?, shownMs: Long, picture: and
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 6.dp,
@@ -186,7 +185,7 @@ private fun Notice(title: String, subtitle: String?, shownMs: Long, picture: and
         ) {
             if (picture != null) {
                 androidx.compose.foundation.Image(remember(picture) { picture.asImageBitmap() }, null,
-                    Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
+                    Modifier.size(44.dp).clip(MaterialTheme.shapes.medium))
             } else {
                 Icon(Icons.Outlined.SportsEsports, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
             }

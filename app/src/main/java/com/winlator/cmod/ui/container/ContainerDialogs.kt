@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -10,14 +11,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +38,7 @@ internal object ContainerDialogs {
         window.showEdgeToEdge(transparentBackground = true) {
             val (runtime, select) = remember { mutableStateOf(backup?.wineVersion.orEmpty()) }
             val (name, rename) = remember { mutableStateOf(backup?.name ?: "Container-$id") }
-            AlertDialog(
+            AppearanceAlertDialog(
                 onDismissRequest = window::dismiss,
                 title = { Text(uiStr(R.string.l_ctr_recover_title)) },
                 text = {
@@ -74,7 +74,7 @@ internal object ContainerDialogs {
     fun registry(context: Context, damaged: List<String>, onRepair: () -> Unit) {
         val window = ComponentDialog(context)
         window.showEdgeToEdge(transparentBackground = true) {
-            AlertDialog(
+            AppearanceAlertDialog(
                 onDismissRequest = window::dismiss,
                 title = { Text(uiStr(R.string.l_registry_title)) },
                 text = {
@@ -97,7 +97,7 @@ internal object ContainerDialogs {
     fun remove(context: Context, name: String, onRemove: () -> Unit) {
         val window = ComponentDialog(context)
         window.showEdgeToEdge(transparentBackground = true) {
-            AlertDialog(
+            AppearanceAlertDialog(
                 onDismissRequest = window::dismiss,
                 title = { Text(uiStr(R.string.l_cs_remove_container)) },
                 text = { Text(uiStr(R.string.l_cs_1_s_and_its_container_files, name)) },
@@ -122,7 +122,7 @@ internal object ContainerDialogs {
     fun info(context: Context, container: Container, onRepair: () -> Unit, onSaves: () -> Unit) {
         val window = ComponentDialog(context)
         window.showEdgeToEdge(transparentBackground = true) {
-            AlertDialog(
+            AppearanceAlertDialog(
                 onDismissRequest = window::dismiss,
                 title = { Text(container.name) },
                 text = {
@@ -133,7 +133,8 @@ internal object ContainerDialogs {
                 confirmButton = {
                     FlowRow(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         TextButton(onClick = {
                             window.dismiss()

@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.actionStyle
+import com.winlator.cmod.ui.theme.ActionIconSurface
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import android.content.Intent
@@ -29,10 +32,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowBack
+import com.winlator.cmod.ui.components.SettingsPageHeading
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
@@ -41,20 +43,17 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
+import com.winlator.cmod.ui.theme.ThemedFloatingActionButton as FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -98,6 +97,7 @@ class ContainersSettingsActivity : AppCompatActivity() {
     private val containersState = mutableStateOf<List<Container>>(emptyList())
     private val propertiesState = mutableStateOf<Container?>(null)
     private var showingEditor = false
+    private var copying = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,12 +109,12 @@ class ContainersSettingsActivity : AppCompatActivity() {
         supportFragmentManager.addOnBackStackChangedListener {
             if (supportFragmentManager.backStackEntryCount == 0 && showingEditor) {
                 showingEditor = false
-                refresh()
-                showHome()
+                if (!copying) refresh()
+                copying = false
             }
         }
 
-        if (savedInstanceState == null) showHome()
+        showHome()
         val coordinator = (application as com.winlator.cmod.YurnApp).containerCopyCoordinator
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -123,7 +123,7 @@ class ContainersSettingsActivity : AppCompatActivity() {
                         .filter { !it.acknowledged }
                         .forEach { operation ->
                             val result = coordinator.claimResult(operation.operationId) ?: return@forEach
-                            refresh()
+                            if (result.createdContainerId != null) refresh()
                             Toast.makeText(this@ContainersSettingsActivity,
                                 containerCopyResultMessage(result), Toast.LENGTH_LONG).show()
                         }
@@ -140,7 +140,6 @@ class ContainersSettingsActivity : AppCompatActivity() {
     }
 
     private fun showHome() {
-        root.removeAllViews()
         root.addView(ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
@@ -164,11 +163,12 @@ class ContainersSettingsActivity : AppCompatActivity() {
         }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
     }
 
-    private fun openFragment(fragment: androidx.fragment.app.Fragment) {
+    private fun openFragment(fragment: androidx.fragment.app.Fragment, copy: Boolean = false) {
+        copying = copy
         propertiesState.value = null
         showingEditor = true
         supportFragmentManager.beginTransaction()
-            .replace(root.id, fragment)
+            .add(root.id, fragment)
             .addToBackStack(null)
             .commit()
     }
@@ -179,7 +179,7 @@ class ContainersSettingsActivity : AppCompatActivity() {
     }
 
     private fun duplicateContainer(id: Int) {
-        openFragment(ContainerCreateComposeFragment.forCopy(id))
+        openFragment(ContainerCreateComposeFragment.forCopy(id), copy = true)
     }
 
     private fun removeContainer(id: Int) {
@@ -228,12 +228,11 @@ private fun ContainersSettingsScreen(
     onRemove: (Int) -> Unit
 ) {
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                title = { Text(uiStr(R.string.l_ctr_containers)) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, null) } }
-            )
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                SettingsPageHeading(uiStr(R.string.l_ctr_containers), onBack)
+            }
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) { Icon(Icons.Outlined.Add, uiStr(R.string.l_ed_new_container)) }
@@ -244,7 +243,7 @@ private fun ContainersSettingsScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(
                         modifier = Modifier.size(74.dp),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Dns, null, modifier = Modifier.size(36.dp)) }
@@ -283,13 +282,13 @@ private fun SettingsContainerCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(15.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(Modifier.size(50.dp), shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Surface(Modifier.size(50.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Dns, null, modifier = Modifier.size(26.dp)) }
                 }
                 Spacer(Modifier.width(13.dp))
@@ -297,14 +296,12 @@ private fun SettingsContainerCard(
                     Text(container.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${container.wineVersion} • ${container.screenSize}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (container.isConfigurationValid()) Surface(
-                    onClick = { onRun(container.id) },
-                    modifier = Modifier.size(46.dp),
-                    shape = RoundedCornerShape(13.dp),
+                if (container.isConfigurationValid()) ActionIconSurface(
+                    onClick = { onRun(container.id) }, size = 46.dp,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayArrow, null) }
+                    Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run))
                 }
             }
             if (!container.isConfigurationValid()) {
@@ -316,7 +313,8 @@ private fun SettingsContainerCard(
                 )
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (container.isConfigurationValid()) {
@@ -337,11 +335,13 @@ private fun SettingsContainerCard(
 
 @Composable
 private fun ActionButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, action: () -> Unit) {
+    val style = actionStyle()
     Surface(
         onClick = action,
-        modifier = modifier,
+        modifier = style.decorate(modifier),
+        border = style.border,
         color = Color.Transparent,
-        shape = RoundedCornerShape(10.dp)
+        shape = style.shape
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 9.dp),
@@ -419,7 +419,7 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
         .toInt()
         .coerceIn(0, 100)
 
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Storage, null) },
         title = { Text(uiStr(R.string.l_cs_container_properties)) },

@@ -1,5 +1,11 @@
 package com.winlator.cmod.ui.inputcontrols
 
+import com.winlator.cmod.ui.theme.defaultActionShape
+import com.winlator.cmod.ui.theme.ThemedTextButton
+import com.winlator.cmod.ui.theme.ActionIconSurface
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.settings.CopyLayoutDialog
@@ -12,7 +18,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +37,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Layers
@@ -40,26 +44,23 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Gamepad
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ButtonDefaults
 import com.winlator.cmod.inputcontrols.LayoutSet
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -79,7 +80,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.LandscapeMainNavigation
+import com.winlator.cmod.ui.KeepLandscapeChromeHidden
+import com.winlator.cmod.ui.components.SettingsPageHeading
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.theme.WinZTheme
@@ -153,22 +155,13 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
 
-    DisposableEffect(activity, landscape) {
-        if (landscape) {
-            activity?.setBottomNavigationVisible(false)
-            activity?.setMainToolbarVisible(false)
-        }
-        onDispose {
-            if (landscape && activity?.resources?.configuration?.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-                activity?.setBottomNavigationVisible(true)
-                activity?.setMainToolbarVisible(true)
-            }
-        }
-    }
+    if (landscape) KeepLandscapeChromeHidden(activity)
 
     Column(Modifier.fillMaxSize()) {
-        if (landscape) LandscapeMainNavigation(activity, activity?.selectedDestination ?: R.id.main_menu_settings, uiStr(R.string.l_set_input_controls))
         if (landscape) {
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                SettingsPageHeading(uiStr(R.string.l_set_input_controls)) { activity?.leaveSubScreen() }
+            }
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -209,11 +202,13 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
 @Composable
 private fun PortraitContent(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks,
                             editor: LayoutEditorState, openEditor: () -> Unit) {
+    val activity = LocalContext.current as? MainActivity
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp + bottomNavigationContentInset()),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp + bottomNavigationContentInset()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item("title") { SettingsPageHeading(uiStr(R.string.l_set_input_controls)) { activity?.leaveSubScreen() } }
         item { ProfileSection(model, selectedName, callbacks, editor, openEditor) }
         item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
         item { TransferActions(callbacks) }
@@ -232,13 +227,14 @@ private fun PortraitContent(model: InputControlsModel, selectedName: String, cal
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun ProfileSection(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks,
                            editor: LayoutEditorState, openEditor: () -> Unit) {
     var deleting by remember(model.selectedProfileId) { mutableStateOf(false) }
     if (deleting) {
         val group = model.selectedSet
         val colors = MaterialTheme.colorScheme
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { deleting = false },
             title = { Text(group?.name ?: selectedName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             text = { Text(uiStr(if (group == null) R.string.do_you_want_to_remove_this_profile else R.string.layout_set_delete)) },
@@ -248,7 +244,7 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
                     Text(uiStr(R.string.l_set_delete))
                 }
             },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text(uiStr(R.string.cancel)) } }
+            dismissButton = { ThemedTextButton(onClick = { deleting = false }) { Text(uiStr(R.string.cancel)) } }
         )
     }
     var copying by remember(model.selectedProfileId) { mutableStateOf(false) }
@@ -270,15 +266,16 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { editor.draft = LayoutDraft(null) }
-            Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.Edit, uiStr(R.string.l_ic_controls_editor), onClick = openEditor)
-            Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile)) {
                 if (model.selectedProfileId == 0) callbacks.onDuplicateProfile() else copying = true
             }
-            Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_profile), enabled = model.selectedProfileId != 0) {
                 deleting = true
             }
@@ -292,14 +289,14 @@ private fun TransferActions(callbacks: InputControlsCallbacks) {
         OutlinedButton(
             onClick = callbacks::onImportProfile,
             modifier = Modifier.weight(1f).height(48.dp),
-            shape = MaterialTheme.shapes.medium,
-            border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
+            shape = defaultActionShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) { Icon(Icons.Outlined.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_import)) }
         OutlinedButton(
             onClick = callbacks::onExportProfile,
             modifier = Modifier.weight(1f).height(48.dp),
-            shape = MaterialTheme.shapes.medium,
-            border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
+            shape = defaultActionShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) { Icon(Icons.Outlined.FileUpload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_export)) }
     }
 }
@@ -315,7 +312,7 @@ private fun RenameProfileDialog(model: InputControlsModel, initial: String,
         it.id != model.selectedProfileId && it.name.removePrefix("▤  ").equals(name, true)
     }
     val reserved = model.selectedSet != null && name.contains("template", true)
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.DriveFileRenameOutline, null, tint = MaterialTheme.colorScheme.primary) },
         title = { Text(uiStr(R.string.l_fm_rename)) },
@@ -338,7 +335,7 @@ private fun RenameProfileDialog(model: InputControlsModel, initial: String,
                 Text(uiStr(R.string.layout_save))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } }
+        dismissButton = { ThemedTextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } }
     )
 }
 
@@ -367,7 +364,6 @@ private fun ProfilePicker(model: InputControlsModel, selectedName: String, callb
             border = appearanceBorder(BorderStroke(1.dp, if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline))) {
             Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(selectedName, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null)
             }
         }
         AnimatedVisibility(expanded) {
@@ -393,14 +389,12 @@ private fun ProfilePicker(model: InputControlsModel, selectedName: String, callb
 @Composable
 private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String,
                         enabled: Boolean = true, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick, enabled = enabled,
-        modifier = Modifier.size(44.dp),
-        shape = MaterialTheme.shapes.medium,
+    ActionIconSurface(
+        onClick = onClick, enabled = enabled, size = 44.dp,
         color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     ) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, description) }
+        Icon(icon, description)
     }
 }
 
@@ -456,7 +450,6 @@ private fun ControllerCard(controller: InputControllerItem, callbacks: InputCont
                 Text(uiStr(R.string.l_ic_bindings_1_s, controller.bindings), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (controller.bindings > 0) IconButton(onClick = { callbacks.onRemoveController(controller.index) }) { Icon(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_controller)) }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(8.dp))
         }
     }

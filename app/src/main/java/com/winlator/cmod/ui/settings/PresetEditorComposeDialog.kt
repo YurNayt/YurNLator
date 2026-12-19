@@ -1,5 +1,9 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.windowShape
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.components.MotionSheet
 
 import com.winlator.cmod.ui.uiStr
@@ -26,13 +30,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -41,8 +42,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -138,11 +139,11 @@ private fun PresetEditorScreen(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).heightIn(max = 760.dp),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
+            shape = windowShape(),
+            color = windowFill(MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Column(Modifier.fillMaxWidth().windowWallpaper().padding(horizontal = 18.dp, vertical = 16.dp)) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (readOnly) uiStr(R.string.l_pe_bundled_preset_read_only) else uiStr(R.string.l_pe_edit_the_preset_name_and_environment),
@@ -166,7 +167,7 @@ private fun PresetEditorScreen(
                 )
                 Surface(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                 ) {
@@ -230,7 +231,7 @@ private fun PresetEditorScreen(
                                 pickerIndex = null
                             },
                             color = androidx.compose.ui.graphics.Color.Transparent,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = MaterialTheme.shapes.medium
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 13.dp),
@@ -249,7 +250,7 @@ private fun PresetEditorScreen(
     }
 
     helpText?.let { message ->
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { helpText = null },
             confirmButton = {
                 TextButton(onClick = { helpText = null }) { Text("OK") }
@@ -312,7 +313,7 @@ private fun PresetVariableRow(
                     onClick = onChoose,
                     enabled = !readOnly,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(9.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
@@ -321,7 +322,6 @@ private fun PresetVariableRow(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

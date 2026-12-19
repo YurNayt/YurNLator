@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.BorderStroke
@@ -12,16 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,7 +98,7 @@ internal object ContainerSavesDialog {
                     if (pending == null) window.dismiss() else selected = null
                 }
             }
-            AlertDialog(
+            AppearanceAlertDialog(
                 onDismissRequest = close,
                 title = { Text(uiStr(if (pending == null) R.string.l_sv_title else R.string.l_sv_restore_title)) },
                 text = {
@@ -120,7 +119,7 @@ internal object ContainerSavesDialog {
                                         Surface(
                                             onClick = { selected = archive },
                                             enabled = !busy,
-                                            shape = RoundedCornerShape(12.dp),
+                                            shape = MaterialTheme.shapes.medium,
                                             color = MaterialTheme.colorScheme.surface,
                                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                         ) {

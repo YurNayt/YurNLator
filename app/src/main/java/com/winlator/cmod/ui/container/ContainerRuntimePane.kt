@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -48,7 +48,7 @@ import com.winlator.cmod.ui.settings.GpuNameSetting
 import com.winlator.cmod.ui.settings.SettingChoice
 import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
 import com.winlator.cmod.ui.settings.SettingInstallChoice
-import com.winlator.cmod.ui.settings.SettingMappedChoice
+import com.winlator.cmod.ui.settings.RendererDriverChoice
 import com.winlator.cmod.ui.settings.SettingText
 import com.winlator.cmod.ui.settings.SettingToggle
 import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
@@ -205,7 +205,7 @@ internal fun ContainerRuntimePane(
                 }
                 catalog?.let { c ->
                     SettingsDivider()
-                    SettingMappedChoice("Renderer Driver", rendererDriverId, c.rendererDrivers) {
+                    RendererDriverChoice(rendererDriverId, c) {
                         rendererDriverId = it; container.setRendererDriverId(it); container.saveData()
                     }
                 }

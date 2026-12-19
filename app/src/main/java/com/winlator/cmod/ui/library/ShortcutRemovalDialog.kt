@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.windowShape
 import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -19,8 +22,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,11 +44,11 @@ internal object ShortcutRemovalDialog {
             var withFiles by rememberSaveable { mutableStateOf(false) }
             BasicAlertDialog(onDismissRequest = window::dismiss) {
                 Surface(
-                    shape = AlertDialogDefaults.shape,
-                    color = AlertDialogDefaults.containerColor,
+                    shape = windowShape(),
+                    color = windowFill(AlertDialogDefaults.containerColor),
                     tonalElevation = AlertDialogDefaults.TonalElevation
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().windowWallpaper().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 8.dp)) {
                         Text(
                             uiStr(R.string.l_ctr_remove),
                             style = MaterialTheme.typography.headlineSmall,

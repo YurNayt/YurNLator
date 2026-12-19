@@ -30,13 +30,35 @@ VulkanRendererContext::VulkanRendererContext(ANativeWindow* win, int cW, int cH,
     createPipeline(true, pipeline);
     createFramebuffers(); createCmdPool(); createSampler();
     createWinTexPool(); createCursorDS(); createCmdBufs(); createSyncObjects();
+}
+
+bool VulkanRendererContext::startRenderThread() {
+    if (renderThreadStarted) return true;
+    // libc++ can abort allocating its std::thread TLS key before renderLoop runs.
     isRunning = true;
-    renderThread = std::thread(&VulkanRendererContext::renderLoop, this);
+    int error = pthread_create(&renderThread, nullptr, [](void* arg) -> void* {
+        static_cast<VulkanRendererContext*>(arg)->renderLoop();
+        return nullptr;
+    }, this);
+    if (error != 0) {
+        isRunning = false;
+        __android_log_print(ANDROID_LOG_ERROR, WLOG_TAG,
+                            "Cannot start Vulkan render thread: pthread_create returned %d", error);
+        return false;
+    }
+    renderThreadStarted = true;
+    return true;
 }
 
 VulkanRendererContext::~VulkanRendererContext() {
-    isRunning = false; dirtyCV.notify_all();
-    if (renderThread.joinable()) renderThread.join();
+    if (renderThreadStarted) {
+        {
+            std::lock_guard<std::mutex> lock(dirtyMutex);
+            isRunning = false;
+        }
+        dirtyCV.notify_all();
+        pthread_join(renderThread, nullptr);
+    }
     std::lock_guard<std::mutex> lk(renderMutex);
     vk_.DeviceWaitIdle(device);
     for (auto& [id, wt] : texMap) destroyWinTex(wt);

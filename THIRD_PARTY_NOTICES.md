@@ -11,6 +11,7 @@ It contains code from these projects, under their own licenses:
 | [Winlator Mali](https://github.com/GunaCharanTeja/WinlatorMali) | per upstream | Mali wrappers, BCn layer (leegao, modified by WinMali-Dev) |
 | [WinXclipse](https://github.com/avavo/WinXclipse) | GPL-3.0 / per upstream | Wrapper-Default, Kirimu, Ludashi 2.4 and Ref4ik v6 Vulkan wrappers; Xclipse (RDNA2), July 13 and G-series BCn layer builds (leegao, modified by Fcharan / WinMali-Dev) |
 | [RADV for Xclipse](https://github.com/JimVulkan/radv-xclipse) by JimVulkan | MIT (Mesa: MIT and others) | not bundled: listed in the driver downloads for Samsung Xclipse GPUs |
+| [Faux123 PanVK universal v2.0.0](https://github.com/faux123/panvk-faux123-driver-ace/releases/tag/v2.0.0) | MIT | Optional Mali driver. Library and metadata repacked unchanged from `panvk_faux123_universal_v2.0.0.adpkg.zip` (SHA-256 `8f22191c20683d75e83bcd975a9263e1d24467a8ae8cc29df7d6b946ef425f1b`). License in `app/src/main/assets/graphics_driver/panvk-notices/LICENSE-faux123.txt`. |
 | [PanVK kbase package 26.3.1](https://github.com/zenithblue-oss/panvk-kbase-android/releases/tag/panvk-kbase-v26.3.1) | Mesa (MIT/X11 and others) | Mali guest GPU driver (122i, Mesa `795ca7ff3e`). Upstream notices in `app/src/main/assets/graphics_driver/panvk-notices/`. |
 | [AIO Graphics Test 2.3.1](https://github.com/The412Banner/AIO-Graphics-Test/releases/tag/2.3.1) by The412Banner and Xnick417x | Apache-2.0, with upstream third-party credits | Original x86 and x64 executables bundled. YurNLator replaces the hardcoded ImGui GPU caption in the installed copy with the system GPU label. The license and credits accompany them in `app/src/main/assets/aio-graphics-test/`. |
 | [libwayland](https://gitlab.freedesktop.org/wayland/wayland) | MIT | Wayland server library (prebuilt, bionic) |
@@ -51,3 +52,24 @@ Codec settings (session/MediaDecoder) follow Bannerlator's MediaDecoder.
 ## 7-Zip (app/src/main/jniLibs/arm64-v8a/lib7zz.so)
 7-Zip 24.08 console, (c) Igor Pavlov, GNU LGPL with unRAR restriction, built for Android/bionic;
 taken from Bannerlator. See NOTICE_7ZIP.txt.
+
+## DD Turnip Emu v1.8.0 (assets/graphics_driver/adrenotools-dd-turnip-v1.8.0.tzst)
+DroidDeck, Mesa 27.0.0-devel at 856efacd5c77bf2c2bb826714123e1075ce6b1e5.
+The Android emulator package is repacked with its NOTICE and licenses (GPL-3.0 and
+Mesa license texts). Corresponding source, patches and build scripts are in
+[DD-Turnip-v1.8.0-source.tar.xz](https://github.com/Droid-Deck/Drivers/releases/download/DD-Turnip-v1.8.0/DD-Turnip-v1.8.0-source.tar.xz).
+
+## Banners-AIO Wayland (assets/wayland/banners-aio-r4.tzst)
+The412Banner, Mesa Turnip and libdrm, v27.0.0-20261207-r4-Wayland.
+Unmodified libraries and metadata from
+[Bannerlator](https://github.com/The412Banner/Bannerlator/tree/ab6116d8c5dfd56bde6e679c716312377073a465/app/src/main/assets/wayland/aio).
+Wayland fallback based on Bannerlator (GPL-3.0).
+
+## UnhobbleX 0.0.1
+The optional experimental CPU PhysX integration uses the unmodified x86 PhysXLoader.dll
+from [UnhobbleX 0.0.1](https://github.com/villevu/UnhobbleX/releases/tag/v0.0.1).
+Copyright (c) 2026 UnhobbleX authors, MIT. See assets/unhobblex/LICENSE and
+assets/unhobblex/THIRD_PARTY_NOTICES.txt. Game compatibility data follows UnhobbleX
+Games.cs. The offline MSI extraction approach follows
+[Decky-UnhobbleX](https://github.com/mazillka/Decky-UnhobbleX).
+NVIDIA game runtime files are supplied by the game and are not included here.

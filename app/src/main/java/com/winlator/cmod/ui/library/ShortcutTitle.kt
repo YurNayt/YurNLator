@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,10 +71,10 @@ object ShortcutTitle {
                 Text(
                     text, modifier = Modifier.clearAndSetSemantics { }, color = Color.Black.copy(alpha = .9f),
                     style = style.copy(drawStyle = Stroke(width = width, join = StrokeJoin.Round)),
-                    fontWeight = weight, maxLines = maxLines, overflow = TextOverflow.Ellipsis
+                    useOutline = false, fontWeight = weight, maxLines = maxLines, overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(text, color = color, style = style, fontWeight = weight,
+            Text(text, color = color, style = style, useOutline = false, fontWeight = weight,
                 maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         }
     }

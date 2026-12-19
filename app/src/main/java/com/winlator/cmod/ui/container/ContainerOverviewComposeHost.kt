@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.GlossarySheet
@@ -27,21 +28,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -115,14 +114,15 @@ private fun ContainerOverviewScreen(model: ContainerOverviewModel, callbacks: Co
     var expanded by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
+            Surface(color = Color.Transparent) {
                 Button(
                     onClick = callbacks::onLaunch,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
                         .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()).height(52.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = defaultActionShape,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) { Text(uiStr(R.string.l_cov_launch_environment), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
             }
@@ -159,7 +159,7 @@ private fun SectionGroup(
         Column {
             sections.forEachIndexed { index, item ->
                 val isExpanded = expanded == item.id
-                SectionRow(item, isExpanded) { onToggle(item.id) }
+                SectionRow(item) { onToggle(item.id) }
                 if (isExpanded) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
                         when (item.id) {
@@ -184,7 +184,7 @@ private fun SectionGroup(
 }
 
 @Composable
-private fun SectionRow(item: SectionItem, expanded: Boolean, onClick: () -> Unit) {
+private fun SectionRow(item: SectionItem, onClick: () -> Unit) {
     Surface(onClick = onClick, color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
@@ -200,7 +200,6 @@ private fun SectionRow(item: SectionItem, expanded: Boolean, onClick: () -> Unit
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Icon(if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight, null, modifier = Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -227,7 +226,6 @@ private fun GlossaryEntryRow() {
                 Text(if (ru) "Простыми словами о каждой настройке" else "Plain-language help for every setting",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Outlined.KeyboardArrowRight, null, modifier = Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (open) GlossarySheet(onDismiss = { open = false })

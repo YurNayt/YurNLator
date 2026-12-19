@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.components.ChoiceSurface
 import androidx.compose.foundation.horizontalScroll
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
-import com.winlator.cmod.ui.theme.appearanceBorder
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
@@ -108,7 +106,7 @@ private fun CpuSelectorRow(
                 }
             }
         } else {
-            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            LazyRow(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 items(groups.entries.toList(), key = { it.key.name }) { (type, indices) ->
                     CpuCoreGroup(type) { CpuCoreRows(indices, selected, onChange) }
                 }
@@ -216,16 +214,15 @@ private fun CpuTile(index: Int, selected: List<Boolean>, onChange: (List<Boolean
         WinlatorThemeManager.accent == 0 && WinlatorThemeManager.tint == 0
     val activeBackground = if (defaultLightAccent) Color.Black else colors.primary
     val activeForeground = if (defaultLightAccent) Color.White else colors.onPrimary
-    Surface(
+    ChoiceSurface(
         onClick = {
             val next = selected.toMutableList().apply { this[index] = !checked }
             if (next.any { it }) onChange(next)
         },
-        modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium).semantics { this.selected = checked },
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.semantics { this.selected = checked },
         color = if (checked) activeBackground else Color.Transparent,
         contentColor = if (checked) activeForeground else colors.onSurface,
-        border = appearanceBorder(colors.selectionTileBorder(checked))
+        border = colors.selectionTileBorder(checked)
     ) {
         Text("CPU$index", Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal)

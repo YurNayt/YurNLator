@@ -76,6 +76,9 @@ public final class OpenGLDriverDefaults {
     }
 
     private static String resolveDriverVersion(Context context, String configuredVersion) {
+        if (Adreno850.DRIVER.equals(configuredVersion)) return configuredVersion;
+        if ((configuredVersion == null || configuredVersion.isEmpty()) && GpuProfileManager.isAdreno850(context))
+            return GpuProfileManager.defaultGraphicsDriverVersion(context);
         String candidate = isTurnipDriver(configuredVersion)
                 ? configuredVersion
                 : DefaultVersion.WRAPPER_ADRENO;

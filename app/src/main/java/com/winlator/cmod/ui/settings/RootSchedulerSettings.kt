@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -28,7 +28,7 @@ import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.RootThermalManager
 import com.winlator.cmod.perf.PerfGpuTurbo
 import com.winlator.cmod.perf.RootManager
-import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.components.ThemedChoiceChip
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -95,6 +95,7 @@ internal fun RootSchedulerSetting(
                 selectedId = draft.mode,
                 entries = modes.mapValues { uiStr(it.value) },
                 inline = true,
+                stacked = true,
                 inlineOptionBorder = border
             ) { draft = draft.copy(mode = it) }
             Text(
@@ -179,7 +180,7 @@ private fun RootTemperatureSlider(
         ) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             if (value != 0) Text(valueLabel, style = MaterialTheme.typography.labelLarge)
-            SelectionFilterChip(value == 0, onClick = { onSelect(0) }, label = { Text(auto) })
+            ThemedChoiceChip(value == 0, onClick = { onSelect(0) }, label = { Text(auto) })
         }
         Slider(
             value = value.coerceIn(range).toFloat(),

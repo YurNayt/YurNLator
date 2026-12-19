@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,7 +71,7 @@ internal fun ColorWheelDialog(title: String, initial: Int, onDismiss: () -> Unit
     var value by remember { mutableFloatStateOf(hsv[2].coerceAtLeast(0.25f)) }
     val argb = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value))
 
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -111,8 +109,8 @@ internal fun ColorWheelDialog(title: String, initial: Int, onDismiss: () -> Unit
                 Slider(value = value, onValueChange = { value = it }, valueRange = 0.25f..1f)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Start) {
-                    Box(Modifier.size(36.dp).background(Color(argb), RoundedCornerShape(10.dp))
-                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(10.dp)))
+                    Box(Modifier.size(36.dp).background(Color(argb), MaterialTheme.shapes.medium)
+                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), MaterialTheme.shapes.medium))
                     Spacer(Modifier.width(12.dp))
                     Text(String.format("#%06X", argb and 0xFFFFFF), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
                 }

@@ -1,12 +1,12 @@
 package com.winlator.cmod.store
 
+import com.winlator.cmod.ui.theme.LocalWallpaperVisible
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -15,18 +15,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
  * The look of each store inside the app, close to the real one: Steam's dark blue with a green
- * "install" button and nearly square buttons, Epic's near-black with its light blue button and gray
+ * "install" button, Epic's near-black with its light blue button and gray
  * secondary buttons.
  */
 data class StoreStyle(
     val background: Brush,
-    val buttonShape: Shape,
-    val cardShape: Shape,
     /** Main action (install, add, sign in). */
     val positive: Color,
     val onPositive: Color,
@@ -43,8 +40,6 @@ val LocalStoreStyle = staticCompositionLocalOf<StoreStyle?> { null }
 
 private val steamStyle = StoreStyle(
     background = Brush.verticalGradient(0f to Color(0xFF2A475E), 0.32f to Color(0xFF1B2838), 1f to Color(0xFF171A21)),
-    buttonShape = RoundedCornerShape(3.dp),
-    cardShape = RoundedCornerShape(4.dp),
     positive = Color(0xFF5C9E2E), onPositive = Color(0xFFE8F5D2),
     accent = Color(0xFF1A9FFF), onAccent = Color.White,
     secondary = Color(0x3367C1F5), onSecondary = Color(0xFF67C1F5),
@@ -53,8 +48,6 @@ private val steamStyle = StoreStyle(
 
 private val epicStyle = StoreStyle(
     background = Brush.verticalGradient(listOf(Color(0xFF18181C), Color(0xFF101014))),
-    buttonShape = RoundedCornerShape(10.dp),
-    cardShape = RoundedCornerShape(12.dp),
     positive = Color(0xFF26BBFF), onPositive = Color(0xFF101014),
     accent = Color(0xFF26BBFF), onAccent = Color(0xFF101014),
     secondary = Color(0xFF343437), onSecondary = Color.White,
@@ -98,10 +91,11 @@ fun StoreTheme(store: Store, content: @Composable () -> Unit) {
         outline = Color(0xFF55555A), outlineVariant = Color(0xFF343437),
         error = Color(0xFFFF6B6B), onError = Color(0xFF101014),
     )
-    val style = styleOf(store).copy(buttonShape = MaterialTheme.shapes.medium, cardShape = MaterialTheme.shapes.medium)
+    val style = styleOf(store)
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         CompositionLocalProvider(LocalStoreStyle provides style) {
-            Box(Modifier.fillMaxSize().background(style.background)) { content() }
+            val panel = Modifier.fillMaxSize()
+            Box(if (LocalWallpaperVisible.current) panel else panel.background(style.background)) { content() }
         }
     }
 }
@@ -112,7 +106,7 @@ fun StoreButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boo
                 content: @Composable RowScope.() -> Unit) {
     val s = LocalStoreStyle.current
     if (s == null) { Button(onClick = onClick, modifier = modifier, enabled = enabled, content = content); return }
-    Button(onClick = onClick, modifier = modifier, enabled = enabled, shape = s.buttonShape,
+    Button(onClick = onClick, modifier = modifier, enabled = enabled, shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
             containerColor = if (positive) s.positive else s.accent,
             contentColor = if (positive) s.onPositive else s.onAccent,
@@ -128,7 +122,7 @@ fun StoreSecondaryButton(onClick: () -> Unit, modifier: Modifier = Modifier, ena
                          content: @Composable RowScope.() -> Unit) {
     val s = LocalStoreStyle.current
     if (s == null) { Button(onClick = onClick, modifier = modifier, enabled = enabled, content = content); return }
-    Button(onClick = onClick, modifier = modifier, enabled = enabled, shape = s.buttonShape,
+    Button(onClick = onClick, modifier = modifier, enabled = enabled, shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(containerColor = s.secondary, contentColor = s.onSecondary),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp), content = content)
 }

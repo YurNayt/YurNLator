@@ -20,7 +20,8 @@ import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 /** Automatic guest driver for Mali generations supported by the bundled PanVK release. */
 public final class AutoMaliDriver {
     public static final String ID = "auto-mali";
-    private static final String PACKAGE = "panvk-kbase-v26.3.1";
+    public static final String VERSION = "26.3.1";
+    private static final String PACKAGE = "panvk-kbase-v" + VERSION;
     private static final String LIBRARY = "libvulkan_panfrost.so";
     private static final long LIBRARY_SIZE = 34850936;
     private static final Pattern SUPPORTED_MODELS = Pattern.compile(

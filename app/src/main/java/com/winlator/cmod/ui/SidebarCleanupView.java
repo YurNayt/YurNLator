@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui;
 
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.SharedPreferences;
@@ -269,7 +270,7 @@ public class SidebarCleanupView extends View {
         background.setShape(GradientDrawable.RECTANGLE);
         background.setColor(surface);
         background.setStroke(dp(1), edge);
-        background.setCornerRadius(dp(22));
+        background.setCornerRadius(WinlatorLegacyTheme.cornerRadiusPx(getContext()));
         rail.setBackground(background);
         rail.setElevation(dp(8));
         rail.setTranslationZ(dp(2));

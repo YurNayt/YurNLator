@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.core.Adreno850
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.L10nDict
 import com.winlator.cmod.ui.Motion
@@ -40,8 +41,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -50,11 +49,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -69,7 +65,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,11 +87,13 @@ import androidx.preference.PreferenceManager
 import com.winlator.cmod.R
 import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentProfile
+import com.winlator.cmod.core.Cross86Import
 import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.RemoteFetch
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.contents.DriverSources
 import com.winlator.cmod.contents.PanVkTargets
+import com.winlator.cmod.contents.AutoMaliDriver
 import com.winlator.cmod.core.GpuProfileManager
 import com.winlator.cmod.contents.RemoteDriverCatalog
 import com.winlator.cmod.core.DefaultVersion
@@ -297,11 +295,22 @@ internal suspend fun loadSettingsCatalog(
     val gpu = GpuProfileManager.detect(context)
     val rendererDrivers = linkedMapOf("system" to "System")
     val driverOptions = linkedMapOf<String, DriverOption>()
-    if (com.winlator.cmod.contents.AutoMaliDriver.supported(context)) {
-        val id = com.winlator.cmod.contents.AutoMaliDriver.ID
+    if (GpuProfileManager.isAdreno850(context)) {
+        val dd = DriverSources.BUILT_IN.first { it.id == Adreno850.SOURCE }
+        rendererDrivers[Adreno850.DRIVER] = Adreno850.LABEL
+        driverOptions[Adreno850.DRIVER] = DriverOption(Adreno850.DRIVER, Adreno850.LABEL,
+            true, author = dd.name, sourceId = dd.id)
+    }
+    if (AutoMaliDriver.supported(context)) {
+        val id = AutoMaliDriver.ID
         val arch = PanVkTargets.models[PanVkTargets.model(gpu.renderer)]
         val label = context.getString(R.string.l_gpu_driver_auto_mali) + (arch?.let { " · PanVK v$it" } ?: "")
         driverOptions[id] = DriverOption(id, label, true)
+        if (PanVkTargets.model(gpu.renderer) in PanVkTargets.fauxModels) {
+            val faux = DriverSources.BUILT_IN.first { it.id == PanVkTargets.FAUX_SOURCE }
+            driverOptions[PanVkTargets.FAUX_ID] = DriverOption(PanVkTargets.FAUX_ID,
+                "PanVK Faux123 universal v2.0.0", true, author = faux.name, sourceId = faux.id)
+        }
     }
 
     context.resources.getStringArray(R.array.wrapper_graphics_driver_version_entries).forEach { version ->
@@ -331,6 +340,10 @@ internal suspend fun loadSettingsCatalog(
             }
             return@forEach
         }
+        if (Adreno850.DRIVER in driverOptions && remote.sourceId == Adreno850.SOURCE &&
+            remote.url.substringAfterLast('/') == Adreno850.ASSET) return@forEach
+        if (PanVkTargets.FAUX_ID in driverOptions && remote.sourceId == PanVkTargets.FAUX_SOURCE &&
+            remote.url.substringAfterLast('/') == PanVkTargets.FAUX_ASSET) return@forEach
         driverOptions[remote.id] =
             DriverOption(remote.name, remote.name, false, remote.url, remote.repository, remote.sourceId)
     }
@@ -556,14 +569,14 @@ private fun WallpaperPreview() {
             Image(
                 bitmap = bitmap.asImageBitmap(),
                 contentDescription = "Wallpaper preview",
-                modifier = Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(12.dp)),
+                modifier = Modifier.fillMaxWidth().height(132.dp).clip(MaterialTheme.shapes.medium),
                 contentScale = ContentScale.Crop
             )
         } else {
             Image(
                 painter = painterResource(R.drawable.wallpaper),
                 contentDescription = "Wallpaper preview",
-                modifier = Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(12.dp)),
+                modifier = Modifier.fillMaxWidth().height(132.dp).clip(MaterialTheme.shapes.medium),
                 contentScale = ContentScale.Crop
             )
         }
@@ -571,12 +584,20 @@ private fun WallpaperPreview() {
 }
 
 @Composable
+private fun StackedSelection(label: String, value: String) {
+    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
 internal fun SettingChoiceRow(
     label: String,
     selected: String,
     supportingText: String? = null,
-    expanded: Boolean = false,
     showHelp: Boolean = true,
+    summary: String? = null,
+    stacked: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(
@@ -589,14 +610,14 @@ internal fun SettingChoiceRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(settingFieldLabel(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    settingDisplayLabel(selected),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                val value = summary ?: choiceLabel(label, selected, settingDisplayLabel(selected))
+                val badge = label == "Rendering Mode" || label == "Startup Selection" || label == "Renderer Driver" ||
+                    selected == "Builtin (Wine)" || selected == "Native (Windows)"
+                val title = settingFieldLabel(label)
+                if (stacked) StackedSelection(title, value)
+                else SettingSelection(if (label == "BCn layer (Winlator Mali)") title.substringBefore(" (") else title,
+                    value, forceBadge = badge,
+                    plain = label == "Texture Filter" || label == "GPU Name")
                 SettingHint(SettingHints.of(label))
                 if (supportingText != null) {
                     Text(
@@ -606,12 +627,7 @@ internal fun SettingChoiceRow(
                     )
                 }
             }
-            if (showHelp) {
-                GlossaryHelpIcon(label)
-                // Kept away from the arrow: taps meant for the list often hit "?".
-                Spacer(Modifier.width(26.dp))
-            } else Spacer(Modifier.width(12.dp))
-            Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null)
+            if (showHelp) GlossaryHelpIcon(label)
         }
     }
 }
@@ -625,6 +641,8 @@ internal fun SettingChoice(
     inline: Boolean? = null,
     inlineOptionBorder: BorderStroke? = null,
     showHelp: Boolean = true,
+    summary: String? = null,
+    stacked: Boolean = false,
     onSelected: (String) -> Unit
 ) {
     val displayLabel = settingFieldLabel(label)
@@ -634,7 +652,7 @@ internal fun SettingChoice(
     var expanded by remember(label, expandsInline) { mutableStateOf(false) }
     val options = displayEntries.map { ChoiceOption(it, settingDisplayLabel(it)) }
     Column(Modifier.fillMaxWidth()) {
-        SettingChoiceRow(label, displaySelected, supportingText, expanded = expandsInline && expanded, showHelp = showHelp) {
+        SettingChoiceRow(label, displaySelected, supportingText, showHelp = showHelp, summary = summary, stacked = stacked) {
             expanded = !expandsInline || !expanded
         }
         if (expandsInline) {
@@ -684,7 +702,7 @@ internal fun InlineChoiceOptions(
     ExpandSettings(expanded) {
         if (options.size <= 4) {
             Column(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 for (option in options) {
@@ -697,7 +715,7 @@ internal fun InlineChoiceOptions(
                 selected = selected,
                 onPick = onPick,
                 modifier = Modifier.heightIn(max = 220.dp),
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp),
                 compactOptions = true,
                 optionBorder = border
             )
@@ -712,12 +730,27 @@ internal fun SettingMappedChoice(
     entries: Map<String, String>,
     inline: Boolean? = null,
     inlineOptionBorder: BorderStroke? = null,
+    summary: String? = null,
+    stacked: Boolean = false,
     onSelectedId: (String) -> Unit
 ) {
     val shown = entries[selectedId] ?: selectedId
-    SettingChoice(label, shown, entries.values.toList(), inline = inline, inlineOptionBorder = inlineOptionBorder) { selectedLabel ->
+    SettingChoice(label, shown, entries.values.toList(), inline = inline, inlineOptionBorder = inlineOptionBorder,
+        summary = summary, stacked = stacked) { selectedLabel ->
         onSelectedId(entries.entries.firstOrNull { it.value == selectedLabel }?.key ?: selectedId)
     }
+}
+
+internal fun DriverOption.selectionLabel(): String =
+    if (id == AutoMaliDriver.ID) "Mesa ${AutoMaliDriver.VERSION}-devel" else DriverNames.selection(label, sourceId)
+
+@Composable
+internal fun RendererDriverChoice(selected: String, catalog: SettingsCatalog, onSelected: (String) -> Unit) {
+    val option = catalog.drivers.firstOrNull { it.id.equals(selected, true) }
+    val summary = if (selected.equals("system", true)) null else
+        (option?.selectionLabel() ?: DriverNames.selection(catalog.rendererDrivers[selected] ?: selected))
+            .substringBefore(" (").trimEnd()
+    SettingMappedChoice("Renderer Driver", selected, catalog.rendererDrivers, summary = summary, onSelectedId = onSelected)
 }
 
 internal fun arm64TranslatorChoiceId(emulator: String, wineVersion: String): String {
@@ -739,7 +772,8 @@ internal fun SettingArm64Translator(wineVersion: String, emulator: String, onSel
     val revision = Cross86Runtime.revision(effective)
     val translator = if (revision != null) Cross86Runtime.EMULATOR else effective
     var lastRevision by remember(wineVersion) { mutableStateOf(revision ?: Cross86Runtime.REVISIONS.last()) }
-    SettingMappedChoice(label, translator, entries) { id ->
+    SettingMappedChoice(label, translator, entries,
+        summary = Cross86Runtime.EMULATOR.takeIf { revision != null }) { id ->
         if (revision != null) lastRevision = revision
         onSelected(if (id == Cross86Runtime.EMULATOR) Cross86Runtime.selection(lastRevision) else id)
     }
@@ -771,7 +805,7 @@ internal fun SettingWineRuntimeChoice(
         mutableStateOf(if (selectedOption?.type.equals("Wine", true)) "Wine" else "Proton")
     }
     Box(Modifier.fillMaxWidth()) {
-        Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
+        Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = Color.Transparent) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -779,14 +813,8 @@ internal fun SettingWineRuntimeChoice(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.l_rt_choose_a_version) },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            val value = selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.l_rt_choose_a_version) }
+                            StackedSelection(L10nDict.t(label), value)
                         }
                         GlossaryHelpIcon(label)
                     }
@@ -808,9 +836,6 @@ internal fun SettingWineRuntimeChoice(
                         }
                     }
                 }
-                // Kept away from the arrow: taps meant for the list often hit "?".
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }
@@ -820,6 +845,7 @@ internal fun SettingWineRuntimeChoice(
         val fitting = options.filter { !filterForMali || it.id == selectedId || MaliCompat.fits(context, it.type, it.label) }
         ChoiceSheet(
             title = L10nDict.t(label),
+            fillAvailableHeight = true,
             header = {
                 Column {
                     Text(L10nDict.t(label), modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
@@ -829,7 +855,7 @@ internal fun SettingWineRuntimeChoice(
                             SegmentedButton(
                                 selected = runtimeFamily == family,
                                 onClick = { runtimeFamily = family },
-                                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                                shape = SegmentedButtonDefaults.itemShape(index, 2, MaterialTheme.shapes.medium),
                                 label = { Text(family) }
                             )
                         }
@@ -922,6 +948,26 @@ internal fun rememberRuntimeFileImporter(
     return importing to { importLauncher.launch(arrayOf("*/*")) }
 }
 
+private fun fullTranslatorVersion(context: Context, prefix: String, value: String): Boolean = when (prefix) {
+    Cross86Runtime.EMULATOR -> !Cross86Import.local(value)
+    "FEXCore", "Box64", "WOWBox64" -> !LocalInstalls.contains(context, LocalInstalls.key(prefix, value))
+    else -> false
+}
+
+@Composable
+internal fun RuntimeVersionSelection(label: String, value: String, prefix: String) {
+    val context = LocalContext.current
+    val full = remember(context, prefix, value, LocalInstalls.revision.intValue) {
+        value.isNotBlank() && fullTranslatorVersion(context, prefix, value)
+    }
+    val caption = when {
+        value.isBlank() -> uiStr(R.string.l_rt_choose_a_version)
+        full -> value
+        else -> VersionGroups.selectionTitle(value, prefix)
+    }
+    SettingSelection(label, caption, forceBadge = full)
+}
+
 @Composable
 internal fun SettingInstallChoice(
     label: String,
@@ -944,13 +990,9 @@ internal fun SettingInstallChoice(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (selected.isBlank()) uiStr(R.string.l_rt_choose_a_version) else VersionGroups.title(selected, prefix), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    RuntimeVersionSelection(L10nDict.t(label), selected, prefix)
                 }
                 GlossaryHelpIcon(label)
-                // Kept away from the arrow: taps meant for the list often hit "?".
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }
@@ -1006,7 +1048,8 @@ internal fun runtimeVersionOptions(
         members.map { value ->
             val key = "$prefix:$value"
             ChoiceOption(
-                value, VersionGroups.title(value, prefix), VersionGroups.note(value),
+                value, if (fullTranslatorVersion(context, prefix, value)) value else VersionGroups.title(value, prefix),
+                VersionGroups.note(value),
                 installed = isInstalled(value), busy = key in installing, group = family, downloadKey = key
             )
         }
@@ -1070,20 +1113,11 @@ internal fun SettingDriverChoice(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(settingFieldLabel(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        DriverNames.parse(selectedOption?.label ?: selected).title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    val caption = selectedOption?.selectionLabel() ?: DriverNames.selection(selected)
+                    SettingSelection(settingFieldLabel(label), caption, forceBadge = true)
                     SettingHint(SettingHints.of(label))
                 }
                 GlossaryHelpIcon(label)
-                // Kept away from the arrow: taps meant for the list often hit "?".
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }

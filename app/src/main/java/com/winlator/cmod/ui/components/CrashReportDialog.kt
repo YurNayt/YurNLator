@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.components
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.app.Activity
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -15,10 +16,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +36,7 @@ internal object CrashReportDialog {
         val window = ComponentDialog(activity)
         window.showEdgeToEdge(transparentBackground = true) {
             var showReport by rememberSaveable { mutableStateOf(false) }
-            AlertDialog(
+            AppearanceAlertDialog(
                 onDismissRequest = window::dismiss,
                 icon = { Icon(Icons.Outlined.Warning, null, tint = MaterialTheme.colorScheme.error) },
                 text = {

@@ -1,7 +1,7 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.ActionIconSurface
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,23 +18,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -46,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -112,8 +108,6 @@ private enum class DxComponent(val key: String) {
     VKD3D("VKD3D")
 }
 
-private val dxvkControlShape = RoundedCornerShape(10.dp)
-
 private val vkd3dLevels = listOf("12_0", "12_1", "12_2", "11_1", "11_0", "10_1", "10_0", "9_3", "9_2", "9_1")
 
 @Composable
@@ -129,19 +123,11 @@ internal fun DxvkConfigurationSetting(
 ) {
     var open by remember { mutableStateOf(false) }
     Surface(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("DXVK / VKD3D", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    uiStr(R.string.l_dx_configuration),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(Icons.Outlined.KeyboardArrowDown, null)
+            SettingSelection("DXVK", dxvkVersion, forceBadge = true)
+            SettingSelection("VKD3D", vkd3dVersion, forceBadge = true)
         }
     }
     if (open) {
@@ -255,7 +241,7 @@ private fun DxvkConfigurationDialog(
                     SegmentedButton(
                         selected = tab == component,
                         onClick = { tab = component },
-                        shape = SegmentedButtonDefaults.itemShape(index, DxComponent.entries.size, dxvkControlShape),
+                        shape = SegmentedButtonDefaults.itemShape(index, DxComponent.entries.size, MaterialTheme.shapes.medium),
                         colors = tabColors,
                         label = { Text(component.key) }
                     )
@@ -264,6 +250,7 @@ private fun DxvkConfigurationDialog(
             SequentialScrollColumn(
                 Modifier.weight(1f),
                 viewport = viewport,
+                verticalContentPadding = 6.dp,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 key(component) {
@@ -344,11 +331,6 @@ private fun InlineVersionPicker(
     border: BorderStroke?,
     onPick: (ChoiceOption) -> Unit
 ) {
-    val arrowTurn by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = if (expanded) Motion.tween(MotionKind.VAR_LIST) else Motion.exitTween(MotionKind.VAR_LIST),
-        label = "version-list-arrow"
-    )
     var headerHeight by remember { mutableIntStateOf(0) }
     val versionHeader: @Composable () -> Unit = {
         ListItem(
@@ -362,11 +344,12 @@ private fun InlineVersionPicker(
                 )
             },
             leadingContent = {
-                OutlinedIconButton(
+                ActionIconSurface(
                     onClick = onImport,
                     enabled = importEnabled,
-                    shape = dxvkControlShape,
-                    border = border?.takeIf { importEnabled } ?: IconButtonDefaults.outlinedIconButtonBorder(importEnabled)
+                    size = 40.dp,
+                    contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (importEnabled) 1f else .38f),
+                    border = IconButtonDefaults.outlinedIconButtonBorder(importEnabled)
                 ) {
                     if (importing) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -374,9 +357,6 @@ private fun InlineVersionPicker(
                         Icon(Icons.Outlined.FileOpen, contentDescription = uiStr(R.string.l_wrp_install_from_file))
                     }
                 }
-            },
-            trailingContent = {
-                Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.graphicsLayer { rotationZ = arrowTurn })
             },
             modifier = Modifier.onSizeChanged { headerHeight = it.height }
                 .clickable(enabled = catalog != null, onClick = onToggle)

@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.inputcontrols
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -17,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -110,7 +113,7 @@ object EditorChoices {
                                 }
                             }
                             Row(Modifier.align(Alignment.End)) {
-                                TextButton(onClick = dialog::dismiss) { Text(uiStr(R.string.cancel)) }
+                                ThemedTextButton(onClick = dialog::dismiss) { Text(uiStr(R.string.cancel)) }
                                 if (multiple) Button(enabled = selection.isNotEmpty(), onClick = {
                                     dialog.dismiss()
                                     accept.accept(selection.sorted().toIntArray())

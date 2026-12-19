@@ -1,5 +1,9 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.settings.SettingSelection
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.windowShape
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.L10nDict
 import com.winlator.cmod.ui.components.ChoiceOption
@@ -30,25 +34,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -152,11 +154,11 @@ private fun AdvancedContainerScreen(containerId: Int, onCancel: () -> Unit, onSa
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp).heightIn(max = 820.dp),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surface,
+            shape = windowShape(),
+            color = windowFill(MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Column(Modifier.fillMaxSize().windowWallpaper().padding(16.dp)) {
                 Text(L10nDict.t("Advanced"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Environment, Windows components, startup, game controller and processor affinity",
@@ -411,11 +413,7 @@ private fun AdvancedChoice(label: String, selected: String, entries: List<String
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(L10nDict.t(selected), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
+                SettingSelection(L10nDict.t(label), L10nDict.t(selected))
             }
         }
         if (expanded) ChoiceSheet(L10nDict.t(label), entries.map { ChoiceOption(it, L10nDict.t(it)) }, selected, { onSelected(it.value) }, { expanded = false })
@@ -428,13 +426,12 @@ private fun AdvancedMultiChoice(selected: String, entries: List<String>, onSelec
     Surface(
         onClick = { open = true },
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(9.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(selected.ifBlank { "None" }, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Outlined.KeyboardArrowDown, null)
         }
     }
     if (open) MultiEnvironmentChoice(entries, selected, onSelected) { open = false }

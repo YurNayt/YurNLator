@@ -28,8 +28,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -385,6 +386,10 @@ fun GlossarySheet(onDismiss: () -> Unit, focus: GlossaryEntry? = null) {
             onValueChange = { query = it },
             label = { Text(if (ru) "Поиск" else "Search terms") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = cs.surface.copy(alpha = 1f),
+                unfocusedContainerColor = cs.surface.copy(alpha = 1f)
+            ),
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
             modifier = modifier
@@ -471,7 +476,7 @@ fun GlossarySheet(onDismiss: () -> Unit, focus: GlossaryEntry? = null) {
 private fun GlossaryCard(entry: GlossaryEntry, ru: Boolean, highlighted: Boolean) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        color = if (highlighted) cs.primaryContainer.copy(alpha = .55f) else cs.surfaceVariant.copy(alpha = .4f),
+        color = (if (highlighted) cs.primaryContainer else cs.surfaceVariant).copy(alpha = 1f),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth()
     ) {

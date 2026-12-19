@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.components
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.uiStr
@@ -15,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,20 +33,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Menu
@@ -56,9 +54,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -201,7 +199,7 @@ fun ComponentBrowser(
 
     BackHandler(enabled = current != null && canGoToList) { currentKey = null }
 
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(modifier.fillMaxSize()) {
         if (current == null) {
             TypeList(title, subtitle, types, visible, loading, onClose) { currentKey = it.key }
         } else {
@@ -275,17 +273,14 @@ private fun TypeList(
     onOpen: (ComponentType) -> Unit
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(L10nDict.t(subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            TabHeading(L10nDict.t(title), maxLines = 2) {
                 IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, uiStr(R.string.l_qm_close)) }
             }
+            Text(L10nDict.t(subtitle), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
         }
         items(types, key = { it.key }) { type ->
@@ -301,16 +296,15 @@ private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boo
     val installed = ofType.count { it.installed }
     val available = ofType.count { !it.installed }
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    ChoiceSurface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
         color = if (selected) scheme.secondaryContainer else scheme.surface,
-        border = appearanceBorder(scheme.selectionTileBorder(selected))
+        border = scheme.selectionTileBorder(selected)
     ) {
         Row(Modifier.padding(if (compact) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(if (compact) 32.dp else 42.dp).background(scheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                Modifier.size(if (compact) 32.dp else 42.dp).background(scheme.surfaceVariant, MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center
             ) { Icon(type.icon, null, tint = if (selected) scheme.primary else scheme.onSurface) }
             Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
@@ -323,7 +317,6 @@ private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boo
                 )
             }
             if (selected) Icon(Icons.Outlined.Check, null, tint = scheme.primary)
-            else if (!compact) Icon(Icons.Outlined.ChevronRight, null, tint = scheme.onSurfaceVariant)
         }
     }
 }
@@ -389,10 +382,10 @@ private fun TypePage(
     // Inside one author the author line would only repeat the selection.
     val showAuthorLine = selectedAuthor == AUTHOR_ALL || selectedAuthor == AUTHOR_INSTALLED
 
-    // Runtimes and translators: one row per family (newest), other versions behind an arrow
-    // (FEX: one row per version, its PPA / unix variants behind the arrow).
+    // Runtimes and translators: one row per family (newest), other versions in the expandable group
+    // (FEX: one row per version, its PPA / unix variants in the expandable group).
     // GPU drivers: one row per build of an author ("Turnip v27.0.0 R2"), its variants
-    // (OneUI fix, Adreno 710–720, Test…) behind the arrow. Wrappers stay a plain list.
+    // (OneUI fix, Adreno 710–720, Test…) in the expandable group. Wrappers stay a plain list.
     var openGroups by remember(type.key) { mutableStateOf(setOf<String>()) }
     val blocks = remember(shown, type.key) {
         when {
@@ -425,21 +418,13 @@ private fun TypePage(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Top bar: menu (switch type) on the left, title, close on the right.
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (types.size > 1) {
-                IconButton(onClick = onOpenMenu) { Icon(Icons.Outlined.Menu, uiStr(R.string.l_cb_component_types)) }
-            } else {
-                Spacer(Modifier.width(12.dp))
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            TabHeading(L10nDict.t(type.title), maxLines = 2) {
+                if (types.size > 1) {
+                    IconButton(onClick = onOpenMenu) { Icon(Icons.Outlined.Menu, uiStr(R.string.l_cb_component_types)) }
+                }
+                IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, uiStr(R.string.l_qm_close)) }
             }
-            Text(
-                L10nDict.t(type.title),
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, uiStr(R.string.l_qm_close)) }
         }
 
         // Author selector, scrolls sideways.
@@ -543,8 +528,9 @@ private fun AuthorChip(
 ) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(50),
+        modifier = Modifier.minimumInteractiveComponentSize().appearanceSurfaceEffect(MaterialTheme.shapes.medium)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        shape = MaterialTheme.shapes.medium,
         color = if (selected) scheme.primary else scheme.surface,
         contentColor = if (selected) scheme.onPrimary else scheme.onSurface,
         border = appearanceBorder(scheme.selectionTileBorder(selected))
@@ -559,7 +545,7 @@ private fun AuthorChip(
     }
 }
 
-/** Arrow on a family row: how many other versions it hides and whether they're shown. */
+/** A family row: how many other versions it hides and whether they're shown. */
 private class GroupToggle(val more: Int, val installed: Int, val expanded: Boolean, val onToggle: () -> Unit)
 
 @Composable
@@ -585,7 +571,9 @@ private fun ItemCard(
         border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().then(if (group == null) Modifier else Modifier.clickable(
+                onClickLabel = uiStr(if (group.expanded) R.string.l_cb_hide_versions else R.string.l_cb_show_versions),
+                onClick = group.onToggle)), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Extension, null, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -612,7 +600,7 @@ private fun ItemCard(
                     }
                     if (group != null) {
                         Text(
-                            VersionGroups.moreLabel(group.more) + if (group.installed > 0) uiStr(R.string.l_cb_1_s_installed, group.installed) else "",
+                            if (group.expanded) uiStr(R.string.l_cb_hide_versions) else VersionGroups.moreLabel(group.more) + if (group.installed > 0) uiStr(R.string.l_cb_1_s_installed, group.installed) else "",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -629,15 +617,6 @@ private fun ItemCard(
                     }
                     !item.installed -> OutlinedButton(onClick = { onInstall(item) }, enabled = !locked) { Text(uiStr(R.string.l_lbl_download)) }
                     else -> Icon(Icons.Outlined.Check, null)
-                }
-                if (group != null) {
-                    IconButton(onClick = group.onToggle) {
-                        Icon(
-                            if (group.expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = if (group.expanded) uiStr(R.string.l_cb_hide_versions) else uiStr(R.string.l_cb_show_versions),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
                 }
             }
             if (tracked) {

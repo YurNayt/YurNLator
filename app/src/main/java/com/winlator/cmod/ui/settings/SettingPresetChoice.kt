@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.components.ChoiceSurface
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.components.MotionSheet
@@ -30,23 +32,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -166,6 +164,7 @@ fun SettingPresetChoice(
     /** Keep the auto-generated per-scope edit copy usable, but out of the selectable preset list. */
     hideAutoScopedCustom: Boolean = false,
     crossRevision: String? = null,
+    settingsRow: Boolean = false,
     onSelected: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -180,18 +179,45 @@ fun SettingPresetChoice(
     val current = presets.firstOrNull { it.id == selectedId }
     var open by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxWidth()) {
+    if (settingsRow) {
+        var deleting by remember { mutableStateOf<PresetInfo?>(null) }
+        PresetChoiceRow(
+            title = label,
+            choices = presets.map { SettingChoice(it.id, displayName(it, slotName)) },
+            selectedId = selectedId,
+            kind = kind.prefix,
+            onSelected = onSelected,
+            canRemove = current?.custom == true,
+            onAction = { _, id, action ->
+                when (action) {
+                    "edit" -> open = true
+                    "remove" -> deleting = current
+                    "add", "duplicate" -> {
+                        val source = if (action == "add") kind.defaultId else id
+                        val newId = store.nextId()
+                        val name = if (action == "add") "My preset" else displayName(current ?: presets.first(), slotName) + " (2)"
+                        store.save(null, name, store.values(source))
+                        revision++
+                        onSelected(newId)
+                        open = true
+                    }
+                }
+            }
+        )
+        deleting?.let { preset ->
+            PresetDeleteDialog(preset, slotName, onDismiss = { deleting = null }) {
+                store.remove(preset.id)
+                onSelected(kind.defaultId)
+                revision++
+            }
+        }
+    } else Box(Modifier.fillMaxWidth()) {
         Surface(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        current?.let { displayName(it, slotName) } ?: selectedId,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    SettingSelection(L10nDict.t(label), current?.let {
+                        if (it.custom) displayName(it, slotName) else presetLabel(it.id, it.name)
+                    } ?: selectedId, forceBadge = true)
                     Text(
                         if (current?.custom == true) uiStr(R.string.l_pre_your_preset_tap_to_edit) else uiStr(R.string.l_pre_tap_to_see_and_change_its),
                         style = MaterialTheme.typography.bodySmall,
@@ -199,8 +225,6 @@ fun SettingPresetChoice(
                     )
                 }
                 GlossaryHelpIcon(label)
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }
@@ -282,16 +306,14 @@ private fun PresetSheet(
         ) {
             // Presets in a row: built-in first, then yours, then "+ New".
             item(key = "presets") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(6.dp)) {
                     items(selectablePresets, key = { it.id }) { p ->
                         val sel = p.id == preset?.id
-                        Surface(
+                        ChoiceSurface(
                             onClick = { onSelected(p.id) },
-                            modifier = Modifier.appearanceSurfaceEffect(RoundedCornerShape(50)),
-                            shape = RoundedCornerShape(50),
                             color = if (sel) scheme.primary else scheme.surface,
                             contentColor = if (sel) scheme.onPrimary else scheme.onSurface,
-                            border = appearanceBorder(scheme.selectionTileBorder(sel))
+                            border = scheme.selectionTileBorder(sel)
                         ) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (!p.custom) {
@@ -303,16 +325,15 @@ private fun PresetSheet(
                         }
                     }
                     item(key = "+new") {
-                        Surface(
+                        ChoiceSurface(
                             onClick = {
                                 val newId = store.nextId()
                                 store.save(null, "My preset", envOf(values))
                                 onSelected(newId)
                                 onChanged()
                             },
-                            shape = RoundedCornerShape(50),
                             color = scheme.surface,
-                            border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
+                            border = BorderStroke(1.dp, scheme.outlineVariant)
                         ) {
                             Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Add, null, Modifier.size(16.dp))
@@ -363,24 +384,31 @@ private fun PresetSheet(
     }
 
     help?.let { text ->
-        AlertDialog(onDismissRequest = { help = null }, confirmButton = { TextButton(onClick = { help = null }) { Text("OK") } }, text = { Text(text) })
+        AppearanceAlertDialog(onDismissRequest = { help = null }, confirmButton = { TextButton(onClick = { help = null }) { Text("OK") } }, text = { Text(text) })
     }
     if (confirmDelete && preset != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(uiStr(R.string.l_pre_delete_1_s, displayName(preset, slotName))) },
-            text = { Text(uiStr(R.string.l_pre_containers_and_games_using_it_switch)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    store.remove(preset.id)
-                    onSelected(store.kind.defaultId)
-                    onChanged()
-                }) { Text(uiStr(R.string.l_set_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(uiStr(R.string.l_qm_cancel)) } }
-        )
+        PresetDeleteDialog(preset, slotName, onDismiss = { confirmDelete = false }) {
+            store.remove(preset.id)
+            onSelected(store.kind.defaultId)
+            onChanged()
+        }
     }
+}
+
+@Composable
+private fun PresetDeleteDialog(preset: PresetInfo, slotName: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    AppearanceAlertDialog(
+        onDismissRequest = { onDismiss() },
+        title = { Text(uiStr(R.string.l_pre_delete_1_s, displayName(preset, slotName))) },
+        text = { Text(uiStr(R.string.l_pre_containers_and_games_using_it_switch)) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onDelete()
+            }) { Text(uiStr(R.string.l_set_delete)) }
+        },
+        dismissButton = { TextButton(onClick = { onDismiss() }) { Text(uiStr(R.string.l_qm_cancel)) } }
+    )
 }
 
 /** One variable, compact: switch for on/off, value chips for a few choices, text for free input. */
@@ -426,17 +454,19 @@ private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChan
                 // apart. Unselected chips get a light fill and outline (any theme: tinted onSurface).
                 else -> LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 6.dp)
+                    contentPadding = PaddingValues(6.dp)
                 ) {
                     items(v.choices, key = { it }) { c ->
                         val sel = c == value
-                        val shape = RoundedCornerShape(8.dp)
+                        val shape = MaterialTheme.shapes.medium
+                        val border = appearanceBorder(scheme.selectionTileBorder(sel))
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 40.dp)
+                                .appearanceSurfaceEffect(shape)
                                 .clip(shape)
                                 .background(if (sel) scheme.primary else scheme.onSurface.copy(alpha = 0.11f))
-                                .border(scheme.selectionTileBorder(sel), shape)
+                                .then(if (border == null) Modifier else Modifier.border(border, shape))
                                 .clickable(role = Role.RadioButton) { if (!sel) onChange(c) },
                             contentAlignment = Alignment.Center
                         ) {

@@ -14,6 +14,15 @@ internal class ContainersRefreshState {
 
     fun isCurrent(requestGeneration: Long): Boolean = requestGeneration == generation
 
+    fun keepRuntimeUpdates(previous: List<ContainerUiModel>, rows: List<ContainerUiModel>): List<ContainerUiModel> {
+        val byId = previous.associateBy { it.id }
+        return rows.map { row ->
+            val old = byId[row.id]
+            if (old == null || !row.configurationValid || row.wineVersion != old.wineVersion) row
+            else row.copy(updateLabel = old.updateLabel, updateRuntimeId = old.updateRuntimeId)
+        }
+    }
+
     fun applyProtonUpdates(
         current: List<ContainerUiModel>,
         updatesByContainerId: Map<Int, ContainerRuntimeUpdate>

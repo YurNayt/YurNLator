@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.appearanceBorder
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.components.ChoiceSurface
 import android.graphics.Point
 import android.os.Build
 import android.view.WindowManager
@@ -26,14 +29,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.winlator.cmod.ui.theme.appearanceShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -243,7 +246,7 @@ internal fun ResolutionSetting(value: String, onApply: (String) -> Unit) {
                     verticalScroll = aspectScroll, onSelect = onAspect)
                 Column(Modifier.weight(3f).fillMaxHeight()) {
                     Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         ResolutionFields(width, height, onWidth, onHeight)
@@ -315,7 +318,7 @@ private fun ColumnScope.WideResolutionPanel(
                         onSelect = onAspect
                     )
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll),
+                        Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         ResolutionPreview(
@@ -328,7 +331,7 @@ private fun ColumnScope.WideResolutionPanel(
             }
         } else {
             Row(
-                Modifier.weight(1f, fill = landscape).fillMaxWidth().verticalScroll(scroll).padding(top = 8.dp),
+                Modifier.weight(1f, fill = landscape).fillMaxWidth().verticalScroll(scroll).padding(top = 8.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(22.dp)
             ) {
                 Column(
@@ -342,11 +345,11 @@ private fun ColumnScope.WideResolutionPanel(
                         for ((aspect, label) in aspectLabels()) {
                             val selected = mode == aspect
                             val colors = MaterialTheme.colorScheme
-                            Surface(
+                            ChoiceSurface(
                                 selected = selected,
                                 onClick = { onAspect(aspect) },
+                                shape = appearanceShape(0.dp),
                                 modifier = Modifier.weight(1f).height(48.dp),
-                                shape = MaterialTheme.shapes.medium,
                                 color = if (selected) colors.secondaryContainer else colors.surface,
                                 border = colors.selectionTileBorder(selected)
                             ) {
@@ -406,10 +409,10 @@ private fun ResolutionPreview(
                 val frameWidth = minOf(maxWidth, maxHeight * frameRatio)
                 val frameHeight = minOf(maxHeight, frameWidth / frameRatio)
                 Surface(
-                    modifier = Modifier.width(frameWidth).height(frameHeight),
+                    modifier = Modifier.width(frameWidth).height(frameHeight).appearanceSurfaceEffect(MaterialTheme.shapes.medium),
                     shape = MaterialTheme.shapes.medium,
                     color = colors.surface,
-                    border = colors.selectionTileBorder(true)
+                    border = appearanceBorder(colors.selectionTileBorder(true))
                 ) {
                     Column(
                         Modifier.padding(horizontal = 4.dp),
@@ -565,7 +568,7 @@ private fun PresetOptions(
         }
     } else {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             for (preset in presets) {
@@ -587,9 +590,8 @@ private fun PresetTile(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(
+    ChoiceSurface(
         selected = selected, onClick = onClick, modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
         color = if (selected) colors.secondaryContainer else colors.surface,
         border = colors.selectionTileBorder(selected)
     ) {
@@ -629,7 +631,7 @@ private fun AspectTile(
     val foreground = if (selected) colors.primary else colors.onSurfaceVariant
     Surface(
         selected = selected, onClick = onClick, modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
+        shape = appearanceShape(0.dp),
         color = Color.Transparent
     ) {
         PhoneAspectPreview(label, ratio, displayAspect, foreground, previewHeight, minimumHeight, selected)

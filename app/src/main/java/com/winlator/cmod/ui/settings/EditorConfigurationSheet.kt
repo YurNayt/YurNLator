@@ -7,14 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,15 +28,9 @@ import com.winlator.cmod.ui.components.rememberScrollViewport
 internal fun EditorConfigurationRow(title: String, summary: String, onClick: () -> Unit) {
     SettingsCard {
         Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -88,6 +79,7 @@ internal fun EditorConfigurationSheet(
             SequentialScrollColumn(
                 Modifier.weight(1f),
                 viewport = viewport,
+                verticalContentPadding = 6.dp,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) { content(border) }
             if (!landscape) ConfigurationSheetActions(onDismiss, onApply, modifier = Modifier.align(Alignment.End))

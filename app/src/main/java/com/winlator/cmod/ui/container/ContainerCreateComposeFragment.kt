@@ -1,11 +1,25 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.os.Bundle
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import com.winlator.cmod.contents.ContentsManager
+import com.winlator.cmod.ui.Motion
+import com.winlator.cmod.ui.MotionKind
+import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -14,9 +28,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import com.winlator.cmod.YurnApp
 import com.winlator.cmod.container.ContainerCopyCoordinator
@@ -89,18 +102,24 @@ class ContainerCreateComposeFragment : Fragment() {
         val context = requireContext()
         val editId = arguments?.getInt(ARG_EDIT_CONTAINER_ID, -1)?.takeIf { it > 0 }
         val copyFromId = arguments?.getInt(ARG_COPY_FROM_CONTAINER_ID, -1)?.takeIf { it > 0 }
-        val manager = ContainerManager(context)
-        val copySource = copyFromId?.let(manager::getContainerById)
         return ComposeView(context).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         // Shown as a full-screen layer above the tabs: don't let touches reach the list below.
         isClickable = true
         isFocusable = true
         setContent {
-            WinZTheme {
+            val (manager, suggestedName) = produceState<Pair<ContainerManager, String>?>(null, context, copyFromId) {
+                value = withContext(Dispatchers.IO) {
+                    val manager = ContainerManager(context)
+                    val source = copyFromId?.let(manager::getContainerById)
+                    manager to source?.let { manager.suggestCopyName(it.name) }.orEmpty()
+                }
+            }.value ?: return@setContent
+            val copySource = remember(manager, copyFromId) { copyFromId?.let(manager::getContainerById) }
+            WinZOverlayTheme {
                 var showCopyDialog by rememberSaveable(copyFromId) { mutableStateOf(copyFromId != null) }
                 var copyName by rememberSaveable(copyFromId) {
-                    mutableStateOf(copySource?.let { manager.suggestCopyName(it.name) }.orEmpty())
+                    mutableStateOf(suggestedName)
                 }
                 var copyDraft by rememberSaveable(copyFromId) { mutableStateOf<String?>(null) }
                 var copySaves by rememberSaveable(copyFromId) { mutableStateOf(false) }
@@ -136,9 +155,6 @@ class ContainerCreateComposeFragment : Fragment() {
                             }
                         }
                     }
-                }
-                val nameTaken = remember(copyName, nameConflict, nameCheckRevision) {
-                    nameConflict || manager.isContainerNameTaken(copyName)
                 }
                 val copyCoordinator = remember {
                     (context.applicationContext as YurnApp).containerCopyCoordinator
@@ -185,7 +201,7 @@ class ContainerCreateComposeFragment : Fragment() {
                 }
 
                 if (copyFromId != null && copySource == null) {
-                    AlertDialog(
+                    AppearanceAlertDialog(
                         onDismissRequest = ::closeEditorSafely,
                         title = { Text(uiStr(R.string.l_cs_container_config_unavailable)) },
                         confirmButton = {
@@ -193,7 +209,7 @@ class ContainerCreateComposeFragment : Fragment() {
                         }
                     )
                 } else if (operationId != null) {
-                    AlertDialog(
+                    AppearanceAlertDialog(
                         onDismissRequest = ::closeEditorSafely,
                         title = { Text(uiStr(R.string.l_ed_creating)) },
                         text = { LinearProgressIndicator() },
@@ -210,9 +226,11 @@ class ContainerCreateComposeFragment : Fragment() {
                         }
                     )
                 } else if (copyFromId != null && showCopyDialog) {
+                    val taken = rememberContainerNameTaken(manager, copyName, nameCheckRevision)
                     ContainerCopyDialog(
                         name = copyName,
-                        nameTaken = nameTaken,
+                        nameTaken = nameConflict || taken == true,
+                        nameChecked = taken != null,
                         copySaves = copySaves,
                         onCopySavesChanged = { copySaves = it },
                         copyExtraComponents = copyExtraComponents,
@@ -237,31 +255,64 @@ class ContainerCreateComposeFragment : Fragment() {
                         onCancel = ::closeEditorSafely
                     )
                 } else {
-                    ContainerEditorV2(
-                        editId = editId,
-                        copyFromId = copyFromId,
-                        initialName = copyName.takeIf { copyFromId != null },
-                        copyDraft = copyDraft,
-                        onBack = ::closeEditorSafely,
-                        onCopyEditBack = { editedName, draft ->
-                            copyName = editedName
-                            copyDraft = draft
-                            nameConflict = false
-                            showCopyDialog = true
-                        },
-                        onCopyCreate = { name, draft ->
-                            if (copyShortcuts) {
-                                copyName = name
+                    ContainerEditorEntrance { contents ->
+                        ContainerEditorV2(
+                            manager = manager,
+                            contents = contents,
+                            editId = editId,
+                            copyFromId = copyFromId,
+                            initialName = copyName.takeIf { copyFromId != null },
+                            copyDraft = copyDraft,
+                            onBack = ::closeEditorSafely,
+                            onCopyEditBack = { editedName, draft ->
+                                copyName = editedName
                                 copyDraft = draft
                                 nameConflict = false
                                 showCopyDialog = true
-                            } else startCopy(name, draft)
-                        },
-                        onCreated = ::closeEditorSafely
-                    )
+                            },
+                            onCopyCreate = { name, draft ->
+                                if (copyShortcuts) {
+                                    copyName = name
+                                    copyDraft = draft
+                                    nameConflict = false
+                                    showCopyDialog = true
+                                } else startCopy(name, draft)
+                            },
+                            onCreated = ::closeEditorSafely
+                        )
+                    }
                 }
             }
         }
         }
     }
 }
+
+@Composable
+private fun ContainerEditorEntrance(content: @Composable (ContentsManager) -> Unit) {
+    val context = LocalContext.current
+    val contents = produceState<ContentsManager?>(null, context) {
+        value = withContext(Dispatchers.IO) { ContentsManager(context).apply { syncContents() } }
+    }.value ?: return
+    // Keep the list visible while the first editor layout is measured.
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(progress) {
+        withFrameNanos { }
+        progress.animateTo(1f, Motion.tween(MotionKind.PAGE))
+    }
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        alpha = progress.value
+        translationX = size.width * .08f * (1f - progress.value)
+    }) {
+        WinZTheme { content(contents) }
+    }
+}
+
+// Name checks read container configs from disk. A new key drops the previous result immediately.
+@Composable
+internal fun rememberContainerNameTaken(manager: ContainerManager, name: String, revision: Int): Boolean? =
+    key(manager, name, revision) {
+        produceState<Boolean?>(null) {
+            value = withContext(Dispatchers.IO) { manager.isContainerNameTaken(name) }
+        }.value
+    }

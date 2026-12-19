@@ -1,5 +1,6 @@
 package com.winlator.cmod.contents
 
+import com.winlator.cmod.core.Adreno850
 import android.content.Context
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.preference.PreferenceManager
@@ -48,6 +49,8 @@ object DriverSources {
 
     @JvmField
     val BUILT_IN: List<DriverSource> = listOf(
+        DriverSource(Adreno850.SOURCE, "DD Turnip (DroidDeck)", listOf(DriverFeed.Github("Droid-Deck", "Drivers")),
+            "DD Turnip for Android emulators", true, "adreno"),
         DriverSource("builtin:stevenmxz", "StevenMXZ", listOf(DriverFeed.Github("StevenMXZ", "freedreno_turnip-CI")),
             "Turnip builds, Ludashi's default", true, "adreno"),
         DriverSource("builtin:whitebelyash", "whitebelyash", listOf(DriverFeed.Github("whitebelyash", "AdrenoToolsDrivers")),
@@ -66,8 +69,8 @@ object DriverSources {
             "Rutabaga builds", true, "adreno"),
         // PanVK (open-source Mesa Vulkan for Mali, kbase backend), as listed by Winlator Mali+.
         // Experimental: the System driver stays the safe choice on Mali.
-        DriverSource("builtin:panvk-faux123", "PanVK · faux123", listOf(DriverFeed.Github("faux123", "panvk-faux123-driver-ace")),
-            "PanVK for Mali", true, "mali", listOf("g57", "g77", "g610", "g615", "g710")),
+        DriverSource(PanVkTargets.FAUX_SOURCE, "PanVK · faux123", listOf(DriverFeed.Github("faux123", "panvk-faux123-driver-ace")),
+            "PanVK for Mali", true, "mali", PanVkTargets.fauxModels),
         DriverSource("builtin:panvk-zenithblue", "PanVK · zenithblue", listOf(DriverFeed.Github("zenithblue-oss", "panvk-kbase-android")),
             "Mali PanVK: G57, G615, G710, G715, G720", true, "mali", PanVkTargets.models.keys.filterNot { it == "g71" }),
         DriverSource("builtin:panvk-gunacharanteja", "PanVK · GunaCharanTeja", listOf(DriverFeed.Github("GunaCharanTeja", "panvk-kbase-android")),

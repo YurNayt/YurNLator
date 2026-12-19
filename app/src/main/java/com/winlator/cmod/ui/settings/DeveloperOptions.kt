@@ -1,5 +1,10 @@
 package com.winlator.cmod.ui.settings
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.winlator.cmod.ui.components.CategoryTile
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import android.content.ContentValues
@@ -24,29 +29,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import com.winlator.cmod.ui.components.SettingsPageHeading
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +57,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.winlator.cmod.contents.RemoteDriverCatalog
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
-import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.theme.appearanceBorder
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -139,17 +140,13 @@ internal fun DriverSaverDialog(onDismiss: () -> Unit) {
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         KeepDialogFullscreen()
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ArrowBack, uiStr(R.string.l_lib_back)) }
-                    Column(Modifier.weight(1f)) {
-                        Text(uiStr(R.string.l_dev_save_gpu_drivers), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text(uiStr(R.string.l_dev_to_1_s_not_installed, DeveloperOptions.FOLDER), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+        Surface(Modifier.fillMaxSize(), color = windowFill(MaterialTheme.colorScheme.background)) {
+            Column(Modifier.fillMaxSize().windowWallpaper()) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    SettingsPageHeading(uiStr(R.string.l_dev_save_gpu_drivers), onDismiss)
+                    Text(uiStr(R.string.l_dev_to_1_s_not_installed, DeveloperOptions.FOLDER),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(.5f))
                 val list = entries
                 if (list == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -161,19 +158,20 @@ internal fun DriverSaverDialog(onDismiss: () -> Unit) {
                 }
                 val authors = remember(list) { list.distinctBy { it.sourceId } }
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { SelectionFilterChip(accentFill = false, selected = author == null, onClick = { author = null }, label = { Text(uiStr(R.string.l_dev_all_1_s, list.size)) }) }
+                    item { CategoryTile(uiStr(R.string.l_dev_all_1_s, list.size), author == null) { author = null } }
                     items(authors, key = { it.sourceId }) { a ->
-                        SelectionFilterChip(accentFill = false, selected = author == a.sourceId,
-                            onClick = { author = a.sourceId }, label = { Text(a.repository) })
+                        CategoryTile(a.repository, author == a.sourceId) { author = a.sourceId }
                     }
                 }
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
                     leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text("Turnip 26, v805, Mesa…") })
                 val shown = list.filter { (author == null || it.sourceId == author) && (query.isBlank() || it.name.contains(query, true)) }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(shown, key = { it.url }) { e ->
-                        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                        Surface(modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
+                            shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
+                            border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))) {
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {

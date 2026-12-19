@@ -1,9 +1,10 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.theme.ActionIconSurface
+import androidx.compose.runtime.getValue
 import com.winlator.cmod.ui.uiStr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,17 +23,15 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -100,16 +99,16 @@ internal fun LandscapePagerCore(
         if (item.bannerPath == null) callbacks.onArtworkNeeded(item.shortcutPath, "banner")
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF101218))) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val artworkPath = landscapeArtworkFromPaths(
             listOfNotNull(item.detailBannerPath, item.detailCapsulePath, item.bannerPath, item.coverPath),
             constraints.maxWidth, constraints.maxHeight
         )
         LandscapeArtworkBackdrop(artworkPath, item.fallbackIcon)
-        Column(Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp + railInset, top = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.fillMaxSize().padding(end = railInset, bottom = 12.dp)) {
             header()
             Spacer(Modifier.size(9.dp))
-            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1.16f)
@@ -174,13 +173,11 @@ internal fun LandscapePagerCore(
                             contentColor = Color.White,
                             border = BorderStroke(1.dp, Color.White.copy(.22f))
                         ) { Text(uiStr(R.string.l_lib_view_details), Modifier.padding(horizontal = 21.dp, vertical = 11.dp)) }
-                        Surface(
-                            onClick = { callbacks.onRun(item.shortcutPath) },
-                            modifier = Modifier.size(44.dp),
-                            shape = CircleShape,
+                        ActionIconSurface(
+                            onClick = { callbacks.onRun(item.shortcutPath) }, size = 44.dp, shape = CircleShape,
                             color = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
-                        ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_lib_play)) } }
+                        ) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_lib_play)) }
                         footerActions(item)
                     }
                 }

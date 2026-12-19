@@ -1,7 +1,7 @@
 package com.winlator.cmod.ui.settings
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -19,7 +19,7 @@ internal fun rememberPanVkChoice(): (String, String?, () -> Unit) -> Unit {
     val gpu = GpuProfileManager.detect(LocalContext.current)
     var pending by remember { mutableStateOf<PendingDriver?>(null) }
     pending?.let { choice ->
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { pending = null },
             title = { Text(uiStr(R.string.l_rt_gpu_driver)) },
             text = { Text(uiStr(R.string.panvk_warning, choice.target, gpu.renderer)) },

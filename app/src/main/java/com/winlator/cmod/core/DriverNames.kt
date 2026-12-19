@@ -12,6 +12,57 @@ package com.winlator.cmod.core
  * Unknown words stay in the title, so nothing is lost when a new naming style appears.
  */
 object DriverNames {
+    private val mesaVersion = Regex("""(?i)(?<![\d.])v?(\d{2}\.\d+\.\d+)(?!\d)""")
+    private val revision = Regex("""(?i)(?:^|[\s._-])r(\d+)(?![a-z0-9])""")
+    private val shortBuild = Regex("""(?i)(?:^|[\s_-])v(\d{1,3})(?!\d|\.\d)""")
+    private val qualcommVersion = Regex("""(?i)(?<![\d.])v?(\d{3}\.\d+(?:\.\d+)?)""")
+    private val maliVersion = Regex("""(?i)(?:^|[\s_-])v(\d+\.\d+(?:\.\d+)?)""")
+    private val releaseNumber = Regex("""(?i)(?<![\d.])v?\.?(\d+\.\d+(?:\.\d+)?)""")
+    private val maliRelease = Regex("""(?i)r\d+p\d+""")
+    private val dd = Regex("""(?i)(?:^|[\s_-])dd(?:$|[\s_-])|droiddeck""")
+    private val turnip = Regex("""(?i)turnip|(?:^|[\s_-])tu[\s_-]""")
+
+    fun selection(name: String, source: String? = null): String {
+        val family = (name + " " + source.orEmpty()).lowercase()
+        val author = when {
+            "rutabaga" in family -> "Rutabaga"
+            "fristonerr" in family || source == "builtin:panvk-frist" -> "FristOneRR"
+            "faux123" in family -> "Faux123"
+            else -> null
+        }
+        if (author != null) {
+            val number = releaseNumber.find(name)?.groupValues?.get(1) ?: return author
+            return "$author $number"
+        }
+        if ("panvk" in family && ("mesa" in family || "kbase" in family || "zenithblue" in family)) {
+            mesaVersion.find(name)?.let {
+                val version = it.groupValues[1]
+                val suffix = if (version == "26.3.1" || "devel" in family) "-devel" else ""
+                return "Mesa $version$suffix"
+            }
+        }
+        val mali = "mali" in family || "panvk" in family
+        if (mali) maliRelease.find(name)?.let { return it.value.lowercase() }
+        val deck = dd.containsMatchIn(family)
+        val isTurnip = turnip.containsMatchIn(family) || deck || "whitebelyash" in family || "stevenmxz" in family
+        if (isTurnip && ("whitebelyash" in family || "stevenmxz" in family ||
+                "8xx" in family || "gen8" in family || "mainline-turnip" in family || family.startsWith("tu_v"))) {
+            shortBuild.find(name)?.let { return "v" + it.groupValues[1] }
+        }
+        if ("qualcomm" in family || "adpkg" in family) {
+            qualcommVersion.find(name)?.let { return "v" + it.groupValues[1] }
+        }
+        if (mali || isTurnip || "mesa" in family) {
+            mesaVersion.find(name)?.let {
+                val suffix = revision.find(name)?.let { match -> " R" + match.groupValues[1] }.orEmpty()
+                return (if (deck) "DD v" else "v") + it.groupValues[1] + suffix
+            }
+        }
+        if (deck) releaseNumber.find(name)?.let { return "DD v" + it.groupValues[1] }
+        if (mali) return maliVersion.find(name)?.let { "v" + it.groupValues[1] } ?: name
+        return parse(name).title
+    }
+
     data class Parsed(val title: String, val tags: List<String>)
 
     private val WORD_TAGS: List<Pair<Regex, String>> = listOf(

@@ -14,17 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +42,7 @@ import com.winlator.cmod.core.AppUpdater.Transfer
 import com.winlator.cmod.ui.components.DownloadProgress
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import com.winlator.cmod.ui.uiStr
-import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.components.ThemedChoiceChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -115,7 +114,8 @@ internal fun AppUpdateSheet(onDismiss: () -> Unit) {
     MotionSheet(onDismissRequest = onDismiss) { _ ->
         KeepDialogFullscreen()
         SequentialScrollColumn(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 22.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
+            verticalContentPadding = 8.dp,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(uiStr(R.string.l_upd_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -124,9 +124,9 @@ internal fun AppUpdateSheet(onDismiss: () -> Unit) {
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val canSwitchChannel = transfer !is Transfer.Downloading
-                SelectionFilterChip(accentFill = false, selected = !dev, enabled = canSwitchChannel,
+                ThemedChoiceChip(accentFill = false, selected = !dev, enabled = canSwitchChannel,
                     onClick = { selectChannel(false) }, label = { Text(uiStr(R.string.l_upd_stable)) })
-                SelectionFilterChip(accentFill = false, selected = dev, enabled = canSwitchChannel,
+                ThemedChoiceChip(accentFill = false, selected = dev, enabled = canSwitchChannel,
                     onClick = { selectChannel(true) }, label = { Text(uiStr(R.string.l_upd_dev)) })
             }
             Text(uiStr(if (dev) R.string.l_upd_dev_hint else R.string.l_upd_stable_hint),
@@ -160,7 +160,7 @@ internal fun AppUpdateSheet(onDismiss: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (u.notes.isNotBlank()) Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f),
-                            shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                            shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
                         ) {
                             val notesScroll = rememberScrollState()
                             Text(u.notes, Modifier.padding(12.dp).then(sequentialScrollChild(notesScroll)).verticalScroll(notesScroll),

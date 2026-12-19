@@ -120,7 +120,7 @@ struct VkTable {
 #include <unordered_map>
 #include <algorithm>
 #include <utility>
-#include <thread>
+#include <pthread.h>
 #include <atomic>
 #include <mutex>
 #include <shared_mutex>
@@ -179,6 +179,7 @@ public:
     VulkanRendererContext(ANativeWindow* window, int cWidth, int cHeight,
                           void* adrenotoolsHandle = nullptr);
     ~VulkanRendererContext();
+    bool startRenderThread();
     bool hasLostDevice() const { return deviceLost.load(); }
 
     void onSurfaceResized(int width, int height);
@@ -397,7 +398,8 @@ public:
     VkDescriptorPool winTexPool = VK_NULL_HANDLE;
 
     std::atomic<bool> needsRender{false};
-    std::thread       renderThread;
+    pthread_t         renderThread{};
+    bool              renderThreadStarted = false;
     std::atomic<bool> isRunning{false};
     std::atomic<bool> deviceLost{false};
     std::atomic<bool> fbResized{false};

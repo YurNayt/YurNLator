@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.onboarding
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import androidx.compose.foundation.BorderStroke
@@ -15,17 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Computer
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,7 +93,7 @@ internal fun OnboardingRuntimeSelectionScreen(
                     Spacer(Modifier.height(18.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
@@ -110,7 +110,7 @@ internal fun OnboardingRuntimeSelectionScreen(
                 Surface(
                     onClick = { if (!preparing) requested = id },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = if (selected == id) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
                     border = MaterialTheme.colorScheme.selectionTileBorder(selected == id)
                 ) {
@@ -127,7 +127,7 @@ internal fun OnboardingRuntimeSelectionScreen(
             }
             if (runtimes.isEmpty()) {
                 item {
-                    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
+                    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
                         Text(
                             uiStr(R.string.l_ob_install_at_least_one_wine_or),
                             Modifier.padding(16.dp),
@@ -143,7 +143,7 @@ internal fun OnboardingRuntimeSelectionScreen(
                     onClick = onBack,
                     enabled = !preparing,
                     modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = defaultActionShape
                 ) {
                     Text(uiStr(R.string.l_lib_back))
                 }
@@ -151,7 +151,7 @@ internal fun OnboardingRuntimeSelectionScreen(
                     onClick = { if (selected.isNotBlank() && !preparing) onContinue(selected) },
                     enabled = selected.isNotBlank() && !preparing,
                     modifier = Modifier.weight(1f).height(48.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = defaultActionShape
                 ) { Text(if (preparing) uiStr(R.string.l_pre_preparing) else uiStr(R.string.l_ob_continue)) }
             }
         }

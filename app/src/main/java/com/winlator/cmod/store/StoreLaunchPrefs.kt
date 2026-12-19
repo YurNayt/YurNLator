@@ -1,5 +1,6 @@
 package com.winlator.cmod.store
 
+import androidx.compose.material3.MaterialTheme
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,17 +26,17 @@ fun StoreLaunchSwitch(key: String, title: String, hint: String, onChange: (Boole
     val context = androidx.compose.ui.platform.LocalContext.current
     var on by androidx.compose.runtime.remember(key) { androidx.compose.runtime.mutableStateOf(StoreLaunchPrefs.enabled(context, key)) }
     androidx.compose.material3.Surface(
-        shape = LocalStoreStyle.current?.cardShape ?: androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .6f),
         modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
     ) {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(14.dp)) {
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                androidx.compose.material3.Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                com.winlator.cmod.ui.theme.ThemedText(title, style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = androidx.compose.ui.Modifier.weight(1f))
                 androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; StoreLaunchPrefs.set(context, key, it); onChange(it) })
             }
-            androidx.compose.material3.Text(hint, style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+            com.winlator.cmod.ui.theme.ThemedText(hint, style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                 color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

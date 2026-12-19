@@ -1,10 +1,11 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,7 +82,7 @@ internal fun DriverAndWrapperSettings(
         val activeDownload = DownloadTracker.state(FristOneRrPair.DRIVER_DOWNLOAD_KEY)
             ?: DownloadTracker.state(WrapperManager.downloadKey(WrapperManager.FRIST))
         val percent = activeDownload?.percent ?: -1
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { if (!applying) offerPair = false },
             title = { Text(uiStr(R.string.l_mali_pair_title)) },
             text = {
@@ -95,7 +96,7 @@ internal fun DriverAndWrapperSettings(
                 }
             },
             confirmButton = {
-                TextButton(enabled = !applying, onClick = {
+                ThemedTextButton(enabled = !applying, onClick = {
                     applying = true
                     failed = false
                     scope.launch {

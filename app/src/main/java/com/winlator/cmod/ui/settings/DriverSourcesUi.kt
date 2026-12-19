@@ -1,14 +1,15 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +34,7 @@ internal fun EditDriverSourceDialog(
     var link by remember(source?.id) { mutableStateOf(source?.feeds?.firstOrNull()?.describe().orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(uiStr(if (source != null) R.string.l_set_edit else if (category == "AdrenoTools") R.string.l_ds_add_driver_author else R.string.component_add_source)) },
         text = {
@@ -85,18 +86,18 @@ internal fun DriverSourceActionsDialog(
     onEdit: () -> Unit,
     onRemove: () -> Unit
 ) {
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(source.name) },
-        confirmButton = { TextButton(onClick = onEdit) { Text(uiStr(R.string.l_set_edit)) } },
-        dismissButton = { TextButton(onClick = onRemove) { Text(uiStr(R.string.l_ctr_remove)) } }
+        confirmButton = { ThemedTextButton(onClick = onEdit) { Text(uiStr(R.string.l_set_edit)) } },
+        dismissButton = { ThemedTextButton(onClick = onRemove) { Text(uiStr(R.string.l_ctr_remove)) } }
     )
 }
 
 @Composable
 internal fun RemoveDriverSourceDialog(source: DriverSource, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    AlertDialog(
+    AppearanceAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(uiStr(R.string.l_ds_remove_1_s, source.name)) },
         text = { Text(uiStr(R.string.component_remove_hint)) },

@@ -114,7 +114,7 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         logView.setClipToOutline(true);
         android.graphics.drawable.GradientDrawable panel = new android.graphics.drawable.GradientDrawable();
         panel.setColor(WinlatorLegacyTheme.background(context));
-        panel.setCornerRadius(UnitUtils.dpToPx(12));
+        panel.setCornerRadius(WinlatorLegacyTheme.cornerRadiusPx(context));
         logView.setBackground(panel);
 
         LinearLayout llBottomBarPanel = findViewById(R.id.LLBottomBarPanel);

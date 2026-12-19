@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui;
 
+import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -59,7 +60,7 @@ public final class OrientationOverflowView extends AppCompatImageButton {
 
         GradientDrawable background = new GradientDrawable();
         background.setColor(surface);
-        background.setCornerRadius(dp(14));
+        background.setCornerRadius(WinlatorLegacyTheme.cornerRadiusPx(getContext()));
         background.setStroke(dp(1), outline);
         content.setBackground(background);
 

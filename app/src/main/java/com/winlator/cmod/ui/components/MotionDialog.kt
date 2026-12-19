@@ -1,5 +1,9 @@
 package com.winlator.cmod.ui.components
 
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.windowShape
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -20,12 +24,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,7 +63,7 @@ fun MotionDialog(
 ) {
     val root = rememberOverlayRoot()
     if (root == null) {
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
             dismissButton = dismissButton,
@@ -99,11 +101,11 @@ fun MotionDialog(
                         val s = 0.96f + 0.04f * shown.value
                         scaleX = s; scaleY = s
                     },
-                shape = RoundedCornerShape(28.dp),
-                color = AlertDialogDefaults.containerColor,
+                shape = windowShape(),
+                color = windowFill(AlertDialogDefaults.containerColor),
                 tonalElevation = AlertDialogDefaults.TonalElevation
             ) {
-                Column(Modifier.padding(24.dp)) {
+                Column(Modifier.windowWallpaper().padding(24.dp)) {
                     Text(title, style = MaterialTheme.typography.headlineSmall, color = AlertDialogDefaults.titleContentColor)
                     Spacer(Modifier.height(16.dp))
                     Column(content = content)

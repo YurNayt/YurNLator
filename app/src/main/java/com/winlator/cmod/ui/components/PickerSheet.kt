@@ -1,6 +1,8 @@
 package com.winlator.cmod.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import com.winlator.cmod.R
+import com.winlator.cmod.ui.uiStr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,22 +21,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
-import com.winlator.cmod.ui.theme.appearanceBorder
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -89,7 +82,7 @@ fun PickerSheet(
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f, fill = false).fillMaxWidth().navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(actions, key = { "action:" + it.title }) { action ->
@@ -104,7 +97,6 @@ fun PickerSheet(
                         Text(action.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(action.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item(key = "installed-title") {
@@ -164,12 +156,11 @@ private fun SheetCard(
     content: @Composable () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    ChoiceSurface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
         color = if (selected) scheme.secondaryContainer else scheme.surface,
-        border = appearanceBorder(scheme.selectionTileBorder(selected))
+        border = scheme.selectionTileBorder(selected)
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = verticalPadding), verticalAlignment = Alignment.CenterVertically) { content() }
     }
@@ -181,7 +172,7 @@ private fun IconBox(icon: ImageVector, highlighted: Boolean) {
     Box(
         Modifier.size(42.dp).background(
             if (highlighted) scheme.primary.copy(alpha = 0.15f) else scheme.surfaceVariant,
-            RoundedCornerShape(10.dp)
+            MaterialTheme.shapes.medium
         ),
         contentAlignment = Alignment.Center
     ) { Icon(icon, null, tint = if (highlighted) scheme.primary else scheme.onSurface) }
@@ -189,8 +180,8 @@ private fun IconBox(icon: ImageVector, highlighted: Boolean) {
 
 /**
  * One entry of a [ChoiceSheet]. Not installed entries show "Download" and call onPick without closing.
- * Consecutive entries with the same [group] are shown as one row (the first entry) with an
- * arrow that reveals the others, e.g. one "Proton arm64ec" row with older builds inside.
+ * Consecutive entries with the same [group] are shown as one row (the first entry) with a
+ * tappable label that reveals the others, e.g. one "Proton arm64ec" row with older builds inside.
  */
 data class ChoiceOption(
     val value: String,
@@ -215,7 +206,8 @@ fun ChoiceSheet(
     actions: List<PickerAction> = emptyList(),
     header: (@Composable () -> Unit)? = null,
     compactOptions: Boolean = false,
-    twoColumns: Boolean = false
+    twoColumns: Boolean = false,
+    fillAvailableHeight: Boolean = false
 ) {
     val listState = rememberLazyListState()
     MotionSheet(onDismissRequest = onDismiss, swipeDismissAtTop = { !listState.canScrollBackward }, header = {
@@ -236,8 +228,8 @@ fun ChoiceSheet(
                 onPick(option)
                 if (option.installed) sheet.close()
             },
-            modifier = Modifier.weight(1f, fill = false).fillMaxWidth().navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 18.dp),
+            modifier = Modifier.weight(1f, fill = fillAvailableHeight).fillMaxWidth().navigationBarsPadding(),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 18.dp),
             actions = actions,
             compactOptions = compactOptions,
             twoColumns = twoColumns
@@ -289,19 +281,18 @@ internal fun ChoiceList(
     ) {
         if (pinnedHeader != null) stickyHeader(key = "choice-header") { _ -> pinnedHeader() }
         items(actions, key = { "choice-action:" + it.title }) { action ->
-            Surface(
+            ChoiceSurface(
                 onClick = { if (!action.busy) action.onClick() },
-                modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
                 color = scheme.surface,
-                border = appearanceBorder(BorderStroke(1.dp, scheme.outlineVariant))
+                border = BorderStroke(1.dp, scheme.outlineVariant)
             ) {
                 Row(
                     Modifier.padding(horizontal = 12.dp, vertical = ActionCardVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        Modifier.size(42.dp).background(scheme.surfaceVariant, RoundedCornerShape(10.dp)),
+                        Modifier.size(42.dp).background(scheme.surfaceVariant, MaterialTheme.shapes.medium),
                         contentAlignment = Alignment.Center
                     ) {
                         if (action.busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -408,15 +399,14 @@ internal fun ChoiceRow(
     val typography = MaterialTheme.typography
     val labelStyle = captionStyle ?: if (compact) typography.labelSmall else typography.labelMedium
     val isSelected = option.installed && option.value.equals(selected, ignoreCase = true)
-    Surface(
+    ChoiceSurface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.fillMaxWidth(),
         color = if (isSelected) scheme.secondaryContainer else scheme.surface,
-        border = appearanceBorder(border ?: scheme.selectionTileBorder(isSelected))
+        border = border ?: scheme.selectionTileBorder(isSelected)
     ) {
         Row(
-            Modifier.padding(start = 12.dp, end = if (onToggle != null) 2.dp else 12.dp,
+            Modifier.padding(start = 12.dp, end = 12.dp,
                 top = if (option.subtitle == null && more == 0) 11.dp else 8.dp,
                 bottom = if (option.subtitle == null && more == 0) 11.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -455,21 +445,13 @@ internal fun ChoiceRow(
                 if (more > 0) {
                     val inside = if (moreInstalled > 0) " · $moreInstalled installed" else ""
                     Text(
-                        com.winlator.cmod.core.VersionGroups.moreLabel(more) + inside,
+                        if (expanded) uiStr(R.string.l_cb_hide_versions)
+                        else com.winlator.cmod.core.VersionGroups.moreLabel(more) + inside,
+                        modifier = Modifier.fillMaxWidth().then(if (onToggle != null)
+                            Modifier.clickable(onClick = onToggle).padding(vertical = 6.dp) else Modifier),
                         style = labelStyle,
                         fontWeight = FontWeight.SemiBold,
                         color = scheme.primary
-                    )
-                }
-            }
-            if (onToggle != null) {
-                val turn by animateFloatAsState(if (expanded) 180f else 0f, Motion.expand(), label = "versions-arrow")
-                IconButton(onClick = onToggle) {
-                    Icon(
-                        Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = if (expanded) "Hide versions" else "Show versions",
-                        tint = scheme.primary,
-                        modifier = Modifier.graphicsLayer { rotationZ = turn }
                     )
                 }
             }

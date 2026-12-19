@@ -1,11 +1,14 @@
 package com.winlator.cmod.ui.containers
 
+import com.winlator.cmod.ui.theme.ActionIconSurface
+import com.winlator.cmod.ui.theme.ThemedTextButton
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import com.winlator.cmod.ui.components.TabHeading
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import android.content.Context
-import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,8 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -34,19 +35,17 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material3.FloatingActionButton
+import com.winlator.cmod.ui.theme.ThemedFloatingActionButton as FloatingActionButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -56,7 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.LandscapeMainNavigation
+import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.theme.WinZTheme
 
@@ -115,29 +114,11 @@ private fun ContainersScreen(
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
 
-    DisposableEffect(activity, landscape) {
-        if (landscape) {
-            activity?.setBottomNavigationVisible(false)
-            activity?.setMainToolbarVisible(false)
-        }
-        onDispose {
-            if (landscape && activity?.resources?.configuration?.orientation != Configuration.ORIENTATION_LANDSCAPE) {
-                activity?.setBottomNavigationVisible(true)
-                activity?.setMainToolbarVisible(true)
-            }
-        }
-    }
+    if (landscape) KeepLandscapeChromeHidden(activity)
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        if (landscape) {
-            LandscapeMainNavigation(
-                activity = activity,
-                selected = R.id.main_menu_containers,
-                title = uiStr(R.string.l_ctr_containers)
-            )
-        }
-
+        Box(Modifier.padding(horizontal = 16.dp)) { TabHeading(uiStr(R.string.l_ctr_containers)) }
         if (containers.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -223,7 +204,7 @@ private fun ContainerCard(
                     start = 14.dp,
                     top = if (compact) 10.dp else 14.dp,
                     end = 12.dp,
-                    bottom = if (updateLabel != null) 4.dp else if (compact) 9.dp else 13.dp
+                    bottom = if (updateLabel != null) 8.dp else if (compact) 9.dp else 13.dp
                 ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -272,16 +253,13 @@ private fun ContainerCard(
                     }
                 }
                 if (container.configurationValid) {
-                    Surface(
+                    ActionIconSurface(
                         onClick = { callbacks.onRun(container.id) },
-                        modifier = Modifier.size(if (compact) 44.dp else 48.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        size = if (compact) 44.dp else 48.dp,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run), modifier = Modifier.size(27.dp))
-                        }
+                        Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run), modifier = Modifier.size(27.dp))
                     }
                 }
             }
@@ -312,7 +290,7 @@ private fun ContainerCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 12.dp else 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -320,7 +298,7 @@ private fun ContainerCard(
                     ContainerIconAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) { callbacks.onEdit(container.id) }
                     ContainerIconAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate)) { callbacks.onDuplicate(container.id) }
                 } else {
-                    androidx.compose.material3.TextButton(onClick = { callbacks.onRecover(container.id) }) {
+                    ThemedTextButton(onClick = { callbacks.onRecover(container.id) }) {
                         Text(uiStr(R.string.l_sv_restore))
                     }
                 }
@@ -339,15 +317,9 @@ private fun ContainerIconAction(
     label: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.size(40.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    ActionIconSurface(
+        onClick = onClick, size = 40.dp, contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, label, modifier = Modifier.size(22.dp))
-        }
+        Icon(icon, label, modifier = Modifier.size(22.dp))
     }
 }

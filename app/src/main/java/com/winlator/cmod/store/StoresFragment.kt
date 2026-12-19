@@ -51,7 +51,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,7 +106,7 @@ private fun StoresScreen() {
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val landscape = config.screenWidthDp > config.screenHeightDp
     val activity = LocalContext.current as? com.winlator.cmod.MainActivity
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize()) {
         // Landscape: only the chrome handling, no "Stores" header row: the picker's own title is
         // there (and a store's page has its own header), as in portrait.
         if (landscape) com.winlator.cmod.ui.KeepLandscapeChromeHidden(activity)
@@ -306,7 +306,7 @@ private fun StoreHeader(store: Store, tab: Int, onTab: (Int) -> Unit, onBack: ()
 
 @Composable
 private fun ShowcaseCard(item: StoreItem, onClick: () -> Unit) {
-    val shape = LocalStoreStyle.current?.cardShape ?: MaterialTheme.shapes.medium
+    val shape = MaterialTheme.shapes.medium
     Column(Modifier.width(220.dp).clip(shape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp)) {
         RemoteImage(item.image, Modifier.fillMaxWidth().aspectRatio(460f / 215f).clip(shape))
         Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
@@ -317,9 +317,9 @@ private fun ShowcaseCard(item: StoreItem, onClick: () -> Unit) {
 
 @Composable
 private fun ResultRow(item: StoreItem, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        RemoteImage(item.image, Modifier.width(132.dp).aspectRatio(460f / 215f).clip(LocalStoreStyle.current?.cardShape ?: MaterialTheme.shapes.medium))
+        RemoteImage(item.image, Modifier.width(132.dp).aspectRatio(460f / 215f).clip(MaterialTheme.shapes.medium))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
@@ -333,7 +333,7 @@ private fun PriceLine(item: StoreItem) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (item.discountPercent > 0) {
             Text("-${item.discountPercent}%", color = Color(0xFFBEEE11), style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold, modifier = Modifier.background(Color(0xFF4C6B22), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                fontWeight = FontWeight.Bold, modifier = Modifier.background(Color(0xFF4C6B22), MaterialTheme.shapes.medium).padding(horizontal = 5.dp, vertical = 1.dp))
             Spacer(Modifier.width(6.dp))
         }
         if (item.price.isNotBlank()) Text(priceLabel(item.price), style = MaterialTheme.typography.labelLarge,
@@ -352,7 +352,7 @@ private fun GameSheet(item: StoreItem, onDismiss: () -> Unit) {
         KeepDialogFullscreen()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            RemoteImage(details?.header ?: item.image, Modifier.fillMaxWidth().aspectRatio(460f / 215f).clip(RoundedCornerShape(14.dp)))
+            RemoteImage(details?.header ?: item.image, Modifier.fillMaxWidth().aspectRatio(460f / 215f).clip(MaterialTheme.shapes.medium))
             Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             PriceLine(item)
             val owned = item.store == Store.STEAM &&
@@ -361,7 +361,7 @@ private fun GameSheet(item: StoreItem, onDismiss: () -> Unit) {
             if (details == null && item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodyMedium)
             details?.let { d ->
                 if (d.screenshots.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(d.screenshots) { url -> RemoteImage(url, Modifier.width(220.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) }
+                    items(d.screenshots) { url -> RemoteImage(url, Modifier.width(220.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.medium)) }
                 }
                 if (d.description.isNotBlank()) Text(d.description, style = MaterialTheme.typography.bodyMedium)
                 val meta = listOfNotNull(

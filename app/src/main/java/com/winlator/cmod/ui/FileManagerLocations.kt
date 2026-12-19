@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui
 
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,12 +28,11 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +67,7 @@ class FileManagerLocations(context: Context) {
         setContent {
             WinZTheme {
                 picker?.let { request ->
-                    AlertDialog(
+                    AppearanceAlertDialog(
                         onDismissRequest = { picker = null },
                         title = { Text(request.title) },
                         text = {
@@ -114,9 +116,9 @@ class FileManagerLocations(context: Context) {
                 val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
                 val driveColumns = if (tablet) 4 else 2
                 val driveRowWidth = if (tablet) 720.dp else 360.dp
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Surface(Modifier.fillMaxSize(), color = windowFill(MaterialTheme.colorScheme.background)) {
                     LazyColumn(
-                        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        Modifier.fillMaxSize().windowWallpaper().padding(horizontal = 16.dp),
                         contentPadding = PaddingValues(bottom = if (landscape) 16.dp else 90.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {

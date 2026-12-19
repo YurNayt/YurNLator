@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.GlossaryHelpIcon
@@ -7,8 +9,6 @@ import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,11 +17,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,8 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -46,6 +42,16 @@ import com.winlator.cmod.ui.components.WRAPPER
 import com.winlator.cmod.ui.components.WrapperItems
 import com.winlator.cmod.ui.components.componentTypeIcon
 import com.winlator.cmod.ui.components.rememberWrapperItems
+
+internal fun WrapperManager.Installed.selectionLabel(): String = when {
+    id == WrapperManager.BUILTIN_ID -> "Built-in"
+    fromFile || id.startsWith("custom-") -> name
+    id == "mali-wrapper-gamenative" -> "GameNative"
+    id == "mali-wrapper-gamenative-2" -> "GameNative 2"
+    id == "wx-wrapper-default" -> "WinXclipse"
+    WrapperManager.isBundled(id) -> name.removePrefix("Winlator ")
+    else -> author?.takeIf { it.isNotBlank() } ?: name
+}
 
 /**
  * "Vulkan Wrapper" row in container / game settings. Lists installed wrappers
@@ -68,22 +74,17 @@ internal fun SettingWrapperChoice(selected: String, onSelected: (String) -> Unit
         Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(settingFieldLabel("Vulkan Wrapper"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        currentItem?.name ?: uiStr(R.string.l_wrp_built_in_wrapper_selected_one_is),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val sub = listOfNotNull(currentItem?.author, currentItem?.let { WrapperManager.targetsLabel(it.targets) })
-                    if (sub.isNotEmpty()) {
-                        Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val custom = currentItem?.fromFile == true || current.startsWith("custom-")
+                    val name = currentItem?.selectionLabel()
+                    SettingSelection(settingFieldLabel("Vulkan Wrapper"),
+                        name ?: uiStr(R.string.l_wrp_built_in_wrapper_selected_one_is), forceBadge = !custom)
+                    if (custom && currentItem != null) {
+                        val sub = listOfNotNull(currentItem.author, WrapperManager.targetsLabel(currentItem.targets))
+                        if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 GlossaryHelpIcon("Vulkan Wrapper")
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }
@@ -114,9 +115,10 @@ internal fun SettingWrapperChoice(selected: String, onSelected: (String) -> Unit
 
     if (downloads) {
         Dialog(onDismissRequest = { downloads = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Surface(Modifier.fillMaxSize(), color = windowFill(MaterialTheme.colorScheme.background)) {
                 KeepDialogFullscreen()
                 ComponentBrowser(
+                    modifier = Modifier.windowWallpaper(),
                     items = wrappers.items,
                     loading = false,
                     types = ALL_COMPONENT_TYPES.filter { it.key == WRAPPER },

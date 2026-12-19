@@ -2,6 +2,9 @@
 
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.defaultActionShape
+import androidx.compose.material3.TopAppBarDefaults
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -51,7 +54,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,16 +72,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -128,6 +129,7 @@ import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
 import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
 import com.winlator.cmod.ui.settings.fristOneRrGraphicsConfig
 import com.winlator.cmod.ui.settings.SettingInstallChoice
+import com.winlator.cmod.ui.settings.RendererDriverChoice
 import com.winlator.cmod.ui.settings.SettingMappedChoice
 import com.winlator.cmod.ui.settings.SettingText
 import com.winlator.cmod.ui.settings.SettingToggle
@@ -257,7 +259,7 @@ private class ContainerEditorStateV2(
     var displayXPresentAtRefreshRate by mutableStateOf(source?.getDisplayXPresentAtRefreshRate() ?: true)
 
     var graphicsDriver by mutableStateOf(
-        source?.graphicsDriver ?: if (preferredDriver == DefaultVersion.WRAPPER_ADRENO) {
+        source?.graphicsDriver ?: if (com.winlator.cmod.core.OpenGLDriverDefaults.isTurnipDriver(preferredDriver)) {
             "freedreno"
         } else Container.DEFAULT_GRAPHICS_DRIVER
     )
@@ -404,6 +406,8 @@ private class ContainerEditorStateV2(
 
 @Composable
 internal fun ContainerEditorV2(
+    manager: ContainerManager,
+    contents: ContentsManager,
     editId: Int?,
     copyFromId: Int?,
     initialName: String? = null,
@@ -414,8 +418,6 @@ internal fun ContainerEditorV2(
     onCreated: () -> Unit
 ) {
     val context = LocalContext.current
-    val manager = remember { ContainerManager(context) }
-    val contents = remember { ContentsManager(context).apply { syncContents() } }
     val editing = remember(editId) { editId?.let(manager::getContainerById) }
     val copySource = remember(copyFromId) { copyFromId?.let(manager::getContainerById) }
     if (copyFromId != null && copySource == null) {
@@ -443,9 +445,8 @@ internal fun ContainerEditorV2(
     var nameConflict by remember { mutableStateOf(false) }
     var nameValidationRevision by remember { mutableIntStateOf(0) }
     val requestedContainerName = state.name.trim().ifBlank { "Container-${manager.nextContainerId}" }
-    val containerNameTaken = remember(state.name, nameValidationRevision, nameConflict, editing?.id) {
-        editing == null && (nameConflict || manager.isContainerNameTaken(requestedContainerName))
-    }
+    val taken = if (editing == null) rememberContainerNameTaken(manager, requestedContainerName, nameValidationRevision) else false
+    val containerNameTaken = nameConflict || taken == true
 
     fun changeContainerName(value: String) {
         state.name = value
@@ -815,7 +816,7 @@ internal fun ContainerEditorV2(
         val familyChange = runCatching {
             WineInfo.fromIdentifier(context, contents, from).isArm64EC != WineInfo.fromIdentifier(context, contents, target).isArm64EC
         }.getOrDefault(false)
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { },
             title = { Text(uiStr(R.string.l_ed_switch_to_1_s, labelOf(target))) },
             text = {
@@ -852,9 +853,11 @@ internal fun ContainerEditorV2(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text(if (editing == null) uiStr(R.string.l_ed_new_container) else state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = ::goBack) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
@@ -866,12 +869,12 @@ internal fun ContainerEditorV2(
         },
         bottomBar = {
             if (editing == null) {
-                Surface(color = MaterialTheme.colorScheme.background) {
+                Surface(color = Color.Transparent) {
                     Button(
                         onClick = ::createContainer,
-                        enabled = state.runtime.isNotBlank() && !creating && !containerNameTaken,
+                        enabled = state.runtime.isNotBlank() && !creating && taken != null && !containerNameTaken,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(50.dp),
-                        shape = MaterialTheme.shapes.medium
+                        shape = defaultActionShape
                     ) {
                         Text(if (creating) uiStr(R.string.l_ed_creating) else uiStr(R.string.l_ed_create_container), fontWeight = FontWeight.SemiBold)
                     }
@@ -886,9 +889,7 @@ internal fun ContainerEditorV2(
             ) {
                 Surface(
                     Modifier.width(220.dp).fillMaxHeight().padding(vertical = 10.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = Color.Transparent
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -937,8 +938,8 @@ internal fun ContainerEditorV2(
                     items(categories) { item -> EditorCategoryTile(item, category == item) { category = item } }
                 }
                 LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                    contentPadding = PaddingValues(bottom = 14.dp),
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (editing == null && copySource == null && category == "General") item("template") {
@@ -1198,7 +1199,7 @@ private fun ContainerCategoryV2(
                 }
                 catalog?.let { c ->
                     SettingsDivider()
-                    SettingMappedChoice("Renderer Driver", s.rendererDriver, c.rendererDrivers) {
+                    RendererDriverChoice(s.rendererDriver, c) {
                         s.rendererDriver = it
                         s.rendererDriverFollowsVulkan = it.equals(s.driverVersion, true)
                     }
@@ -1422,7 +1423,7 @@ private fun ContainerVulkanExtensionsV2(
         val selected = remember(blacklisted, open, extensions) {
             mutableStateListOf<String>().apply { addAll(extensions.filter { it !in disabled }) }
         }
-        AlertDialog(
+        AppearanceAlertDialog(
             onDismissRequest = { open = false },
             confirmButton = {
                 TextButton(onClick = {
@@ -1486,9 +1487,9 @@ private fun ContainerTemplateCard(selected: String, onNormal: () -> Unit, onSetu
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(uiStr(R.string.l_tpl_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SelectionFilterChip(selected = selected == "normal", onClick = onNormal,
+                SelectionFilterChip(useAppearanceEffects = true, selected = selected == "normal", onClick = onNormal,
                     label = { Text(uiStr(R.string.l_tpl_normal)) })
-                SelectionFilterChip(selected = selected == "setup", onClick = onSetup,
+                SelectionFilterChip(useAppearanceEffects = true, selected = selected == "setup", onClick = onSetup,
                     label = { Text(uiStr(R.string.l_tpl_setup)) })
             }
             if (selected == "setup") {

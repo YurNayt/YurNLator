@@ -1,5 +1,9 @@
 package com.winlator.cmod.ui
 
+import androidx.compose.foundation.BorderStroke
+import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceShape
+import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,16 +80,24 @@ object LandscapeNavRail {
         val onArtwork = artworkBehindRail.value
         val outline = if (onArtwork) Color.White.copy(alpha = .30f)
             else Color(accentOutlineColor(colors.outlineVariant.toArgb(), colors.primary.toArgb()))
-        val shape = MaterialTheme.shapes.medium
+        val panel = WinlatorThemeManager.appearance
+        val stroke = if (panel.panelOutlineEnabled) BorderStroke(panel.panelOutlineWidth.dp,
+            if (panel.panelOutlineCustomColor) Color(panel.panelOutlineColor) else outline) else null
+        val shape = appearanceShape(panel.panelRadius.dp)
+        val fill = when {
+            panel.panelColor != 0 -> Color(panel.panelColor)
+            onArtwork -> Color.Black.copy(alpha = .50f)
+            else -> colors.background
+        }
         Box(
             Modifier.fillMaxHeight().width(dimensionResource(R.dimen.landscape_navigation_width))
-                .background(if (onArtwork) Color.Transparent else colors.background)
                 .padding(horizontal = 6.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
-                Modifier.fillMaxWidth().border(NavigationOutlineWidth, outline, shape).clip(shape)
-                    .background(if (onArtwork) Color.Black.copy(alpha = .50f) else Color.Transparent)
+                Modifier.fillMaxWidth().appearanceSurfaceEffect(shape, panel = true)
+                    .then(if (stroke == null) Modifier else Modifier.border(stroke, shape)).clip(shape)
+                    .background(fill.copy(alpha = fill.alpha * panel.panelOpacity / 100f))
                     .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -96,7 +108,7 @@ object LandscapeNavRail {
                     val color = if (on) accent else if (onArtwork) Color.White.copy(alpha = .78f) else colors.onSurfaceVariant
                     Column(
                         Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(shape)
                             .clickable(interactionSource = null, indication = null) {
                                 if (!on) activity.navigateToMainDestination(tab.id)
                             }

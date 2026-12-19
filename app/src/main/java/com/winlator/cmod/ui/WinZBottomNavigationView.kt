@@ -1,5 +1,9 @@
 package com.winlator.cmod.ui
 
+import com.winlator.cmod.ui.theme.WinlatorThemeManager
+import com.winlator.cmod.ui.theme.applyLabelOutline
+import com.winlator.cmod.ui.theme.avoidRectStroke
+import androidx.core.view.descendants
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
@@ -8,6 +12,8 @@ import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Path
+import android.widget.FrameLayout
 import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.View
@@ -32,7 +38,6 @@ import com.winlator.cmod.store.StoresFragment
 import com.winlator.cmod.ui.theme.WinlatorLegacyTheme
 import com.winlator.cmod.ui.theme.accentOutlineColor
 
-internal val NavigationOutlineWidth = 1.dp
 internal val NavigationIconHighlightWidth = 56.dp
 internal val NavigationIconHighlightHeight = 32.dp
 internal const val NavigationIconHighlightAlpha = 0.14f
@@ -41,6 +46,39 @@ internal const val NavigationIconHighlightAlpha = 0.14f
 internal fun bottomNavigationContentInset(): Dp {
     val inset = WinZBottomNavigationView.contentInsetPx(LocalContext.current, LocalConfiguration.current.orientation)
     return with(LocalDensity.current) { inset.toDp() }
+}
+
+// Draw outside the navigation view without unclipping its children or the main screens.
+class MainWindowLayout(context: Context, attrs: AttributeSet) : FrameLayout(context, attrs) {
+    private var wallpaper: android.graphics.Bitmap? = null
+    private val wallpaperPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val destination = android.graphics.RectF()
+    private var wallpaperRotation = 0
+
+    // The main area reserves a margin for the rail. Crop once across both siblings.
+    internal fun setLandscapeWallpaper(image: android.graphics.Bitmap?, opacity: Int, rotation: Int) {
+        val alpha = opacity.coerceIn(0, 100) * 255 / 100
+        if (wallpaper === image && wallpaperPaint.alpha == alpha && wallpaperRotation == rotation) return
+        wallpaperRotation = rotation
+        wallpaper = image
+        wallpaperPaint.alpha = alpha
+        setWillNotDraw(image == null)
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val image = wallpaper ?: return
+        com.winlator.cmod.ui.theme.drawWallpaper(canvas, image, width.toFloat(), height.toFloat(),
+            wallpaperRotation, wallpaperPaint, destination)
+    }
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        if (child is WinZBottomNavigationView && child.visibility == View.VISIBLE) {
+            child.drawPanelShadow(canvas)
+        }
+        return super.drawChild(canvas, child, drawingTime)
+    }
 }
 
 class WinZBottomNavigationView @JvmOverloads constructor(
@@ -58,7 +96,12 @@ class WinZBottomNavigationView @JvmOverloads constructor(
     private val iconHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
+    private val shadowPath = Path()
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private var shadowIntensity = 0f
+
     init {
+        elevation = 0f
         backgroundTintList = null
         background = panelBackground
         clipToOutline = true
@@ -120,25 +163,64 @@ class WinZBottomNavigationView @JvmOverloads constructor(
             intArrayOf(primary, inactiveColor)
         )
         itemTextColor = ColorStateList.valueOf(inactiveColor)
-        val radius = WinlatorLegacyTheme.cornerRadius(context) * density
-        panelBackground.cornerRadius = radius
-        val panelColor = WinlatorLegacyTheme.background(context)
+        val appearance = WinlatorThemeManager.appearance(context)
+        descendants.filterIsInstance<android.widget.TextView>().forEach { it.applyLabelOutline(appearance) }
+        panelBackground.cornerRadius = if (avoidRectStroke && appearance.panelRadius == 0) .25f else appearance.panelRadius * density
+        val panelColor = appearance.panelColor.takeIf { it != 0 } ?: WinlatorLegacyTheme.background(context)
         panelBackground.setColor(ColorUtils.setAlphaComponent(panelColor, (255 * WinlatorLegacyTheme.navigationOpacity(context) / 100f).toInt()))
         iconHighlightPaint.color = ColorUtils.setAlphaComponent(
             primary, (255 * NavigationIconHighlightAlpha).toInt()
         )
-        outlinePaint.color = accentOutlineColor(WinlatorLegacyTheme.outlineVariant(context), primary)
+        shadowPaint.color = appearance.panelShadowColor
+        shadowIntensity = if (appearance.panelShadowEnabled) appearance.panelShadowIntensity / 100f else 0f
+        outlinePaint.strokeWidth = if (appearance.panelOutlineEnabled) appearance.panelOutlineWidth * density else 0f
+        outlinePaint.color = if (appearance.panelOutlineCustomColor) appearance.panelOutlineColor
+            else accentOutlineColor(WinlatorLegacyTheme.outlineVariant(context), primary)
+        invalidateOutline()
         invalidate()
+        (parent as? View)?.invalidate()
+    }
+
+    internal fun drawPanelShadow(canvas: Canvas) {
+        if (shadowIntensity <= 0f || width == 0 || height == 0) return
+        val density = resources.displayMetrics.density
+        val radius = panelBackground.cornerRadius
+        shadowPath.rewind()
+        shadowPath.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Path.Direction.CW)
+        val saved = canvas.save()
+        canvas.translate(x, y)
+        canvas.clipOutPath(shadowPath)
+        canvas.translate(0f, 1.5f * density)
+        val baseAlpha = shadowPaint.alpha
+        for (i in 0 until 6) {
+            shadowPaint.strokeWidth = (i + 1) * 1.5f * density
+            shadowPaint.alpha = (baseAlpha * alpha * shadowIntensity * (6 - i) * .05f).toInt()
+            canvas.drawPath(shadowPath, shadowPaint)
+        }
+        shadowPaint.alpha = baseAlpha
+        canvas.restoreToCount(saved)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
         val density = resources.displayMetrics.density
         drawSelectedIconHighlight(canvas, density)
         super.dispatchDraw(canvas)
-        outlinePaint.strokeWidth = NavigationOutlineWidth.value * density
+        if (outlinePaint.strokeWidth == 0f) return
         val inset = outlinePaint.strokeWidth / 2f
-        val radius = WinlatorLegacyTheme.cornerRadius(context) * density - inset
-        canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, outlinePaint)
+        val radius = (panelBackground.cornerRadius - inset).coerceAtLeast(0f)
+        if (avoidRectStroke && radius == 0f) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val edge = outlinePaint.strokeWidth.coerceAtMost(minOf(w, h) / 2f)
+            outlinePaint.style = Paint.Style.FILL
+            canvas.drawRect(0f, 0f, w, edge, outlinePaint)
+            canvas.drawRect(0f, h - edge, w, h, outlinePaint)
+            canvas.drawRect(0f, edge, edge, h - edge, outlinePaint)
+            canvas.drawRect(w - edge, edge, w, h - edge, outlinePaint)
+            outlinePaint.style = Paint.Style.STROKE
+        } else {
+            canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, outlinePaint)
+        }
     }
 
     private fun drawSelectedIconHighlight(canvas: Canvas, density: Float) {

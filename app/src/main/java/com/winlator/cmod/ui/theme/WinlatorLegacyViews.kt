@@ -2,7 +2,13 @@ package com.winlator.cmod.ui.theme
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
+import android.text.TextPaint
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -84,10 +90,10 @@ class ThemedFileManagerLayout @JvmOverloads constructor(
         findViewById<View>(R.id.FileManagerPathCard)?.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
         findViewById<View>(R.id.DriveOptionsPanel)?.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
         findViewById<View>(R.id.FileManagerStorageCard)?.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
-        findViewById<TextView>(R.id.TVFileManagerTitle)?.setTextColor(onBg)
-        findViewById<TextView>(R.id.TVDriveName)?.setTextColor(onBg)
-        findViewById<TextView>(R.id.TVDriveStorageLabel)?.setTextColor(muted)
-        findViewById<TextView>(R.id.TVDriveStorage)?.setTextColor(onBg)
+        findViewById<TextView>(R.id.TVFileManagerTitle)?.apply { setTextColor(onBg); applyLabelOutline(WinlatorThemeManager.appearance(context)) }
+        findViewById<TextView>(R.id.TVDriveName)?.apply { setTextColor(onBg); applyLabelOutline(WinlatorThemeManager.appearance(context)) }
+        findViewById<TextView>(R.id.TVDriveStorageLabel)?.apply { setTextColor(muted); applyLabelOutline(WinlatorThemeManager.appearance(context)) }
+        findViewById<TextView>(R.id.TVDriveStorage)?.apply { setTextColor(onBg); applyLabelOutline(WinlatorThemeManager.appearance(context)) }
         findViewById<ImageView>(R.id.IVDriveIcon)?.imageTintList = ColorStateList.valueOf(onBg)
         findViewById<ImageView>(R.id.IVDriveArrow)?.imageTintList = ColorStateList.valueOf(muted)
 
@@ -140,8 +146,8 @@ class ThemedFileRowLayout @JvmOverloads constructor(
         // file type, or an .exe's own icon untinted), so they're not touched here.
         background = null
         findViewById<View>(R.id.FileRowCard)?.background = outlinedCard(context, primary, surface, outline, WinlatorLegacyTheme.cornerRadius(context))
-        findViewById<TextView>(R.id.TVFileName)?.setTextColor(onSurface)
-        findViewById<TextView>(R.id.TVFileDetails)?.setTextColor(muted)
+        findViewById<TextView>(R.id.TVFileName)?.apply { setTextColor(onSurface); applyLabelOutline(WinlatorThemeManager.appearance(context)) }
+        findViewById<TextView>(R.id.TVFileDetails)?.apply { setTextColor(muted); applyLabelOutline(WinlatorThemeManager.appearance(context)) }
         findViewById<ImageView>(R.id.IVFileChevron)?.imageTintList = ColorStateList.valueOf(muted)
         findViewById<ImageView>(R.id.BTFileMenu)?.imageTintList = ColorStateList.valueOf(muted)
     }
@@ -185,3 +191,47 @@ object AccentButtons {
     }
 }
 
+
+// Draw behind the original layout so ellipses, baselines and accessibility stay unchanged.
+// These labels are Android views, outside Compose's LocalDensity. Always scale the original size.
+private val labelSizes = java.util.WeakHashMap<TextView, Float>()
+
+internal fun TextView.applyLabelOutline(appearance: WinlatorAppearance) {
+    val original = labelSizes.getOrPut(this) { textSize }
+    val scaled = original * (appearance.fontScalePercent / 100f)
+    if (textSize != scaled) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, scaled)
+    if (background != null && background !is LabelOutline) return
+    background = if (appearance.textOutlineEnabled) LabelOutline(this, appearance) else null
+}
+
+private class LabelOutline(
+    private val label: TextView,
+    private val appearance: WinlatorAppearance
+) : Drawable() {
+    private val original = TextPaint()
+
+    override fun draw(canvas: Canvas) {
+        val layout = label.layout ?: return
+        if (layout.lineCount == 0) return
+        val paint = layout.paint
+        original.set(paint)
+        val save = canvas.save()
+        try {
+            canvas.translate((label.compoundPaddingLeft - label.scrollX).toFloat(),
+                (label.baseline - layout.getLineBaseline(0) - label.scrollY).toFloat())
+            paint.style = Paint.Style.STROKE
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.strokeWidth = appearance.textOutlineWidth * label.resources.displayMetrics.density
+            paint.color = appearance.textOutlineColor.takeIf { it != 0 } ?: WinlatorLegacyTheme.background(label.context)
+            layout.draw(canvas)
+        } finally {
+            paint.set(original)
+            canvas.restoreToCount(save)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) = Unit
+    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+    @Deprecated("Deprecated in Android")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

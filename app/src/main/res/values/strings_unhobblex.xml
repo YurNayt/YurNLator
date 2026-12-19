@@ -1,0 +1,16 @@
+<resources>
+    <string name="ux_title">UnhobbleX (experimental)</string>
+    <string name="ux_enable">Multithreaded CPU PhysX</string>
+    <string name="ux_threads">Physics threads</string>
+    <string name="ux_count">Threads: %1$s</string>
+    <string name="ux_note">Close the game first. Apply changes the loader in the game folder for all shortcuts immediately. Turn off and apply to restore the previous loader.</string>
+    <string name="ux_mafia">Mafia II Classic: set APEX PhysX to Medium or High in the game. Keep the original PhysX installer in the 3rd folder.</string>
+    <string name="ux_worked">The loader reported parallel processing since the last settings change.</string>
+    <string name="ux_pending">Installed. Parallel processing has not been confirmed yet.</string>
+    <string name="ux_busy">Updating game files…</string>
+    <string name="ux_restore">Incomplete installation. Apply to restore the original files.</string>
+    <string name="ux_core">Unsupported or incomplete PhysX installation. Check the original game files.</string>
+    <string name="ux_msi">Cannot find the original 3rd/PhysX_9.10.0513_SystemSoftware.msi (26,978,304 bytes) next to the pc folder.</string>
+    <string name="ux_conflict">Game files or backups differ from the expected files. Check the game folder before retrying.</string>
+    <string name="ux_io">Cannot update PhysX. Check folder permissions, free space and the game installer.</string>
+</resources>

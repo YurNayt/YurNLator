@@ -5,6 +5,8 @@ import android.util.Log;
 
 import com.winlator.cmod.contents.AdrenotoolsManager;
 import com.winlator.cmod.core.FileUtils;
+import com.winlator.cmod.core.GpuProfileManager;
+import com.winlator.cmod.core.TarCompressorUtils;
 import com.winlator.cmod.core.GPUInformation;
 
 import org.json.JSONObject;
@@ -75,10 +77,56 @@ public final class WaylandSupport {
                 return "game driver: Wayland adapter on " + (driverId == null ? "System" : driverId)
                         + (why != null ? " (experimental: system driver)" : "");
             }
-            return "game driver: adapter missing from the APK, layer default";
+            why = "adapter missing from the APK";
+        }
+        // Older Proton layers lack the A850 KGSL ID. AIO is a native Wayland ICD, not an Android driver.
+        if (GpuProfileManager.isAdreno850(context)) {
+            String icd = ensureAioInstalled(context);
+            if (icd != null) {
+                envVars.put(ENV_ICD, icd);
+                return "game driver: Banners-AIO Wayland (" + why + ")";
+            }
         }
         return "game driver: " + (layerHasWaylandTurnip(winePath) ? "layer's Wayland Turnip" : "layer default")
                 + " (" + why + ")";
+    }
+
+    private static void writeIcd(File icd, File lib, String version) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("library_path", lib.getAbsolutePath());
+        body.put("api_version", version);
+        JSONObject manifest = new JSONObject();
+        manifest.put("file_format_version", "1.0.0");
+        manifest.put("ICD", body);
+        // Plain slashes: winewayland's pin_icd_library can't read "\/".
+        FileUtils.writeString(icd, manifest.toString(2).replace("\\/", "/"));
+    }
+
+    private static synchronized String ensureAioInstalled(Context context) {
+        File dir = new File(context.getFilesDir(), "wayland_aio/27.0.0-20261207-r4");
+        File icd = new File(dir, "icd.json");
+        File lib = new File(dir, "libvulkan_freedreno.so");
+        File tmp = new File(dir.getParentFile(), ".install-" + android.os.Process.myPid());
+        try {
+            if (icd.length() > 0 && lib.length() > 0 && new File(dir, "libdrm.so").length() > 0)
+                return icd.getAbsolutePath();
+            FileUtils.delete(tmp);
+            if (!tmp.mkdirs() || !TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context,
+                    "wayland/banners-aio-r4.tzst", tmp)) throw new IOException("Cannot extract AIO");
+            for (String name : new String[]{lib.getName(), "libdrm.so"}) {
+                File file = new File(tmp, name);
+                if (file.length() == 0 || !file.setExecutable(true)) throw new IOException(name);
+            }
+            writeIcd(new File(tmp, icd.getName()), lib, "1.4.0");
+            FileUtils.delete(dir);
+            if (!tmp.renameTo(dir)) throw new IOException("Cannot install AIO");
+            return icd.getAbsolutePath();
+        } catch (Exception e) {
+            Log.e(TAG, "Cannot install Banners-AIO, using layer default", e);
+            return null;
+        } finally {
+            FileUtils.delete(tmp);
+        }
     }
 
     private static String cachedIcd;
@@ -104,14 +152,7 @@ public final class WaylandSupport {
                 }
                 lib.setReadable(true, false);
                 lib.setExecutable(true, false);
-                JSONObject body = new JSONObject();
-                body.put("library_path", lib.getAbsolutePath());
-                body.put("api_version", "1.3.0");
-                JSONObject manifest = new JSONObject();
-                manifest.put("file_format_version", "1.0.0");
-                manifest.put("ICD", body);
-                // Plain slashes: winewayland's pin_icd_library can't read "\/".
-                FileUtils.writeString(icd, manifest.toString(2).replace("\\/", "/"));
+                writeIcd(icd, lib, "1.3.0");
                 Log.i(TAG, "installed the Wayland adapter " + id);
             }
             File[] old = root.listFiles();

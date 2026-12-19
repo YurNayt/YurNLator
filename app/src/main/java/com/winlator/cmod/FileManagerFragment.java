@@ -315,10 +315,10 @@ public class FileManagerFragment extends Fragment {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private GradientDrawable roundedBackground(int color, int radiusDp) {
+    private GradientDrawable roundedBackground(int color) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
-        drawable.setCornerRadius(dp(radiusDp));
+        drawable.setCornerRadius(WinlatorLegacyTheme.cornerRadiusPx(requireContext()));
         return drawable;
     }
 
@@ -371,7 +371,7 @@ public class FileManagerFragment extends Fragment {
         row.setClickable(true);
         row.setFocusable(true);
         if (selected) {
-            row.setBackground(roundedBackground(WinlatorLegacyTheme.surfaceVariant(requireContext()), 11));
+            row.setBackground(roundedBackground(WinlatorLegacyTheme.surfaceVariant(requireContext())));
         }
 
         if (iconRes != 0) {
@@ -796,7 +796,7 @@ public class FileManagerFragment extends Fragment {
         searchField.setSingleLine(true);
         searchField.setTextColor(foreground);
         searchField.setHintTextColor(WinlatorLegacyTheme.onSurfaceVariant(context));
-        GradientDrawable fieldBackground = roundedBackground(surface, 12);
+        GradientDrawable fieldBackground = roundedBackground(surface);
         fieldBackground.setStroke(dp(1), WinlatorLegacyTheme.outlineVariant(context));
         searchField.setBackground(fieldBackground);
         searchField.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -946,7 +946,7 @@ public class FileManagerFragment extends Fragment {
             crumb.setPadding(dp(8), dp(6), dp(8), dp(6));
             if (!last) {
                 int rippleColor = android.graphics.Color.argb(36, android.graphics.Color.red(primary), android.graphics.Color.green(primary), android.graphics.Color.blue(primary));
-                crumb.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(rippleColor), null, roundedBackground(android.graphics.Color.WHITE, 10)));
+                crumb.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(rippleColor), null, roundedBackground(android.graphics.Color.WHITE)));
                 crumb.setOnClickListener(v -> loadDirectory(target));
             }
             crumbsRow.addView(crumb);
@@ -1549,7 +1549,7 @@ public class FileManagerFragment extends Fragment {
                         .setNegativeButton(UiStrings.get(R.string.l_fm_no), null)
                         .show()));
 
-        GradientDrawable background = roundedBackground(WinlatorLegacyTheme.surface(context), 14);
+        GradientDrawable background = roundedBackground(WinlatorLegacyTheme.surface(context));
         background.setStroke(dp(1), WinlatorLegacyTheme.outlineVariant(context));
         int textColor = WinlatorLegacyTheme.onSurface(context);
 
@@ -1652,7 +1652,7 @@ public class FileManagerFragment extends Fragment {
         if (file.isDirectory()) {
             res = R.drawable.ic_fm_folder; color = WinlatorLegacyTheme.primary(c); tile = withAlpha(WinlatorLegacyTheme.primary(c), 34);
         } else if (isExecutable(file)) {
-            if (h.tile != null) h.tile.setBackground(roundedBackground(tileNeutral, 14));
+            if (h.tile != null) h.tile.setBackground(roundedBackground(tileNeutral));
             bindExecutableIcon(file, h.ivIcon);
             return;
         } else if (ext.equals("icp")) {
@@ -1666,7 +1666,7 @@ public class FileManagerFragment extends Fragment {
         } else {
             res = R.drawable.ic_fm_file; color = muted; tile = tileNeutral;
         }
-        if (h.tile != null) h.tile.setBackground(roundedBackground(tile, 14));
+        if (h.tile != null) h.tile.setBackground(roundedBackground(tile));
         h.ivIcon.setTag(null);
         h.ivIcon.setImageBitmap(null);
         h.ivIcon.setImageResource(res);

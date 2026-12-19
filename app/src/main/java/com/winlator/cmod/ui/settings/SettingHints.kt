@@ -1,7 +1,7 @@
 package com.winlator.cmod.ui.settings
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.L10nDict

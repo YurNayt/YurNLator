@@ -12,7 +12,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -35,7 +35,7 @@ import com.winlator.cmod.ui.components.ChoiceList
 import com.winlator.cmod.ui.components.ChoiceOption
 import com.winlator.cmod.ui.components.GlossaryHelpIcon
 import com.winlator.cmod.ui.components.MotionSheet
-import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.components.ThemedChoiceChip
 import kotlin.math.roundToInt
 
 @Composable
@@ -122,11 +122,11 @@ internal fun GpuNameSetting(selected: String, allowCustom: Boolean = false, onSe
                         fontWeight = FontWeight.Bold
                     )
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         catalog.keys.forEach { name ->
-                            SelectionFilterChip(vendor == name, { vendor = name }, { Text(name) })
+                            ThemedChoiceChip(vendor == name, { vendor = name }, { Text(name) })
                         }
                     }
                 }
@@ -142,7 +142,7 @@ internal fun GpuNameSetting(selected: String, allowCustom: Boolean = false, onSe
                 },
                 modifier = Modifier.weight(1f, fill = false).fillMaxWidth().navigationBarsPadding(),
                 state = listState,
-                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 18.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 18.dp)
             )
         }
     }

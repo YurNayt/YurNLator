@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.settings.SettingSelection
+import com.winlator.cmod.ui.settings.RuntimeVersionSelection
 import com.winlator.cmod.ui.settings.settingPickerHeader
 import com.winlator.cmod.ui.components.MotionSheet
 
@@ -27,17 +29,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DesktopWindows
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.VolumeUp
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -47,7 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -295,9 +294,10 @@ private fun ContainerSectionScreen(
     var fexcorePreset by remember(initialFexcorePreset) { mutableStateOf(initialFexcorePreset) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
+            Surface(color = Color.Transparent) {
                 Button(
                     onClick = {
                         val savedScreen = if (screen.equals("Custom", true)) {
@@ -374,7 +374,7 @@ private fun ContainerSectionScreen(
         }
     ) { scaffoldPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -405,8 +405,7 @@ private fun ContainerSectionScreen(
                             ActionSetting(
                                 Icons.Outlined.Tune,
                                 "Renderer options",
-                                "Present mode, driver, filter and color channels",
-                                expanded = rendererOptionsExpanded
+                                "Present mode, driver, filter and color channels"
                             ) { rendererOptionsExpanded = !rendererOptionsExpanded }
                             if (rendererOptionsExpanded) {
                                 RendererOptionsPanel(
@@ -444,8 +443,7 @@ private fun ContainerSectionScreen(
                             ActionSetting(
                                 Icons.Outlined.Tune,
                                 "Graphics driver options",
-                                "Driver version, Vulkan, resource and BCN settings",
-                                expanded = graphicsOptionsExpanded
+                                "Driver version, Vulkan, resource and BCN settings"
                             ) { graphicsOptionsExpanded = !graphicsOptionsExpanded }
                             if (graphicsOptionsExpanded) {
                                 GraphicsDriverOptionsPanel(
@@ -486,8 +484,7 @@ private fun ContainerSectionScreen(
                             ActionSetting(
                                 Icons.Outlined.Tune,
                                 "Wrapper options",
-                                "DXVK / VKD3D versions and wrapper configuration",
-                                expanded = wrapperOptionsExpanded
+                                "DXVK / VKD3D versions and wrapper configuration"
                             ) { wrapperOptionsExpanded = !wrapperOptionsExpanded }
                             if (wrapperOptionsExpanded) {
                                 WrapperOptionsPanel(
@@ -678,18 +675,12 @@ private fun ChoiceSetting(
                     SettingIcon(icon)
                     Spacer(Modifier.width(13.dp))
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        L10nDict.t(selected),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                when (label) {
+                    "FEXCore Version", "Box64 Version", "WOWBox64 Version", "DXVK Version", "VKD3D Version" ->
+                        RuntimeVersionSelection(L10nDict.t(label), selected, label.substringBefore(' '))
+                    else -> SettingSelection(L10nDict.t(label), L10nDict.t(selected),
+                        plain = label == "Texture Filter" || label == "GPU Name")
                 }
-                Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -763,7 +754,6 @@ private fun ActionSetting(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    expanded: Boolean = false,
     onClick: () -> Unit
 ) {
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
@@ -783,11 +773,7 @@ private fun ActionSetting(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Icon(
-                if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.ChevronRight,
-                null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+
         }
     }
 }
@@ -1049,7 +1035,6 @@ private fun WrapperOptionsPanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Icon(Icons.Outlined.ChevronRight, null)
                 }
             }
         }

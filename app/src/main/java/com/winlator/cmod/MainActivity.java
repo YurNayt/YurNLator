@@ -535,6 +535,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         FragmentManager fragments = getSupportFragmentManager();
         Fragment current = fragments.findFragmentById(R.id.FLFragmentContainer);
         Fragment overlay = fragments.findFragmentById(R.id.FLOverlayContainer);
+        if (hidesMainToolbar(current)) setMainToolbarVisible(false);
         boolean passIme = current instanceof ShortcutsFragment && overlay == null;
         if (libraryHandlesIme != passIme) {
             libraryHandlesIme = passIme;
@@ -590,14 +591,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     /** Screens that use the full content area in portrait. */
     private static boolean hidesMainToolbar(Fragment f) {
-        return f instanceof com.winlator.cmod.store.StoresFragment
+        return f instanceof ShortcutsFragment || f instanceof ContainersFragment || f instanceof SettingsFragment
+                || f instanceof InputControlsFragment || f instanceof com.winlator.cmod.store.StoresFragment
                 || f instanceof com.winlator.cmod.bench.BenchFragment || f instanceof FileManagerFragment;
     }
 
     public void setMainToolbarVisible(boolean visible) {
         // The previous screen can try to restore the bar when its composition is disposed.
-        if (visible && getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                && hidesMainToolbar(getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer))) {
+        if (visible && hidesMainToolbar(getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer))) {
             visible = false;
         }
         if (mainToolbar != null) mainToolbar.setVisibility(visible ? View.VISIBLE : View.GONE);

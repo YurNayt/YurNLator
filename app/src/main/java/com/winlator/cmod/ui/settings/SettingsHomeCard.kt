@@ -5,13 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,14 +17,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.ui.NavigationIconHighlightAlpha
-import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 
@@ -69,13 +65,12 @@ internal fun SettingsHomeCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = colors.primary
-    val appearance = WinlatorThemeManager.appearance(LocalContext.current)
     val shape = MaterialTheme.shapes.medium
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape), shape = shape,
         color = colors.surface, border = appearanceBorder(BorderStroke(1.dp, colors.outlineVariant))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).background(lerp(colors.surfaceVariant, accent, .07f), RoundedCornerShape(11.dp)),
+            Box(Modifier.size(38.dp).background(lerp(colors.surfaceVariant, accent, .07f), MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center) {
                 Icon(icon, null, Modifier.size(21.dp), tint = lerp(colors.onSurface, accent, .34f))
             }
@@ -93,16 +88,45 @@ internal fun SettingsHomeCard(
             }
             if (!badge.isNullOrBlank()) {
                 Spacer(Modifier.width(6.dp))
-                Surface(shape = CircleShape, color = accent.copy(alpha = NavigationIconHighlightAlpha),
-                    border = BorderStroke(1.dp, accent.copy(alpha = .22f))) {
-                    Text(badge, Modifier.widthIn(max = 102.dp).padding(horizontal = 8.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                SettingsBadge(badge)
             }
-            Spacer(Modifier.width(4.dp))
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp),
-                tint = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+internal fun SettingsBadge(value: String, modifier: Modifier = Modifier.widthIn(max = 136.dp)) {
+    val accent = MaterialTheme.colorScheme.primary
+    Surface(modifier = modifier, shape = RoundedCornerShape(14.dp), color = accent.copy(alpha = NavigationIconHighlightAlpha),
+        border = BorderStroke(1.dp, accent.copy(alpha = .22f))) {
+        Text(value, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+internal fun SettingSelection(
+    label: String,
+    value: String,
+    forceBadge: Boolean = false,
+    plain: Boolean = false
+) {
+    val compact = value.length * LocalDensity.current.fontScale <= 16 && '\n' !in value
+    if (!plain && value.isNotBlank() && (forceBadge || compact)) {
+        // Reserve room for the label. Long identifiers wrap inside the badge on the same row.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val limit = maxWidth * 0.56f
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                SettingsBadge(value, Modifier.widthIn(max = limit))
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxWidth()) {
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            if (value.isNotBlank()) Text(value, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

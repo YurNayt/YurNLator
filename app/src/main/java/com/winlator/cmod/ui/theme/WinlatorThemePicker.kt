@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.theme
 
+import com.winlator.cmod.ui.settings.SettingSelection
 import com.winlator.cmod.ui.components.MotionSheet
 
 import com.winlator.cmod.ui.L10nDict
@@ -19,18 +20,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,8 +68,6 @@ private fun ThemeChoiceRow(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val context = LocalContext.current
-    val appearance = WinlatorThemeManager.appearance(context)
     val preview = themeBadge(theme)
     Surface(
         onClick = onClick,
@@ -116,7 +113,7 @@ private fun ThemePreview(colors: ThemePreviewColors) {
                 Modifier
                     .align(Alignment.TopStart)
                     .size(18.dp)
-                    .background(colors.surface, RoundedCornerShape(5.dp))
+                    .background(colors.surface, MaterialTheme.shapes.medium)
             )
             Box(
                 Modifier
@@ -132,7 +129,6 @@ private fun ThemePreview(colors: ThemePreviewColors) {
 @Composable
 fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val appearance = WinlatorThemeManager.appearance(context)
     val current = WinlatorThemeManager.currentTheme()
     var expanded by remember { mutableStateOf(false) }
 
@@ -151,22 +147,18 @@ fun WinlatorThemePreferenceCard(modifier: Modifier = Modifier) {
             Box(
                 Modifier
                     .size(40.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f), RoundedCornerShape(10.dp)),
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f), MaterialTheme.shapes.medium),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
             }
             Spacer(Modifier.width(11.dp))
-            Column(Modifier.weight(1f)) {
-                Text(uiStr(R.string.l_lbl_theme), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                Text(L10nDict.t(current.displayName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            SettingSelection(uiStr(R.string.l_lbl_theme), L10nDict.t(current.displayName))
         }
     }
 
     if (expanded) {
-        MotionSheet(onDismissRequest = { expanded = false }, containerColor = MaterialTheme.colorScheme.surface.copy(alpha = appearance.windowOpacity.coerceIn(0, 100) / 100f)) { _ ->
+        MotionSheet(onDismissRequest = { expanded = false }) { _ ->
             Column(
                 Modifier
                     .fillMaxWidth()

@@ -1,6 +1,13 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.theme.ActionIconSurface
+import androidx.compose.ui.graphics.asImageBitmap as composeAsImageBitmap
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.winlator.cmod.ui.components.TabHeading
+import com.winlator.cmod.ui.components.CategoryTile
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.components.ChoiceSurface
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.components.MotionSheet
@@ -51,7 +58,6 @@ import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Photo
@@ -61,30 +67,26 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FloatingActionButton
+import com.winlator.cmod.ui.theme.ThemedFloatingActionButton as FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -92,7 +94,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap as composeAsImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -105,7 +106,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
-import com.winlator.cmod.ui.components.selectionTileBorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -141,9 +141,23 @@ internal fun LibraryRoot(
     val activity = LocalContext.current as? MainActivity
     val query = search.text.trim()
     // Keep the text field and its focus when the query switches between results and the empty state.
-    val landscapeHeader = remember(search, cb) {
-        movableContentOf { isGrid: Boolean, onArtwork: Boolean ->
-            LibraryLandscapeHeader(isGrid, onArtwork, search, cb::onGridViewChanged)
+    val searchField = remember(search) {
+        movableContentOf { LibrarySearchField(search, Modifier.fillMaxWidth()) }
+    }
+    val controls: @Composable (Boolean) -> Unit = { onArtwork ->
+        val tint = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            if (search.active) {
+                Box(Modifier.fillMaxWidth().padding(top = 10.dp)) { searchField() }
+            } else {
+                LibraryHeading(grid, search, cb, tint)
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            libraryFilters(items).forEach { option ->
+                CategoryTile(filterLabel(option), option == filter, onArtwork = onArtwork) { filterName = option.name }
+            }
         }
     }
     val visible = remember(items, filter, query) {
@@ -158,7 +172,7 @@ internal fun LibraryRoot(
     }
     DisposableEffect(activity, landscape) {
         activity?.setBottomNavigationVisible(!landscape)
-        activity?.setMainToolbarVisible(!landscape)
+        activity?.setMainToolbarVisible(false)
         onDispose {
             // Only back in portrait: in landscape the next screen keeps them hidden, and showing
             // them here made the bottom bar flash and the next screen jump on every switch.
@@ -184,15 +198,7 @@ internal fun LibraryRoot(
                 callbacks = cb,
                 onSelection = onCarouselSelection,
                 railInset = railInset,
-                header = {
-                    landscapeHeader(grid, true)
-                    Spacer(Modifier.height(7.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        libraryFilters(items).forEach { option ->
-                            LibraryFilterChip(filterLabel(option), option == filter, onArtwork = true) { filterName = option.name }
-                        }
-                    }
-                },
+                header = { controls(true) },
                 footerActions = { item ->
                     IconButton(onClick = { onMenuOpen(item) }) { Icon(Icons.Outlined.MoreVert, uiStr(R.string.l_lib_more_options), tint = Color.White) }
                 }
@@ -202,22 +208,12 @@ internal fun LibraryRoot(
         return
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    // Landscape: header and chips in the same place as over the artwork (26 dp in, 12 dp down), so
-    // switching between the two views doesn't move them.
-    Column(Modifier.fillMaxSize().then(if (landscape) Modifier.padding(start = 26.dp, end = 26.dp, top = 12.dp) else Modifier.padding(horizontal = 14.dp))) {
-        if (landscape) {
-            landscapeHeader(grid, false)
-            Spacer(Modifier.height(7.dp))
-        }
-        Row(Modifier.padding(if (landscape) PaddingValues(bottom = 9.dp) else PaddingValues(vertical = 12.dp)).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (landscape) 7.dp else 8.dp)) {
-            libraryFilters(items).forEach { option ->
-                LibraryFilterChip(filterLabel(option), option == filter) { filterName = option.name }
-            }
-        }
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+        controls(false)
         if (visible.isEmpty()) {
             if (query.isNotBlank() || (filter != LibraryFilter.All && items.isNotEmpty())) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     Text(
                         if (query.isNotBlank()) uiStr(R.string.l_lib_no_games_match_your_search) else uiStr(R.string.l_lib_no_games_in_this_section),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -258,7 +254,7 @@ internal fun LibraryRoot(
                 columns = GridCells.Adaptive(if (grid) 172.dp else 360.dp),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 112.dp + bottomNavigationInset),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp + bottomNavigationInset),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -285,6 +281,24 @@ internal fun LibraryRoot(
 }
 
 @Composable
+internal fun LibraryHeading(
+    grid: Boolean,
+    search: LibrarySearchState,
+    cb: LibraryCallbacks,
+    tint: Color = MaterialTheme.colorScheme.onBackground
+) {
+    TabHeading(uiStr(R.string.l_lib_library), tint) {
+        IconButton(onClick = search::open) {
+            Icon(Icons.Outlined.Search, uiStr(R.string.l_sc_search), tint = tint)
+        }
+        IconButton(onClick = { cb.onGridViewChanged(!grid) }) {
+            Icon(if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView,
+                uiStr(if (grid) R.string.l_sc_list_view else R.string.l_sc_grid_view), tint = tint)
+        }
+    }
+}
+
+@Composable
 private fun AddGamesFab(activity: MainActivity?, modifier: Modifier, bottomInset: Dp = bottomNavigationContentInset()) {
     FloatingActionButton(
         onClick = { activity?.navigateToMainDestination(R.id.main_menu_file_manager) },
@@ -292,30 +306,6 @@ private fun AddGamesFab(activity: MainActivity?, modifier: Modifier, bottomInset
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary
     ) { Icon(Icons.Outlined.Add, uiStr(R.string.l_lib_add_games)) }
-}
-
-@Composable
-private fun LibraryLandscapeHeader(
-    grid: Boolean,
-    onArtwork: Boolean,
-    search: LibrarySearchState,
-    onGridViewChanged: (Boolean) -> Unit
-) {
-    val foreground = if (onArtwork) Color.White else MaterialTheme.colorScheme.onBackground
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (search.active) {
-            LibrarySearchField(search, Modifier.weight(1f))
-        } else {
-            Text(uiStr(R.string.l_lib_library), Modifier.weight(1f), color = foreground,
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium)
-            IconButton(onClick = search::open) {
-                Icon(Icons.Outlined.Search, uiStr(R.string.l_sc_search), tint = foreground)
-            }
-        }
-        LibraryTopIcon(if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView, false) {
-            onGridViewChanged(!grid)
-        }
-    }
 }
 
 @Composable
@@ -390,39 +380,6 @@ private fun filterLabel(f: LibraryFilter): String = when (f) {
     LibraryFilter.Epic -> "Epic"
 }
 
-@Composable
-private fun LibraryFilterChip(label: String, selected: Boolean, onArtwork: Boolean = false, click: () -> Unit) {
-    // Over the game's artwork (landscape) the theme's colours can be dark on dark (white theme):
-    // white text on a dimmed glass, the selected one white with dark text, in every theme.
-    Surface(
-        onClick = click,
-        modifier = Modifier.appearanceSurfaceEffect(MaterialTheme.shapes.medium),
-        shape = MaterialTheme.shapes.medium,
-        color = when {
-            onArtwork && selected -> Color.White.copy(alpha = .92f)
-            onArtwork -> Color.Black.copy(alpha = .32f)
-            selected -> MaterialTheme.colorScheme.surfaceVariant
-            else -> Color.Transparent
-        },
-        contentColor = when {
-            onArtwork && selected -> Color(0xFF111215)
-            onArtwork -> Color.White
-            selected -> MaterialTheme.colorScheme.onSurface
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        border = appearanceBorder(MaterialTheme.colorScheme.selectionTileBorder(selected, onArtwork = onArtwork))
-    ) {
-        Text(
-            label,
-            Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            softWrap = false
-        )
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuOpen: (LibraryItem) -> Unit) {
@@ -459,7 +416,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
                     ArtworkCompat(
                         item.coverPath ?: item.iconPath,
                         item.fallbackIcon,
-                        Modifier.size(68.dp).clip(RoundedCornerShape(11.dp)),
+                        Modifier.size(68.dp).clip(MaterialTheme.shapes.medium),
                         ContentScale.Crop
                     )
                     com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.BottomEnd).padding(3.dp), 18.dp)
@@ -469,7 +426,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
                     ShortcutTitle.Lines(item.displayName, fontWeight = FontWeight.SemiBold)
                     Text(item.containerName, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
-                PlayCompat(item, cb, false)
+                PlayCompat(item, cb)
                 MenuButtonCompat(light = false) { onMenuOpen(item) }
             }
         }
@@ -492,13 +449,13 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuOpe
         Box(Modifier.aspectRatio(.72f)) {
             ArtworkCompat(item.coverPath ?: item.iconPath, item.fallbackIcon, Modifier.fillMaxSize(), ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(.92f)))))
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 50.dp, bottom = 13.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 66.dp, bottom = 13.dp)) {
                 ShortcutTitle.Lines(item.displayName, color = Color.White, fontWeight = FontWeight.SemiBold, outlined = true)
                 Text(item.containerName, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodySmall)
             }
             com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.TopStart).padding(10.dp), 24.dp)
             Box(Modifier.align(Alignment.TopEnd)) { MenuButtonCompat(light = true) { onMenuOpen(item) } }
-            Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlayCompat(item, cb, true) }
+            Box(Modifier.align(Alignment.BottomEnd).padding(14.dp)) { PlayCompat(item, cb) }
         }
     }
 }
@@ -534,15 +491,12 @@ internal fun ArtworkCompat(
 }
 
 @Composable
-private fun PlayCompat(item: LibraryItem, cb: LibraryCallbacks, overlay: Boolean) {
-    Surface(
-        onClick = { cb.onRun(item.shortcutPath) },
-        modifier = Modifier.size(42.dp),
-        shape = CircleShape,
-        // The theme's accent, on artwork and on plain cards alike.
+private fun PlayCompat(item: LibraryItem, cb: LibraryCallbacks) {
+    ActionIconSurface(
+        onClick = { cb.onRun(item.shortcutPath) }, size = 42.dp, shape = CircleShape,
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary
-    ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_lib_play)) } }
+    ) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_lib_play)) }
 }
 
 @Composable
@@ -665,10 +619,9 @@ private fun LibraryActionTileCompat(
     click: () -> Unit
 ) {
     val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-    Surface(
+    ChoiceSurface(
         onClick = click,
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
         color = if (destructive)
             MaterialTheme.colorScheme.errorContainer.copy(alpha = .22f)
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f),
