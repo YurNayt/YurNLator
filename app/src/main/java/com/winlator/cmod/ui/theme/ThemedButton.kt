@@ -23,6 +23,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
+// Action defaults must not track the block radius from MaterialTheme.shapes.
+internal val defaultActionShape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+
 internal class ActionStyle(
     val shape: Shape,
     val border: BorderStroke?,
@@ -36,7 +39,7 @@ internal class ActionStyle(
 
 @Composable
 internal fun actionStyle(
-    shape: Shape = MaterialTheme.shapes.medium,
+    shape: Shape = defaultActionShape,
     border: BorderStroke? = null,
     enabled: Boolean = true
 ): ActionStyle {
@@ -58,15 +61,10 @@ internal fun ThemedButton(
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
-    blockShadow: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     val style = actionStyle(shape, border, enabled)
-    val bounds = when {
-        WinlatorThemeManager.appearance.customButtons -> style.decorate(modifier.heightIn(min = 48.dp))
-        blockShadow -> modifier.appearanceSurfaceEffect(shape)
-        else -> modifier
-    }
+    val bounds = if (WinlatorThemeManager.appearance.customButtons) style.decorate(modifier.heightIn(min = 48.dp)) else modifier
     Button(onClick = onClick, modifier = bounds, enabled = enabled, shape = style.shape,
         colors = colors, border = style.border, contentPadding = contentPadding, content = content)
 }
@@ -79,11 +77,10 @@ internal fun ThemedOutlinedButton(
     shape: Shape = ButtonDefaults.outlinedShape,
     border: BorderStroke? = ButtonDefaults.outlinedButtonBorder(enabled),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
-    blockShadow: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
     ThemedButton(onClick, modifier, enabled, shape, ButtonDefaults.outlinedButtonColors(),
-        border, contentPadding, blockShadow, content)
+        border, contentPadding, content)
 }
 
 @Composable
@@ -113,7 +110,7 @@ internal fun ThemedFloatingActionButton(
     content: @Composable () -> Unit
 ) {
     if (!WinlatorThemeManager.appearance.customButtons) {
-        androidx.compose.material3.FloatingActionButton(onClick, modifier, containerColor = containerColor,
+        androidx.compose.material3.FloatingActionButton(onClick, modifier, shape = defaultActionShape, containerColor = containerColor,
             contentColor = contentColor, content = content)
         return
     }
@@ -147,17 +144,15 @@ internal fun ActionIconSurface(
     size: Dp,
     contentColor: Color,
     modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.medium,
+    shape: Shape = defaultActionShape,
     color: Color = Color.Transparent,
     border: BorderStroke? = null,
-    blockShadow: Boolean = false,
     enabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val style = actionStyle(shape, border, enabled)
     val bounds = modifier.minimumInteractiveComponentSize().size(size)
-    val decorated = if (blockShadow && !WinlatorThemeManager.appearance.customButtons)
-        bounds.appearanceSurfaceEffect(style.shape) else style.decorate(bounds)
+    val decorated = style.decorate(bounds)
     Surface(
         modifier = decorated.clip(style.shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         color = color, contentColor = contentColor, shape = style.shape, border = style.border

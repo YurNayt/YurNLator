@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.GlossaryButton
@@ -99,7 +100,7 @@ private fun LandscapeContainerOverview(model: ContainerOverviewModel, callbacks:
                     onClick = callbacks::onLaunch,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
                         .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()).height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = defaultActionShape,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) { Text(uiStr(R.string.l_cov_launch_environment), fontWeight = FontWeight.SemiBold) }
             }

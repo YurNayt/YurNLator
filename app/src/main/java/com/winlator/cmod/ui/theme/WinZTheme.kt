@@ -32,7 +32,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
@@ -118,6 +119,11 @@ data class WinlatorAppearance(
     val backgroundColor: Int = 0,
     val backgroundImagePath: String = "",
     val backgroundImageOpacity: Int = 100,
+    val lockPortraitWallpaper: Boolean = false,
+    val windowColor: Int = 0,
+    val windowTransparency: Int = 100,
+    val windowRadius: Int = 14,
+    val fontScalePercent: Int = 100,
     val blockColor: Int = 0,
     val blockOpacity: Int = 100,
     val panelOpacity: Int = 100,
@@ -179,6 +185,11 @@ object WinlatorThemeManager {
                 panelShadowEnabled = json.optBoolean("panelShadowEnabled", json.optBoolean("windowShadowEnabled", false)),
                 panelShadowColor = json.optInt("panelShadowColor", json.optInt("windowShadowColor", 0xFF000000.toInt())),
                 backgroundColor = json.optInt("backgroundColor", 0), backgroundImagePath = json.optString("backgroundImagePath", ""),
+                lockPortraitWallpaper = json.optBoolean("lockPortraitWallpaper", false),
+                windowColor = json.optInt("windowColor", 0),
+                windowTransparency = json.optInt("windowTransparency", 100).coerceIn(0, 100),
+                windowRadius = json.optInt("windowRadius", json.optInt("cornerRadius", 14)).coerceIn(0, 30),
+                fontScalePercent = json.optInt("fontScalePercent", 100).coerceIn(80, 140),
                 backgroundImageOpacity = json.optInt("backgroundImageOpacity", 100).coerceIn(0, 100),
                 blockColor = json.optInt("blockColor", 0), blockOpacity = json.optInt("blockOpacity", 100).coerceIn(0, 100),
                 panelOpacity = json.optInt("panelOpacity", 100).coerceIn(0, 100),
@@ -265,6 +276,11 @@ object WinlatorThemeManager {
             put("panelShadowIntensity", safe.panelShadowIntensity)
             put("panelShadowEnabled", safe.panelShadowEnabled); put("panelShadowColor", safe.panelShadowColor)
             put("backgroundColor", safe.backgroundColor); put("backgroundImagePath", safe.backgroundImagePath)
+            put("lockPortraitWallpaper", safe.lockPortraitWallpaper)
+            put("windowColor", safe.windowColor)
+            put("windowTransparency", safe.windowTransparency)
+            put("windowRadius", safe.windowRadius)
+            put("fontScalePercent", safe.fontScalePercent)
             put("backgroundImageOpacity", safe.backgroundImageOpacity); put("blockColor", safe.blockColor)
             put("blockOpacity", safe.blockOpacity); put("panelOpacity", safe.panelOpacity)
             put("cornerRadius", safe.cornerRadius)
@@ -478,7 +494,11 @@ private fun InterfaceTheme(colors: ColorScheme, content: @Composable () -> Unit)
             SecondaryFont(face, a.bold, a.italic, a.secondFontDigits, a.secondFontSymbols)
         }
     } else null
-    CompositionLocalProvider(LocalSecondaryFont provides secondary) {
+    // Base this on the system scale so nested overlay themes never multiply the adjustment twice.
+    val density = LocalDensity.current.density
+    val scale = LocalConfiguration.current.fontScale * a.fontScalePercent / 100f
+    val scaled = remember(density, scale) { Density(density, scale) }
+    CompositionLocalProvider(LocalSecondaryFont provides secondary, LocalDensity provides scaled) {
         MaterialTheme(colorScheme = colors, typography = typography, shapes = themeShapes(), content = content)
     }
 }
@@ -577,7 +597,7 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
     val shared = backdrop != null && LocalView.current.ancestors.any {
         it is View && it.id == R.id.FLFragmentContainer
     }
-    ApplyLegacyChrome(colors, backdrop, appearance.backgroundImageOpacity)
+    ApplyLegacyChrome(colors, backdrop, appearance.backgroundImageOpacity, wallpaperRotation())
     InterfaceTheme(colors) {
         Surface(
             color = if (shared) Color.Transparent else MaterialTheme.colorScheme.background,
@@ -586,11 +606,8 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
             tonalElevation = 0.dp
         ) {
             androidx.compose.foundation.layout.Box {
-                if (!shared && wallpaper != null) androidx.compose.foundation.Image(
-                    bitmap = wallpaper,
-                    contentDescription = null,
-                    modifier = androidx.compose.ui.Modifier.matchParentSize().alpha(appearance.backgroundImageOpacity.coerceIn(0, 100) / 100f),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                if (!shared && wallpaper != null) androidx.compose.foundation.layout.Box(
+                    Modifier.matchParentSize().paintWallpaper(wallpaper, appearance.backgroundImageOpacity / 100f)
                 )
                 CompositionLocalProvider(LocalWallpaperVisible provides
                     (wallpaper != null && appearance.backgroundImageOpacity > 0)) {
@@ -641,9 +658,9 @@ private fun ApplySystemBarAppearance(theme: WinlatorThemeType) {
 }
 
 @Composable
-private fun ApplyLegacyChrome(colors: ColorScheme, backdrop: android.graphics.Bitmap?, opacity: Int) {
+private fun ApplyLegacyChrome(colors: ColorScheme, backdrop: android.graphics.Bitmap?, opacity: Int, rotation: Int) {
     val activity = LocalContext.current.findActivity()
-    DisposableEffect(activity, colors, backdrop, opacity) {
+    DisposableEffect(activity, colors, backdrop, opacity, rotation) {
         activity?.let { host ->
             val background = colors.background.toArgb()
             val surface = colors.surface.toArgb()
@@ -657,7 +674,7 @@ private fun ApplyLegacyChrome(colors: ColorScheme, backdrop: android.graphics.Bi
                 }
             }
             val main = host.findViewById<MainWindowLayout>(R.id.MainWindowContent)
-            main?.setLandscapeWallpaper(backdrop, opacity)
+            main?.setLandscapeWallpaper(backdrop, opacity, rotation)
             host.findViewById<View>(R.id.FLFragmentContainer)?.setBackgroundColor(
                 if (main != null && backdrop != null) android.graphics.Color.TRANSPARENT else background
             )

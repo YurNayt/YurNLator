@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.presets
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.horizontalScroll
@@ -244,11 +245,11 @@ private fun PresetButton(
     outlined: Boolean = false,
     content: @Composable RowScope.() -> Unit
 ) {
-    val shape = MaterialTheme.shapes.medium
+    val shape = defaultActionShape
     Button(onClick = onClick, enabled = enabled, shape = shape,
-        modifier = modifier.heightIn(min = 48.dp), blockShadow = true,
+        modifier = modifier.heightIn(min = 48.dp),
         colors = if (outlined) ButtonDefaults.outlinedButtonColors() else ButtonDefaults.buttonColors(),
-        border = appearanceBorder(if (outlined) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null),
+        border = if (outlined) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
         content = content)
 }
 

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.ActionIconSurface
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -27,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -360,11 +360,12 @@ private fun InlineVersionPicker(
                 )
             },
             leadingContent = {
-                OutlinedIconButton(
+                ActionIconSurface(
                     onClick = onImport,
                     enabled = importEnabled,
-                    shape = MaterialTheme.shapes.medium,
-                    border = border?.takeIf { importEnabled } ?: IconButtonDefaults.outlinedIconButtonBorder(importEnabled)
+                    size = 40.dp,
+                    contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (importEnabled) 1f else .38f),
+                    border = IconButtonDefaults.outlinedIconButtonBorder(importEnabled)
                 ) {
                     if (importing) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

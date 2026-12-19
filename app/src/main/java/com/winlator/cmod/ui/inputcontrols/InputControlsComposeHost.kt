@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.inputcontrols
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.theme.ThemedTextButton
 import com.winlator.cmod.ui.theme.ActionIconSurface
 import androidx.compose.foundation.layout.FlowRow
@@ -297,15 +298,15 @@ private fun TransferActions(callbacks: InputControlsCallbacks) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedButton(
             onClick = callbacks::onImportProfile,
-            modifier = Modifier.weight(1f).height(48.dp), blockShadow = true,
-            shape = MaterialTheme.shapes.medium,
-            border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
+            modifier = Modifier.weight(1f).height(48.dp),
+            shape = defaultActionShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) { Icon(Icons.Outlined.FileDownload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_import)) }
         OutlinedButton(
             onClick = callbacks::onExportProfile,
-            modifier = Modifier.weight(1f).height(48.dp), blockShadow = true,
-            shape = MaterialTheme.shapes.medium,
-            border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
+            modifier = Modifier.weight(1f).height(48.dp),
+            shape = defaultActionShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) { Icon(Icons.Outlined.FileUpload, null); Spacer(Modifier.width(8.dp)); Text(uiStr(R.string.l_ic_export)) }
     }
 }

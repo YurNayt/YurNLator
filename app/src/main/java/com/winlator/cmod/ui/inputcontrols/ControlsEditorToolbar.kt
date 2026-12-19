@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.inputcontrols
 
+import com.winlator.cmod.ui.theme.ActionIconSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -40,7 +41,8 @@ object ControlsEditorToolbar {
                                     .padding(end = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.titleSmall)
                             }
-                            FilledIconButton(onClick = add::run, shape = MaterialTheme.shapes.medium) {
+                            ActionIconSurface(onClick = add::run, size = 40.dp,
+                                color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
                                 Icon(Icons.Outlined.Add, uiStr(R.string.add))
                             }
                             IconButton(onClick = settings::run) {

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.L10nDict
 import com.winlator.cmod.ui.Motion
@@ -216,7 +217,7 @@ fun EnvironmentVariablesEditor(
             Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                 TextButton(
                     onClick = { addOpen = true },
-                    shape = MaterialTheme.shapes.medium,
+                    shape = defaultActionShape,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                 ) {
                     Icon(Icons.Outlined.Add, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.onboarding
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import androidx.compose.foundation.BorderStroke
@@ -142,7 +143,7 @@ internal fun OnboardingRuntimeSelectionScreen(
                     onClick = onBack,
                     enabled = !preparing,
                     modifier = Modifier.weight(1f).height(48.dp),
-                    shape = MaterialTheme.shapes.medium
+                    shape = defaultActionShape
                 ) {
                     Text(uiStr(R.string.l_lib_back))
                 }
@@ -150,7 +151,7 @@ internal fun OnboardingRuntimeSelectionScreen(
                     onClick = { if (selected.isNotBlank() && !preparing) onContinue(selected) },
                     enabled = selected.isNotBlank() && !preparing,
                     modifier = Modifier.weight(1f).height(48.dp),
-                    shape = MaterialTheme.shapes.medium
+                    shape = defaultActionShape
                 ) { Text(if (preparing) uiStr(R.string.l_pre_preparing) else uiStr(R.string.l_ob_continue)) }
             }
         }

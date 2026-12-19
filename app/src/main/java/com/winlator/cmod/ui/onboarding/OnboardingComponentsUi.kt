@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.onboarding
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.components.CategoryTile
@@ -683,13 +684,13 @@ private fun ComponentsFooter(
             OutlinedButton(
                 onClick = back,
                 modifier = Modifier.weight(1f).height(48.dp),
-                shape = MaterialTheme.shapes.medium
+                shape = defaultActionShape
             ) { Text(uiStr(R.string.l_lib_back)) }
             Button(
                 onClick = next,
                 enabled = nextEnabled,
                 modifier = Modifier.weight(1f).height(48.dp),
-                shape = MaterialTheme.shapes.medium
+                shape = defaultActionShape
             ) { Text(nextLabel) }
         }
     }

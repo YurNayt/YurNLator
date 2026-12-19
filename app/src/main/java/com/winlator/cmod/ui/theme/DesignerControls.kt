@@ -44,7 +44,7 @@ internal fun FontPickerRow(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f)) {
-            ThemedOutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, contentPadding = padding) {
+            ThemedOutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), shape = defaultActionShape, contentPadding = padding) {
                 Text(current.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(20.dp))
             }
@@ -58,12 +58,17 @@ internal fun FontPickerRow(
                 }
             }
         }
-        ThemedOutlinedButton(onClick = onUpload, shape = MaterialTheme.shapes.medium, contentPadding = padding,
-            modifier = Modifier.fillMaxWidth(.56f)) {
-            Icon(Icons.Outlined.FileUpload, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Загрузить свой", style = MaterialTheme.typography.labelLarge)
-        }
+        UploadButton("Загрузить свой", onUpload, Modifier.fillMaxWidth(.56f))
+    }
+}
+
+@Composable
+internal fun UploadButton(label: String, onUpload: () -> Unit, modifier: Modifier = Modifier) {
+    ThemedOutlinedButton(onClick = onUpload, shape = defaultActionShape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), modifier = modifier) {
+        Icon(Icons.Outlined.FileUpload, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge)
     }
 }
 

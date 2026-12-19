@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.components
 
 import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
 import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
@@ -411,7 +412,7 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
                 .background(Color.Black.copy(alpha = 0.32f))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheetScope.close() }
         )
-        val sheetRadius = WinlatorThemeManager.appearance(LocalContext.current).cornerRadius.dp
+        val sheetRadius = WinlatorThemeManager.appearance(LocalContext.current).windowRadius.dp
         val sheetShape = if (sheetRadius == 0.dp) appearanceShape(sheetRadius) else if (side) RoundedCornerShape(
             topStart = sheetRadius,
             bottomStart = sheetRadius
@@ -437,12 +438,12 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
                 }
                 .then(listDrag),
             shape = sheetShape,
-            color = look.containerColor,
+            color = windowFill(look.containerColor),
             shadowElevation = 0.dp,
             tonalElevation = 0.dp,
             border = if (side) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
         ) {
-            Column(Modifier.fillMaxWidth().windowWallpaper(look.containerColor.alpha)) {
+            Column(Modifier.fillMaxWidth().windowWallpaper()) {
                 // The handle: drag the sheet from here at any time.
                 if (!side) Box(
                     Modifier.fillMaxWidth().pointerInput(dismissEnabled, closing) {

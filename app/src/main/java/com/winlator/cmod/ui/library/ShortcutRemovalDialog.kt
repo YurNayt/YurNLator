@@ -1,6 +1,8 @@
 package com.winlator.cmod.ui.library
 
 import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.windowShape
 import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -42,8 +44,8 @@ internal object ShortcutRemovalDialog {
             var withFiles by rememberSaveable { mutableStateOf(false) }
             BasicAlertDialog(onDismissRequest = window::dismiss) {
                 Surface(
-                    shape = AlertDialogDefaults.shape,
-                    color = AlertDialogDefaults.containerColor,
+                    shape = windowShape(),
+                    color = windowFill(AlertDialogDefaults.containerColor),
                     tonalElevation = AlertDialogDefaults.TonalElevation
                 ) {
                     Column(Modifier.fillMaxWidth().windowWallpaper().padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 8.dp)) {

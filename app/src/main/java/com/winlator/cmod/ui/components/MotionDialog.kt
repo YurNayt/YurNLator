@@ -1,6 +1,8 @@
 package com.winlator.cmod.ui.components
 
 import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.windowShape
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -99,8 +101,8 @@ fun MotionDialog(
                         val s = 0.96f + 0.04f * shown.value
                         scaleX = s; scaleY = s
                     },
-                shape = MaterialTheme.shapes.medium,
-                color = AlertDialogDefaults.containerColor,
+                shape = windowShape(),
+                color = windowFill(AlertDialogDefaults.containerColor),
                 tonalElevation = AlertDialogDefaults.TonalElevation
             ) {
                 Column(Modifier.windowWallpaper().padding(24.dp)) {

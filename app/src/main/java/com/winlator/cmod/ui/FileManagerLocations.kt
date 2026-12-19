@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui
 
 import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
@@ -115,7 +116,7 @@ class FileManagerLocations(context: Context) {
                 val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
                 val driveColumns = if (tablet) 4 else 2
                 val driveRowWidth = if (tablet) 720.dp else 360.dp
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Surface(Modifier.fillMaxSize(), color = windowFill(MaterialTheme.colorScheme.background)) {
                     LazyColumn(
                         Modifier.fillMaxSize().windowWallpaper().padding(horizontal = 16.dp),
                         contentPadding = PaddingValues(bottom = if (landscape) 16.dp else 90.dp),

@@ -917,8 +917,7 @@ private fun ShortcutCategoryV2(
                 SettingsDivider()
                 Button(
                     onClick = enterContainer,
-                    modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 48.dp),
-                    blockShadow = true
+                    modifier = Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 48.dp)
                 ) {
                     Icon(Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.size(7.dp))

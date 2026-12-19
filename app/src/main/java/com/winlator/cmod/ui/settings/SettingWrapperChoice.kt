@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.settings
 
 import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.GlossaryHelpIcon
@@ -115,7 +116,7 @@ internal fun SettingWrapperChoice(selected: String, onSelected: (String) -> Unit
 
     if (downloads) {
         Dialog(onDismissRequest = { downloads = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Surface(Modifier.fillMaxSize(), color = windowFill(MaterialTheme.colorScheme.background)) {
                 KeepDialogFullscreen()
                 ComponentBrowser(
                     modifier = Modifier.windowWallpaper(),

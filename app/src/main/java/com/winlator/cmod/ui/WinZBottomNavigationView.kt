@@ -53,11 +53,13 @@ class MainWindowLayout(context: Context, attrs: AttributeSet) : FrameLayout(cont
     private var wallpaper: android.graphics.Bitmap? = null
     private val wallpaperPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val destination = android.graphics.RectF()
+    private var wallpaperRotation = 0
 
     // The main area reserves a margin for the rail. Crop once across both siblings.
-    internal fun setLandscapeWallpaper(image: android.graphics.Bitmap?, opacity: Int) {
+    internal fun setLandscapeWallpaper(image: android.graphics.Bitmap?, opacity: Int, rotation: Int) {
         val alpha = opacity.coerceIn(0, 100) * 255 / 100
-        if (wallpaper === image && wallpaperPaint.alpha == alpha) return
+        if (wallpaper === image && wallpaperPaint.alpha == alpha && wallpaperRotation == rotation) return
+        wallpaperRotation = rotation
         wallpaper = image
         wallpaperPaint.alpha = alpha
         setWillNotDraw(image == null)
@@ -67,11 +69,8 @@ class MainWindowLayout(context: Context, attrs: AttributeSet) : FrameLayout(cont
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val image = wallpaper ?: return
-        val scale = maxOf(width.toFloat() / image.width, height.toFloat() / image.height)
-        val left = (width - image.width * scale) / 2f
-        val top = (height - image.height * scale) / 2f
-        destination.set(left, top, width - left, height - top)
-        canvas.drawBitmap(image, null, destination, wallpaperPaint)
+        com.winlator.cmod.ui.theme.drawWallpaper(canvas, image, width.toFloat(), height.toFloat(),
+            wallpaperRotation, wallpaperPaint, destination)
     }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {

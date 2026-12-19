@@ -193,7 +193,13 @@ object AccentButtons {
 
 
 // Draw behind the original layout so ellipses, baselines and accessibility stay unchanged.
+// These labels are Android views, outside Compose's LocalDensity. Always scale the original size.
+private val labelSizes = java.util.WeakHashMap<TextView, Float>()
+
 internal fun TextView.applyLabelOutline(appearance: WinlatorAppearance) {
+    val original = labelSizes.getOrPut(this) { textSize }
+    val scaled = original * (appearance.fontScalePercent / 100f)
+    if (textSize != scaled) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, scaled)
     if (background != null && background !is LabelOutline) return
     background = if (appearance.textOutlineEnabled) LabelOutline(this, appearance) else null
 }

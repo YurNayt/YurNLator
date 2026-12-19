@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.theme.ThemedIconButton
 import com.winlator.cmod.ui.theme.ThemedTextButton
 import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
@@ -140,7 +141,7 @@ private fun LayoutChoices(label: String, selected: String, entries: Map<String, 
     Column(Modifier.fillMaxWidth()) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium) {
+            shape = defaultActionShape) {
             LayoutIcon(selected, inheritedId)
             Text(entries[selected].orEmpty(), Modifier.weight(1f))
             Icon(Icons.Outlined.KeyboardArrowDown, null)

@@ -24,6 +24,8 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.WebAsset
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.HorizontalDivider
@@ -165,6 +167,9 @@ private fun ThemeDesignerSheet() {
                 FontAssignment("Символы", appearance.secondFontSymbols) { update(appearance.copy(secondFontSymbols = it)) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text("Размер шрифта: ${appearance.fontScalePercent}%", style = MaterialTheme.typography.bodyLarge)
+            Slider(value = appearance.fontScalePercent.toFloat(), valueRange = 80f..140f, steps = 11,
+                onValueChange = { update(appearance.copy(fontScalePercent = (it / 5f).roundToInt() * 5)) })
             DesignerColors("Цвет текста", appearance.fontColor, MaterialTheme.colorScheme.onSurface, gray = false) {
                 update(appearance.copy(fontColor = it))
             }
@@ -242,16 +247,38 @@ private fun ThemeDesignerSheet() {
                 onIntensity = { update(appearance.copy(panelShadowIntensity = it)) })
         }
 
+        DesignerSection("Окна", Icons.Outlined.WebAsset) {
+            DesignerColors("Цвет заливки", appearance.windowColor, MaterialTheme.colorScheme.surface) {
+                update(appearance.copy(windowColor = it))
+            }
+            OpacityControl("Прозрачность заливки", appearance.windowTransparency) {
+                update(appearance.copy(windowTransparency = it))
+            }
+            Text("При 0% видна только заливка. При 100% фоновое изображение видно так же, как на основном экране.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            RadiusControl("Скругление окон", appearance.windowRadius) { update(appearance.copy(windowRadius = it)) }
+        }
+
         DesignerSection("Фон и блоки", Icons.Outlined.Wallpaper) {
             DesignerColors("Цвет фона", appearance.backgroundColor, MaterialTheme.colorScheme.background) {
                 update(appearance.copy(backgroundColor = it))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (appearance.backgroundImagePath.isNotEmpty()) File(appearance.backgroundImagePath).name else "Изображение не выбрано", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) { Text("Загрузить") }
-                if (appearance.backgroundImagePath.isNotEmpty()) TextButton(onClick = { update(appearance.copy(backgroundImagePath = "")) }) { Text("Сбросить") }
+            val hasImage = appearance.backgroundImagePath.isNotEmpty()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (hasImage) File(appearance.backgroundImagePath).name else "Изображение не выбрано",
+                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
+                    maxLines = if (hasImage) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                UploadButton("Загрузить", { imagePicker.launch(arrayOf("image/*")) })
             }
-            if (appearance.backgroundImagePath.isNotEmpty()) OpacityControl("Непрозрачность изображения", appearance.backgroundImageOpacity) { update(appearance.copy(backgroundImageOpacity = it)) }
+            if (hasImage) {
+                DesignerSwitch("Сохранять портретную ориентацию фона", appearance.lockPortraitWallpaper) {
+                    update(appearance.copy(lockPortraitWallpaper = it))
+                }
+                OpacityControl("Непрозрачность изображения", appearance.backgroundImageOpacity) {
+                    update(appearance.copy(backgroundImageOpacity = it))
+                }
+                TextButton(onClick = { update(appearance.copy(backgroundImagePath = "")) }) { Text("Сбросить изображение") }
+            }
             DesignerColors("Цвет блока", appearance.blockColor, MaterialTheme.colorScheme.surface) {
                 update(appearance.copy(blockColor = it))
             }

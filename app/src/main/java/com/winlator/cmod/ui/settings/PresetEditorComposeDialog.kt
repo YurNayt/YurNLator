@@ -1,6 +1,8 @@
 package com.winlator.cmod.ui.settings
 
 import com.winlator.cmod.ui.theme.windowWallpaper
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.windowShape
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.components.MotionSheet
 
@@ -138,8 +140,8 @@ private fun PresetEditorScreen(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).heightIn(max = 760.dp),
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.surface,
+            shape = windowShape(),
+            color = windowFill(MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(Modifier.fillMaxWidth().windowWallpaper().padding(horizontal = 18.dp, vertical = 16.dp)) {

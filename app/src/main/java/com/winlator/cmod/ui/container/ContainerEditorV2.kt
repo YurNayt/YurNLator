@@ -2,6 +2,7 @@
 
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.theme.defaultActionShape
 import androidx.compose.material3.TopAppBarDefaults
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.compose.runtime.CompositionLocalProvider
@@ -873,7 +874,7 @@ internal fun ContainerEditorV2(
                         onClick = ::createContainer,
                         enabled = state.runtime.isNotBlank() && !creating && !containerNameTaken,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(50.dp),
-                        shape = MaterialTheme.shapes.medium
+                        shape = defaultActionShape
                     ) {
                         Text(if (creating) uiStr(R.string.l_ed_creating) else uiStr(R.string.l_ed_create_container), fontWeight = FontWeight.SemiBold)
                     }
