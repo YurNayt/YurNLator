@@ -9,8 +9,6 @@ import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,8 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
@@ -33,8 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -70,22 +64,14 @@ internal fun SettingWrapperChoice(selected: String, onSelected: (String) -> Unit
         Surface(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(settingFieldLabel("Vulkan Wrapper"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        currentItem?.name ?: uiStr(R.string.l_wrp_built_in_wrapper_selected_one_is),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    SettingSelection(settingFieldLabel("Vulkan Wrapper"),
+                        currentItem?.name ?: uiStr(R.string.l_wrp_built_in_wrapper_selected_one_is))
                     val sub = listOfNotNull(currentItem?.author, currentItem?.let { WrapperManager.targetsLabel(it.targets) })
                     if (sub.isNotEmpty()) {
                         Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 GlossaryHelpIcon("Vulkan Wrapper")
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }

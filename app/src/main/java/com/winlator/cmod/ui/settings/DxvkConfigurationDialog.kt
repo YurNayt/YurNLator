@@ -2,7 +2,6 @@ package com.winlator.cmod.ui.settings
 
 import com.winlator.cmod.ui.theme.ActionIconSurface
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -45,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -138,7 +135,10 @@ internal fun DxvkConfigurationSetting(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Icon(Icons.Outlined.KeyboardArrowDown, null)
+            val versions = listOf(dxvkVersion to "DXVK", vkd3dVersion to "VKD3D")
+                .filter { it.first.isNotBlank() }
+                .joinToString(" / ") { (version, type) -> VersionGroups.selectionTitle(version, type) }
+            if (versions.isNotBlank()) SettingsBadge(versions)
         }
     }
     if (open) {
@@ -342,22 +342,13 @@ private fun InlineVersionPicker(
     border: BorderStroke?,
     onPick: (ChoiceOption) -> Unit
 ) {
-    val arrowTurn by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = if (expanded) Motion.tween(MotionKind.VAR_LIST) else Motion.exitTween(MotionKind.VAR_LIST),
-        label = "version-list-arrow"
-    )
     var headerHeight by remember { mutableIntStateOf(0) }
     val versionHeader: @Composable () -> Unit = {
         ListItem(
             headlineContent = {
-                Text(
-                    if (selected.isBlank()) uiStr(R.string.l_rt_choose_a_version) else VersionGroups.title(selected, component.key),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                SettingSelection(component.key,
+                    if (selected.isBlank()) uiStr(R.string.l_rt_choose_a_version)
+                    else VersionGroups.selectionTitle(selected, component.key))
             },
             leadingContent = {
                 ActionIconSurface(
@@ -373,9 +364,6 @@ private fun InlineVersionPicker(
                         Icon(Icons.Outlined.FileOpen, contentDescription = uiStr(R.string.l_wrp_install_from_file))
                     }
                 }
-            },
-            trailingContent = {
-                Icon(Icons.Outlined.KeyboardArrowDown, null, Modifier.graphicsLayer { rotationZ = arrowTurn })
             },
             modifier = Modifier.onSizeChanged { headerHeight = it.height }
                 .clickable(enabled = catalog != null, onClick = onToggle)

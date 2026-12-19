@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Surface
@@ -92,7 +88,6 @@ internal fun EditorAdvancedCard(content: @Composable () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(uiStr(R.string.l_cov_advanced), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
         }
         if (expanded) {
             SettingsDivider()
@@ -125,7 +120,6 @@ internal fun BcnConfigurationSetting(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Icon(Icons.Default.ExpandMore, contentDescription = null)
         }
     }
     if (!open) return

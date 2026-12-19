@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -177,7 +176,6 @@ private fun LandscapeSectionRow(item: LandscapeSection, selected: Boolean, onCli
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(item.icon, null, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(11.dp))
             Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
-            Spacer(Modifier.weight(1f)); Icon(Icons.Outlined.KeyboardArrowRight, null, modifier = Modifier.size(18.dp))
         }
     }
 }

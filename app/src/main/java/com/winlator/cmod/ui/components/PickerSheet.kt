@@ -1,6 +1,8 @@
 package com.winlator.cmod.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import com.winlator.cmod.R
+import com.winlator.cmod.ui.uiStr
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,14 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.runtime.Composable
@@ -38,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -100,7 +97,6 @@ fun PickerSheet(
                         Text(action.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(action.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item(key = "installed-title") {
@@ -184,8 +180,8 @@ private fun IconBox(icon: ImageVector, highlighted: Boolean) {
 
 /**
  * One entry of a [ChoiceSheet]. Not installed entries show "Download" and call onPick without closing.
- * Consecutive entries with the same [group] are shown as one row (the first entry) with an
- * arrow that reveals the others, e.g. one "Proton arm64ec" row with older builds inside.
+ * Consecutive entries with the same [group] are shown as one row (the first entry) with a
+ * tappable label that reveals the others, e.g. one "Proton arm64ec" row with older builds inside.
  */
 data class ChoiceOption(
     val value: String,
@@ -210,7 +206,8 @@ fun ChoiceSheet(
     actions: List<PickerAction> = emptyList(),
     header: (@Composable () -> Unit)? = null,
     compactOptions: Boolean = false,
-    twoColumns: Boolean = false
+    twoColumns: Boolean = false,
+    fillAvailableHeight: Boolean = false
 ) {
     val listState = rememberLazyListState()
     MotionSheet(onDismissRequest = onDismiss, swipeDismissAtTop = { !listState.canScrollBackward }, header = {
@@ -231,7 +228,7 @@ fun ChoiceSheet(
                 onPick(option)
                 if (option.installed) sheet.close()
             },
-            modifier = Modifier.weight(1f, fill = false).fillMaxWidth().navigationBarsPadding(),
+            modifier = Modifier.weight(1f, fill = fillAvailableHeight).fillMaxWidth().navigationBarsPadding(),
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 18.dp),
             actions = actions,
             compactOptions = compactOptions,
@@ -409,7 +406,7 @@ internal fun ChoiceRow(
         border = border ?: scheme.selectionTileBorder(isSelected)
     ) {
         Row(
-            Modifier.padding(start = 12.dp, end = if (onToggle != null) 2.dp else 12.dp,
+            Modifier.padding(start = 12.dp, end = 12.dp,
                 top = if (option.subtitle == null && more == 0) 11.dp else 8.dp,
                 bottom = if (option.subtitle == null && more == 0) 11.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -448,21 +445,13 @@ internal fun ChoiceRow(
                 if (more > 0) {
                     val inside = if (moreInstalled > 0) " · $moreInstalled installed" else ""
                     Text(
-                        com.winlator.cmod.core.VersionGroups.moreLabel(more) + inside,
+                        if (expanded) uiStr(R.string.l_cb_hide_versions)
+                        else com.winlator.cmod.core.VersionGroups.moreLabel(more) + inside,
+                        modifier = Modifier.fillMaxWidth().then(if (onToggle != null)
+                            Modifier.clickable(onClick = onToggle).padding(vertical = 6.dp) else Modifier),
                         style = labelStyle,
                         fontWeight = FontWeight.SemiBold,
                         color = scheme.primary
-                    )
-                }
-            }
-            if (onToggle != null) {
-                val turn by animateFloatAsState(if (expanded) 180f else 0f, Motion.expand(), label = "versions-arrow")
-                IconButton(onClick = onToggle) {
-                    Icon(
-                        Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = if (expanded) "Hide versions" else "Show versions",
-                        tint = scheme.primary,
-                        modifier = Modifier.graphicsLayer { rotationZ = turn }
                     )
                 }
             }

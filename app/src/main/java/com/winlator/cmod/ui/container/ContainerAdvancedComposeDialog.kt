@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import com.winlator.cmod.ui.settings.SettingSelection
 import com.winlator.cmod.ui.theme.windowWallpaper
 import com.winlator.cmod.ui.theme.windowFill
 import com.winlator.cmod.ui.theme.windowShape
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -413,11 +413,7 @@ private fun AdvancedChoice(label: String, selected: String, entries: List<String
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(L10nDict.t(selected), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
+                SettingSelection(L10nDict.t(label), L10nDict.t(selected))
             }
         }
         if (expanded) ChoiceSheet(L10nDict.t(label), entries.map { ChoiceOption(it, L10nDict.t(it)) }, selected, { onSelected(it.value) }, { expanded = false })
@@ -436,7 +432,6 @@ private fun AdvancedMultiChoice(selected: String, entries: List<String>, onSelec
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(selected.ifBlank { "None" }, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.Outlined.KeyboardArrowDown, null)
         }
     }
     if (open) MultiEnvironmentChoice(entries, selected, onSelected) { open = false }

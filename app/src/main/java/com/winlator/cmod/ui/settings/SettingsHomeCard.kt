@@ -4,8 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -18,14 +16,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.ui.NavigationIconHighlightAlpha
-import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 
@@ -68,7 +64,6 @@ internal fun SettingsHomeCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = colors.primary
-    val appearance = WinlatorThemeManager.appearance(LocalContext.current)
     val shape = MaterialTheme.shapes.medium
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape), shape = shape,
         color = colors.surface, border = appearanceBorder(BorderStroke(1.dp, colors.outlineVariant))) {
@@ -92,16 +87,37 @@ internal fun SettingsHomeCard(
             }
             if (!badge.isNullOrBlank()) {
                 Spacer(Modifier.width(6.dp))
-                Surface(shape = CircleShape, color = accent.copy(alpha = NavigationIconHighlightAlpha),
-                    border = BorderStroke(1.dp, accent.copy(alpha = .22f))) {
-                    Text(badge, Modifier.widthIn(max = 102.dp).padding(horizontal = 8.dp, vertical = 3.dp),
-                        style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                SettingsBadge(badge)
             }
-            Spacer(Modifier.width(4.dp))
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp),
-                tint = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+internal fun SettingsBadge(value: String) {
+    val accent = MaterialTheme.colorScheme.primary
+    Surface(shape = CircleShape, color = accent.copy(alpha = NavigationIconHighlightAlpha),
+        border = BorderStroke(1.dp, accent.copy(alpha = .22f))) {
+        Text(value, Modifier.widthIn(max = 136.dp).padding(horizontal = 8.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun SettingSelection(label: String, value: String) {
+    val compact = value.isNotBlank() && value.length * LocalDensity.current.fontScale <= 16 && '\n' !in value
+    if (compact) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            SettingsBadge(value)
+        }
+    } else {
+        Column(Modifier.fillMaxWidth()) {
+            Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+            if (value.isNotBlank()) Text(value, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

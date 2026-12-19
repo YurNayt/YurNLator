@@ -51,7 +51,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.List
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -276,20 +276,18 @@ private fun EnvironmentVariableRow(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).then(if (isChoice) Modifier.clickable(
+                onClickLabel = uiStr(R.string.l_env_select_values)) { pickerOpen = true } else Modifier)) {
                 Text(row.name, modifier = nameAction.fillMaxWidth().padding(vertical = 4.dp), fontWeight = FontWeight.SemiBold)
                 if (isChoice) {
                     Text(
                         row.value.ifBlank {
                             if (spec.kind == EnvValueKind.MULTI) L10nDict.t("None") else uiStr(R.string.l_ed_choose)
                         },
-                        modifier = Modifier.fillMaxWidth().clickable { pickerOpen = true }.padding(bottom = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }
-            }
-            if (isChoice) IconButton(onClick = { pickerOpen = true }) {
-                Icon(Icons.Outlined.KeyboardArrowDown, uiStr(R.string.l_env_select_values))
             }
             if (spec.kind == EnvValueKind.CHECKBOX)
                 EnvironmentVariableSwitch(row.name, row.value, spec.options, onValue)
@@ -435,11 +433,6 @@ internal fun AddEnvironmentVariableDialog(
     }
     val form: @Composable () -> Unit = {
         val focusManager = LocalFocusManager.current
-        val arrowTurn by animateFloatAsState(
-            if (suggestionsOpen) 180f else 0f,
-            if (suggestionsOpen) Motion.tween(MotionKind.VAR_LIST) else Motion.exitTween(MotionKind.VAR_LIST),
-            label = "arrow"
-        )
         OutlinedTextField(
             value = name,
             onValueChange = {
@@ -453,17 +446,14 @@ internal fun AddEnvironmentVariableDialog(
             trailingIcon = {
                 IconButton(onClick = { suggestionsOpen = !suggestionsOpen }) {
                     Icon(
-                        Icons.Outlined.KeyboardArrowDown,
-                        uiStr(R.string.env_add_suggestions),
-                        modifier = Modifier.graphicsLayer { rotationZ = arrowTurn }
+                        Icons.Outlined.List,
+                        uiStr(R.string.env_add_suggestions)
                     )
                 }
             },
             shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth()
         )
-        // The "Variables list" motion (picker windows' curve, 1.1 x as long, until tuned) for
-        // the list and its arrow alike; a tap on the arrow mid-way turns it back.
         AnimatedVisibility(
             visible = suggestionsOpen && suggestions.isNotEmpty(),
             enter = expandVertically(Motion.tween(MotionKind.VAR_LIST), expandFrom = Alignment.Top) + fadeIn(Motion.tween(MotionKind.VAR_LIST)),
@@ -515,8 +505,7 @@ internal fun AddEnvironmentVariableDialog(
                 val choicesVisible = valueOptionsOpen && !keyboardVisible && (!suggestionsOpen || suggestions.isEmpty())
                 SettingChoiceRow(
                     "Value",
-                    value.ifBlank { uiStr(R.string.l_ed_choose) },
-                    expanded = choicesVisible
+                    value.ifBlank { uiStr(R.string.l_ed_choose) }
                 ) {
                     if (choicesVisible) valueOptionsOpen = false else {
                         suggestionsOpen = false

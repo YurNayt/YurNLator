@@ -26,11 +26,13 @@ internal fun TabHeading(
     title: String,
     color: Color = MaterialTheme.colorScheme.onBackground,
     maxLines: Int = 1,
+    navigation: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     // A 32 dp headline centred in a 48 dp touch row starts at the same 22 dp as Stores.
     Row(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically) {
+        navigation?.invoke()
         Text(title, Modifier.weight(1f), color = color, style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
         actions()
@@ -39,9 +41,9 @@ internal fun TabHeading(
 
 @Composable
 internal fun SettingsPageHeading(title: String, onBack: () -> Unit) {
-    TabHeading(title, maxLines = 2) {
+    TabHeading(title, maxLines = 2, navigation = {
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_lib_back))
         }
-    }
+    })
 }

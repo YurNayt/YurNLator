@@ -405,6 +405,8 @@ private class ContainerEditorStateV2(
 
 @Composable
 internal fun ContainerEditorV2(
+    manager: ContainerManager,
+    contents: ContentsManager,
     editId: Int?,
     copyFromId: Int?,
     initialName: String? = null,
@@ -415,8 +417,6 @@ internal fun ContainerEditorV2(
     onCreated: () -> Unit
 ) {
     val context = LocalContext.current
-    val manager = remember { ContainerManager(context) }
-    val contents = remember { ContentsManager(context).apply { syncContents() } }
     val editing = remember(editId) { editId?.let(manager::getContainerById) }
     val copySource = remember(copyFromId) { copyFromId?.let(manager::getContainerById) }
     if (copyFromId != null && copySource == null) {
@@ -444,9 +444,8 @@ internal fun ContainerEditorV2(
     var nameConflict by remember { mutableStateOf(false) }
     var nameValidationRevision by remember { mutableIntStateOf(0) }
     val requestedContainerName = state.name.trim().ifBlank { "Container-${manager.nextContainerId}" }
-    val containerNameTaken = remember(state.name, nameValidationRevision, nameConflict, editing?.id) {
-        editing == null && (nameConflict || manager.isContainerNameTaken(requestedContainerName))
-    }
+    val taken = if (editing == null) rememberContainerNameTaken(manager, requestedContainerName, nameValidationRevision) else false
+    val containerNameTaken = nameConflict || taken == true
 
     fun changeContainerName(value: String) {
         state.name = value
@@ -872,7 +871,7 @@ internal fun ContainerEditorV2(
                 Surface(color = Color.Transparent) {
                     Button(
                         onClick = ::createContainer,
-                        enabled = state.runtime.isNotBlank() && !creating && !containerNameTaken,
+                        enabled = state.runtime.isNotBlank() && !creating && taken != null && !containerNameTaken,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp).height(50.dp),
                         shape = defaultActionShape
                     ) {

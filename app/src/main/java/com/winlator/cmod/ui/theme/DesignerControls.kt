@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.*
@@ -46,7 +45,6 @@ internal fun FontPickerRow(
         Box(Modifier.weight(1f)) {
             ThemedOutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), shape = defaultActionShape, contentPadding = padding) {
                 Text(current.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(20.dp))
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 (presets + imported).forEachIndexed { index, font ->

@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.HelpOutline
 import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -323,7 +322,6 @@ private fun PresetVariableRow(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(value, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

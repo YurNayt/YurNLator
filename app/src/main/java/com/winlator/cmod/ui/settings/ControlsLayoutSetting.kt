@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.outlined.Edit
@@ -144,7 +143,6 @@ private fun LayoutChoices(label: String, selected: String, entries: Map<String, 
             shape = defaultActionShape) {
             LayoutIcon(selected, inheritedId)
             Text(entries[selected].orEmpty(), Modifier.weight(1f))
-            Icon(Icons.Outlined.KeyboardArrowDown, null)
         }
         AnimatedVisibility(expanded) {
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {

@@ -16,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,15 +37,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Menu
@@ -319,7 +317,6 @@ private fun TypeCard(type: ComponentType, items: List<BrowserItem>, loading: Boo
                 )
             }
             if (selected) Icon(Icons.Outlined.Check, null, tint = scheme.primary)
-            else if (!compact) Icon(Icons.Outlined.ChevronRight, null, tint = scheme.onSurfaceVariant)
         }
     }
 }
@@ -385,10 +382,10 @@ private fun TypePage(
     // Inside one author the author line would only repeat the selection.
     val showAuthorLine = selectedAuthor == AUTHOR_ALL || selectedAuthor == AUTHOR_INSTALLED
 
-    // Runtimes and translators: one row per family (newest), other versions behind an arrow
-    // (FEX: one row per version, its PPA / unix variants behind the arrow).
+    // Runtimes and translators: one row per family (newest), other versions in the expandable group
+    // (FEX: one row per version, its PPA / unix variants in the expandable group).
     // GPU drivers: one row per build of an author ("Turnip v27.0.0 R2"), its variants
-    // (OneUI fix, Adreno 710–720, Test…) behind the arrow. Wrappers stay a plain list.
+    // (OneUI fix, Adreno 710–720, Test…) in the expandable group. Wrappers stay a plain list.
     var openGroups by remember(type.key) { mutableStateOf(setOf<String>()) }
     val blocks = remember(shown, type.key) {
         when {
@@ -548,7 +545,7 @@ private fun AuthorChip(
     }
 }
 
-/** Arrow on a family row: how many other versions it hides and whether they're shown. */
+/** A family row: how many other versions it hides and whether they're shown. */
 private class GroupToggle(val more: Int, val installed: Int, val expanded: Boolean, val onToggle: () -> Unit)
 
 @Composable
@@ -574,7 +571,9 @@ private fun ItemCard(
         border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
         Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().then(if (group == null) Modifier else Modifier.clickable(
+                onClickLabel = uiStr(if (group.expanded) R.string.l_cb_hide_versions else R.string.l_cb_show_versions),
+                onClick = group.onToggle)), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Extension, null, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -601,7 +600,7 @@ private fun ItemCard(
                     }
                     if (group != null) {
                         Text(
-                            VersionGroups.moreLabel(group.more) + if (group.installed > 0) uiStr(R.string.l_cb_1_s_installed, group.installed) else "",
+                            if (group.expanded) uiStr(R.string.l_cb_hide_versions) else VersionGroups.moreLabel(group.more) + if (group.installed > 0) uiStr(R.string.l_cb_1_s_installed, group.installed) else "",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -618,15 +617,6 @@ private fun ItemCard(
                     }
                     !item.installed -> OutlinedButton(onClick = { onInstall(item) }, enabled = !locked) { Text(uiStr(R.string.l_lbl_download)) }
                     else -> Icon(Icons.Outlined.Check, null)
-                }
-                if (group != null) {
-                    IconButton(onClick = group.onToggle) {
-                        Icon(
-                            if (group.expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = if (group.expanded) uiStr(R.string.l_cb_hide_versions) else uiStr(R.string.l_cb_show_versions),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
                 }
             }
             if (tracked) {

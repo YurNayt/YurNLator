@@ -33,6 +33,7 @@ import com.winlator.cmod.ui.uiStr
 internal fun ContainerCopyDialog(
     name: String,
     nameTaken: Boolean,
+    nameChecked: Boolean,
     copySaves: Boolean,
     copyExtraComponents: Boolean,
     copyShortcuts: Boolean,
@@ -91,7 +92,7 @@ internal fun ContainerCopyDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onCreate, enabled = name.isNotBlank() && !nameTaken &&
+            TextButton(onClick = onCreate, enabled = nameChecked && name.isNotBlank() && !nameTaken &&
                     (!copyShortcuts || shortcutPreview?.isSuccess == true) &&
                     (!copyExtraComponents || componentPreview?.isSuccess == true)) {
                 Text(uiStr(R.string.l_cc_create))

@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
@@ -89,7 +85,6 @@ internal fun CollapsibleHudMetricTiles(isOn: @Composable (Int) -> Boolean, onTog
                 Text(uiStr(R.string.l_hud_show_metrics), style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium)
             }
-            Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
         }
     }
     ExpandSettings(expanded) {

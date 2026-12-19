@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -170,7 +169,6 @@ private fun ShortcutDriveLetterRowV2(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("${entry.letter}:", fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Outlined.KeyboardArrowDown, null)
                 }
             }
             if (letterMenuOpen) ChoiceSheet(

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.gpu
 
+import com.winlator.cmod.ui.settings.SettingsBadge
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.L10nDict
 import com.winlator.cmod.ui.uiStr
@@ -22,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -188,7 +188,7 @@ fun GpuProfilePreferenceCard(modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Text(uiStr(R.string.l_gpu_gpu_profile), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 Text(
-                    "${L10nDict.t(current.title)} · ${detected.renderer}",
+                    detected.renderer,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -200,7 +200,7 @@ fun GpuProfilePreferenceCard(modifier: Modifier = Modifier) {
                     )
                 }
             }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurface)
+            SettingsBadge(L10nDict.t(current.title))
         }
     }
 

@@ -36,9 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -184,14 +182,7 @@ fun SettingPresetChoice(
         Surface(onClick = { open = true }, modifier = Modifier.fillMaxWidth(), color = Color.Transparent) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        current?.let { displayName(it, slotName) } ?: selectedId,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    SettingSelection(L10nDict.t(label), current?.let { displayName(it, slotName) } ?: selectedId)
                     Text(
                         if (current?.custom == true) uiStr(R.string.l_pre_your_preset_tap_to_edit) else uiStr(R.string.l_pre_tap_to_see_and_change_its),
                         style = MaterialTheme.typography.bodySmall,
@@ -199,8 +190,6 @@ fun SettingPresetChoice(
                     )
                 }
                 GlossaryHelpIcon(label)
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }

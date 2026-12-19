@@ -28,8 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.MenuBook
@@ -161,7 +159,7 @@ private fun SectionGroup(
         Column {
             sections.forEachIndexed { index, item ->
                 val isExpanded = expanded == item.id
-                SectionRow(item, isExpanded) { onToggle(item.id) }
+                SectionRow(item) { onToggle(item.id) }
                 if (isExpanded) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
                         when (item.id) {
@@ -186,7 +184,7 @@ private fun SectionGroup(
 }
 
 @Composable
-private fun SectionRow(item: SectionItem, expanded: Boolean, onClick: () -> Unit) {
+private fun SectionRow(item: SectionItem, onClick: () -> Unit) {
     Surface(onClick = onClick, color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onSurface) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(
@@ -202,7 +200,6 @@ private fun SectionRow(item: SectionItem, expanded: Boolean, onClick: () -> Unit
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Icon(if (expanded) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowRight, null, modifier = Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -229,7 +226,6 @@ private fun GlossaryEntryRow() {
                 Text(if (ru) "Простыми словами о каждой настройке" else "Plain-language help for every setting",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Outlined.KeyboardArrowRight, null, modifier = Modifier.size(21.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (open) GlossarySheet(onDismiss = { open = false })

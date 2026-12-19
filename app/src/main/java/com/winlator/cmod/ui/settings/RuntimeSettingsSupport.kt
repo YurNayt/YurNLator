@@ -40,8 +40,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -52,8 +50,6 @@ import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -84,7 +80,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.R
@@ -574,7 +569,6 @@ internal fun SettingChoiceRow(
     label: String,
     selected: String,
     supportingText: String? = null,
-    expanded: Boolean = false,
     showHelp: Boolean = true,
     onClick: () -> Unit
 ) {
@@ -588,14 +582,7 @@ internal fun SettingChoiceRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(settingFieldLabel(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    settingDisplayLabel(selected),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                SettingSelection(settingFieldLabel(label), settingDisplayLabel(selected))
                 SettingHint(SettingHints.of(label))
                 if (supportingText != null) {
                     Text(
@@ -605,12 +592,7 @@ internal fun SettingChoiceRow(
                     )
                 }
             }
-            if (showHelp) {
-                GlossaryHelpIcon(label)
-                // Kept away from the arrow: taps meant for the list often hit "?".
-                Spacer(Modifier.width(26.dp))
-            } else Spacer(Modifier.width(12.dp))
-            Icon(if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null)
+            if (showHelp) GlossaryHelpIcon(label)
         }
     }
 }
@@ -633,7 +615,7 @@ internal fun SettingChoice(
     var expanded by remember(label, expandsInline) { mutableStateOf(false) }
     val options = displayEntries.map { ChoiceOption(it, settingDisplayLabel(it)) }
     Column(Modifier.fillMaxWidth()) {
-        SettingChoiceRow(label, displaySelected, supportingText, expanded = expandsInline && expanded, showHelp = showHelp) {
+        SettingChoiceRow(label, displaySelected, supportingText, showHelp = showHelp) {
             expanded = !expandsInline || !expanded
         }
         if (expandsInline) {
@@ -778,14 +760,8 @@ internal fun SettingWineRuntimeChoice(
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.l_rt_choose_a_version) },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            SettingSelection(L10nDict.t(label),
+                                selectedOption?.label ?: selectedId.ifBlank { uiStr(R.string.l_rt_choose_a_version) })
                         }
                         GlossaryHelpIcon(label)
                     }
@@ -807,9 +783,6 @@ internal fun SettingWineRuntimeChoice(
                         }
                     }
                 }
-                // Kept away from the arrow: taps meant for the list often hit "?".
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }
@@ -819,6 +792,7 @@ internal fun SettingWineRuntimeChoice(
         val fitting = options.filter { !filterForMali || it.id == selectedId || MaliCompat.fits(context, it.type, it.label) }
         ChoiceSheet(
             title = L10nDict.t(label),
+            fillAvailableHeight = true,
             header = {
                 Column {
                     Text(L10nDict.t(label), modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
@@ -943,13 +917,10 @@ internal fun SettingInstallChoice(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(L10nDict.t(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(if (selected.isBlank()) uiStr(R.string.l_rt_choose_a_version) else VersionGroups.title(selected, prefix), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                    SettingSelection(L10nDict.t(label),
+                        if (selected.isBlank()) uiStr(R.string.l_rt_choose_a_version) else VersionGroups.selectionTitle(selected, prefix))
                 }
                 GlossaryHelpIcon(label)
-                // Kept away from the arrow: taps meant for the list often hit "?".
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }
@@ -1069,20 +1040,10 @@ internal fun SettingDriverChoice(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(settingFieldLabel(label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        DriverNames.parse(selectedOption?.label ?: selected).title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    SettingSelection(settingFieldLabel(label), DriverNames.parse(selectedOption?.label ?: selected).title)
                     SettingHint(SettingHints.of(label))
                 }
                 GlossaryHelpIcon(label)
-                // Kept away from the arrow: taps meant for the list often hit "?".
-                Spacer(Modifier.width(26.dp))
-                Icon(Icons.Outlined.KeyboardArrowDown, null)
             }
         }
     }

@@ -55,7 +55,7 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
 
     // The editor is a layer above this screen (it stays resumed): refresh when the editor closes.
     private val backStackListener = androidx.fragment.app.FragmentManager.OnBackStackChangedListener {
-        if (isAdded && view != null) refresh()
+        if (isAdded && view != null && parentFragmentManager.backStackEntryCount == 0) refresh()
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -155,8 +155,8 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
     private fun openEditor(fragment: Fragment) {
         parentFragmentManager.beginTransaction()
             .setReorderingAllowed(true)
-            // Added over the list (nothing is removed): it comes in from the right and leaves the same way.
-            .setCustomAnimations(R.anim.push_enter, 0, 0, R.anim.pop_exit)
+            // The editor animates after its data is ready. Copy uses a separate dialog window.
+            .setCustomAnimations(0, 0, 0, R.anim.pop_exit)
             .addToBackStack(null)
             .add(android.R.id.content, fragment)
             .commit()
