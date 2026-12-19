@@ -304,9 +304,9 @@ private fun ThemeDesignerSheet() {
 
 @Composable
 private fun ThemePreviewCard(appearance: WinlatorAppearance) {
-    val radius = appearance.cornerRadius.dp
+    val shape = appearanceShape(appearance.cornerRadius.dp)
     Surface(
-        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(RoundedCornerShape(radius)), shape = RoundedCornerShape(radius),
+        modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape), shape = shape,
         color = (appearance.blockColor.takeIf { it != 0 }?.let(::Color) ?: MaterialTheme.colorScheme.surface.copy(alpha = 1f)).copy(alpha = appearance.blockOpacity / 100f),
         border = appearanceBorder(androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)),
         shadowElevation = 0.dp, tonalElevation = 0.dp

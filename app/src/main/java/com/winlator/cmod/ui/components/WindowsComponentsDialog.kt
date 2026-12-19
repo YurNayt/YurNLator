@@ -43,7 +43,7 @@ import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState

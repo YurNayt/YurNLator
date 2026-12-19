@@ -11,7 +11,7 @@ import com.winlator.cmod.contents.DriverSources
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import com.winlator.cmod.ui.theme.ThemedText as Text
 import com.winlator.cmod.core.LocalInstalls
 import android.widget.Toast

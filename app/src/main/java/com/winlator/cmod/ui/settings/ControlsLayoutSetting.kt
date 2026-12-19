@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.theme.ThemedIconButton
 import com.winlator.cmod.ui.theme.ThemedTextButton
 import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import com.winlator.cmod.ui.theme.ThemedButton as Button
@@ -162,7 +163,7 @@ internal fun CopyLayoutDialog(name: String, onDismiss: () -> Unit, onCopy: () ->
         title = { Text(name) },
         text = { Text(uiStr(R.string.do_you_want_to_duplicate_this_profile)) },
         confirmButton = { Button(onClick = { onDismiss(); onCopy() }) { Text(uiStr(R.string.l_ic_duplicate_profile)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } })
+        dismissButton = { ThemedTextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } })
 }
 
 @Composable
@@ -254,7 +255,7 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                 Text(uiStr(R.string.layout_set), Modifier.weight(1f))
                 Switch(grouped, { draft.grouped = it })
             }
-            OutlinedTextField(title, { draft.title = it.take(50) }, singleLine = true, isError = taken,
+            OutlinedTextField(title, { draft.title = it.take(50) }, singleLine = true, shape = MaterialTheme.shapes.medium, isError = taken,
                 label = { Text(uiStr(if (grouped) R.string.layout_set_name else R.string.name)) },
                 modifier = Modifier.fillMaxWidth())
             if (taken) Text(uiStr(R.string.l_ed_container_name_taken), color = MaterialTheme.colorScheme.error)
@@ -267,13 +268,13 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                     HorizontalDivider()
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(slot.label, { slots[index] = slot.copy(label = it.take(40)) },
-                            modifier = Modifier.weight(1f), singleLine = true,
+                            modifier = Modifier.weight(1f), singleLine = true, shape = MaterialTheme.shapes.medium,
                             label = { Text(uiStr(R.string.layout_member, index + 1)) })
-                        IconButton(enabled = slot.id > 0 && slots.size < LayoutSet.LIMIT,
+                        ThemedIconButton(enabled = slot.id > 0 && slots.size < LayoutSet.LIMIT,
                             onClick = { copying = index }) {
                             Icon(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile))
                         }
-                        IconButton(enabled = slots.size > 2, onClick = { choosing = -1; slots.removeAt(index) }) {
+                        ThemedIconButton(enabled = slots.size > 2, onClick = { choosing = -1; slots.removeAt(index) }) {
                             Icon(Icons.Outlined.DeleteOutline, uiStr(R.string.remove))
                         }
                     }
@@ -303,7 +304,7 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                     }
                 }
                 if (duplicates) Text(uiStr(R.string.layout_unique), color = MaterialTheme.colorScheme.error)
-                if (slots.size < LayoutSet.LIMIT) TextButton(onClick = { slots.add(LayoutSlot(0, uiStr(R.string.layout_member_name, slots.size + 1))) }) {
+                if (slots.size < LayoutSet.LIMIT) ThemedTextButton(onClick = { slots.add(LayoutSlot(0, uiStr(R.string.layout_member_name, slots.size + 1))) }) {
                     Icon(Icons.Outlined.Add, null)
                     Text(uiStr(R.string.layout_more))
                 }
@@ -312,7 +313,7 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
         }
     }, confirmButton = {
         Button(enabled = valid, onClick = onSave) { Text(uiStr(if (original == null) R.string.l_cc_create else R.string.layout_save)) }
-    }, dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } })
+    }, dismissButton = { ThemedTextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } })
     val copyIndex = copying
     if (copyIndex in slots.indices) CopyLayoutDialog(slots[copyIndex].label, { copying = -1 }) { onCopy(copyIndex) }
 }

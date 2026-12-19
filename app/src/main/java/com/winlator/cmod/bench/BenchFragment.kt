@@ -52,7 +52,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import com.winlator.cmod.ui.theme.ThemedOutlinedButton as OutlinedButton
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown

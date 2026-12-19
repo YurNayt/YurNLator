@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.graphics.RectangleShape
+import com.winlator.cmod.ui.theme.appearanceShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.winlator.cmod.ui.theme.ThemedButton as Button
@@ -348,7 +348,7 @@ private fun ColumnScope.WideResolutionPanel(
                             ChoiceSurface(
                                 selected = selected,
                                 onClick = { onAspect(aspect) },
-                                shape = RectangleShape,
+                                shape = appearanceShape(0.dp),
                                 modifier = Modifier.weight(1f).height(48.dp),
                                 color = if (selected) colors.secondaryContainer else colors.surface,
                                 border = colors.selectionTileBorder(selected)
@@ -631,7 +631,7 @@ private fun AspectTile(
     val foreground = if (selected) colors.primary else colors.onSurfaceVariant
     Surface(
         selected = selected, onClick = onClick, modifier = modifier,
-        shape = RectangleShape,
+        shape = appearanceShape(0.dp),
         color = Color.Transparent
     ) {
         PhoneAspectPreview(label, ratio, displayAspect, foreground, previewHeight, minimumHeight, selected)

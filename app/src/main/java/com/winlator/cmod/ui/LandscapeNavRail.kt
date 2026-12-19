@@ -2,6 +2,7 @@ package com.winlator.cmod.ui
 
 import androidx.compose.foundation.BorderStroke
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.appearanceShape
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -82,7 +83,7 @@ object LandscapeNavRail {
         val panel = WinlatorThemeManager.appearance
         val stroke = if (panel.panelOutlineEnabled) BorderStroke(panel.panelOutlineWidth.dp,
             if (panel.panelOutlineCustomColor) Color(panel.panelOutlineColor) else outline) else null
-        val shape = RoundedCornerShape(panel.panelRadius.dp)
+        val shape = appearanceShape(panel.panelRadius.dp)
         val fill = when {
             panel.panelColor != 0 -> Color(panel.panelColor)
             onArtwork -> Color.Black.copy(alpha = .50f)

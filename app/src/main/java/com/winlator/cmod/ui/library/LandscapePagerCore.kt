@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.theme.actionStyle
 import androidx.compose.runtime.getValue
 import com.winlator.cmod.ui.uiStr
 import androidx.compose.foundation.BorderStroke
@@ -172,10 +173,11 @@ internal fun LandscapePagerCore(
                             contentColor = Color.White,
                             border = BorderStroke(1.dp, Color.White.copy(.22f))
                         ) { Text(uiStr(R.string.l_lib_view_details), Modifier.padding(horizontal = 21.dp, vertical = 11.dp)) }
+                        val playStyle = actionStyle(CircleShape)
                         Surface(
                             onClick = { callbacks.onRun(item.shortcutPath) },
-                            modifier = Modifier.size(44.dp),
-                            shape = CircleShape,
+                            modifier = playStyle.decorate(Modifier.size(44.dp)),
+                            shape = playStyle.shape, border = playStyle.border,
                             color = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_lib_play)) } }

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.inputcontrols
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
 import com.winlator.cmod.ui.theme.actionStyle
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.bottomNavigationContentInset
@@ -249,7 +250,7 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
                     Text(uiStr(R.string.l_set_delete))
                 }
             },
-            dismissButton = { TextButton(onClick = { deleting = false }) { Text(uiStr(R.string.cancel)) } }
+            dismissButton = { ThemedTextButton(onClick = { deleting = false }) { Text(uiStr(R.string.cancel)) } }
         )
     }
     var copying by remember(model.selectedProfileId) { mutableStateOf(false) }
@@ -339,7 +340,7 @@ private fun RenameProfileDialog(model: InputControlsModel, initial: String,
                 Text(uiStr(R.string.layout_save))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } }
+        dismissButton = { ThemedTextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } }
     )
 }
 

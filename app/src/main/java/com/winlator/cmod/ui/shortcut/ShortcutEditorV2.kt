@@ -2,6 +2,7 @@
 
 package com.winlator.cmod.ui.shortcut
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
 import androidx.compose.material3.TopAppBarDefaults
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1428,9 +1429,9 @@ internal fun ShortcutVulkanExtensionsV2(context: Context, driver: String, blackl
         AppearanceAlertDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = { onChanged(extensions.filterNot { it in selected }.joinToString(",")); open = false }) { Text(uiStr(R.string.l_ed_done)) }
+                ThemedTextButton(onClick = { onChanged(extensions.filterNot { it in selected }.joinToString(",")); open = false }) { Text(uiStr(R.string.l_ed_done)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(uiStr(R.string.l_qm_cancel)) } },
+            dismissButton = { ThemedTextButton(onClick = { open = false }) { Text(uiStr(R.string.l_qm_cancel)) } },
             title = { Text(uiStr(R.string.l_ed_vulkan_extensions)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 460.dp)) {

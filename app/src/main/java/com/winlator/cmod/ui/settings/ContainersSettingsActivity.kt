@@ -45,7 +45,7 @@ import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
+import com.winlator.cmod.ui.theme.ThemedFloatingActionButton as FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -297,10 +297,11 @@ private fun SettingsContainerCard(
                     Text(container.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${container.wineVersion} • ${container.screenSize}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                val playStyle = actionStyle()
                 if (container.isConfigurationValid()) Surface(
                     onClick = { onRun(container.id) },
-                    modifier = Modifier.size(46.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    modifier = playStyle.decorate(Modifier.size(46.dp)),
+                    shape = playStyle.shape, border = playStyle.border,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {

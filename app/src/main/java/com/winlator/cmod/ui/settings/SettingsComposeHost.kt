@@ -59,7 +59,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import com.winlator.cmod.ui.theme.ThemedText as Text
-import androidx.compose.material3.TextButton
+import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.activity.compose.BackHandler

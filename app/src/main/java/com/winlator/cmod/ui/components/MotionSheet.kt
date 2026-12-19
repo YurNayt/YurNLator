@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
+import com.winlator.cmod.ui.theme.appearanceShape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -411,7 +412,7 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { sheetScope.close() }
         )
         val sheetRadius = WinlatorThemeManager.appearance(LocalContext.current).cornerRadius.dp
-        val sheetShape = if (side) RoundedCornerShape(
+        val sheetShape = if (sheetRadius == 0.dp) appearanceShape(sheetRadius) else if (side) RoundedCornerShape(
             topStart = sheetRadius,
             bottomStart = sheetRadius
         ) else RoundedCornerShape(

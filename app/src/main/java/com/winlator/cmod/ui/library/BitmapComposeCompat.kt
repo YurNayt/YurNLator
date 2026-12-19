@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.theme.actionStyle
 import androidx.compose.ui.graphics.asImageBitmap as composeAsImageBitmap
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -71,7 +72,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.FloatingActionButton
+import com.winlator.cmod.ui.theme.ThemedFloatingActionButton as FloatingActionButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -491,10 +492,11 @@ internal fun ArtworkCompat(
 
 @Composable
 private fun PlayCompat(item: LibraryItem, cb: LibraryCallbacks, overlay: Boolean) {
+    val playStyle = actionStyle(CircleShape)
     Surface(
         onClick = { cb.onRun(item.shortcutPath) },
-        modifier = Modifier.size(42.dp),
-        shape = CircleShape,
+        modifier = playStyle.decorate(Modifier.size(42.dp)),
+        shape = playStyle.shape, border = playStyle.border,
         // The theme's accent, on artwork and on plain cards alike.
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary

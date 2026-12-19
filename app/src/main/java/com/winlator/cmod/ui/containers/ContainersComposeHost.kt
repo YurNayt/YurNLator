@@ -34,7 +34,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.CloudDownload
-import androidx.compose.material3.FloatingActionButton
+import com.winlator.cmod.ui.theme.ThemedFloatingActionButton as FloatingActionButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -253,10 +253,11 @@ private fun ContainerCard(
                     }
                 }
                 if (container.configurationValid) {
+                    val playStyle = actionStyle(MaterialTheme.shapes.medium)
                     Surface(
                         onClick = { callbacks.onRun(container.id) },
-                        modifier = Modifier.size(if (compact) 44.dp else 48.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        modifier = playStyle.decorate(Modifier.size(if (compact) 44.dp else 48.dp)),
+                        shape = playStyle.shape, border = playStyle.border,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ) {

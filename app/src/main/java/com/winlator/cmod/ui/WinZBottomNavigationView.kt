@@ -2,6 +2,7 @@ package com.winlator.cmod.ui
 
 import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.applyLabelOutline
+import com.winlator.cmod.ui.theme.avoidRectStroke
 import androidx.core.view.descendants
 import android.content.Context
 import android.content.ContextWrapper
@@ -165,7 +166,7 @@ class WinZBottomNavigationView @JvmOverloads constructor(
         itemTextColor = ColorStateList.valueOf(inactiveColor)
         val appearance = WinlatorThemeManager.appearance(context)
         descendants.filterIsInstance<android.widget.TextView>().forEach { it.applyLabelOutline(appearance) }
-        panelBackground.cornerRadius = appearance.panelRadius * density
+        panelBackground.cornerRadius = if (avoidRectStroke && appearance.panelRadius == 0) .25f else appearance.panelRadius * density
         val panelColor = appearance.panelColor.takeIf { it != 0 } ?: WinlatorLegacyTheme.background(context)
         panelBackground.setColor(ColorUtils.setAlphaComponent(panelColor, (255 * WinlatorLegacyTheme.navigationOpacity(context) / 100f).toInt()))
         iconHighlightPaint.color = ColorUtils.setAlphaComponent(
@@ -208,7 +209,19 @@ class WinZBottomNavigationView @JvmOverloads constructor(
         if (outlinePaint.strokeWidth == 0f) return
         val inset = outlinePaint.strokeWidth / 2f
         val radius = (panelBackground.cornerRadius - inset).coerceAtLeast(0f)
-        canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, outlinePaint)
+        if (avoidRectStroke && radius == 0f) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val edge = outlinePaint.strokeWidth.coerceAtMost(minOf(w, h) / 2f)
+            outlinePaint.style = Paint.Style.FILL
+            canvas.drawRect(0f, 0f, w, edge, outlinePaint)
+            canvas.drawRect(0f, h - edge, w, h, outlinePaint)
+            canvas.drawRect(0f, edge, edge, h - edge, outlinePaint)
+            canvas.drawRect(w - edge, edge, w, h - edge, outlinePaint)
+            outlinePaint.style = Paint.Style.STROKE
+        } else {
+            canvas.drawRoundRect(inset, inset, width - inset, height - inset, radius, radius, outlinePaint)
+        }
     }
 
     private fun drawSelectedIconHighlight(canvas: Canvas, density: Float) {

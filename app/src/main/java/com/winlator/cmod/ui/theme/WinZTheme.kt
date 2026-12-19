@@ -2,6 +2,10 @@ package com.winlator.cmod.ui.theme
 
 import android.R as AndroidR
 import android.app.Activity
+import android.os.Build
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.ui.unit.Dp
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.ColorStateList
@@ -509,11 +513,20 @@ internal fun Modifier.contourShadow(shape: androidx.compose.ui.graphics.Shape, c
     }
 }
 
+// MEIZU 21 on Android 16 aborts in libllvm-qgl while HWUI compiles AAStrokeRectOp.
+// Keep the stored zero and use a subpixel bevel to force a path instead of a stroked rect.
+internal val avoidRectStroke = Build.VERSION.SDK_INT >= 36 &&
+    Build.MANUFACTURER.equals("meizu", ignoreCase = true) &&
+    (Build.MODEL.equals("MEIZU 21", ignoreCase = true) || Build.SOC_MODEL.equals("SM8650", ignoreCase = true))
+
+internal fun appearanceShape(radius: Dp): CornerBasedShape =
+    if (avoidRectStroke && radius == 0.dp) CutCornerShape(0.25f) else RoundedCornerShape(radius)
+
 internal fun themeShapes(): Shapes {
     val radius = WinlatorThemeManager.appearance.cornerRadius.dp
     return Shapes(
-        extraSmall = RoundedCornerShape(radius * 0.4f), small = RoundedCornerShape(radius * 0.65f),
-        medium = RoundedCornerShape(radius), large = RoundedCornerShape(radius), extraLarge = RoundedCornerShape(radius)
+        extraSmall = appearanceShape(radius * 0.4f), small = appearanceShape(radius * 0.65f),
+        medium = appearanceShape(radius), large = appearanceShape(radius), extraLarge = appearanceShape(radius)
     )
 }
 

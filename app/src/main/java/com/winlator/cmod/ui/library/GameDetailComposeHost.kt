@@ -44,7 +44,7 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material3.Button
+import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -280,7 +280,7 @@ private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut
 private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean = false) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(callbacks::onPlay,
-            Modifier.weight(1f).heightIn(min = 52.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium),
+            Modifier.weight(1f).heightIn(min = 52.dp), blockShadow = true,
             shape = MaterialTheme.shapes.medium, border = null,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) {
             Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp))

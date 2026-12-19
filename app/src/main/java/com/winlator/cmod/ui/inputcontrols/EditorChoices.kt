@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.inputcontrols
 
+import com.winlator.cmod.ui.theme.ThemedTextButton
 import com.winlator.cmod.ui.theme.ThemedButton as Button
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
@@ -112,7 +113,7 @@ object EditorChoices {
                                 }
                             }
                             Row(Modifier.align(Alignment.End)) {
-                                TextButton(onClick = dialog::dismiss) { Text(uiStr(R.string.cancel)) }
+                                ThemedTextButton(onClick = dialog::dismiss) { Text(uiStr(R.string.cancel)) }
                                 if (multiple) Button(enabled = selection.isNotEmpty(), onClick = {
                                     dialog.dismiss()
                                     accept.accept(selection.sorted().toIntArray())
