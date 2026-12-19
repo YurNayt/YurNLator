@@ -203,7 +203,7 @@ private fun PresetsScreen(shortcut: Shortcut, close: () -> Unit) {
                     when (page) { is Page.Share -> uiStr(R.string.l_pre_share_my_settings); is Page.Detail -> uiStr(R.string.l_pre_preset); else -> uiStr(R.string.l_lib_community_presets) },
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold
                 )
-                androidx.compose.material3.Text(shortcut.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(shortcut.name, useOutline = false, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (page is Page.List) {
                 IconButton(onClick = { importer.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Icon(Icons.Outlined.FileOpen, uiStr(R.string.l_pre_import_file)) }

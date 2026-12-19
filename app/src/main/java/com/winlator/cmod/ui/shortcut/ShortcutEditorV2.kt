@@ -763,7 +763,7 @@ internal fun ShortcutEditorV2(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                title = { androidx.compose.material3.Text(state.nameInput.text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(state.nameInput.text, useOutline = false, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = { closeEditor() }) { Icon(Icons.Outlined.ArrowBack, null) } },
                 actions = {
                     CompositionLocalProvider(LocalSettingsPaneBounds provides settingsPaneBounds) {

@@ -216,7 +216,7 @@ private class LabelOutline(
             paint.style = Paint.Style.STROKE
             paint.strokeJoin = Paint.Join.ROUND
             paint.strokeWidth = appearance.textOutlineWidth * label.resources.displayMetrics.density
-            paint.color = appearance.textOutlineColor
+            paint.color = appearance.textOutlineColor.takeIf { it != 0 } ?: WinlatorLegacyTheme.background(label.context)
             layout.draw(canvas)
         } finally {
             paint.set(original)

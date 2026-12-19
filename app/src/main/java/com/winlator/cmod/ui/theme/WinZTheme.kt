@@ -2,6 +2,8 @@ package com.winlator.cmod.ui.theme
 
 import android.R as AndroidR
 import android.app.Activity
+import android.graphics.Typeface
+import androidx.compose.runtime.remember
 import android.os.Build
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.CornerBasedShape
@@ -77,6 +79,11 @@ enum class WinlatorThemeType(
 data class WinlatorAppearance(
     val fontName: String = "Arial",
     val customFontPath: String = "",
+    val secondFontEnabled: Boolean = false,
+    val secondFontName: String = "Arial",
+    val secondFontPath: String = "",
+    val secondFontDigits: Boolean = false,
+    val secondFontSymbols: Boolean = false,
     val fontColor: Int = 0,
     val bold: Boolean = false,
     val italic: Boolean = false,
@@ -140,6 +147,11 @@ object WinlatorThemeManager {
             val json = org.json.JSONObject(prefs.getString(PREF_APPEARANCE, "{}") ?: "{}")
             WinlatorAppearance(
                 fontName = json.optString("fontName", "Arial"), customFontPath = json.optString("customFontPath", ""),
+                secondFontEnabled = json.optBoolean("secondFontEnabled", false),
+                secondFontName = json.optString("secondFontName", "Arial"),
+                secondFontPath = json.optString("secondFontPath", ""),
+                secondFontDigits = json.optBoolean("secondFontDigits", false),
+                secondFontSymbols = json.optBoolean("secondFontSymbols", false),
                 fontColor = json.optInt("fontColor", 0), bold = json.optBoolean("bold", false), italic = json.optBoolean("italic", false),
                 outlineEnabled = if (json.has("outlineModeVersion")) json.optBoolean("outlineEnabled", true) else true,
                 outlineCustomColor = if (json.has("outlineModeVersion")) json.optBoolean("outlineCustomColor", false) else json.optBoolean("outlineEnabled", false), outlineColor = json.optInt("outlineColor", 0xFF808080.toInt()), outlineWidth = json.optInt("outlineWidth", 1).coerceIn(1, 8),
@@ -225,6 +237,11 @@ object WinlatorThemeManager {
         val safe = value.copy(cornerRadius = value.cornerRadius.coerceIn(0, 30))
         val json = org.json.JSONObject().apply {
             put("fontName", safe.fontName); put("customFontPath", safe.customFontPath); put("fontColor", safe.fontColor)
+            put("secondFontEnabled", safe.secondFontEnabled)
+            put("secondFontName", safe.secondFontName)
+            put("secondFontPath", safe.secondFontPath)
+            put("secondFontDigits", safe.secondFontDigits)
+            put("secondFontSymbols", safe.secondFontSymbols)
             put("bold", safe.bold); put("italic", safe.italic)
             put("outlineModeVersion", 1); put("outlineEnabled", safe.outlineEnabled); put("outlineCustomColor", safe.outlineCustomColor); put("outlineColor", safe.outlineColor); put("outlineWidth", safe.outlineWidth.coerceIn(1, 8))
             put("textOutlineEnabled", safe.textOutlineEnabled); put("textOutlineColor", safe.textOutlineColor); put("textOutlineWidth", safe.textOutlineWidth)
@@ -440,24 +457,40 @@ private fun baseColorScheme(theme: WinlatorThemeType): ColorScheme = when (theme
     WinlatorThemeType.GREEN -> GreenColors
 }
 
-private fun themeTypography(): Typography {
-    val appearance = WinlatorThemeManager.appearance
-    val baseTypeface = runCatching {
-        if (appearance.customFontPath.isNotEmpty()) android.graphics.Typeface.createFromFile(appearance.customFontPath)
-        else when (appearance.fontName.lowercase()) {
-            "times new roman", "noto serif", "serif" -> android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL)
-            "courier new", "monospace" -> android.graphics.Typeface.create("monospace", android.graphics.Typeface.NORMAL)
-            "cursive" -> android.graphics.Typeface.create("cursive", android.graphics.Typeface.NORMAL)
-            else -> android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+internal fun interfaceTypeface(name: String, path: String): Typeface = runCatching {
+    if (path.isNotEmpty()) Typeface.createFromFile(path)
+    else Typeface.create(when (name.lowercase()) {
+        "times new roman", "noto serif", "serif" -> "serif"
+        "courier new", "monospace" -> "monospace"
+        "cursive" -> "cursive"
+        else -> "sans-serif"
+    }, Typeface.NORMAL)
+}.getOrDefault(Typeface.DEFAULT)
+
+@Composable
+private fun InterfaceTheme(colors: ColorScheme, content: @Composable () -> Unit) {
+    val a = WinlatorThemeManager.appearance
+    val primary = remember(a.fontName, a.customFontPath) { interfaceTypeface(a.fontName, a.customFontPath) }
+    val typography = remember(primary, a.bold, a.italic) { themeTypography(primary, a) }
+    val secondary = if (a.secondFontEnabled) {
+        val face = remember(a.secondFontName, a.secondFontPath) { interfaceTypeface(a.secondFontName, a.secondFontPath) }
+        remember(face, a.bold, a.italic, a.secondFontDigits, a.secondFontSymbols) {
+            SecondaryFont(face, a.bold, a.italic, a.secondFontDigits, a.secondFontSymbols)
         }
-    }.getOrDefault(android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL))
+    } else null
+    CompositionLocalProvider(LocalSecondaryFont provides secondary) {
+        MaterialTheme(colorScheme = colors, typography = typography, shapes = themeShapes(), content = content)
+    }
+}
+
+private fun themeTypography(baseTypeface: Typeface, appearance: WinlatorAppearance): Typography {
     fun text(size: Int, line: Int, defaultWeight: FontWeight = FontWeight.Normal, spacing: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified): TextStyle {
         val bold = appearance.bold || defaultWeight.weight >= FontWeight.SemiBold.weight
         val styleBits = (if (bold) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL) or
             (if (appearance.italic) android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)
         // Pre-style the Android Typeface so fallback glyphs (especially Cyrillic) receive the
         // same bold/italic treatment when a custom font lacks those glyphs or style faces.
-        val styledFamily = androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create(baseTypeface, styleBits))
+        val styledFamily = FontFamily(Typeface.create(baseTypeface, styleBits))
         return TextStyle(fontFamily = styledFamily, fontWeight = FontWeight.Normal,
             fontStyle = androidx.compose.ui.text.font.FontStyle.Normal,
             fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing)
@@ -545,7 +578,7 @@ fun WinlatorTheme(content: @Composable () -> Unit) {
         it is View && it.id == R.id.FLFragmentContainer
     }
     ApplyLegacyChrome(colors, backdrop, appearance.backgroundImageOpacity)
-    MaterialTheme(colorScheme = colors, typography = themeTypography(), shapes = themeShapes()) {
+    InterfaceTheme(colors) {
         Surface(
             color = if (shared) Color.Transparent else MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
@@ -589,7 +622,7 @@ fun WinZTheme(content: @Composable () -> Unit) = WinlatorTheme(content)
 @Composable
 fun WinZOverlayTheme(content: @Composable () -> Unit) {
     val colors = winlatorColorScheme(WinlatorThemeManager.currentTheme())
-    MaterialTheme(colorScheme = colors, typography = themeTypography(), shapes = themeShapes()) {
+    InterfaceTheme(colors) {
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) { content() }
     }
 }
