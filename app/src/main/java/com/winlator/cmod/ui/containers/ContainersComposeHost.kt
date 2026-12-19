@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.containers
 
-import com.winlator.cmod.ui.theme.actionStyle
+import com.winlator.cmod.ui.theme.ActionIconSurface
+import com.winlator.cmod.ui.theme.ThemedTextButton
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import com.winlator.cmod.ui.components.TabHeading
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
@@ -45,7 +46,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -204,7 +204,7 @@ private fun ContainerCard(
                     start = 14.dp,
                     top = if (compact) 10.dp else 14.dp,
                     end = 12.dp,
-                    bottom = if (updateLabel != null) 4.dp else if (compact) 9.dp else 13.dp
+                    bottom = if (updateLabel != null) 8.dp else if (compact) 9.dp else 13.dp
                 ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -253,17 +253,13 @@ private fun ContainerCard(
                     }
                 }
                 if (container.configurationValid) {
-                    val playStyle = actionStyle(MaterialTheme.shapes.medium)
-                    Surface(
+                    ActionIconSurface(
                         onClick = { callbacks.onRun(container.id) },
-                        modifier = playStyle.decorate(Modifier.size(if (compact) 44.dp else 48.dp)),
-                        shape = playStyle.shape, border = playStyle.border,
+                        size = if (compact) 44.dp else 48.dp,
                         color = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run), modifier = Modifier.size(27.dp))
-                        }
+                        Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run), modifier = Modifier.size(27.dp))
                     }
                 }
             }
@@ -294,7 +290,7 @@ private fun ContainerCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -302,7 +298,7 @@ private fun ContainerCard(
                     ContainerIconAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) { callbacks.onEdit(container.id) }
                     ContainerIconAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate)) { callbacks.onDuplicate(container.id) }
                 } else {
-                    androidx.compose.material3.TextButton(onClick = { callbacks.onRecover(container.id) }) {
+                    ThemedTextButton(onClick = { callbacks.onRecover(container.id) }) {
                         Text(uiStr(R.string.l_sv_restore))
                     }
                 }
@@ -321,17 +317,9 @@ private fun ContainerIconAction(
     label: String,
     onClick: () -> Unit
 ) {
-    val style = actionStyle()
-    Surface(
-        onClick = onClick,
-        modifier = style.decorate(Modifier.size(40.dp)),
-        border = style.border,
-        shape = style.shape,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    ActionIconSurface(
+        onClick = onClick, size = 40.dp, contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, label, modifier = Modifier.size(22.dp))
-        }
+        Icon(icon, label, modifier = Modifier.size(22.dp))
     }
 }

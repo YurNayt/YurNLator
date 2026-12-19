@@ -1,6 +1,6 @@
 package com.winlator.cmod.ui.library
 
-import com.winlator.cmod.ui.theme.actionStyle
+import com.winlator.cmod.ui.theme.ActionIconSurface
 import androidx.compose.ui.graphics.asImageBitmap as composeAsImageBitmap
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -426,7 +426,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
                     ShortcutTitle.Lines(item.displayName, fontWeight = FontWeight.SemiBold)
                     Text(item.containerName, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
-                PlayCompat(item, cb, false)
+                PlayCompat(item, cb)
                 MenuButtonCompat(light = false) { onMenuOpen(item) }
             }
         }
@@ -449,13 +449,13 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuOpe
         Box(Modifier.aspectRatio(.72f)) {
             ArtworkCompat(item.coverPath ?: item.iconPath, item.fallbackIcon, Modifier.fillMaxSize(), ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Color.Black.copy(.92f)))))
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 50.dp, bottom = 13.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 66.dp, bottom = 13.dp)) {
                 ShortcutTitle.Lines(item.displayName, color = Color.White, fontWeight = FontWeight.SemiBold, outlined = true)
                 Text(item.containerName, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodySmall)
             }
             com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.TopStart).padding(10.dp), 24.dp)
             Box(Modifier.align(Alignment.TopEnd)) { MenuButtonCompat(light = true) { onMenuOpen(item) } }
-            Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlayCompat(item, cb, true) }
+            Box(Modifier.align(Alignment.BottomEnd).padding(14.dp)) { PlayCompat(item, cb) }
         }
     }
 }
@@ -491,16 +491,12 @@ internal fun ArtworkCompat(
 }
 
 @Composable
-private fun PlayCompat(item: LibraryItem, cb: LibraryCallbacks, overlay: Boolean) {
-    val playStyle = actionStyle(CircleShape)
-    Surface(
-        onClick = { cb.onRun(item.shortcutPath) },
-        modifier = playStyle.decorate(Modifier.size(42.dp)),
-        shape = playStyle.shape, border = playStyle.border,
-        // The theme's accent, on artwork and on plain cards alike.
+private fun PlayCompat(item: LibraryItem, cb: LibraryCallbacks) {
+    ActionIconSurface(
+        onClick = { cb.onRun(item.shortcutPath) }, size = 42.dp, shape = CircleShape,
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary
-    ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_lib_play)) } }
+    ) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_lib_play)) }
 }
 
 @Composable

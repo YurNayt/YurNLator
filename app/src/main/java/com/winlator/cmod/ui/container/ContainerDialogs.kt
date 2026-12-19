@@ -133,7 +133,8 @@ internal object ContainerDialogs {
                 confirmButton = {
                     FlowRow(
                         Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         TextButton(onClick = {
                             window.dismiss()

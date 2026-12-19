@@ -1,7 +1,9 @@
 package com.winlator.cmod.ui.inputcontrols
 
 import com.winlator.cmod.ui.theme.ThemedTextButton
-import com.winlator.cmod.ui.theme.actionStyle
+import com.winlator.cmod.ui.theme.ActionIconSurface
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
@@ -234,6 +236,7 @@ private fun PortraitContent(model: InputControlsModel, selectedName: String, cal
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun ProfileSection(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks,
                            editor: LayoutEditorState, openEditor: () -> Unit) {
     var deleting by remember(model.selectedProfileId) { mutableStateOf(false) }
@@ -272,15 +275,16 @@ private fun ProfileSection(model: InputControlsModel, selectedName: String, call
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             RoundAction(Icons.Outlined.Add, uiStr(R.string.l_ic_add_profile)) { editor.draft = LayoutDraft(null) }
-            Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.Edit, uiStr(R.string.l_ic_controls_editor), onClick = openEditor)
-            Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ic_duplicate_profile)) {
                 if (model.selectedProfileId == 0) callbacks.onDuplicateProfile() else copying = true
             }
-            Spacer(Modifier.width(10.dp))
             RoundAction(Icons.Outlined.DeleteOutline, uiStr(R.string.l_ic_remove_profile), enabled = model.selectedProfileId != 0) {
                 deleting = true
             }
@@ -395,16 +399,12 @@ private fun ProfilePicker(model: InputControlsModel, selectedName: String, callb
 @Composable
 private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String,
                         enabled: Boolean = true, onClick: () -> Unit) {
-    val style = actionStyle(enabled = enabled)
-    Surface(
-        onClick = onClick, enabled = enabled,
-        modifier = style.decorate(Modifier.size(44.dp)),
-        border = style.border,
-        shape = style.shape,
+    ActionIconSurface(
+        onClick = onClick, enabled = enabled, size = 44.dp,
         color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     ) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, description) }
+        Icon(icon, description)
     }
 }
 

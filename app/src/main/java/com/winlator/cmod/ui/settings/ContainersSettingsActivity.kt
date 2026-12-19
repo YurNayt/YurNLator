@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.settings
 
 import com.winlator.cmod.ui.theme.actionStyle
+import com.winlator.cmod.ui.theme.ActionIconSurface
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -297,15 +298,12 @@ private fun SettingsContainerCard(
                     Text(container.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${container.wineVersion} • ${container.screenSize}", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                val playStyle = actionStyle()
-                if (container.isConfigurationValid()) Surface(
-                    onClick = { onRun(container.id) },
-                    modifier = playStyle.decorate(Modifier.size(46.dp)),
-                    shape = playStyle.shape, border = playStyle.border,
+                if (container.isConfigurationValid()) ActionIconSurface(
+                    onClick = { onRun(container.id) }, size = 46.dp,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.PlayArrow, null) }
+                    Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run))
                 }
             }
             if (!container.isConfigurationValid()) {
@@ -317,7 +315,8 @@ private fun SettingsContainerCard(
                 )
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (container.isConfigurationValid()) {

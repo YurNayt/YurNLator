@@ -114,7 +114,8 @@ internal fun AppUpdateSheet(onDismiss: () -> Unit) {
     MotionSheet(onDismissRequest = onDismiss) { _ ->
         KeepDialogFullscreen()
         SequentialScrollColumn(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 22.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
+            verticalContentPadding = 8.dp,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(uiStr(R.string.l_upd_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)

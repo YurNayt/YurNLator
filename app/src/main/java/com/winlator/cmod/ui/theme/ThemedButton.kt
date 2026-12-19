@@ -1,6 +1,12 @@
 package com.winlator.cmod.ui.theme
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Surface
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
@@ -111,10 +117,10 @@ internal fun ThemedFloatingActionButton(
             contentColor = contentColor, content = content)
         return
     }
-    val style = actionStyle()
-    androidx.compose.material3.Surface(onClick = onClick, modifier = style.decorate(modifier.size(56.dp)),
-        color = containerColor, contentColor = contentColor, shape = style.shape, border = style.border
-    ) { Box(contentAlignment = Alignment.Center) { content() } }
+    ActionIconSurface(
+        onClick = onClick, modifier = modifier, size = 56.dp,
+        color = containerColor, contentColor = contentColor, content = content
+    )
 }
 
 @Composable
@@ -127,12 +133,35 @@ internal fun ThemedIconButton(
         androidx.compose.material3.IconButton(onClick = onClick, enabled = enabled, content = content)
         return
     }
-    val style = actionStyle(enabled = enabled)
-    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Surface(onClick = onClick, enabled = enabled,
-            modifier = style.decorate(Modifier.size(40.dp)), color = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f),
-            shape = style.shape, border = style.border
-        ) { Box(contentAlignment = Alignment.Center) { content() } }
+    ActionIconSurface(
+        onClick = onClick, enabled = enabled, size = 40.dp,
+        contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f),
+        content = content
+    )
+}
+
+/** Reserve the touch target outside the shared shadow, border and fill bounds. */
+@Composable
+internal fun ActionIconSurface(
+    onClick: () -> Unit,
+    size: Dp,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.medium,
+    color: Color = Color.Transparent,
+    border: BorderStroke? = null,
+    blockShadow: Boolean = false,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val style = actionStyle(shape, border, enabled)
+    val bounds = modifier.minimumInteractiveComponentSize().size(size)
+    val decorated = if (blockShadow && !WinlatorThemeManager.appearance.customButtons)
+        bounds.appearanceSurfaceEffect(style.shape) else style.decorate(bounds)
+    Surface(
+        modifier = decorated.clip(style.shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        color = color, contentColor = contentColor, shape = style.shape, border = style.border
+    ) {
+        Box(contentAlignment = Alignment.Center) { content() }
     }
 }

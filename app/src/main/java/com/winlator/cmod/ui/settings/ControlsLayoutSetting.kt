@@ -99,7 +99,11 @@ internal fun ControlsLayoutSetting(state: LayoutEditorState, selected: String, i
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         LayoutChoices(uiStr(R.string.l_lbl_controls_profile), if (inherit) "" else effective, entries, inheritedId = parent, onSelect = onSelect)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             ThemedTextButton(onClick = { state.draft = LayoutDraft(null) }) {
                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
@@ -250,7 +254,10 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
     AppearanceAlertDialog(onDismissRequest = onDismiss, title = {
         Text(uiStr(if (original == null) R.string.layout_set_new else R.string.layout_set_edit))
     }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             if (original == null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(uiStr(R.string.layout_set), Modifier.weight(1f))
                 Switch(grouped, { draft.grouped = it })
@@ -266,7 +273,10 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                 Text(uiStr(R.string.layout_draw_hint), style = MaterialTheme.typography.bodySmall)
                 slots.forEachIndexed { index, slot ->
                     HorizontalDivider()
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         OutlinedTextField(slot.label, { slots[index] = slot.copy(label = it.take(40)) },
                             modifier = Modifier.weight(1f), singleLine = true, shape = MaterialTheme.shapes.medium,
                             label = { Text(uiStr(R.string.layout_member, index + 1)) })
@@ -281,7 +291,10 @@ private fun LayoutDialog(draft: LayoutDraft, profiles: Map<Int, String>, sets: L
                     val new = slot.id == 0
                     val canCreate = title.isNotBlank() && slot.label.isNotBlank() && !reserved && !taken &&
                         slots.count { it.label.trim().equals(slot.label.trim(), true) } == 1
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         ThemedTextButton(onClick = { onEdit(index) }, enabled = !new || canCreate,
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {

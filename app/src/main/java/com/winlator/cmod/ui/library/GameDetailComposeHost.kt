@@ -1,6 +1,7 @@
 package com.winlator.cmod.ui.library
 
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
+import com.winlator.cmod.ui.theme.ActionIconSurface
 import com.winlator.cmod.ui.theme.appearanceBorder
 import com.winlator.cmod.ui.bottomNavigationContentInset
 
@@ -278,7 +279,7 @@ private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut
 /** Play, and next to it the same launch as administrator. */
 @Composable
 private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean = false) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Button(callbacks::onPlay,
             Modifier.weight(1f).heightIn(min = 52.dp), blockShadow = true,
             shape = MaterialTheme.shapes.medium, border = null,
@@ -286,11 +287,12 @@ private fun PlayRow(callbacks: GameDetailCallbacks, onArtwork: Boolean = false) 
             Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp))
             Text(uiStr(R.string.l_lib_play), fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        Surface(callbacks::onPlayAdmin, Modifier.size(52.dp).appearanceSurfaceEffect(MaterialTheme.shapes.medium), shape = MaterialTheme.shapes.medium,
+        ActionIconSurface(
+            onClick = callbacks::onPlayAdmin, size = 52.dp, blockShadow = true,
             color = if (onArtwork) Color.White.copy(.10f) else MaterialTheme.colorScheme.surfaceVariant,
             contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
             border = appearanceBorder(BorderStroke(1.dp, if (onArtwork) Color.White.copy(.16f) else MaterialTheme.colorScheme.outlineVariant))) {
-            Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AdminPanelSettings, uiStr(R.string.l_gd_run_admin)) }
+            Icon(Icons.Outlined.AdminPanelSettings, uiStr(R.string.l_gd_run_admin))
         }
     }
 }
