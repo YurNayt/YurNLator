@@ -38,9 +38,34 @@ def pick_file(folder: Path, query: str, latest=False) -> Path:
     return paths[int(choice) - 1]
 
 
+def render_comparison(a, b, result, full=False):
+    lines = ["# YDC comparison", "", f"- Сессия A: {result['stage_a']}", f"- Сессия B: {result['stage_b']}", f"- Продвинулась дальше: {'да' if result['progressed'] else 'нет'}", f"- Завершение изменилось: {'да' if result['termination_changed'] else 'нет'}", f"- Окружение изменилось: {'да' if result['environment_changed'] else 'нет'}"]
+    for side, report in (("A", a), ("B", b)):
+        lines.extend(f"- {side} · {line}" for line in summary_lines(report))
+    for key, (x, y) in result["environment_diff"].items():
+        lines.append(f"- {key} · {x if x is not None else '—'} → {y if y is not None else '—'}")
+    if full:
+        for side in ("a", "b"):
+            for proc in result["exits_" + side]:
+                lines.append(f"- {side.upper()} · {proc['exe']} · код {proc.get('exit_code', '—')} · {proc.get('elapsed_seconds', '—')} с")
+        lines += ["", "## Совпадения по правилам (A → B)", ""]
+        lines += [f"- {key} — {x} → {y}" for key, (x, y) in result["counts"].items()]
+        lines += ["", "## Исчезнувшие сигнатуры", ""]
+        lines += [f"- {x}" for x in result["disappeared_signatures"]] or ["- нет"]
+        lines += ["", "## Новые сигнатуры", ""]
+        lines += [f"- {x}" for x in result["new_signatures"]] or ["- нет"]
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if not argv:
+        argv = ["menu"] if sys.stdin.isatty() and sys.stdout.isatty() else ["--help"]
     parser = argparse.ArgumentParser(prog="ydc", description="Offline diagnostics for Wine + Box64 game launch sessions")
     sub = parser.add_subparsers(dest="command", required=True)
+    menu = sub.add_parser("menu", help="Интерактивное меню со стрелками")
+    menu.add_argument("folder", type=Path, nargs="?", help="Начальная папка журналов")
     channels = sub.add_parser("channels", help="find a logging option in YurNLator")
     channels.add_argument("query", nargs="?", default="")
     channels.add_argument("--format", choices=("md", "json"), default="md")
@@ -73,6 +98,14 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("--rules", type=Path, default=DEFAULT_RULES)
     args = parser.parse_args(argv)
     try:
+        if args.command == "menu":
+            if not (sys.stdin.isatty() and sys.stdout.isatty()):
+                raise ValueError("Для меню нужен интерактивный терминал")
+            try:
+                from .menu import run
+            except ImportError as exc:
+                raise ValueError(f"Для меню нужен модуль curses ({exc})") from exc
+            return run(args.folder)
         if args.command == "channels":
             result = {k: v for k, v in catalog().items()
                       if args.query.casefold() in f"{k} {v}".casefold()}
@@ -105,22 +138,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.format == "json":
                 rendered = json.dumps(result, ensure_ascii=False, indent=2)
             else:
-                lines = ["# YDC comparison", "", f"- Сессия A: {result['stage_a']}", f"- Сессия B: {result['stage_b']}", f"- Продвинулась дальше: {'да' if result['progressed'] else 'нет'}", f"- Завершение изменилось: {'да' if result['termination_changed'] else 'нет'}", f"- Окружение изменилось: {'да' if result['environment_changed'] else 'нет'}"]
-                for side, report in (("A", a), ("B", b)):
-                    lines.extend(f"- {side} · {line}" for line in summary_lines(report))
-                for key, (x, y) in result["environment_diff"].items():
-                    lines.append(f"- {key} · {x if x is not None else '—'} → {y if y is not None else '—'}")
-                if args.full:
-                    for side in ("a", "b"):
-                        for proc in result["exits_" + side]:
-                            lines.append(f"- {side.upper()} · {proc['exe']} · код {proc.get('exit_code', '—')} · {proc.get('elapsed_seconds', '—')} с")
-                    lines += ["", "## Совпадения по правилам (A → B)", ""]
-                    lines += [f"- {key} — {x} → {y}" for key, (x, y) in result["counts"].items()]
-                    lines += ["", "## Исчезнувшие сигнатуры", ""]
-                    lines += [f"- {x}" for x in result["disappeared_signatures"]] or ["- нет"]
-                    lines += ["", "## Новые сигнатуры", ""]
-                    lines += [f"- {x}" for x in result["new_signatures"]] or ["- нет"]
-                rendered = "\n".join(lines)
+                rendered = render_comparison(a, b, result, args.full)
             if args.out:
                 Path(args.out).write_text(rendered + "\n", encoding="utf-8")
             else:
