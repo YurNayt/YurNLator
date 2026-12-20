@@ -1,0 +1,15 @@
+[
+  {
+    "id": "wine-stack-limits",
+    "sources": ["wine"],
+    "channels": ["virtual"],
+    "match": "substring",
+    "pattern": "exception outside of stack limits",
+    "observation": true,
+    "cause": "Wine регистрирует исключения вне границ стека. Это само по себе не доказывает сбой.",
+    "action": "Сравните число предупреждений и стадию запуска с другим пресетом CPU-транслятора при тех же настройках логирования.",
+    "confidence": "low",
+    "stage": 2,
+    "logs": ["pid", "timestamp", "process", "virtual", "seh"]
+  }
+]

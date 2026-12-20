@@ -49,11 +49,14 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--source", choices=("auto", "wine", "box64", "logcat"), default="auto")
         filters = command.add_mutually_exclusive_group()
         filters.add_argument("--exe", help="Имя программы Wine, например Launcher.exe")
+        command.add_argument("--only-exe", action="store_true", help="Исключить дочерние процессы при --exe")
         filters.add_argument("--pid", help="PID как в журнале, по умолчанию Wine")
     compare = sub.add_parser("compare", help="compare two analyzed sessions")
     compare.add_argument("session_a", type=Path)
     compare.add_argument("session_b", type=Path)
     compare.add_argument("--format", choices=("md", "json"), default="md")
+    compare.add_argument("--exe", help="Одна программа Wine в двух файлах")
+    compare.add_argument("--only-exe", action="store_true")
     compare.add_argument("--out")
     compare.add_argument("--rules", type=Path, default=DEFAULT_RULES)
     args = parser.parse_args(argv)
@@ -72,20 +75,33 @@ def main(argv: list[str] | None = None) -> int:
             if path.is_file():
                 if args.out and Path(args.out).exists() and path.samefile(args.out):
                     raise ValueError("Отчёт не может заменить исходный файл")
-                a = analyze_file(path, args.rules, source=args.source, exe=args.exe, pid=args.pid)
-            elif args.exe or args.pid or args.source != "auto":
+                a = analyze_file(path, args.rules, source=args.source, exe=args.exe, pid=args.pid, only_exe=args.only_exe)
+            elif args.only_exe or args.exe or args.pid or args.source != "auto":
                 raise ValueError("Для фильтра нужен отдельный файл")
             else:
                 a = analyze_session(path, args.rules)
             _write(a, args.format, args.out, f"YDC report — {path.name}")
         else:
-            a = analyze_session(args.session_a, args.rules)
-            b = analyze_session(args.session_b, args.rules)
+            if args.out and Path(args.out).resolve() in (args.session_a.resolve(), args.session_b.resolve()):
+                raise ValueError("Отчёт не может заменить исходный файл")
+            def analyze(path):
+                if args.exe or args.only_exe:
+                    return analyze_file(path, args.rules, exe=args.exe, only_exe=args.only_exe)
+                return analyze_session(path, args.rules)
+            a, b = analyze(args.session_a), analyze(args.session_b)
             result = compare_reports(a, b)
             if args.format == "json":
                 rendered = json.dumps(result, ensure_ascii=False, indent=2)
             else:
-                lines = ["# YDC comparison", "", f"- Сессия A: {result['stage_a']}", f"- Сессия B: {result['stage_b']}", f"- Продвинулась дальше: {'да' if result['progressed'] else 'нет'}", f"- Завершение изменилось: {'да' if result['termination_changed'] else 'нет'}", f"- Окружение изменилось: {'да' if result['environment_changed'] else 'нет'}", "", "## Исчезнувшие сигнатуры", ""]
+                lines = ["# YDC comparison", "", f"- Сессия A: {result['stage_a']}", f"- Сессия B: {result['stage_b']}", f"- Продвинулась дальше: {'да' if result['progressed'] else 'нет'}", f"- Завершение изменилось: {'да' if result['termination_changed'] else 'нет'}", f"- Окружение изменилось: {'да' if result['environment_changed'] else 'нет'}"]
+                for side in ("a", "b"):
+                    for process in result["exits_" + side]:
+                        name, code = process["exe"], process.get("exit_code")
+                        elapsed = f" · {process['elapsed_seconds']} с" if "elapsed_seconds" in process else ""
+                        lines.append(f"- {side.upper()} · {name} · код выхода {code if code is not None else 'неизвестен'}{elapsed}")
+                lines += ["", "## Совпадения по правилам (A → B)", ""]
+                lines += [f"- {key} — {x} → {y}" for key, (x, y) in result["counts"].items()]
+                lines += ["", "## Исчезнувшие сигнатуры", ""]
                 lines += [f"- {x}" for x in result["disappeared_signatures"]] or ["- нет"]
                 lines += ["", "## Новые сигнатуры", ""]
                 lines += [f"- {x}" for x in result["new_signatures"]] or ["- нет"]

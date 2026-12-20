@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from .processes import ProcessHistory, executable, child_pid, describe_exit
 from .catalog import DATA, recommendations
 import re
 from collections import Counter
@@ -204,6 +205,7 @@ class LogCoverage:
 
 def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict],
                     *, full_log: LogCoverage | None = None) -> dict:
+    history = ProcessHistory()
     selected = LogCoverage()
     grouped = {}
     unknown: dict[str, dict] = {}
@@ -217,19 +219,23 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
             if record.channel != "file" and len(stage_hits[stage_index]) < 30 and stage_pattern.search(record.message):
                 stage_hits[stage_index].append(record.reference)
         matches = [rule for rule in rules if _rule_matches(rule, record)]
+        observation = next((r["pattern"] for r in matches if r.get("observation")), None)
+        history.observe(record, observation or (_normalized_unknown(record) if record.level == "warn" else None))
         for rule in matches:
             if rule.get("stage_failed") and rule.get("stage") and len(stage_failures[rule["stage"] - 1]) < 30:
                 stage_failures[int(rule["stage"]) - 1].append(record.reference)
-            signature = record.message[:240]
+            signature = rule["pattern"] if rule.get("observation") else record.message[:240]
             item = grouped.setdefault(rule["id"], {
-                "rule_id": rule["id"], "cause": rule["cause"], "confidence": rule["confidence"],
+                "rule_id": rule["id"], "observation": rule.get("observation", False), "cause": rule["cause"], "confidence": rule["confidence"],
                 "action": rule["action"], "stage": rule.get("stage"), "references": [],
                 "signature": signature, "signatures": {}, "count": 0,
             })
             item["count"] += 1
             item["signatures"][signature] = None
-            if len(item["references"]) < 100:
+            if len(item["references"]) < (3 if item["observation"] else 100):
                 item["references"].append(record.reference)
+            elif item["observation"]:
+                item["references"][-1] = record.reference
         if record.level == "err" and not matches:
             signature = _normalized_unknown(record)
             item = unknown.setdefault(signature, {"signature": signature, "count": 0, "references": []})
@@ -251,24 +257,29 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
         pass
     stages = [{"number": i + 1, "name": name, "status": "пройдена" if stage_hits[i] else ("не пройдена" if stage_failures[i] else "неизвестно"), "evidence": stage_hits[i], "failure_evidence": stage_failures[i]} for i, name in enumerate(STAGE_NAMES)]
     highest = max((s["number"] for s in stages if s["status"] == "пройдена"), default=0)
-    cause = next(iter(sorted(grouped.values(), key=lambda item: (item["confidence"] != "high", -item["count"]))), None)
+    cause = next(iter(sorted((p for p in grouped.values() if not p["observation"]), key=lambda item: (item["confidence"] != "high", -item["count"]))), None)
     coverage = full_log or selected
     setting = (metadata.get("environment") or {}).get("WINEDEBUG")
     if isinstance(setting, str):
         coverage.configured = configured_wine(setting)
     available = coverage.configured.union(coverage.counts)
-    return {"log_coverage": {"all": dict(coverage.counts), "selected": dict(selected.counts),
+    finished = outcome.get("exit_reason", outcome.get("termination", outcome.get("exit_code")))
+    if finished is None and len(history.items) == 1 and "exit_code" in history.items[0]:
+        finished = describe_exit(history.items[0])
+    elif finished is None and any("exit_code" in p for p in history.items):
+        finished = "см. завершение отдельных процессов"
+    return {"processes": history.items, "repeated_warnings": history.repeated(),
+            "log_coverage": {"all": dict(coverage.counts), "selected": dict(selected.counts),
                              "configured": sorted(coverage.configured)},
-            "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": outcome.get("exit_reason", outcome.get("termination", outcome.get("exit_code"))), "likely_cause": cause["cause"] if cause else None}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
+            "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
 
 
-EXE_LOAD = re.compile(r'\bloaded\s+(?:module\s+)?L?"([^"]+\.exe)"', re.I)
-
-
-def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=None) -> dict:
+def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=None, only_exe=False) -> dict:
     """Only attribute Wine rows after the executable load, never by a path mention."""
     if not path.is_file():
         raise ValueError(f"Файл не найден — {path}")
+    if only_exe and not exe:
+        raise ValueError("--only-exe требует --exe")
     if exe and pid:
         raise ValueError("Для --exe нужен журнал Wine без фильтра --pid")
     if source == "auto" and path.name.lower() in LOG_FILES.values():
@@ -280,7 +291,8 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
     if exe:
         source = "wine"
     scope = {"file": path.name, "source": source, "exe": exe, "pid": pid}
-    active = set()
+    active = {}
+    children = set()
     full_log = LogCoverage() if exe or pid else None
 
     def records():
@@ -292,19 +304,20 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
             if exe:
                 if not row.tid:
                     continue
-                identity = ("PID", row.pid) if row.pid else ("TID", row.tid)
-                if row.channel in ("loaddll", "module"):
-                    match = EXE_LOAD.search(row.message)
-                    if match:
-                        name = match[1].replace("\\", "/").split("/")[-1]
-                        if name.casefold() == exe.casefold():
-                            active.add(identity)
-                            scope.setdefault("loads", []).append(row.reference)
-                            scope.setdefault("ids", set()).add(" ".join(identity))
-                        elif identity in active:
-                            active.remove(identity)
+                identity = ("PID", row.pid.lower()) if row.pid else ("TID", row.tid.lower())
+                name = executable(row)
+                if name:
+                    if name.casefold() == exe.casefold() or identity in children or active.get(identity) == name:
+                        active[identity] = name
+                        scope.setdefault("loads", []).append(row.reference)
+                        scope.setdefault("ids", set()).add(" ".join(identity))
+                    else:
+                        active.pop(identity, None)
+                    children.discard(identity)
                 if identity not in active:
                     continue
+                if not only_exe and (child := child_pid(row)):
+                    children.add(("PID", child))
             yield row
 
     report = analyze_records(records(), {}, load_rules(rules_dir), full_log=full_log)
@@ -350,17 +363,45 @@ def compare_reports(a: dict, b: dict) -> dict:
     sa, sb = sigs(a), sigs(b)
     rank = {"не определена": 0, **{s["name"]: s["number"] for s in a["stages"]}}
     old, new = a["summary"]["reached_stage"], b["summary"]["reached_stage"]
-    return {"stage_a": old, "stage_b": new, "progressed": rank.get(new, 0) > rank.get(old, 0), "disappeared_signatures": sorted(sa - sb), "new_signatures": sorted(sb - sa), "termination_changed": a["summary"].get("finished_as") != b["summary"].get("finished_as"), "termination_a": a["summary"].get("finished_as"), "termination_b": b["summary"].get("finished_as"), "environment_changed": a.get("environment") != b.get("environment"), "environment_a": a.get("environment"), "environment_b": b.get("environment")}
+    def counts(report):
+        return {p["rule_id"]: p["count"] for p in report["problems"]}
+    ca, cb = counts(a), counts(b)
+    def exits(report):
+        return sorted((p["exe"], p["exit_code"]) for p in report.get("processes", []) if "exit_code" in p)
+    return {"counts": {key: [ca.get(key, 0), cb.get(key, 0)] for key in sorted(ca.keys() | cb.keys())},
+            "exits_a": a.get("processes", []), "exits_b": b.get("processes", []),
+            "stage_a": old, "stage_b": new, "progressed": rank.get(new, 0) > rank.get(old, 0), "disappeared_signatures": sorted(sa - sb), "new_signatures": sorted(sb - sa), "termination_changed": exits(a) != exits(b) or a["summary"].get("finished_as") != b["summary"].get("finished_as"), "termination_a": a["summary"].get("finished_as"), "termination_b": b["summary"].get("finished_as"), "environment_changed": a.get("environment") != b.get("environment"), "environment_a": a.get("environment"), "environment_b": b.get("environment")}
 
 
 def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
-    lines = [f"# {title}", "", f"- Достигнутая стадия: **{report['summary']['reached_stage']}**", f"- Завершение: **{report['summary'].get('finished_as') or 'неизвестно'}**", f"- Вероятная причина: **{report['summary'].get('likely_cause') or 'не определена'}**", "", "## Стадии", "", "| № | Стадия | Статус |", "|---:|---|---|"]
+    lines = [f"# {title}", "", f"- Достигнутая стадия: **{report['summary']['reached_stage']}**", f"- Завершение: **{report['summary']['finished_as'] if report['summary']['finished_as'] is not None else 'неизвестно'}**", f"- Вероятная причина: **{report['summary'].get('likely_cause') or 'не определена'}**", "", "## Стадии", "", "| № | Стадия | Статус |", "|---:|---|---|"]
     if scope := report.get("input"):
         details = [scope["file"], scope["exe"], scope["pid"], *scope.get("ids", [])]
         lines[2:2] = [" · ".join(filter(None, details)), f"Строк в анализе — {report['records_count']}",
                       scope.get("warning", ""), ""]
     lines.extend(f"| {s['number']} | {s['name']} | {s['status']} |" for s in report["stages"])
-    lines.extend(["", "## Найденные проблемы", ""])
+    if report.get("processes"):
+        lines.extend(["", "## Процессы Wine", ""])
+    for proc in report.get("processes", []):
+        parent = f" ← PID {proc['parent_pid']} (`{proc['created_at']}`)" if proc["parent_pid"] else ""
+        lines.append(f"### {proc['exe']} · PID {proc['pid']}{parent}")
+        if proc["loaded_at"]:
+            lines.append(f"- Загрузка `{proc['loaded_at']}`")
+        for event in proc["events"]:
+            label = (f"NtQueryInformationProcess ({event['info_class']})" if event["kind"] == "query"
+                     else f"{event['channel']} · {event['signature']}")
+            lines.append(f"- {label} (`{event['reference']}`)")
+        if "exit_code" in proc:
+            elapsed = f" через {proc['elapsed_seconds']} с после загрузки" if "elapsed_seconds" in proc else ""
+            lines.append(f"- {describe_exit(proc)}{elapsed} (`{proc['exit_at']}`)")
+        else:
+            lines.append("- Самостоятельное завершение не зафиксировано")
+        lines.append("")
+    if report.get("repeated_warnings"):
+        lines.extend(["## Повторяющиеся предупреждения", ""])
+        for w in report["repeated_warnings"]:
+            lines.append(f"- PID {w['pid']} · {w['channel']} · {w['count']} раз — {w['signature']}")
+    lines.extend(["", "## Найденные проблемы и наблюдения", ""])
     if not report["problems"]:
         lines.append("Проблем по правилам не найдено.")
     for p in report["problems"]:
