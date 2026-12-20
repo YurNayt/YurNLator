@@ -97,6 +97,36 @@ class Experiments:
         self.menu.view("Записано", "\n".join([ladder.series_label(row), ladder.describe(row), "",
                                               *ladder.plan(series, self.n)]))
 
+    def edit_marks(self, journal, row):
+        marks = dict(row.get("marks", {}))
+        while True:
+            options = ["Этап", "Общий WARN", "Код ошибки", "Закрытие вручную", "Сохранить"]
+            details = [ladder.MILESTONES.get(marks.get("milestone"), "По журналу"),
+                       ladder.WARN.get(marks.get("warn"), "По журналу"),
+                       marks.get("game_error") or "Нет", "Да" if marks.get("manual_close") else "Нет", ""]
+            choice = self.menu.choose("Сведения о запуске", options, row["game"], details=details)
+            if choice is None:
+                return
+            if choice == 4:
+                journal.confirm(row["id"], None, None, self.n, marks)
+                return
+            if choice == 3:
+                marks["manual_close"] = not marks.get("manual_close")
+            elif choice == 2:
+                self.menu.frame("Код из окна игры", "Например ERR_GFX_STATE", "Enter · Принять")
+                curses.echo()
+                try:
+                    self.menu.screen.refresh()
+                    width = self.menu.screen.getmaxyx()[1]
+                    marks["game_error"] = self.menu.screen.getstr(4, 1, min(64, max(1, width - 3))).decode().strip()
+                finally:
+                    curses.noecho()
+            else:
+                key, values = (("milestone", ladder.MILESTONES) if choice == 0 else ("warn", ladder.WARN))
+                index = self.menu.choose(options[choice], ["По журналу", *values.values()], row["game"])
+                if index is not None:
+                    marks[key] = list(values)[index-1] if index else None
+
     def main(self):
         position = 0
         while True:
@@ -132,7 +162,10 @@ class Experiments:
                     row = series[idx]
                     self.menu.view("Запуск", "\n".join([ladder.describe(row), row["log"] or "Без файла",
                                                         row["cause"] or "Явной причины нет."]))
-                    if self.menu.choose("Запись", ["Назад", "Уточнить результат"]) == 1:
+                    action = self.menu.choose("Запись", ["Назад", "Уточнить результат", "Этап, WARN и ошибка"])
+                    if action == 2:
+                        self.edit_marks(journal, row)
+                    elif action == 1:
                         rung = self.choose_rung([row["rung"]] if row["rung"] else row["candidates"], manual=True)
                         if rung is None:
                             continue

@@ -129,7 +129,7 @@
         "box64",
         "logcat"
       ],
-      "pattern": "\\bVK_ERROR_(?!(?:EXTENSION_NOT_PRESENT|LAYER_NOT_PRESENT|DEVICE_LOST|OUT_OF_(?:HOST|DEVICE)_MEMORY)\\b)[A-Z_0-9]+",
+      "pattern": "\\bVK_ERROR_(?!(?:EXTENSION_NOT_PRESENT|LAYER_NOT_PRESENT|DEVICE_LOST|OUT_OF_DATE_KHR|OUT_OF_(?:HOST|DEVICE)_MEMORY)\\b)[A-Z_0-9]+",
       "cause": "Вызов Vulkan завершился ошибкой.",
       "action": "Сверьте код Vulkan и соседние строки; проверьте драйвер, память и совместимость враппера.",
       "confidence": "medium",

@@ -1,4 +1,5 @@
 {
+  "swapchain-outdated": ["wine", "Swapchain status changed to VK_ERROR_OUT_OF_DATE_KHR", "vkQueuePresentKHR VK_SUCCESS"],
   "missing-dll": ["wine", "0024:err:module:import_dll Library vulkan-1.dll (which is needed by L\"C:\\\\game\\\\amd_ags_x64.dll\") not found", "0024:warn:module:load_dll Failed to load module L\"openvr_api_dxvk.dll\"; status=c0000135"],
   "dll-load-failed": ["wine", "0024:err:module:loader_init Importing dlls for L\"C:\\\\game\\\\game.exe\" failed, status c0000135", "0024:warn:module:load_dll Failed to load module L\"nvapi64.dll\"; status=c0000135"],
   "builtin-native-conflict": ["wine", "000d:err:module:load_builtin_dll failed to load .so lib for builtin L\"version.dll\"", "0024:trace:loaddll:build_module Loaded L\"C:\\\\windows\\\\system32\\\\vulkan-1.dll\" at 0000005FFA800000: builtin"],

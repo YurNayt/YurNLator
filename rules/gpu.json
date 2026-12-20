@@ -1,5 +1,17 @@
 [
   {
+    "id": "swapchain-outdated",
+    "kind": "observation",
+    "sources": ["wine", "logcat", "dxvk", "vkd3d"],
+    "prefilter": ["vk_error_out_of_date_khr"],
+    "pattern": "\\bVK_ERROR_OUT_OF_DATE_KHR\\b",
+    "cause": "Цепочка вывода устарела.",
+    "action": "Проверьте пересоздание цепочки и следующие вызовы Present.",
+    "confidence": "high",
+    "stage": 5,
+    "logs": ["vulkan"]
+  },
+  {
     "id": "gpu-watchdog",
     "levels": [null, "err", "info", "warn"],
     "kind": "observation",

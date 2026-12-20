@@ -71,7 +71,7 @@ class MenuTests(unittest.TestCase):
         self.log.unlink()
         up = self.ui.curses.KEY_UP
         output = self.drive([10, 113, up, up, 10, 10, 10, 113, 113, 113, 113])
-        self.assertIn("нет подходящих файлов", output)
+        self.assertIn("нет подходящих файлов", " ".join(output.split()))
         self.assertIn("Каналы", output)
 
     def test_ladder_manual(self):

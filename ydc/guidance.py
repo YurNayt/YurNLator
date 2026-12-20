@@ -63,7 +63,7 @@ class Evidence:
                     result["likely_cause"] = CODES[code]
             steps.append(issue["action"])
         else:
-            if game and game["exit_code"] is not None:
+            if game and game["exit_code"] is not None and not report["progress"].get("exit_after_xio"):
                 proc = next((p for p in report["processes"] if p["pid"] == game["pid"] and p.get("exit_at")), None)
                 if proc:
                     notes.append(f"Игра сама вызвала NtTerminateProcess ({proc['exit_at']}). Вызов не объясняет причину выхода.")
@@ -73,12 +73,19 @@ class Evidence:
                 notes.append("Без записи о выходе нельзя отличить остановку записи от завершения игры системой.")
             elif not game and not report["session"]:
                 notes.append("Не удалось связать записи с игровым EXE.")
-            if report["storms"]:
+            progress = report["progress"]
+            if report["gpu_events"]:
+                steps.append("Проверьте историю сбоев GPU до повторного запуска.")
+            elif progress.get("outdated") or progress.get("error_ref"):
+                steps.append("Сверьте время окна ошибки и последнего Present. Уточните версии драйвера и Wrapper, оба режима Present и итоговые переменные окружения.")
+            elif report["storms"] and (progress["warn"] == "on" or progress["warn_channels"].get("virtual")):
+                steps.append("Сравните с записью без общего WARN. Оставьте точечные каналы process и vulkan. Меняйте только логирование.")
+            elif report["storms"]:
                 steps.append("Повторите запуск с другим пресетом транслятора, меняя только его. Сравните пики и время до выхода.")
-            if game and game["exit_code"] is not None and report["stages"][5]["status"] != "пройдена":
+            if game and game["exit_code"] is not None and not progress.get("calls") and report["stages"][5]["status"] != "пройдена":
                 steps.append("Проверьте собственный журнал игры или лаунчера за время выхода, если он создаётся.")
             missing_start = report["stages"][5]["status"] != "пройдена"
-            if (missing_start or (game and game["incomplete"])) and (
+            if not progress.get("calls") and (missing_start or (game and game["incomplete"])) and (
                     game or env.get("version") or seen.intersection({"module", "process", "seh", "loaddll"})):
                 for key in ("pid", "timestamp", "process", "seh", "loaddll", "module"):
                     if key not in seen:

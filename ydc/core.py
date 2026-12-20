@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from .progress import Graphics, comparison, detail_lines
 from .processes import ProcessHistory, executable, child_pid, describe_exit, game_summary
 from .diagnostics import INTERRUPTED, tail_zeros, Storms, changes, noise, read_dxvk, read_header
 from .catalog import DATA, recommendations
@@ -171,6 +172,7 @@ def configured_wine(value: str) -> set[str]:
 
 @dataclass
 class LogCoverage:
+    debug: str | None = None
     counts: dict = field(default_factory=lambda: defaultdict(int))
     configured: set[str] = field(default_factory=set)
     fex_output: bool = False
@@ -178,6 +180,10 @@ class LogCoverage:
     levels: set[str] = field(default_factory=set)
 
     def observe(self, row: Record, channel=None):
+        if row.source in ("logcat", "wine") and not (row.source == "wine" and row.tid) and "WINEDEBUG" in row.message.upper():
+            for match in DEBUG_SETTING.finditer(row.message):
+                self.debug = match[1]
+                self.configured = configured_wine(self.debug)
         if row.source == "logcat":
             self.counts["logcat"] += 1
         elif row.source == "wine":
@@ -194,9 +200,6 @@ class LogCoverage:
                     self.counts[channel] += 1
             elif row.message.lower().startswith(("[fex", "fexcore:", "fex:")):
                 self.fex_output = True
-            elif "WINEDEBUG" in row.message.upper():
-                for match in DEBUG_SETTING.finditer(row.message):
-                    self.configured = configured_wine(match[1])
 
 
 def event_time(value):
@@ -214,6 +217,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
                     *, full_log: LogCoverage | None = None) -> dict:
     index = RuleIndex(rules)
     normalize = lru_cache(maxsize=1024)(_normalized_unknown)
+    graphics = Graphics()
     history = ProcessHistory()
     evidence = Evidence()
     causes = {}
@@ -224,6 +228,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     grouped = {}
     unknown: dict[str, dict] = {}
     stage_hits: list[list[str]] = [[] for _ in STAGE_NAMES]
+    process_hits = defaultdict(lambda: [[] for _ in STAGE_NAMES])
     stage_failures: list[list[str]] = [[] for _ in STAGE_NAMES]
     last_mark = None
     gpu_events = []
@@ -233,6 +238,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     for record in records:
         channel = (record.channel or "unparsed").lower()
         selected.observe(record, channel)
+        graphics.observe(record, channel, history.identity(record) if record.source == "wine" and record.tid else None)
         records_count += 1
         if channel == "panvk":
             dxvk.setdefault("driver_hint", "PanVK")
@@ -256,7 +262,10 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
             if not matches:
                 continue
         else:
-            collect_stages(record, channel, text, stage_hits)
+            if record.source == "wine" and record.tid and channel in ("vulkan", "d3d", "dxgi", "d3d11", "d3d12", "wined3d"):
+                collect_stages(record, channel, text, process_hits[history.identity(record)])
+            else:
+                collect_stages(record, channel, text, stage_hits)
         if record.source == "wine" and record.tid and (record.level in ("warn", "err") or channel == "process" or (channel in ("module", "loaddll") and ".exe" in text)):
             warning = None
             if record.level == "warn":
@@ -319,6 +328,14 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
         pass
     game = game_summary(history.items, dxvk)
     game_id = game["pid"] if game else None
+    for pid, hits in process_hits.items():
+        if not game or pid == game_id:
+            for i in (4, 5):
+                stage_hits[i].extend(hits[i][:30 - len(stage_hits[i])])
+    if game:
+        data = graphics.by_pid.get(game_id, {})
+        if data.get("device"):
+            stage_hits[4].append(data["device"])
     if game:
         proc = next(p for p in history.items if p["pid"] == game_id and p["exe"] == game["exe"])
         exit_ref = proc.get("exit_at", "")
@@ -335,7 +352,9 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     highest = max((s["number"] for s in stages if s["status"] == "пройдена"), default=0)
     coverage = full_log or selected
     env = metadata.get("environment") or {}
-    setting = env.get("WINEDEBUG") or (env.get("container_variables") or {}).get("WINEDEBUG")
+    setting = (env.get("WINEDEBUG") or coverage.debug or
+               (env.get("shortcut_variables") or {}).get("WINEDEBUG") or
+               (env.get("container_variables") or {}).get("WINEDEBUG"))
     if isinstance(setting, str):
         coverage.configured = configured_wine(setting)
     available = coverage.configured.union(coverage.counts)
@@ -359,6 +378,16 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
                              "configured": sorted(coverage.configured), "traces": sorted(coverage.traces),
                              "levels": sorted(coverage.levels), "fex_output": coverage.fex_output},
             "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None, "cause_rule": cause["rule_id"] if cause else None, "cause_reference": cause_ref}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
+    report["progress"] = graphics.report(game, env, setting)
+    if game and process_hits.get(game_id) and process_hits[game_id][5]:
+        report["progress"]["milestones"]["frame"] = True
+    if game and exit_ref:
+        name, _, line = exit_ref.rpartition(":")
+        xio = graphics.shutdown.get(name)
+        if xio and int(xio.rpartition(":")[2]) < int(line):
+            report["progress"]["exit_after_xio"] = True
+            if game["finished_as"].startswith("самозавершение"):
+                game["finished_as"] = report["summary"]["finished_as"] = "выход после разрыва X11"
     report["guidance"] = evidence.advise(report, coverage.fex_output)
     return report
 
@@ -463,11 +492,18 @@ def compare_reports(a: dict, b: dict) -> dict:
         return report["game"]["exe"] if report["game"] else None
     diff = changes(a.get("environment") or {}, b.get("environment") or {})
     diff.update(changes(a.get("dxvk", {}), b.get("dxvk", {}), "dxvk."))
-    return {"unreliable": bool(a.get("unreliable") or b.get("unreliable")), "environment_diff": diff, "storms_a": a["storms"], "storms_b": b["storms"],
+
+    def evidence_rank(report, stage):
+        flags = report["progress"]["milestones"]
+        return max(rank.get(stage, 0), 8 if flags.get("menu") else 6 if flags.get("frame") else
+                   5.5 if flags.get("present") else 5 if flags.get("device") else 0)
+
+    return {"progress_notes": comparison(a, b), "progress_a": a["progress"], "progress_b": b["progress"],
+            "unreliable": bool(a.get("unreliable") or b.get("unreliable")), "environment_diff": diff, "storms_a": a["storms"], "storms_b": b["storms"],
             "game_a": a["game"], "game_b": b["game"],
             "counts": {key: [ca.get(key, 0), cb.get(key, 0)] for key in sorted(ca.keys() | cb.keys())},
             "exits_a": a.get("processes", []), "exits_b": b.get("processes", []),
-            "stage_a": old, "stage_b": new, "progressed": rank.get(new, 0) > rank.get(old, 0), "disappeared_signatures": sorted(sa - sb), "new_signatures": sorted(sb - sa), "termination_changed": exits(a) != exits(b) or a["summary"].get("finished_as") != b["summary"].get("finished_as"), "termination_a": a["summary"].get("finished_as"), "termination_b": b["summary"].get("finished_as"), "environment_changed": bool(diff), "environment_a": a.get("environment"), "environment_b": b.get("environment")}
+            "stage_a": old, "stage_b": new, "progressed": evidence_rank(b, new) > evidence_rank(a, old), "disappeared_signatures": sorted(sa - sb), "new_signatures": sorted(sb - sa), "termination_changed": exits(a) != exits(b) or a["summary"].get("finished_as") != b["summary"].get("finished_as"), "termination_a": a["summary"].get("finished_as"), "termination_b": b["summary"].get("finished_as"), "environment_changed": bool(diff), "environment_a": a.get("environment"), "environment_b": b.get("environment")}
 
 
 def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
@@ -567,6 +603,7 @@ def summary_lines(report):
         lines.append("Если зависает весь телефон, прекратите тесты с этим драйвером.")
     elif gpu.get("driver_hint") == "PanVK":
         lines.append("Видно предупреждение PanVK. Явных признаков сбоя GPU в журнале нет.")
+    lines.extend(detail_lines(report["progress"]))
     lines.extend(report["guidance"]["notes"])
     lines.extend("→ " + step for step in report["guidance"]["steps"])
     if report["recommended_logs"]:

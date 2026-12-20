@@ -41,6 +41,7 @@ def pick_file(folder: Path, query: str, latest=False) -> Path:
 
 def render_comparison(a, b, result, full=False):
     lines = ["# YDC comparison", "", f"- Сессия A: {result['stage_a']}", f"- Сессия B: {result['stage_b']}", f"- Продвинулась дальше: {'да' if result['progressed'] else 'нет'}", f"- Завершение изменилось: {'да' if result['termination_changed'] else 'нет'}", f"- Окружение изменилось: {'да' if result['environment_changed'] else 'нет'}"]
+    lines.extend("- " + note for note in result["progress_notes"])
     for side, report in (("A", a), ("B", b)):
         lines.extend(f"- {side} · {line}" for line in summary_lines(report))
     for key, (x, y) in result["environment_diff"].items():

@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+from .progress import MILESTONES, WARN, MANUAL, apply_marks, annotate_report
 import tempfile
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -178,6 +180,38 @@ def groups(rows, game=None):
     return result
 
 
+def update_marks(row, marks):
+    if not marks:
+        return
+    if marks.get("game_error") and not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", marks["game_error"]):
+        raise ValueError("Укажите код ошибки длиной до 64 символов")
+    if marks.get("milestone") and marks["milestone"] not in MILESTONES:
+        raise ValueError("Неизвестный этап")
+    if marks.get("warn") and marks["warn"] not in WARN:
+        raise ValueError("Неизвестное состояние WARN")
+    row.setdefault("marks", {}).update(marks)
+
+
+def progress_of(row):
+    observed = row.get("progress", {})
+    p = {**observed, "milestones": dict(observed.get("milestones", {}))}
+    apply_marks(p, row.get("marks", {}))
+    return p
+
+
+def stage_counts(rows):
+    counts = {}
+    for row in rows:
+        p = progress_of(row)
+        key = (row["rung"] or "+".join(row["candidates"]) or "?", p.get("warn", "unknown"))
+        group = counts.setdefault(key, {"total": 0, **dict.fromkeys(MILESTONES, 0)})
+        group["total"] += 1
+        for stage in MILESTONES:
+            if p["milestones"].get(stage):
+                group[stage] += 1
+    return counts
+
+
 def stats(rows, n=3):
     if n < 1:
         raise ValueError("N должно быть положительным")
@@ -207,6 +241,12 @@ def status(rows, n=3):
     if unknown:
         lines.append(f"Вне расчёта из-за неизвестной ступени или исхода — {unknown}")
     lines.append(f"Для сравнения берутся последние {n} определённых исходов на каждой ступени.")
+    if rows:
+        lines.append("Все запуски · этапы (подтверждено / нет данных)")
+        for (rung, warn), counts in stage_counts(rows).items():
+            lines.append(f"{rung} · общий WARN {WARN[warn]} · всего {counts['total']}")
+            lines.extend(f"  {title} {counts[key]}/{counts['total']-counts[key]}"
+                         for key, title in MILESTONES.items())
     return lines
 
 
@@ -218,6 +258,8 @@ def plan(rows, n=3):
                 "Для другого драйвера начните отдельную серию с R0."]
     disabled = set()
     notes = []
+    if any(progress_of(r).get("warn") == "on" for r in rows):
+        notes.append("Для сравнения этапов оставьте общий WARN выключенным. Используйте отдельные каналы.")
     for rung, row in RUNGS.items():
         if row["base"] in disabled:
             disabled.add(rung)
@@ -245,8 +287,16 @@ def describe(row):
     seconds = o["seconds"]
     duration = "нет времени" if seconds is None else f"{'≥' if o.get('lower_bound') else ''}{seconds} с"
     mark = f" · сессия +{o['session_mark']} с" if o.get("session_mark") is not None else ""
+    p = progress_of(row)
+    notes = [MILESTONES[key] for key in MILESTONES if p["milestones"].get(key)]
+    if p.get("warn"):
+        notes.append("WARN " + WARN[p["warn"]])
+    if p.get("user_error"):
+        notes.append(p["user_error"])
+    termination = MANUAL if p.get("manual_close") else o["termination"]
     return (f"{row['id']} · {rung} · {OUTCOMES[o['result']]} · {o['stage'] or '—'} · "
-            f"{duration}{mark} · {o['termination'] if o['termination'] is not None else '—'}"
+            f"{duration}{mark} · {termination if termination is not None else '—'}"
+            + "".join(" · " + note for note in notes)
             + (" · GPU" if row["gpu_risk"] else "") + (" · ненадёжно" if row.get("unreliable") else ""))
 
 
@@ -285,7 +335,7 @@ class Journal:
         self.original = data
 
     def add(self, path=None, *, report=None, game=None, rung=None, result=None, template=None,
-            driver=None, gpu_risk=False, n=3, reference=None):
+            driver=None, gpu=None, gpu_risk=False, n=3, reference=None, marks=None):
         if n < 1:
             raise ValueError("N должно быть положительным")
         if path:
@@ -313,6 +363,11 @@ class Journal:
         dxvk = profile.get("dxvk") or {}
         driver = driver or env.get("driver") or dxvk.get("driver") or dxvk.get("driver_hint")
         build = env.get("version") or "неизвестна"
+        detected = env.get("gpu") or dxvk.get("device")
+        if gpu and detected and gpu != detected:
+            raise ValueError("GPU отличается от указанного в журнале")
+        if gpu or detected:
+            env = dict(env, gpu=gpu or detected)
         signature = config_hash(env, driver)
         out = outcome(report)
         if result:
@@ -320,7 +375,7 @@ class Journal:
                 raise ValueError("Неверный результат")
             out["result"] = result
         row = dict(id=len(self.rows)+1, date=datetime.now(timezone.utc).isoformat(),
-                   game=game, build=build, env_hash=signature, driver=driver,
+                   game=game, build=build, env_hash=signature, driver=driver, gpu=env.get("gpu"),
                    preset=env.get("fex_preset"), translator="fex" if env.get("fex_version") else ("other" if env.get("box64_version") else None),
                    rung=rung, inferred=not explicit, candidates=guessed, outcome=out,
                    manual_result=bool(result), log=str(path) if path else None, digest=digest,
@@ -328,16 +383,18 @@ class Journal:
                    gpu_refs=[event["reference"] for event in (report or {}).get("gpu_events", [])],
                    cause=(report or {}).get("summary", {}).get("likely_cause"))
         if reference and not report:
-            for field in ("game", "build", "env_hash", "driver", "preset", "translator"):
+            for field in ("game", "build", "env_hash", "driver", "preset", "translator", "gpu"):
                 row[field] = reference.get(field)
         row["traces"] = report["log_coverage"]["traces"] if report else []
         if not report and result == "crash":
             out["termination"] = "падение"
+        row["progress"] = report["progress"] if report else {}
+        update_marks(row, marks)
         self.rows.append(row)
         self.save(n, row)
         return row
 
-    def confirm(self, number, result, rung, n=3):
+    def confirm(self, number, result, rung, n=3, marks=None, gpu_risk=False):
         row = next((r for r in self.rows if r["id"] == number), None)
         if not row:
             raise ValueError("Запуск не найден")
@@ -349,12 +406,14 @@ class Journal:
                 raise ValueError("Неверный результат")
             row["outcome"]["result"] = result
             row["manual_result"] = True
+        update_marks(row, marks)
+        row["gpu_risk"] |= gpu_risk
         self.save(n, row)
         return row
 
 
 def series_label(row):
-    return " · ".join([row["game"], row["build"], row["preset"] or "—",
+    return " · ".join([row["game"], row["build"], row["preset"] or "—", str(row.get("gpu") or "GPU неизвестен"),
                        row["driver"] or "драйвер неизвестен", row["env_hash"][:10]])
 
 
@@ -364,9 +423,13 @@ def annotate(path, report):
         if not default_path().is_file():
             return
         rows = Journal().rows
-        if any(r.get("unreliable") and r["digest"] for r in rows):
+        if any(r["digest"] and (r.get("marks") or r["gpu_risk"] or r.get("unreliable")) for r in rows):
             digest = fingerprint(path)
-            report["unreliable"] = any(r.get("unreliable") and r["digest"] == digest for r in rows)
+            for row in rows:
+                if row["digest"] == digest:
+                    report["unreliable"] = row.get("unreliable", False)
+                    annotate_report(report, row)
+                    break
     except (OSError, ValueError, KeyError, TypeError):
         report["guidance"]["notes"].append("Не удалось проверить журнал экспериментов.")
 
@@ -384,13 +447,19 @@ def add_commands(sub):
         else:
             command.add_argument("--result", choices=OUTCOMES)
             command.add_argument("--rung", help="Например R3 или R6.seh")
+            command.add_argument("--milestone", choices=MILESTONES, help="Достигнутый этап")
+            command.add_argument("--warn", choices=WARN, help="Общий класс WARN")
+            command.add_argument("--manual-close", action="store_true", help="Контейнер закрыт вручную")
+            command.add_argument("--game-error", help="Код из окна игры")
         if name == "add":
             command.add_argument("log", nargs="?", type=Path)
             command.add_argument("--game")
             command.add_argument("--driver")
+            command.add_argument("--gpu", help="Модель GPU, если её нет в журнале")
             command.add_argument("--env-from", type=Path, help="Образец окружения для запуска без записи")
             command.add_argument("--gpu-risk", action="store_true", help="Завис телефон или был сбой GPU")
         if name == "confirm":
+            command.add_argument("--gpu-risk", action="store_true")
             command.add_argument("number", type=int)
 
 
@@ -398,12 +467,14 @@ def execute(args):
     journal = Journal(args.journal)
     if args.n < 1:
         raise ValueError("N должно быть положительным")
+    marks = {key: getattr(args, key) for key in ("milestone", "warn", "manual_close", "game_error")
+             if getattr(args, key, None)}
     if args.action == "add":
         if args.env_from and args.log:
             raise ValueError("--env-from нужен для ручной записи без файла")
         template = analyze_session(args.env_from, DEFAULT_RULES) if args.env_from else None
         row = journal.add(args.log, game=args.game, rung=args.rung, result=args.result,
-                          template=template, driver=args.driver, gpu_risk=args.gpu_risk, n=args.n)
+                          template=template, marks=marks, driver=args.driver, gpu=args.gpu, gpu_risk=args.gpu_risk, n=args.n)
         print(series_label(row))
         print(describe(row))
         if not row["rung"] or row["inferred"] or row["outcome"]["result"] == "unknown":
@@ -412,9 +483,9 @@ def execute(args):
         if row["gpu_risk"]:
             print("Пауза — проверьте сбой GPU перед продолжением.")
     elif args.action == "confirm":
-        if not (args.result or args.rung):
+        if not (args.result or args.rung or marks or args.gpu_risk):
             raise ValueError("Укажите --rung или --result")
-        print(describe(journal.confirm(args.number, args.result, args.rung, args.n)))
+        print(describe(journal.confirm(args.number, args.result, args.rung, args.n, marks, args.gpu_risk)))
     else:
         series = [runs for (_, _, signature), runs in groups(journal.rows, args.game).items()
                   if not args.series or signature.startswith(args.series)]
