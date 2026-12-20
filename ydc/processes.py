@@ -6,6 +6,7 @@ from .diagnostics import CRASH, INTERRUPTED
 EXE_LOAD = re.compile(r'\bloaded\s+(?:module\s+)?L?"([^"]+\.exe)"', re.I)
 CHILD = re.compile(r'(?:NtCreateUserProcess L?"[^"]+\.exe"|CreateProcessInternalW started process) pid ([\da-f]+) tid ([\da-f]+)\b', re.I)
 EXIT = re.compile(r'NtTerminateProcess handle 0x(?:f{8}|f{16}), exit_code (-?(?:0x)?[\da-f]+)\b', re.I)
+CREATED = re.compile(r'NtCreateUserProcess L?"([^"]+\.exe)" pid ([\da-f]+) tid ([\da-f]+)\b', re.I)
 QUERY = re.compile(r'NtQueryInformationProcess \(0x(?:f{8}|f{16}),\s*0x0*(7|1e|1f),', re.I)
 
 
@@ -47,8 +48,19 @@ class ProcessHistory:
         child = child_pid(row)
         if child:
             self.parents[child] = (pid, row.reference)
+        if row.channel == "process" and (created := CREATED.match(row.message)):
+            path = created[1].replace("\\", "/")
+            child_key = created[2].lower() if row.pid else "TID " + created[3].lower()
+            child_item = dict(system=bool(re.search(r"c:/+windows/", path, re.I)),
+                              exe=path.split("/")[-1], pid=child_key, parent_pid=pid,
+                              created_at=row.reference, loaded_at=None, start=row.time, events=[])
+            self.active[child_key] = child_item
+            self.items.append(child_item)
         name = executable(row)
         item = self.active.get(pid)
+        if name and item and item["exe"].casefold() == name.casefold() and not item["loaded_at"]:
+            item.update(loaded_at=row.reference, start=row.time or item["start"], exe=name)
+            self.parents.pop(pid, None)
         if name and (not item or item["exe"] != name or "exit_code" in item):
             parent, ref = self.parents.pop(pid, (None, None))
             path = EXE_LOAD.search(row.message)[1].replace("\\", "/")
@@ -98,7 +110,7 @@ def describe_exit(item):
 
 
 def game_summary(items, dxvk):
-    candidates = [p for p in items if p.get("loaded_at") and not p["system"]
+    candidates = [p for p in items if (p.get("loaded_at") or p.get("created_at")) and not p["system"]
                   and p["exe"].lower() not in ("winhandler.exe", "wineserver.exe", "wineboot.exe")]
     if not candidates:
         return None
@@ -106,7 +118,7 @@ def game_summary(items, dxvk):
     game = next((p for p in reversed(candidates) if p["exe"].lower() == dxvk.get("game", "").lower()), None)
     if not game and launcher:
         game = next((p for p in candidates if p["parent_pid"] == launcher["pid"]), None)
-        if not game and launcher["pid"].startswith("TID "):
+        if not game:
             # Old logs omit PIDs. Do not invent a parent relationship.
             game = next((p for p in candidates if p is not launcher), None)
     game = game or launcher or candidates[0]

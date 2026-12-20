@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from .processes import ProcessHistory, executable, child_pid, describe_exit, game_summary
-from .diagnostics import INTERRUPTED, Storms, changes, noise, read_dxvk, read_header
+from .diagnostics import INTERRUPTED, tail_zeros, Storms, changes, noise, read_dxvk, read_header
 from .catalog import DATA, recommendations
 import re
 from collections import defaultdict
@@ -26,12 +26,8 @@ def launch_metadata(path):
             if not line.startswith("[YurNLator"):
                 break
             read_header(line, env)
-        stream.seek(0, 2)
-        zero_tail = False
-        if stream.tell():
-            stream.seek(-1, 2)
-            zero_tail = stream.read(1) == b"\0"
-    return {"environment": env or None, "zero_tail": zero_tail}
+    zeros = tail_zeros(path)
+    return {"environment": env or None, "zero_tail": bool(zeros), "zero_tail_bytes": zeros}
 
 
 def session_metadata(folder):
@@ -208,16 +204,17 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     index = RuleIndex(rules)
     normalize = lru_cache(maxsize=1024)(_normalized_unknown)
     history = ProcessHistory()
-    cause = None
-    cause_ref = None
-    cause_time = None
+    causes = {}
+    failures = defaultdict(list)
+    unidentified_crash = False
+    ignored = 0
     selected = LogCoverage()
     grouped = {}
     unknown: dict[str, dict] = {}
     stage_hits: list[list[str]] = [[] for _ in STAGE_NAMES]
     stage_failures: list[list[str]] = [[] for _ in STAGE_NAMES]
     storms = Storms()
-    dxvk = {}
+    dxvk = metadata.get("dxvk", {})
     records_count = 0
     for record in records:
         channel = (record.channel or "unparsed").lower()
@@ -227,14 +224,16 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
             read_dxvk(record.message, dxvk)
         if record.message.startswith("[YurNLator"):
             continue
-        storms.observe(record)
-        history.touch(record)
+        if record.time and record.tid:
+            storms.observe(record)
+            history.touch(record)
         candidates = index.candidates(record.source, channel, record.level)
         if record.source == "wine" and not candidates and channel not in STAGE_CHANNELS and record.level not in ("warn", "err"):
             continue
         text = record.message.lower()
         matches = index.filter(candidates, record.message, text) if candidates else ()
-        if record.level not in ("trace", "debug") and noise(record):
+        if (record.level == "err" or (matches and channel != "virtual")) and noise(record):
+            ignored += 1
             matches = [r for r in matches if r["id"] == "font-missing" and r.get("kind") == "observation"]
             if not matches:
                 continue
@@ -247,8 +246,6 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
             history.observe(record, warning)
         for rule in matches:
             fatal = rule.get("kind", "observation" if rule.get("observation") else "fatal") == "fatal"
-            if fatal and rule.get("stage_failed") and rule.get("stage") and len(stage_failures[rule["stage"] - 1]) < 30:
-                stage_failures[rule["stage"] - 1].append(record.reference)
             signature = rule["pattern"] if not fatal else record.message[:240]
             item = grouped.get(rule["id"])
             if item is None:
@@ -260,8 +257,16 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
                 }
             if fatal:
                 stamp = event_time(record.time)
-                if cause is None or (stamp and cause_time and stamp[0] == cause_time[0] and stamp < cause_time):
-                    cause, cause_ref, cause_time = item, record.reference, stamp
+                identity = history.identity(record) if record.source == "wine" and record.tid else None
+                if rule.get("stage_failed") and rule.get("stage"):
+                    refs = failures[identity, rule["stage"] - 1]
+                    if len(refs) < 30:
+                        refs.append(record.reference)
+                if identity is None and record.source == "wine" and rule["id"] == "seh-exception":
+                    unidentified_crash = True
+                previous = causes.get(identity)
+                if previous is None or (stamp and previous[0] and stamp[0] == previous[0][0] and stamp < previous[0]):
+                    causes[identity] = (stamp, records_count, item, record.reference)
             item["count"] += 1
             item["signatures"][signature] = None
             if len(item["references"]) < (3 if item["observation"] else 100):
@@ -287,22 +292,36 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
                 stage_failures[6].append("session.json:duration_seconds")
     except (TypeError, ValueError):
         pass
+    game = game_summary(history.items, dxvk)
+    game_id = game["pid"] if game else None
+    if game and game["incomplete"] and unidentified_crash:
+        game["finished_as"] = "падение"
+    for (pid, stage), refs in failures.items():
+        if not game or pid in (None, game_id):
+            stage_failures[stage].extend(refs[:30 - len(stage_failures[stage])])
     stages = [{"number": i + 1, "name": name, "status": "пройдена" if stage_hits[i] else ("не пройдена" if stage_failures[i] else "неизвестно"), "evidence": stage_hits[i], "failure_evidence": stage_failures[i]} for i, name in enumerate(STAGE_NAMES)]
     highest = max((s["number"] for s in stages if s["status"] == "пройдена"), default=0)
     coverage = full_log or selected
-    setting = (metadata.get("environment") or {}).get("WINEDEBUG")
+    env = metadata.get("environment") or {}
+    setting = env.get("WINEDEBUG") or (env.get("container_variables") or {}).get("WINEDEBUG")
     if isinstance(setting, str):
         coverage.configured = configured_wine(setting)
     available = coverage.configured.union(coverage.counts)
     finished = outcome.get("exit_reason", outcome.get("termination", outcome.get("exit_code")))
     zero_tail = metadata.get("zero_tail", False)
-    game = game_summary(history.items, dxvk)
+    relevant = [entry for pid, entry in causes.items() if not game or pid in (None, game_id)]
+    if relevant:
+        comparable = all(e[0] and e[0][0] == relevant[0][0][0] for e in relevant) if relevant[0][0] else False
+        _, _, cause, cause_ref = min(relevant, key=lambda e: (e[0] if comparable else 0, e[1]))
+    else:
+        cause = cause_ref = None
     if game:
         finished = game["finished_as"]
     elif zero_tail:
         finished = "обрыв — " + INTERRUPTED
     return {"game": game, "zero_tail": zero_tail, "dxvk": dxvk,
-            "storms": list(storms.peaks.values()),
+            "storms": storms.report(game), "ignored_noise": ignored,
+            "zero_tail_bytes": metadata.get("zero_tail_bytes", 0),
             "processes": history.items, "repeated_warnings": history.repeated(),
             "log_coverage": {"all": dict(coverage.counts), "selected": dict(selected.counts),
                              "configured": sorted(coverage.configured)},
@@ -330,8 +349,12 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
     children = set()
     full_log = LogCoverage() if exe or pid else None
 
+    metadata = launch_metadata(path)
+    metadata["dxvk"] = {}
     def records():
         for row in parse_file(path, source):
+            if row.source == "dxvk":
+                read_dxvk(row.message, metadata["dxvk"])
             if full_log is not None:
                 full_log.observe(row)
             if pid and (not row.pid or row.pid.lower() != pid.lower()):
@@ -356,8 +379,8 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
             yield row
 
     stream = records() if exe or pid else parse_file(path, source)
-    report = analyze_records(stream, launch_metadata(path), load_rules(rules_dir), full_log=full_log)
-    if not report["records_count"]:
+    report = analyze_records(stream, metadata, load_rules(rules_dir), full_log=full_log)
+    if not report["records_count"] and (exe or pid or not report["zero_tail"]):
         if exe:
             raise ValueError(f"В module и loaddll не найдена загрузка {exe}. Проверьте имя EXE или откройте файл без --exe.")
         if pid:
@@ -403,11 +426,13 @@ def compare_reports(a: dict, b: dict) -> dict:
     ca, cb = counts(a), counts(b)
     def exits(report):
         return report["game"]["exe"] if report["game"] else None
-    return {"environment_diff": changes(a.get("environment") or {}, b.get("environment") or {}),
+    diff = changes(a.get("environment") or {}, b.get("environment") or {})
+    diff.update(changes(a.get("dxvk", {}), b.get("dxvk", {}), "dxvk."))
+    return {"environment_diff": diff, "storms_a": a["storms"], "storms_b": b["storms"],
             "game_a": a["game"], "game_b": b["game"],
             "counts": {key: [ca.get(key, 0), cb.get(key, 0)] for key in sorted(ca.keys() | cb.keys())},
             "exits_a": a.get("processes", []), "exits_b": b.get("processes", []),
-            "stage_a": old, "stage_b": new, "progressed": rank.get(new, 0) > rank.get(old, 0), "disappeared_signatures": sorted(sa - sb), "new_signatures": sorted(sb - sa), "termination_changed": exits(a) != exits(b) or a["summary"].get("finished_as") != b["summary"].get("finished_as"), "termination_a": a["summary"].get("finished_as"), "termination_b": b["summary"].get("finished_as"), "environment_changed": a.get("environment") != b.get("environment"), "environment_a": a.get("environment"), "environment_b": b.get("environment")}
+            "stage_a": old, "stage_b": new, "progressed": rank.get(new, 0) > rank.get(old, 0), "disappeared_signatures": sorted(sa - sb), "new_signatures": sorted(sb - sa), "termination_changed": exits(a) != exits(b) or a["summary"].get("finished_as") != b["summary"].get("finished_as"), "termination_a": a["summary"].get("finished_as"), "termination_b": b["summary"].get("finished_as"), "environment_changed": bool(diff), "environment_a": a.get("environment"), "environment_b": b.get("environment")}
 
 
 def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
@@ -483,8 +508,12 @@ def summary_lines(report):
     elif result["finished_as"] is not None:
         lines.append(f"Завершение — {result['finished_as']}")
     if report["zero_tail"]:
-        lines.append("Обрыв журнала, нулевые байты в конце.")
+        lines.append(f"Обрыв журнала, нулевых байтов в конце — {report['zero_tail_bytes']}.")
     lines.append(f"Стадия — {result['reached_stage']}")
+    env = report["environment"] or {}
+    fields = [str(env[k]) for k in ("version", "proton", "fex_preset") if env.get(k)]
+    if fields:
+        lines.append(" · ".join(fields))
     gpu = report["dxvk"]
     details = [gpu[k] for k in ("dxvk", "device", "driver") if gpu.get(k)]
     if details:
@@ -494,10 +523,14 @@ def summary_lines(report):
     else:
         lines.append("Явной причины нет.")
     for peak in report["storms"]:
-        lines.append(f"Шквал {peak['channel']} — {peak['count']} событий за 1 с "
+        lines.append(f"Шквал {peak['channel']} — всего {peak['total']}, пик {peak['count']} событий за 1 с "
                      f"({peak['start']}–{peak['end']} с), {peak['per_second']}/с")
-    for item in [p for p in report["problems"] if p["observation"] and p["rule_id"] != "font-missing"][:3]:
+    for item in [p for p in report["problems"] if p["observation"] and p["rule_id"] not in ("font-missing", "wine-stack-limits")][:3]:
         lines.append(f"Наблюдение · {item['rule_id']} × {item['count']}")
+    if not any(p["channel"] == "virtual_setup_exception" for p in report["storms"]):
+        for item in report["repeated_warnings"]:
+            if item["signature"] == "exception outside of stack limits" and (not game or item["pid"] == game["pid"]):
+                lines.append(f"Предупреждения о границах стека × {item['count']}")
     for item in report["unknown_errors"][:2]:
         lines.append(f"Ошибка · {item['signature']} × {item['count']}")
     return lines

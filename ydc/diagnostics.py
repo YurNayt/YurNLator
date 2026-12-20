@@ -10,8 +10,11 @@ CRASH = re.compile(r'\bunhandled[ _]exception\b|unhandled page fault|\bSIG(?:SEG
 INTERRUPTED = "процесс убит или упал без завершения"
 
 
+SENSITIVE = re.compile(r"token|passw|secret|api_?key|cookie|credential|authorization", re.I)
+
+
 def fields(text):
-    return dict(re.findall(r'(\w+)=("(?:[^"]*)"|\S*)', text))
+    return {key: ('***' if SENSITIVE.search(key) else val) for key, val in re.findall(r'(\w+)=("(?:[^"]*)"|\S*)', text)}
 
 
 def read_header(line, env):
@@ -31,6 +34,9 @@ def read_header(line, env):
         env[key.replace(" ", "_")] = value
     elif body.startswith("x86 emulator"):
         preset = re.search(r', preset (.+?)(?: \((.*)\))?$', body)
+        version = re.search(r"\)\s*([^,]+), preset", body)
+        if version and "FEX" in body:
+            env["fex_version"] = version[1]
         if preset:
             env["fex_preset"] = preset[1]
             env["fex_variables"] = fields(preset[2] or "")
@@ -41,7 +47,13 @@ def read_dxvk(text, gpu):
     if not sep:
         return
     key = key.strip()
-    if key.lower() in ("driver", "device", "dxvk", "game", "device name", "driver name"):
+    if key.lower() == "found device":
+        found = re.fullmatch(r"(.+) \(([^()]+)\)", value.strip())
+        if found:
+            gpu["device"], gpu["driver"] = found.groups()
+        else:
+            gpu["device"] = value.strip()
+    elif key.lower() in ("driver", "device", "dxvk", "game", "device name", "driver name"):
         gpu[key.lower().split()[0]] = value.strip()
     elif not value.strip() and re.search(r'Wrapper\(|PanVK|Mali|Adreno|Turnip|GeForce|Radeon', key, re.I):
         gpu["device"] = key
@@ -58,27 +70,51 @@ class Storms:
     def __init__(self):
         self.windows = defaultdict(deque)
         self.peaks = {}
+        self.totals = defaultdict(int)
 
     def observe(self, row):
-        if row.source != "wine" or not row.time:
+        if row.source != "wine" or not row.time or not row.tid:
             return
-        if "virtual_setup_exception" in row.message or row.channel == "virtual_setup_exception":
+        if row.channel == "virtual_setup_exception" or (row.channel == "virtual" and "virtual_setup_exception" in row.message):
             channel = "virtual_setup_exception"
         elif row.channel == "seh":
             channel = "seh"
         else:
             return
         now = float(row.time)
-        window = self.windows[channel]
+        identity = row.pid.lower() if row.pid else "TID " + row.tid.lower()
+        key = identity, channel
+        self.totals[key] += 1
+        window = self.windows[key]
         if window and now < window[-1]:
             window.clear()
         while window and now - window[0] >= 1:
             window.popleft()
         window.append(now)
         count = len(window)
-        if count >= 100 and count > self.peaks.get(channel, {}).get("count", 0):
-            self.peaks[channel] = dict(channel=channel, count=count, start=round(now - 1, 3),
-                                       end=now, window_seconds=1, per_second=count)
+        if count >= 100 and count > self.peaks.get(key, {}).get("count", 0):
+            self.peaks[key] = dict(pid=identity, channel=channel, count=count, start=round(now - 1, 3),
+                                   end=now, window_seconds=1, per_second=count)
+
+    def report(self, game):
+        return [dict(peak, total=self.totals[key]) for key, peak in self.peaks.items()
+                if not game or key[0] == game["pid"]]
+
+
+def tail_zeros(path):
+    count = 0
+    with path.open("rb") as stream:
+        end = stream.seek(0, 2)
+        while end:
+            size = min(end, 65536)
+            end -= size
+            stream.seek(end)
+            data = stream.read(size)
+            rest = data.rstrip(b"\0")
+            count += len(data) - len(rest)
+            if rest:
+                break
+    return count
 
 
 def changes(a, b, prefix=""):
