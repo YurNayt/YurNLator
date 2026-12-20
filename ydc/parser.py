@@ -81,6 +81,8 @@ def parse_other(line, source, number, name):
                 source = "dxvk"
             elif "vkd3d" in message.lower() or message.startswith("d3d12_"):
                 source = "vkd3d"
+            elif not tid and level in ("info", "warn", "warning", "error", "err") and ": " in match[0]:
+                source = "dxvk"
             else:
                 channel, sep, body = message.partition(":")
                 if sep and channel.isidentifier():

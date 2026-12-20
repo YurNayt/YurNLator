@@ -3,24 +3,32 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from .core import analyze_file, analyze_session, compare_reports, render_markdown
+from .core import analyze_file, analyze_session, compare_reports, render_markdown, summary_lines
 
 from .catalog import DEFAULT_RULES, catalog
 
-def _write(data: dict, fmt: str, out: str | None, title: str) -> None:
-    rendered = json.dumps(data, ensure_ascii=False, indent=2) if fmt == "json" else render_markdown(data, title)
+def _write(data: dict, fmt: str, out: str | None, title: str, full: bool) -> None:
+    if fmt == "json":
+        rendered = json.dumps(data, ensure_ascii=False, indent=2)
+    elif full:
+        rendered = render_markdown(data, title)
+    else:
+        rendered = "\n".join([title, *summary_lines(data)])
     if out:
         Path(out).write_text(rendered + "\n", encoding="utf-8")
     else:
         print(rendered)
 
-def pick_file(folder: Path, query: str) -> Path:
+def pick_file(folder: Path, query: str, latest=False) -> Path:
     paths = sorted((p for p in folder.iterdir()
                     if p.is_file() and p.suffix.lower() in (".txt", ".log")
+                    and (not latest or (p.stat().st_size and not p.name.lower().startswith("logcat")))
                     and query.casefold() in p.name.casefold()),
                    key=lambda p: p.stat().st_mtime, reverse=True)
     if not paths:
         raise ValueError(f"В {folder} нет подходящих файлов .txt или .log")
+    if latest:
+        return paths[0]
     for number, path in enumerate(paths, 1):
         print(f"{number}. {path.name} ({path.stat().st_size / 1048576:.1f} МБ)", file=sys.stderr)
     print("Номер журнала → ", end="", file=sys.stderr, flush=True)
@@ -40,9 +48,12 @@ def main(argv: list[str] | None = None) -> int:
     analyze = sub.add_parser("analyze", help="Один файл или папка сессии")
     analyze.add_argument("session", type=Path)
     pick = sub.add_parser("pick", help="Выбор одного файла по номеру")
-    pick.add_argument("folder", type=Path, nargs="?", default=Path("/sdcard/YurNLator/logs"))
-    pick.add_argument("--name", default="", help="Часть имени файла")
-    for command in (analyze, pick):
+    last = sub.add_parser("last", help="Последний журнал запуска")
+    for command in (pick, last):
+        command.add_argument("folder", type=Path, nargs="?", default=Path("/sdcard/YurNLator/logs"))
+        command.add_argument("--name", default="", help="Часть имени файла")
+    for command in (analyze, pick, last):
+        command.add_argument("--full", action="store_true", help="Подробный отчёт")
         command.add_argument("--format", choices=("md", "json"), default="md")
         command.add_argument("--out")
         command.add_argument("--rules", type=Path, default=DEFAULT_RULES)
@@ -52,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--only-exe", action="store_true", help="Исключить дочерние процессы при --exe")
         filters.add_argument("--pid", help="PID как в журнале, по умолчанию Wine")
     compare = sub.add_parser("compare", help="compare two analyzed sessions")
+    compare.add_argument("--full", action="store_true")
     compare.add_argument("session_a", type=Path)
     compare.add_argument("session_b", type=Path)
     compare.add_argument("--format", choices=("md", "json"), default="md")
@@ -70,8 +82,8 @@ def main(argv: list[str] | None = None) -> int:
                 Path(args.out).write_text(rendered + "\n", encoding="utf-8")
             else:
                 print(rendered or "Канал не найден")
-        elif args.command in ("analyze", "pick"):
-            path = pick_file(args.folder, args.name) if args.command == "pick" else args.session
+        elif args.command in ("analyze", "pick", "last"):
+            path = args.session if args.command == "analyze" else pick_file(args.folder, args.name, args.command == "last")
             if path.is_file():
                 if args.out and Path(args.out).exists() and path.samefile(args.out):
                     raise ValueError("Отчёт не может заменить исходный файл")
@@ -80,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("Для фильтра нужен отдельный файл")
             else:
                 a = analyze_session(path, args.rules)
-            _write(a, args.format, args.out, f"YDC report — {path.name}")
+            _write(a, args.format, args.out, f"YDC report — {path.name}", args.full)
         else:
             if args.out and Path(args.out).resolve() in (args.session_a.resolve(), args.session_b.resolve()):
                 raise ValueError("Отчёт не может заменить исходный файл")
@@ -94,17 +106,20 @@ def main(argv: list[str] | None = None) -> int:
                 rendered = json.dumps(result, ensure_ascii=False, indent=2)
             else:
                 lines = ["# YDC comparison", "", f"- Сессия A: {result['stage_a']}", f"- Сессия B: {result['stage_b']}", f"- Продвинулась дальше: {'да' if result['progressed'] else 'нет'}", f"- Завершение изменилось: {'да' if result['termination_changed'] else 'нет'}", f"- Окружение изменилось: {'да' if result['environment_changed'] else 'нет'}"]
-                for side in ("a", "b"):
-                    for process in result["exits_" + side]:
-                        name, code = process["exe"], process.get("exit_code")
-                        elapsed = f" · {process['elapsed_seconds']} с" if "elapsed_seconds" in process else ""
-                        lines.append(f"- {side.upper()} · {name} · код выхода {code if code is not None else 'неизвестен'}{elapsed}")
-                lines += ["", "## Совпадения по правилам (A → B)", ""]
-                lines += [f"- {key} — {x} → {y}" for key, (x, y) in result["counts"].items()]
-                lines += ["", "## Исчезнувшие сигнатуры", ""]
-                lines += [f"- {x}" for x in result["disappeared_signatures"]] or ["- нет"]
-                lines += ["", "## Новые сигнатуры", ""]
-                lines += [f"- {x}" for x in result["new_signatures"]] or ["- нет"]
+                for side, report in (("A", a), ("B", b)):
+                    lines.extend(f"- {side} · {line}" for line in summary_lines(report))
+                for key, (x, y) in result["environment_diff"].items():
+                    lines.append(f"- {key} · {x if x is not None else '—'} → {y if y is not None else '—'}")
+                if args.full:
+                    for side in ("a", "b"):
+                        for proc in result["exits_" + side]:
+                            lines.append(f"- {side.upper()} · {proc['exe']} · код {proc.get('exit_code', '—')} · {proc.get('elapsed_seconds', '—')} с")
+                    lines += ["", "## Совпадения по правилам (A → B)", ""]
+                    lines += [f"- {key} — {x} → {y}" for key, (x, y) in result["counts"].items()]
+                    lines += ["", "## Исчезнувшие сигнатуры", ""]
+                    lines += [f"- {x}" for x in result["disappeared_signatures"]] or ["- нет"]
+                    lines += ["", "## Новые сигнатуры", ""]
+                    lines += [f"- {x}" for x in result["new_signatures"]] or ["- нет"]
                 rendered = "\n".join(lines)
             if args.out:
                 Path(args.out).write_text(rendered + "\n", encoding="utf-8")

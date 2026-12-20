@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import json
-from .processes import ProcessHistory, executable, child_pid, describe_exit
+from .processes import ProcessHistory, executable, child_pid, describe_exit, game_summary
+from .diagnostics import INTERRUPTED, Storms, changes, noise, read_dxvk, read_header
 from .catalog import DATA, recommendations
 import re
 from collections import defaultdict
@@ -15,14 +16,38 @@ from .matching import RuleIndex
 from .parser import Record, parse_file, file_source, session_files
 
 
+def launch_metadata(path):
+    env = {}
+    if not path.is_file():
+        return {}
+    with path.open("rb") as stream:
+        for _ in range(64):
+            line = stream.readline(16384).decode("utf-8-sig", "replace").strip()
+            if not line.startswith("[YurNLator"):
+                break
+            read_header(line, env)
+        stream.seek(0, 2)
+        zero_tail = False
+        if stream.tell():
+            stream.seek(-1, 2)
+            zero_tail = stream.read(1) == b"\0"
+    return {"environment": env or None, "zero_tail": zero_tail}
+
+
+def session_metadata(folder):
+    metadata = launch_metadata(folder / "wine.log")
+    env = _read_json(folder / "env.json")
+    if env is not None:
+        metadata["environment"] = {**(metadata.get("environment") or {}), **env}
+    metadata["session"] = _read_json(folder / "session.json")
+    return metadata
+
+
 def parse_session(session_dir: Path) -> tuple[list[Record], dict]:
     records: list[Record] = []
     for source, path in session_files(session_dir):
         records.extend(parse_file(path, source))
-    env = _read_json(session_dir / "env.json")
-    session = _read_json(session_dir / "session.json")
-    return records, {"environment": env, "session": session}
-
+    return records, session_metadata(session_dir)
 
 def _read_json(path: Path) -> dict | None:
     if not path.is_file():
@@ -191,18 +216,31 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     unknown: dict[str, dict] = {}
     stage_hits: list[list[str]] = [[] for _ in STAGE_NAMES]
     stage_failures: list[list[str]] = [[] for _ in STAGE_NAMES]
+    storms = Storms()
+    dxvk = {}
     records_count = 0
     for record in records:
         channel = (record.channel or "unparsed").lower()
         selected.observe(record, channel)
         records_count += 1
+        if record.source == "dxvk":
+            read_dxvk(record.message, dxvk)
+        if record.message.startswith("[YurNLator"):
+            continue
+        storms.observe(record)
+        history.touch(record)
         candidates = index.candidates(record.source, channel, record.level)
         if record.source == "wine" and not candidates and channel not in STAGE_CHANNELS and record.level not in ("warn", "err"):
             continue
         text = record.message.lower()
-        collect_stages(record, channel, text, stage_hits)
         matches = index.filter(candidates, record.message, text) if candidates else ()
-        if record.source == "wine" and record.pid and (record.level == "warn" or channel == "process" or (channel in ("module", "loaddll") and ".exe" in text)):
+        if record.level not in ("trace", "debug") and noise(record):
+            matches = [r for r in matches if r["id"] == "font-missing" and r.get("kind") == "observation"]
+            if not matches:
+                continue
+        else:
+            collect_stages(record, channel, text, stage_hits)
+        if record.source == "wine" and record.tid and (record.level in ("warn", "err") or channel == "process" or (channel in ("module", "loaddll") and ".exe" in text)):
             warning = None
             if record.level == "warn":
                 warning = matches[0]["pattern"] if matches else normalize(text)
@@ -257,11 +295,15 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
         coverage.configured = configured_wine(setting)
     available = coverage.configured.union(coverage.counts)
     finished = outcome.get("exit_reason", outcome.get("termination", outcome.get("exit_code")))
-    if finished is None and len(history.items) == 1 and "exit_code" in history.items[0]:
-        finished = describe_exit(history.items[0])
-    elif finished is None and any("exit_code" in p for p in history.items):
-        finished = "см. завершение отдельных процессов"
-    return {"processes": history.items, "repeated_warnings": history.repeated(),
+    zero_tail = metadata.get("zero_tail", False)
+    game = game_summary(history.items, dxvk)
+    if game:
+        finished = game["finished_as"]
+    elif zero_tail:
+        finished = "обрыв — " + INTERRUPTED
+    return {"game": game, "zero_tail": zero_tail, "dxvk": dxvk,
+            "storms": list(storms.peaks.values()),
+            "processes": history.items, "repeated_warnings": history.repeated(),
             "log_coverage": {"all": dict(coverage.counts), "selected": dict(selected.counts),
                              "configured": sorted(coverage.configured)},
             "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None, "cause_rule": cause["rule_id"] if cause else None, "cause_reference": cause_ref}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
@@ -314,7 +356,7 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
             yield row
 
     stream = records() if exe or pid else parse_file(path, source)
-    report = analyze_records(stream, {}, load_rules(rules_dir), full_log=full_log)
+    report = analyze_records(stream, launch_metadata(path), load_rules(rules_dir), full_log=full_log)
     if not report["records_count"]:
         if exe:
             raise ValueError(f"В module и loaddll не найдена загрузка {exe}. Проверьте имя EXE или откройте файл без --exe.")
@@ -342,7 +384,7 @@ def analyze_session(session_dir: Path, rules_dir: Path) -> dict:
     files = list(session_files(session_dir))
     if not files and not any((session_dir / name).is_file() for name in ("env.json", "session.json")):
         raise ValueError("Файлы сессии не найдены. Укажите файл или используйте pick для выбора.")
-    metadata = {"environment": _read_json(session_dir / "env.json"), "session": _read_json(session_dir / "session.json")}
+    metadata = session_metadata(session_dir)
     def records() -> Iterator[Record]:
         for source, path in files:
             yield from parse_file(path, source)
@@ -360,16 +402,17 @@ def compare_reports(a: dict, b: dict) -> dict:
         return {p["rule_id"]: p["count"] for p in report["problems"]}
     ca, cb = counts(a), counts(b)
     def exits(report):
-        return sorted((p["exe"], p["exit_code"]) for p in report.get("processes", []) if "exit_code" in p)
-    return {"counts": {key: [ca.get(key, 0), cb.get(key, 0)] for key in sorted(ca.keys() | cb.keys())},
+        return report["game"]["exe"] if report["game"] else None
+    return {"environment_diff": changes(a.get("environment") or {}, b.get("environment") or {}),
+            "game_a": a["game"], "game_b": b["game"],
+            "counts": {key: [ca.get(key, 0), cb.get(key, 0)] for key in sorted(ca.keys() | cb.keys())},
             "exits_a": a.get("processes", []), "exits_b": b.get("processes", []),
             "stage_a": old, "stage_b": new, "progressed": rank.get(new, 0) > rank.get(old, 0), "disappeared_signatures": sorted(sa - sb), "new_signatures": sorted(sb - sa), "termination_changed": exits(a) != exits(b) or a["summary"].get("finished_as") != b["summary"].get("finished_as"), "termination_a": a["summary"].get("finished_as"), "termination_b": b["summary"].get("finished_as"), "environment_changed": a.get("environment") != b.get("environment"), "environment_a": a.get("environment"), "environment_b": b.get("environment")}
 
 
 def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
-    lines = [f"# {title}", "", f"- Достигнутая стадия: **{report['summary']['reached_stage']}**", f"- Завершение: **{report['summary']['finished_as'] if report['summary']['finished_as'] is not None else 'неизвестно'}**", f"- Вероятная причина: **{report['summary'].get('likely_cause') or 'не определена'}**", "", "## Стадии", "", "| № | Стадия | Статус |", "|---:|---|---|"]
-    if ref := report["summary"].get("cause_reference"):
-        lines.insert(5, f"- Первая фатальная ошибка — `{ref}`")
+    lines = [f"# {title}", "", *summary_lines(report), "", "## Стадии", "",
+             "| № | Стадия | Статус |", "|---:|---|---|"]
     if scope := report.get("input"):
         details = [scope["file"], scope["exe"], scope["pid"], *scope.get("ids", [])]
         lines[2:2] = [" · ".join(filter(None, details)), f"Строк в анализе — {report['records_count']}",
@@ -379,7 +422,8 @@ def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
         lines.extend(["", "## Процессы Wine", ""])
     for proc in report.get("processes", []):
         parent = f" ← PID {proc['parent_pid']} (`{proc['created_at']}`)" if proc["parent_pid"] else ""
-        lines.append(f"### {proc['exe']} · PID {proc['pid']}{parent}")
+        identity = proc["pid"] if proc["pid"].startswith("TID ") else "PID " + proc["pid"]
+        lines.append(f"### {proc['exe']} · {identity}{parent}")
         if proc["loaded_at"]:
             lines.append(f"- Загрузка `{proc['loaded_at']}`")
         for event in proc["events"]:
@@ -425,3 +469,35 @@ def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
         lines.append(f"- `{item['signature']}` — {item['count']} раз; " + ", ".join(f"`{r}`" for r in item["references"]))
     lines.extend(["", "## Окружение", "", "```json", json.dumps(report.get("environment"), ensure_ascii=False, indent=2), "```", ""])
     return "\n".join(lines)
+
+
+def summary_lines(report):
+    result = report["summary"]
+    lines = []
+    game = report["game"]
+    if game:
+        duration = game["elapsed_seconds"]
+        lifetime = "время неизвестно" if duration is None else (
+            ("не менее " if game["incomplete"] else "") + f"{duration} с")
+        lines.append(f"{game['exe']} · {lifetime} · {game['finished_as']}")
+    elif result["finished_as"] is not None:
+        lines.append(f"Завершение — {result['finished_as']}")
+    if report["zero_tail"]:
+        lines.append("Обрыв журнала, нулевые байты в конце.")
+    lines.append(f"Стадия — {result['reached_stage']}")
+    gpu = report["dxvk"]
+    details = [gpu[k] for k in ("dxvk", "device", "driver") if gpu.get(k)]
+    if details:
+        lines.append("DXVK · " + " · ".join(details))
+    if result["likely_cause"]:
+        lines.append(f"Причина — {result['likely_cause']} ({result['cause_reference']})")
+    else:
+        lines.append("Явной причины нет.")
+    for peak in report["storms"]:
+        lines.append(f"Шквал {peak['channel']} — {peak['count']} событий за 1 с "
+                     f"({peak['start']}–{peak['end']} с), {peak['per_second']}/с")
+    for item in [p for p in report["problems"] if p["observation"] and p["rule_id"] != "font-missing"][:3]:
+        lines.append(f"Наблюдение · {item['rule_id']} × {item['count']}")
+    for item in report["unknown_errors"][:2]:
+        lines.append(f"Ошибка · {item['signature']} × {item['count']}")
+    return lines
