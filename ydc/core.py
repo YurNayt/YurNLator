@@ -5,80 +5,20 @@ import json
 from .processes import ProcessHistory, executable, child_pid, describe_exit
 from .catalog import DATA, recommendations
 import re
-from collections import Counter
-from dataclasses import asdict, dataclass, field
+from collections import defaultdict
+from functools import lru_cache
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Iterator
 
-LOG_FILES = {"wine": "wine.log", "box64": "box64.log", "logcat": "logcat.log"}
-LINE_RE = re.compile(r"^(?:(?P<prefix>\S+):\s*)?(?:(?P<level>trace|warn|err|fixme|info|debug):)?(?:(?P<channel>[^:]+):)?\s*(?P<message>.*)$", re.I)
-WINE_PREFIX_RE = re.compile(r"^\s*(?:(?P<time>[0-9]+[.][0-9]+):)?(?:(?P<pid>[0-9a-fA-F]+):)?(?P<tid>[0-9a-fA-F]+):(?P<level>trace|warn|err|fixme):(?P<channel>[^:]+):\s*(?P<message>.*)$", re.I)
-BOX64_PREFIX_RE = re.compile(r"^(?P<time>\S+)?\s*\d+:\s*(?P<level>Warning|Error|Info|Debug|Dynarec|Trace):\s*(?P<message>.*)$", re.I)
-LOGCAT_RE = re.compile(r"^(?:(?P<time>\d{2}-\d{2}\s+\S+)\s+)?(?:(?P<pid>\d+)\s+)?(?:(?P<tid>\d+)\s+)?(?P<level>[VDIWEF])\s+(?P<tag>[^:]+):\s*(?P<message>.*)$")
-
-@dataclass
-class Record:
-    source: str
-    line: int
-    message: str
-    time: str | None = None
-    pid: str | None = None
-    tid: str | None = None
-    level: str | None = None
-    channel: str | None = None
-    filename: str | None = None
-
-    @property
-    def reference(self) -> str:
-        return f"{self.filename or LOG_FILES[self.source]}:{self.line}"
-
-    def to_dict(self) -> dict:
-        result = asdict(self)
-        result["reference"] = self.reference
-        return result
-
-
-def _decode_line(raw: bytes) -> str:
-    # UTF-8 is the common case; replacement keeps malformed/truncated bytes usable.
-    return raw.decode("utf-8-sig", errors="replace").rstrip("\r\n\x00")
-
-
-def parse_file(path: Path, source: str) -> Iterator[Record]:
-    """Yield normalized records one line at a time; never reads the whole log."""
-    with path.open("rb") as stream:
-        for number, raw in enumerate(stream, 1):
-            line = _decode_line(raw)
-            if not line:
-                continue
-            if source in ("wine", "auto"):
-                match = WINE_PREFIX_RE.match(line)
-                if match:
-                    yield Record("wine", number, match["message"], filename=path.name, time=match["time"], pid=match["pid"], tid=match["tid"], level=match["level"].lower(), channel=match["channel"])
-                    continue
-            if source in ("box64", "auto"):
-                match = BOX64_PREFIX_RE.match(line)
-                if match:
-                    yield Record("box64", number, match["message"], filename=path.name, time=match["time"], level=match["level"].lower())
-                    continue
-            if source in ("logcat", "auto"):
-                match = LOGCAT_RE.match(line)
-                if match:
-                    yield Record("logcat", number, match["message"], filename=path.name, time=match["time"], pid=match["pid"], tid=match["tid"], level=match["level"], channel=match["tag"].strip())
-                    continue
-            # Keep malformed/unrecognized lines instead of dropping possible evidence.
-            if source == "auto":
-                kind = "box64" if "box64" in line.lower() else "wine"
-            else:
-                kind = source
-            yield Record(kind, number, line, channel="unparsed", filename=path.name)
+from .matching import RuleIndex
+from .parser import Record, parse_file, file_source, session_files
 
 
 def parse_session(session_dir: Path) -> tuple[list[Record], dict]:
     records: list[Record] = []
-    for source, filename in LOG_FILES.items():
-        path = session_dir / filename
-        if path.is_file():
-            records.extend(parse_file(path, source))
+    for source, path in session_files(session_dir):
+        records.extend(parse_file(path, source))
     env = _read_json(session_dir / "env.json")
     session = _read_json(session_dir / "session.json")
     return records, {"environment": env, "session": session}
@@ -100,29 +40,31 @@ def load_rules(rules_dir: Path) -> list[dict]:
     for path in sorted(rules_dir.glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
         rules.extend(data if isinstance(data, list) else data.get("rules", []))
+    for rule in rules:
+        rule.setdefault("kind", "observation" if rule.get("observation") else "fatal")
+        if rule["kind"] not in ("fatal", "observation"):
+            raise ValueError(f"Недопустимый класс правила {rule['id']}")
     return rules
 
 
 def _rule_matches(rule: dict, record: Record) -> bool:
-    sources = rule.get("sources", [])
-    if sources and record.source not in sources:
-        return False
-    channels = rule.get("channels", [])
-    if channels and (record.channel or "").lower() not in {x.lower() for x in channels}:
-        return False
-    text = record.message
-    pattern = rule.get("pattern", "")
-    if rule.get("match", "regex") == "substring":
-        return pattern.lower() in text.lower()
-    return re.search(pattern, text, re.I) is not None
+    return bool(RuleIndex([rule]).match(record, (record.channel or "").lower(), record.message.lower()))
 
 
-def _normalized_unknown(record: Record) -> str:
-    text = record.message.lower()
-    text = re.sub(r"0x[0-9a-f]+", "<hex>", text)
-    text = re.sub(r"\b\d+\b", "<n>", text)
-    text = re.sub(r"[/\\][^\s:'\"]+", "<path>", text)
-    return re.sub(r"\s+", " ", text).strip()[:240]
+HEX = re.compile(r"0x[0-9a-f]+")
+NUMBER = re.compile(r"\b\d+\b")
+PATH = re.compile(r"[/\\][^\s:'\"]+")
+SPACE = re.compile(r"\s+")
+
+
+def _normalized_unknown(text: str) -> str:
+    if "0x" in text:
+        text = HEX.sub("<hex>", text)
+    text = NUMBER.sub("<n>", text)
+    if "/" in text or "\\" in text:
+        text = PATH.sub("<path>", text)
+    return SPACE.sub(" ", text).strip()[:240]
+
 
 STAGE_NAMES = [
     "Контейнер и wineserver запущены", "Процесс игры создан", "Ключевые DLL загружены",
@@ -138,12 +80,34 @@ STAGE_PATTERNS = [
 ]
 
 
+# Restrict expensive expressions to messages capable of proving each stage.
+STAGE_CHANNELS = {
+    "process": (0, 1), "server": (0,), "loaddll": (2,), "module": (2,),
+    "win": (3,), "window": (3,), "x11drv": (3,), "waylanddrv": (3,),
+    "seh": (1,), "vulkan": (4, 5), "d3d": (4, 5), "dxgi": (4, 5),
+    "d3d11": (4, 5), "d3d12": (4, 5), "wined3d": (4, 5),
+    "unparsed": tuple(range(6)), "wine": tuple(range(6)),
+}
+STAGE_WORDS = (("wineserver", "container", "wine:"), (".exe", "process", "game", "unhandled", "sig",),
+               ("loaded",), ("window",), ("device",), ("frame", "present"))
+
+
+def collect_stages(record, channel, text, hits):
+    indices = STAGE_CHANNELS.get(channel, ()) if record.source == "wine" else range(6)
+    for i in indices:
+        if len(hits[i]) >= 30:
+            continue
+        for word in STAGE_WORDS[i]:
+            if word in text:
+                if STAGE_PATTERNS[i].search(record.message):
+                    hits[i].append(record.reference)
+                break
+
+
 def detect_stages(records: Iterable[Record], session: dict | None = None) -> list[dict]:
     hits: list[list[str]] = [[] for _ in STAGE_NAMES]
     for record in records:
-        for i, pattern in enumerate(STAGE_PATTERNS):
-            if pattern.search(record.message):
-                hits[i].append(record.reference)
+        collect_stages(record, (record.channel or "unparsed").lower(), record.message.lower(), hits)
     stages = []
     for i, name in enumerate(STAGE_NAMES):
         passed = bool(hits[i])
@@ -183,10 +147,10 @@ def configured_wine(value: str) -> set[str]:
 
 @dataclass
 class LogCoverage:
-    counts: Counter = field(default_factory=Counter)
+    counts: dict = field(default_factory=lambda: defaultdict(int))
     configured: set[str] = field(default_factory=set)
 
-    def observe(self, row: Record):
+    def observe(self, row: Record, channel=None):
         if row.source == "logcat":
             self.counts["logcat"] += 1
         elif row.source == "wine":
@@ -195,7 +159,7 @@ class LogCoverage:
                     self.counts["pid"] += 1
                 if row.time:
                     self.counts["timestamp"] += 1
-                channel = (row.channel or "").lower()
+                channel = channel or (row.channel or "").lower()
                 if channel not in ("pid", "timestamp", "logcat"):
                     self.counts[channel] += 1
             elif "WINEDEBUG" in row.message.upper():
@@ -203,9 +167,25 @@ class LogCoverage:
                     self.configured = configured_wine(match[1])
 
 
+def event_time(value):
+    if not value:
+        return None
+    if " " in value:
+        return "calendar", value
+    try:
+        return "seconds", float(value)
+    except ValueError:
+        return None
+
+
 def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict],
                     *, full_log: LogCoverage | None = None) -> dict:
+    index = RuleIndex(rules)
+    normalize = lru_cache(maxsize=1024)(_normalized_unknown)
     history = ProcessHistory()
+    cause = None
+    cause_ref = None
+    cause_time = None
     selected = LogCoverage()
     grouped = {}
     unknown: dict[str, dict] = {}
@@ -213,23 +193,37 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     stage_failures: list[list[str]] = [[] for _ in STAGE_NAMES]
     records_count = 0
     for record in records:
-        selected.observe(record)
+        channel = (record.channel or "unparsed").lower()
+        selected.observe(record, channel)
         records_count += 1
-        for stage_index, stage_pattern in enumerate(STAGE_PATTERNS):
-            if record.channel != "file" and len(stage_hits[stage_index]) < 30 and stage_pattern.search(record.message):
-                stage_hits[stage_index].append(record.reference)
-        matches = [rule for rule in rules if _rule_matches(rule, record)]
-        observation = next((r["pattern"] for r in matches if r.get("observation")), None)
-        history.observe(record, observation or (_normalized_unknown(record) if record.level == "warn" else None))
+        candidates = index.candidates(record.source, channel, record.level)
+        if record.source == "wine" and not candidates and channel not in STAGE_CHANNELS and record.level not in ("warn", "err"):
+            continue
+        text = record.message.lower()
+        collect_stages(record, channel, text, stage_hits)
+        matches = index.filter(candidates, record.message, text) if candidates else ()
+        if record.source == "wine" and record.pid and (record.level == "warn" or channel == "process" or (channel in ("module", "loaddll") and ".exe" in text)):
+            warning = None
+            if record.level == "warn":
+                warning = matches[0]["pattern"] if matches else normalize(text)
+            history.observe(record, warning)
         for rule in matches:
-            if rule.get("stage_failed") and rule.get("stage") and len(stage_failures[rule["stage"] - 1]) < 30:
-                stage_failures[int(rule["stage"]) - 1].append(record.reference)
-            signature = rule["pattern"] if rule.get("observation") else record.message[:240]
-            item = grouped.setdefault(rule["id"], {
-                "rule_id": rule["id"], "observation": rule.get("observation", False), "cause": rule["cause"], "confidence": rule["confidence"],
-                "action": rule["action"], "stage": rule.get("stage"), "references": [],
-                "signature": signature, "signatures": {}, "count": 0,
-            })
+            fatal = rule.get("kind", "observation" if rule.get("observation") else "fatal") == "fatal"
+            if fatal and rule.get("stage_failed") and rule.get("stage") and len(stage_failures[rule["stage"] - 1]) < 30:
+                stage_failures[rule["stage"] - 1].append(record.reference)
+            signature = rule["pattern"] if not fatal else record.message[:240]
+            item = grouped.get(rule["id"])
+            if item is None:
+                item = grouped[rule["id"]] = {
+                    "rule_id": rule["id"], "kind": "fatal" if fatal else "observation",
+                    "observation": not fatal, "cause": rule["cause"], "confidence": rule["confidence"],
+                    "action": rule["action"], "stage": rule.get("stage"), "references": [],
+                    "signature": signature, "signatures": {}, "count": 0,
+                }
+            if fatal:
+                stamp = event_time(record.time)
+                if cause is None or (stamp and cause_time and stamp[0] == cause_time[0] and stamp < cause_time):
+                    cause, cause_ref, cause_time = item, record.reference, stamp
             item["count"] += 1
             item["signatures"][signature] = None
             if len(item["references"]) < (3 if item["observation"] else 100):
@@ -237,7 +231,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
             elif item["observation"]:
                 item["references"][-1] = record.reference
         if record.level == "err" and not matches:
-            signature = _normalized_unknown(record)
+            signature = normalize(text)
             item = unknown.setdefault(signature, {"signature": signature, "count": 0, "references": []})
             item["count"] += 1
             if len(item["references"]) < 30:
@@ -257,7 +251,6 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
         pass
     stages = [{"number": i + 1, "name": name, "status": "пройдена" if stage_hits[i] else ("не пройдена" if stage_failures[i] else "неизвестно"), "evidence": stage_hits[i], "failure_evidence": stage_failures[i]} for i, name in enumerate(STAGE_NAMES)]
     highest = max((s["number"] for s in stages if s["status"] == "пройдена"), default=0)
-    cause = next(iter(sorted((p for p in grouped.values() if not p["observation"]), key=lambda item: (item["confidence"] != "high", -item["count"]))), None)
     coverage = full_log or selected
     setting = (metadata.get("environment") or {}).get("WINEDEBUG")
     if isinstance(setting, str):
@@ -271,7 +264,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     return {"processes": history.items, "repeated_warnings": history.repeated(),
             "log_coverage": {"all": dict(coverage.counts), "selected": dict(selected.counts),
                              "configured": sorted(coverage.configured)},
-            "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
+            "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None, "cause_rule": cause["rule_id"] if cause else None, "cause_reference": cause_ref}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
 
 
 def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=None, only_exe=False) -> dict:
@@ -282,8 +275,8 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
         raise ValueError("--only-exe требует --exe")
     if exe and pid:
         raise ValueError("Для --exe нужен журнал Wine без фильтра --pid")
-    if source == "auto" and path.name.lower() in LOG_FILES.values():
-        source = path.stem.lower()
+    if source == "auto":
+        source = file_source(path) or source
     if pid and source == "auto":
         source = "wine"
     if exe and source not in ("auto", "wine"):
@@ -320,7 +313,8 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
                     children.add(("PID", child))
             yield row
 
-    report = analyze_records(records(), {}, load_rules(rules_dir), full_log=full_log)
+    stream = records() if exe or pid else parse_file(path, source)
+    report = analyze_records(stream, {}, load_rules(rules_dir), full_log=full_log)
     if not report["records_count"]:
         if exe:
             raise ValueError(f"В module и loaddll не найдена загрузка {exe}. Проверьте имя EXE или откройте файл без --exe.")
@@ -345,14 +339,13 @@ def analyze_session(session_dir: Path, rules_dir: Path) -> dict:
         return analyze_file(session_dir, rules_dir)
     if not session_dir.is_dir():
         raise ValueError(f"Папка не найдена — {session_dir}")
-    if not any((session_dir / name).is_file() for name in (*LOG_FILES.values(), "env.json", "session.json")):
+    files = list(session_files(session_dir))
+    if not files and not any((session_dir / name).is_file() for name in ("env.json", "session.json")):
         raise ValueError("Файлы сессии не найдены. Укажите файл или используйте pick для выбора.")
     metadata = {"environment": _read_json(session_dir / "env.json"), "session": _read_json(session_dir / "session.json")}
     def records() -> Iterator[Record]:
-        for source, filename in LOG_FILES.items():
-            path = session_dir / filename
-            if path.is_file():
-                yield from parse_file(path, source)
+        for source, path in files:
+            yield from parse_file(path, source)
     return analyze_records(records(), metadata, load_rules(rules_dir))
 
 
@@ -375,6 +368,8 @@ def compare_reports(a: dict, b: dict) -> dict:
 
 def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
     lines = [f"# {title}", "", f"- Достигнутая стадия: **{report['summary']['reached_stage']}**", f"- Завершение: **{report['summary']['finished_as'] if report['summary']['finished_as'] is not None else 'неизвестно'}**", f"- Вероятная причина: **{report['summary'].get('likely_cause') or 'не определена'}**", "", "## Стадии", "", "| № | Стадия | Статус |", "|---:|---|---|"]
+    if ref := report["summary"].get("cause_reference"):
+        lines.insert(5, f"- Первая фатальная ошибка — `{ref}`")
     if scope := report.get("input"):
         details = [scope["file"], scope["exe"], scope["pid"], *scope.get("ids", [])]
         lines[2:2] = [" · ".join(filter(None, details)), f"Строк в анализе — {report['records_count']}",
@@ -406,7 +401,7 @@ def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
         lines.append("Проблем по правилам не найдено.")
     for p in report["problems"]:
         refs = ", ".join(f"`{r}`" for r in p["references"])
-        lines.extend([f"### {p['rule_id']} — {p['cause']}", f"Уверенность: {p['confidence']}; совпадений: {p['count']}.", f"Что попробовать: {p['action']}", f"Строки: {refs}", ""])
+        lines.extend([f"### [{p['kind']}] {p['rule_id']} — {p['cause']}", f"Уверенность: {p['confidence']}; совпадений: {p['count']}.", f"Что попробовать: {p['action']}", f"Строки: {refs}", ""])
     coverage = report["log_coverage"]
     lines.extend(["", "## Какие данные есть в журнале", "",
                   "| Канал или метка | Во всём журнале | В анализе |",

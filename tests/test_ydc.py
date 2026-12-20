@@ -18,7 +18,7 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(wine.level, "err")
         self.assertEqual(wine.tid, "0024")
         self.assertEqual(android.pid, "1234")
-        self.assertEqual(android.level, "E")
+        self.assertEqual(android.level, "err")
 
     def test_streams_invalid_utf8_and_truncated_final_line(self):
         with tempfile.TemporaryDirectory() as td:

@@ -9,7 +9,7 @@ QUERY = re.compile(r'NtQueryInformationProcess \(0x(?:f{8}|f{16}),\s*0x0*(7|1e|1
 
 
 def executable(row):
-    if row.channel in ("loaddll", "module"):
+    if row.channel in ("loaddll", "module") and ".exe" in row.message.lower():
         match = EXE_LOAD.search(row.message)
         if match:
             return match[1].replace("\\", "/").split("/")[-1]

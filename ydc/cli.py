@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--format", choices=("md", "json"), default="md")
         command.add_argument("--out")
         command.add_argument("--rules", type=Path, default=DEFAULT_RULES)
-        command.add_argument("--source", choices=("auto", "wine", "box64", "logcat"), default="auto")
+        command.add_argument("--source", choices=("auto", "wine", "box64", "logcat", "dxvk", "vkd3d"), default="auto")
         filters = command.add_mutually_exclusive_group()
         filters.add_argument("--exe", help="Имя программы Wine, например Launcher.exe")
         command.add_argument("--only-exe", action="store_true", help="Исключить дочерние процессы при --exe")

@@ -1,0 +1,118 @@
+"""Line-oriented readers for separate files and mixed launcher captures."""
+from __future__ import annotations
+
+import re
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Iterator
+
+LOG_FILES = {name: name + ".log" for name in ("wine", "box64", "logcat", "dxvk", "vkd3d")}
+DXVK_NAME = re.compile(r"(?:^|[_.-])(?:dxvk|dxgi|d3d9|d3d10(?:core)?|d3d11)(?:[_.-].*)?\.log$")
+VKD3D_NAME = re.compile(r"(?:^|[_.-])(?:vkd3d|d3d12)(?:[_.-].*)?\.log$")
+SHORT_WINE = re.compile(r"([a-f0-9]{4}):(trace|warn|err|fixme):([^:]+): *")
+WINE = re.compile(r"\s*(?:(\d+\.\d+):)?(?:([a-f0-9]+):)?([a-f0-9]+):(trace|warn|err|fixme):([^:]+):\s*", re.I)
+LOGCAT = re.compile(r"(?:(\d\d-\d\d\s+\S+)\s+)?(?:(\d+)\s+)?(?:(\d+)\s+)?([VDIWEF])\s+([^:]+):\s*")
+BOX = re.compile(r"(?:(\d+\.\d+)\s+)?(?:\[BOX64\]\s*|(?=\d+[:|]))(?:(\d+)[:|]\s*)?(?:(warning|error|info|debug|dynarec|trace|warn|err|fatal)\s*:\s*)?", re.I)
+SIGNAL = re.compile(r"\b(?:SIG(?:ILL|SEGV)|received signal (?:4|11))\b", re.I)
+GRAPHICS = re.compile(r"(?:(\d+\.\d+):)?(?:([a-f0-9]+):)?(?:([a-f0-9]+):)?(err(?:or)?|warn(?:ing)?|fixme|trace|info|debug|fatal)\s*:\s*", re.I)
+LEVELS = {"error": "err", "fatal": "err", "warning": "warn", "E": "err", "F": "err",
+          "W": "warn", "I": "info", "D": "debug", "V": "trace"}
+
+
+def file_source(path):
+    name = path.name.lower()
+    if name in LOG_FILES.values():
+        return path.stem.lower()
+    if VKD3D_NAME.search(name):
+        return "vkd3d"
+    if DXVK_NAME.search(name):
+        return "dxvk"
+
+
+def session_files(folder):
+    for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+        source = file_source(path)
+        if source and path.is_file():
+            yield source, path
+
+
+@dataclass(slots=True)
+class Record:
+    source: str
+    line: int
+    message: str
+    time: str | None = None
+    pid: str | None = None
+    tid: str | None = None
+    level: str | None = None
+    channel: str | None = None
+    filename: str | None = None
+
+    @property
+    def reference(self) -> str:
+        return f"{self.filename or LOG_FILES[self.source]}:{self.line}"
+
+    def to_dict(self) -> dict:
+        return dict(asdict(self), reference=self.reference)
+
+
+def parse_other(line, source, number, name):
+    text = line.lstrip()
+    if source in ("box64", "auto", "wine") and (match := BOX.match(text)):
+        time, pid, level = match.groups()
+        message = text[match.end():]
+        tagged = "[BOX64]" in match[0].upper()
+        if tagged or level or (pid and "|" in match[0]):
+            level = (level or "info").lower()
+            if SIGNAL.search(message) or message.lower().startswith(("error ", "fatal ")):
+                level = "err"
+            return Record("box64", number, message, time, pid, None, LEVELS.get(level, level), "box64", name)
+    if source in ("logcat", "auto") and (match := LOGCAT.match(text)):
+        time, pid, tid, level, tag = match.groups()
+        return Record("logcat", number, text[match.end():], time, pid, tid, LEVELS[level], tag.strip(), name)
+    if match := GRAPHICS.match(text):
+        time, pid, tid, level = match.groups()
+        if tid is None:
+            pid, tid = None, pid
+        level = level.lower()
+        message = text[match.end():]
+        if source in ("wine", "auto"):
+            if message.lower().startswith(("dxvk", "d3d11:", "dxgi:")):
+                source = "dxvk"
+            elif "vkd3d" in message.lower() or message.startswith("d3d12_"):
+                source = "vkd3d"
+            else:
+                channel, sep, body = message.partition(":")
+                if sep and channel.isidentifier():
+                    return Record("wine", number, body.lstrip(), time, pid, tid, LEVELS.get(level, level), channel, name)
+        kind = "wine" if source == "auto" else source
+        return Record(kind, number, message, time, pid, tid, LEVELS.get(level, level), kind, name)
+    lower = text.lower()
+    if source == "auto":
+        source = "box64" if "box64" in lower else "wine"
+    level = None
+    if lower.startswith(("unhandled exception", "unhandled page fault")) or (
+            lower.startswith(("wine:", "wine64:")) and any(
+                word in lower for word in ("unhandled", "error", "failed", "could not", "cannot", "c000", "out of memory"))):
+        level = "err"
+    elif source == "box64" and SIGNAL.search(text):
+        level = "err"
+    return Record(source, number, line, level=level, channel="unparsed", filename=name)
+
+
+def parse_file(path: Path, source: str) -> Iterator[Record]:
+    name = path.name
+    wine = source in ("wine", "auto")
+    with path.open(encoding="utf-8-sig", errors="replace", newline="\n", buffering=262144) as stream:
+        for number, line in enumerate(stream, 1):
+            line = line.rstrip("\r\n\x00")
+            if not line:
+                continue
+            if wine and line.startswith(":", 4) and (match := SHORT_WINE.match(line)):
+                tid, level, channel = match.groups()
+                yield Record("wine", number, line[match.end():], None, None, tid, level, channel, name)
+            elif wine and (match := WINE.match(line)):
+                time, pid, tid, level, channel = match.groups()
+                yield Record("wine", number, line[match.end():], time, pid, tid, level.lower(), channel, name)
+            else:
+                yield parse_other(line, source, number, name)
