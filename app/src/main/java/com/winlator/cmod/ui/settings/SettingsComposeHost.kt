@@ -198,6 +198,10 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
     BackHandler(enabled = page != null) { state.page = null }
     val context = LocalContext.current
     val version = remember(context) { AppUpdater.installedVersion(context) }
+    val logPrefs = remember(context) { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
+    var logComponents by remember(logPrefs) {
+        mutableStateOf(logPrefs.getString(com.winlator.cmod.session.SessionLogs.COMPONENTS, "").orEmpty())
+    }
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = context as? MainActivity
@@ -244,7 +248,7 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
 
                     item("data-heading") { SettingsHomeSection(uiStr(R.string.settings_home_data)) }
                     pageCard(SettingsPage.Files)
-                    pageCard(SettingsPage.Diagnostics, "LOG".takeIf { model.wineDebug || model.box64Logs || model.systemLogs })
+                    pageCard(SettingsPage.Diagnostics, "LOG".takeIf { model.wineDebug || model.box64Logs || model.systemLogs || com.winlator.cmod.session.SessionLogs.hasIndependentLogs(logComponents) })
                     pageCard(SettingsPage.Advanced)
 
                     item("app-heading") { SettingsHomeSection(uiStr(R.string.settings_home_app)) }
@@ -399,6 +403,10 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                             GroupDivider()
                             ToggleRow(uiStr(R.string.l_log_system), model.systemLogs) {
                                 callbacks.onBooleanChanged(com.winlator.cmod.session.SessionLogs.SYSTEM_PREF, it)
+                            }
+                            ComponentLogSettings(logComponents, model.box64Logs, model.systemLogs) {
+                                logComponents = it
+                                logPrefs.edit().putString(com.winlator.cmod.session.SessionLogs.COMPONENTS, it).apply()
                             }
                         }
                     }
@@ -664,8 +672,18 @@ private fun WineDebugChannelsDialog(
     var allOptions by remember(options, selectedValue) { mutableStateOf((selectedAtOpen + options).distinct()) }
     var selected by remember(selectedValue) { mutableStateOf(selectedAtOpen.toSet()) }
     var query by remember { mutableStateOf("") }
-    val filtered = remember(allOptions, query) {
-        if (query.isBlank()) allOptions else allOptions.filter { it.contains(query.trim(), ignoreCase = true) }
+    val catalog = com.winlator.cmod.session.LogCatalog.get(LocalContext.current)
+    val ru = LocalConfiguration.current.locales[0].language == "ru"
+    val groups = remember(allOptions, ru) {
+        val known = catalog.wine.associate { it.label(ru) to it.values }
+        val extra = allOptions - catalog.channels.toSet()
+        if (extra.isEmpty()) known else known + ((if (ru) "Другие каналы" else "Other channels") to extra)
+    }
+    var expanded by remember { mutableStateOf(setOf(groups.keys.first())) }
+    val filtered = remember(groups, query) {
+        groups.mapValues { (title, names) ->
+            if (title.contains(query.trim(), true)) names else names.filter { it.contains(query.trim(), true) }
+        }.filterValues { it.isNotEmpty() }
     }
 
     AppearanceAlertDialog(
@@ -690,27 +708,46 @@ private fun WineDebugChannelsDialog(
                     }) { Text(uiStr(R.string.l_log_add_channel, channel)) }
                 }
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                    items(filtered, key = { it }) { channel ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    selected = selected.toMutableSet().apply {
-                                        if (!add(channel)) remove(channel)
-                                    }
+                    filtered.forEach { (title, names) ->
+                        val open = query.isNotBlank() || title in expanded
+                        item("group/$title") {
+                            Row(Modifier.fillMaxWidth().clickable {
+                                expanded = if (open) expanded - title else expanded + title
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                                val count = names.count { it in selected }
+                                if (title != groups.keys.first()) {
+                                    Checkbox(count == names.size, { checked ->
+                                        selected = if (checked) selected + names else selected - names.toSet()
+                                    })
                                 }
-                                .padding(vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = channel in selected,
-                                onCheckedChange = { checked ->
-                                    selected = selected.toMutableSet().apply {
-                                        if (checked) add(channel) else remove(channel)
+                                Text(title, Modifier.weight(1f).padding(vertical = 12.dp))
+                                Text("$count / ${names.size}  " + if (open) "▴" else "▾")
+                            }
+                        }
+                        if (open) items(names, key = { it }) { channel ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selected = selected.toMutableSet().apply {
+                                            if (!add(channel)) remove(channel)
+                                        }
                                     }
-                                }
-                            )
-                            Text(channel, modifier = Modifier.weight(1f))
+                                    .padding(vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = channel in selected,
+                                    onCheckedChange = { checked ->
+                                        selected = selected.toMutableSet().apply {
+                                            if (checked) add(channel) else remove(channel)
+                                        }
+                                    }
+                                )
+                                val heavy = channel in listOf("all", "trace", "relay", "snoop")
+                                Text(channel + if (!heavy) "" else if (ru) " · большой лог" else " · large log",
+                                    modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }

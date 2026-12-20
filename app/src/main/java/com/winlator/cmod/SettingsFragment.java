@@ -398,18 +398,7 @@ public class SettingsFragment extends Fragment {
     }
 
     public static ArrayList<String> wineDebugOptions(Context context) {
-        ArrayList<String> wineDebugOptions = new ArrayList<>();
-        try {
-            JSONArray channels = new JSONArray(FileUtils.readString(context, "wine_debug_channels.json"));
-            for (int i = 0; i < channels.length(); i++) {
-                String channel = channels.optString(i, "").trim();
-                if (!channel.isEmpty()) wineDebugOptions.add(channel);
-            }
-        } catch (JSONException ignored) {}
-        if (wineDebugOptions.isEmpty()) {
-            wineDebugOptions.addAll(Arrays.asList(DEFAULT_WINE_DEBUG_CHANNELS.split(",")));
-        }
-        return wineDebugOptions;
+        return new ArrayList<>(com.winlator.cmod.session.LogCatalog.get(context).getChannels());
     }
 
     private SettingsModel buildComposeModel() {
@@ -951,13 +940,7 @@ public class SettingsFragment extends Fragment {
         View addButton = itemView.findViewById(R.id.BTAdd);
         addButton.setVisibility(View.VISIBLE);
         addButton.setOnClickListener((v) -> {
-            JSONArray jsonArray = null;
-            try {
-                jsonArray = new JSONArray(FileUtils.readString(context, "wine_debug_channels.json"));
-            }
-            catch (JSONException e) {}
-
-            final String[] items = ArrayUtils.toStringArray(jsonArray);
+            final String[] items = wineDebugOptions(context).toArray(new String[0]);
             ContentDialog.showMultipleChoiceList(context, R.string.wine_debug_channel, items, (selectedPositions) -> {
                 for (int selectedPosition : selectedPositions) if (!debugChannels.contains(items[selectedPosition])) debugChannels.add(items[selectedPosition]);
                 loadWineDebugChannels(view, debugChannels);

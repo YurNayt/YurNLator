@@ -16,7 +16,7 @@ public final class SystemSessionLog {
 
     private SystemSessionLog() {}
 
-    public static java.lang.Process start(Context context) {
+    public static java.lang.Process start(Context context, String level) {
         try {
             File file = new File(LogView.getLogsDirectory(context),
                     "logcat-" + context.getPackageName() + ".txt");
@@ -25,7 +25,7 @@ public final class SystemSessionLog {
                     : "--pid=" + Process.myPid();
             java.lang.Process reader = new ProcessBuilder(
                     "/system/bin/logcat", "-b", "all", "-v", "threadtime", "-T", "1", appFilter,
-                    "-f", file.getAbsolutePath(), "-r", "2048", "-n", "2")
+                    "-f", file.getAbsolutePath(), "-r", "2048", "-n", "2", "*:" + level)
                     .redirectErrorStream(true)
                     .redirectOutput(new File("/dev/null"))
                     .start();

@@ -1,0 +1,362 @@
+{
+  "rules": [
+    {
+      "id": "missing-dll",
+      "sources": [
+        "wine"
+      ],
+      "channels": [
+        "module"
+      ],
+      "pattern": "import_dll.*(not found|cannot find|failed)",
+      "cause": "Не найдена DLL, необходимая приложению.",
+      "action": "Проверьте разрядность DLL и установите требуемый runtime или компонент в контейнер.",
+      "confidence": "high",
+      "stage": 3,
+      "stage_failed": true,
+      "logs": [
+        "loaddll",
+        "module",
+        "imports"
+      ]
+    },
+    {
+      "id": "dll-load-failed",
+      "sources": [
+        "wine"
+      ],
+      "channels": [
+        "module",
+        "loaddll"
+      ],
+      "pattern": "(failed to load|unable to load|status c0000135|wrong ELF class)",
+      "cause": "Wine не смог загрузить DLL (возможен конфликт builtin/native или разрядности).",
+      "action": "Проверьте overrides DLL, наличие файла и соответствие архитектуры процесса.",
+      "confidence": "high",
+      "stage": 3,
+      "stage_failed": true,
+      "logs": [
+        "loaddll",
+        "module",
+        "imports"
+      ]
+    },
+    {
+      "id": "builtin-native-conflict",
+      "sources": [
+        "wine"
+      ],
+      "pattern": "(builtin|native).*(conflict|override|failed)|(native|builtin).*dll.*(failed|error)",
+      "cause": "Возможен конфликт builtin/native DLL или неудачный override.",
+      "action": "Сбросьте override проблемной DLL и проверьте, какой вариант Wine загружает.",
+      "confidence": "medium",
+      "stage": 3,
+      "logs": [
+        "loaddll",
+        "module"
+      ]
+    },
+    {
+      "id": "vulkan-extension-missing",
+      "sources": [
+        "wine",
+        "box64",
+        "logcat"
+      ],
+      "pattern": "(extension|layer).*(not present|not supported|not found|missing)|required.*extension",
+      "cause": "Отсутствует требуемое Vulkan-расширение или слой.",
+      "action": "Проверьте Vulkan-драйвер устройства и требования игры к расширениям.",
+      "confidence": "high",
+      "stage": 5,
+      "stage_failed": true,
+      "logs": [
+        "vulkan",
+        "dxgi",
+        "DXVK_LOG_LEVEL=debug",
+        "VKD3D_DEBUG=info",
+        "logcat"
+      ]
+    },
+    {
+      "id": "vulkan-error",
+      "sources": [
+        "wine",
+        "box64",
+        "logcat"
+      ],
+      "pattern": "VK_ERROR_[A-Z_]+",
+      "cause": "Вызов Vulkan завершился ошибкой.",
+      "action": "Сверьте код Vulkan и соседние строки; проверьте драйвер, память и совместимость враппера.",
+      "confidence": "medium",
+      "stage": 5,
+      "stage_failed": true,
+      "logs": [
+        "vulkan",
+        "dxgi",
+        "DXVK_LOG_LEVEL=debug",
+        "VKD3D_DEBUG=info",
+        "logcat"
+      ]
+    },
+    {
+      "id": "d3d-feature-level",
+      "sources": [
+        "wine",
+        "box64"
+      ],
+      "pattern": "(feature level|feature_level).*(not supported|unsupported|failed)|unsupported.*feature level",
+      "cause": "Графический стек не поддерживает запрошенный игрой уровень возможностей Direct3D.",
+      "action": "Проверьте возможности GPU и выбранную версию DXVK/VKD3D; попробуйте совместимый режим игры.",
+      "confidence": "high",
+      "stage": 5,
+      "stage_failed": true,
+      "logs": [
+        "d3d11",
+        "d3d12",
+        "dxgi",
+        "DXVK_LOG_LEVEL=debug",
+        "VKD3D_DEBUG=info"
+      ]
+    },
+    {
+      "id": "seh-exception",
+      "sources": [
+        "wine"
+      ],
+      "channels": [
+        "seh"
+      ],
+      "pattern": "unhandled|unhandled_exception",
+      "cause": "Необработанное исключение Windows произошло при запуске.",
+      "action": "Изучите адрес и модуль исключения, а также предшествующие ошибки загрузки DLL и графики.",
+      "confidence": "high",
+      "stage": 2,
+      "logs": [
+        "seh",
+        "unwind",
+        "module",
+        "loaddll"
+      ]
+    },
+    {
+      "id": "box64-sigill",
+      "sources": [
+        "box64",
+        "logcat"
+      ],
+      "pattern": "SIGILL|illegal instruction|signal 4",
+      "cause": "Box64 или гостевой процесс получил SIGILL (недопустимая инструкция).",
+      "action": "Проверьте ABI/архитектуру, настройки Box64 и совместимость используемой сборки.",
+      "confidence": "high",
+      "stage": 2,
+      "logs": [
+        "BOX64_LOG=2",
+        "BOX64_DYNAREC_MISSING=1",
+        "BOX64_SHOWBT=1",
+        "logcat"
+      ]
+    },
+    {
+      "id": "box64-sigsegv",
+      "sources": [
+        "box64",
+        "logcat"
+      ],
+      "pattern": "SIGSEGV|segmentation fault|signal 11",
+      "cause": "Box64 или гостевой процесс получил SIGSEGV.",
+      "action": "Соберите строки Box64 вокруг падения и проверьте проблемный модуль или несовместимый runtime.",
+      "confidence": "high",
+      "stage": 2,
+      "logs": [
+        "BOX64_LOG=2",
+        "BOX64_SHOWSEGV=1",
+        "BOX64_SHOWBT=1",
+        "seh",
+        "logcat"
+      ]
+    },
+    {
+      "id": "out-of-memory",
+      "sources": [
+        "wine",
+        "box64",
+        "logcat"
+      ],
+      "pattern": "(out of memory|out-of-memory|cannot allocate memory|allocation failed|std::bad_alloc)",
+      "cause": "Процессу не удалось выделить память.",
+      "action": "Закройте фоновые приложения, уменьшите нагрузку и проверьте объём памяти контейнера.",
+      "confidence": "high",
+      "stage": 2,
+      "logs": [
+        "virtual",
+        "heap",
+        "logcat"
+      ]
+    },
+    {
+      "id": "android-lowmemory-killer",
+      "sources": [
+        "logcat"
+      ],
+      "pattern": "(lowmemorykiller|lmkd).*(kill|killing|reclaim)|Killing .*adj",
+      "cause": "Android завершил процесс из-за давления на память.",
+      "action": "Освободите ОЗУ, закройте фоновые приложения и проверьте, какой процесс был завершён.",
+      "confidence": "high",
+      "stage": 7,
+      "logs": [
+        "process",
+        "pid",
+        "logcat"
+      ]
+    },
+    {
+      "id": "audio-xaudio",
+      "sources": [
+        "wine"
+      ],
+      "channels": [
+        "xaudio2"
+      ],
+      "pattern": "(err:|failed|not implemented|error)",
+      "cause": "Ошибка или неподдерживаемый вызов XAudio2.",
+      "action": "Проверьте аудиокомпоненты и настройки звука; для проверки отключите звук в игре.",
+      "confidence": "medium",
+      "stage": 2,
+      "logs": [
+        "xaudio2",
+        "mmdevapi",
+        "dsound"
+      ]
+    },
+    {
+      "id": "audio-mmdevapi",
+      "sources": [
+        "wine"
+      ],
+      "channels": [
+        "mmdevapi"
+      ],
+      "pattern": "(err:|failed|no audio|error)",
+      "cause": "Wine не смог инициализировать устройство или endpoint через MMDevAPI.",
+      "action": "Проверьте аудиоустройство Android и аудиодрайвер Wine; сравните запуск с отключённым звуком.",
+      "confidence": "medium",
+      "stage": 2,
+      "logs": [
+        "mmdevapi",
+        "pulse",
+        "alsa"
+      ]
+    },
+    {
+      "id": "vcrun-runtime",
+      "sources": [
+        "wine"
+      ],
+      "pattern": "(vcruntime|msvcp\\d*|msvcr\\d*|ucrtbase).*(not found|failed|missing)|import_dll.*(msvcp|msvcr|vcruntime|ucrtbase)",
+      "cause": "Вероятно, отсутствует или не загружается Microsoft Visual C++ runtime.",
+      "action": "Установите требуемую версию Visual C++ runtime в контейнер и проверьте overrides.",
+      "confidence": "medium",
+      "stage": 3,
+      "logs": [
+        "loaddll",
+        "module",
+        "msvcrt"
+      ]
+    },
+    {
+      "id": "dotnet-runtime",
+      "sources": [
+        "wine"
+      ],
+      "pattern": "(mscoree|\\.net|dotnet|clr).* (not found|not installed|failed|missing)|(mscoree|\\.net|dotnet|clr).*(not found|not installed|failed|missing)",
+      "cause": "Вероятно, игре требуется отсутствующая версия .NET/CLR.",
+      "action": "Определите требуемую версию .NET и установите совместимый runtime в контейнер.",
+      "confidence": "medium",
+      "stage": 2,
+      "logs": [
+        "mscoree",
+        "loaddll",
+        "module"
+      ]
+    },
+    {
+      "id": "font-missing",
+      "sources": [
+        "wine"
+      ],
+      "pattern": "(font|fontface).*(not found|missing|failed)|could not find.*font",
+      "cause": "Wine не нашёл шрифт, который запрашивает приложение.",
+      "action": "Установите требуемые шрифты или базовые компоненты шрифтов в контейнер.",
+      "confidence": "low",
+      "stage": 2,
+      "logs": [
+        "font",
+        "dwrite",
+        "gdi"
+      ]
+    },
+    {
+      "id": "dxgi-device-removed",
+      "sources": [
+        "wine"
+      ],
+      "channels": [
+        "dxgi",
+        "d3d11",
+        "d3d12"
+      ],
+      "pattern": "(device removed|device hung|device reset|DXGI_ERROR_DEVICE)",
+      "cause": "Графическое устройство потеряно или сброшено.",
+      "action": "Проверьте ошибки драйвера/Vulkan перед этим сообщением и совместимость графического враппера.",
+      "confidence": "high",
+      "stage": 5,
+      "stage_failed": true,
+      "logs": [
+        "dxgi",
+        "vulkan",
+        "DXVK_LOG_LEVEL=debug",
+        "logcat"
+      ]
+    },
+    {
+      "id": "vkd3d-init-failed",
+      "sources": [
+        "wine"
+      ],
+      "channels": [
+        "d3d12"
+      ],
+      "pattern": "(failed|error|unsupported|not supported).*(vulkan|device|feature|extension)|(vulkan|device|feature|extension).*(failed|error|unsupported)",
+      "cause": "VKD3D-Proton не смог инициализировать D3D12 на текущем Vulkan-устройстве.",
+      "action": "Проверьте поддержку требуемых Vulkan-функций драйвером и соответствие версии VKD3D требованиям игры.",
+      "confidence": "medium",
+      "stage": 5,
+      "stage_failed": true,
+      "logs": [
+        "d3d12",
+        "vulkan",
+        "VKD3D_DEBUG=info",
+        "VKD3D_SHADER_DEBUG=warn"
+      ]
+    },
+    {
+      "id": "wine-process-terminated",
+      "sources": [
+        "wine"
+      ],
+      "channels": [
+        "process"
+      ],
+      "pattern": "failed to start|abnormal termination|exit code[ =:]+(?!0(?:x0+)?\\b)\\w+",
+      "cause": "Wine сообщает о завершении или неудачном старте процесса.",
+      "action": "Проверьте код выхода и ближайшие ошибки Wine/Box64 до завершения.",
+      "confidence": "medium",
+      "stage": 2,
+      "logs": [
+        "process",
+        "seh",
+        "module"
+      ]
+    }
+  ]
+}

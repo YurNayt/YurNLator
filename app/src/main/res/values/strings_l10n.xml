@@ -1506,7 +1506,7 @@
     <string name="settings_group_files">Files and downloads</string>
     <string name="settings_group_files_hint">Paths · Cover art · Sources</string>
     <string name="settings_group_diagnostics">Diagnostics</string>
-    <string name="settings_group_diagnostics_hint">Wine logs · Box64 · System</string>
+    <string name="settings_group_diagnostics_hint">Wine · Translators · Graphics · Logcat</string>
     <string name="settings_group_advanced">Advanced</string>
     <string name="settings_group_advanced_hint">GPU drivers · Android · ImageFS</string>
     <string name="settings_interface_fullscreen">Fullscreen mode</string>

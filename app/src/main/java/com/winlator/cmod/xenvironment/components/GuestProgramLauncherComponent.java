@@ -532,7 +532,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         File rootDir = imageFs.getRootDir();
 
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-        boolean enableBox64Logs = com.winlator.cmod.session.SessionLogs.resolve(preferences, shortcut).getBox64();
+        com.winlator.cmod.session.SessionLogs logs = com.winlator.cmod.session.SessionLogs.resolve(preferences, shortcut);
         boolean openWithAndroidBrowser = preferences.getBoolean("open_with_android_browser", false);
         boolean shareAndroidClipboard = preferences.getBoolean("share_android_clipboard", false);
 
@@ -545,7 +545,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         EnvVars execEnvVars = new EnvVars();
 
-        addBox64EnvVars(execEnvVars, enableBox64Logs);
+        addBox64EnvVars(execEnvVars, logs.getBox64());
         if (Cross86Runtime.selected(emulator))
             execEnvVars.putAll(com.winlator.cmod.core.Cross86Presets.environment(context, cross86Preset, emulator));
         else
@@ -813,6 +813,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             updatePrefixBeforeWaylandSession(execEnvVars, wineLauncher, rootDir, imageFs);
         }
 
+        if (!logs.getComponents().isEmpty())
+            com.winlator.cmod.session.LogCatalog.get(context).applyTo(execEnvVars, logs);
         return ProcessHelper.exec(command, execEnvVars.toStringArray(), rootDir, (status) -> {
             synchronized (lock) {
                 pid = -1;

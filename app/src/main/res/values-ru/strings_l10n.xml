@@ -1506,7 +1506,7 @@
     <string name="settings_group_files">Файлы и загрузки</string>
     <string name="settings_group_files_hint">Пути · Обложки · Источники</string>
     <string name="settings_group_diagnostics">Диагностика</string>
-    <string name="settings_group_diagnostics_hint">Логи Wine · Box64 · Система</string>
+    <string name="settings_group_diagnostics_hint">Wine · Трансляторы · Графика · Logcat</string>
     <string name="settings_group_advanced">Дополнительно</string>
     <string name="settings_group_advanced_hint">Драйверы GPU · Android · ImageFS</string>
     <string name="settings_interface_fullscreen">Полноэкранный режим</string>

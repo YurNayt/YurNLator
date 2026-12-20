@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yurn-diagnostic-center"
+version = "0.1.0"
+description = "Offline diagnostics for Wine + Box64 game launch sessions"
+requires-python = ">=3.10"
+
+[project.scripts]
+ydc = "ydc.cli:main"
+
+[tool.setuptools]
+packages = ["ydc", "ydc.data", "ydc.rules"]
+
+[tool.setuptools.package-dir]
+"ydc.rules" = "rules"
+
+[tool.setuptools.package-data]
+"ydc.data" = ["*.json"]
+"ydc.rules" = ["*.json"]
