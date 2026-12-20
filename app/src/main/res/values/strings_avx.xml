@@ -1,0 +1,5 @@
+<resources>
+    <string name="avx_only">AVX only</string>
+    <string name="avx_cross_hint">Auto keeps the preset and environment. AVX + AVX2 removes both restrictions. Try AVX only if the game crashes with AVX2.</string>
+    <string name="avx_fex_hint">Auto keeps the preset, environment and game fixes. Enable for games requiring AVX. Applies only to code translated by FEX.</string>
+</resources>

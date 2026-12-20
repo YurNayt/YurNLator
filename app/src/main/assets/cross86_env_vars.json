@@ -20,6 +20,6 @@
   {"name": "CROSS86_LARGE_EXECUTABLE_ENTRY_BUDGET", "values": ["Auto", "0", "1"], "defaultValue": "Auto"},
   {"name": "CROSS86_FUSE_MEMORY_ACROSS_INSTRUCTIONS", "values": ["Auto", "0", "1"], "defaultValue": "Auto"},
   {"name": "CROSS86_SCALE_SMALL_TSC", "values": ["Auto", "0", "1"], "defaultValue": "Auto"},
-  {"name": "CROSS86_GUEST_FEATURES", "values": ["Auto", "-AVX", "-FMA3"], "defaultValue": "Auto"},
+  {"name": "CROSS86_GUEST_FEATURES", "values": ["Auto", "-AVX", "-AVX2", "-FMA3"], "defaultValue": "Auto"},
   {"name": "CROSS86_COMPILE_STATS", "values": ["Auto", "0", "1"], "defaultValue": "Auto"}
 ]

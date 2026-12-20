@@ -16,6 +16,8 @@ import com.winlator.cmod.ui.components.GlossaryButton
 import com.winlator.cmod.ui.components.CollapsibleHudMetricTiles
 import com.winlator.cmod.ui.settings.ExpandSettings
 import com.winlator.cmod.session.MediaDecoder
+import com.winlator.cmod.core.AvxMode
+import com.winlator.cmod.ui.settings.AvxSetting
 import com.winlator.cmod.ui.settings.SettingArm64Translator
 import com.winlator.cmod.ui.settings.arm64TranslatorChoiceId
 import com.winlator.cmod.ui.settings.BcnConfigurationSetting
@@ -291,6 +293,8 @@ private class ContainerEditorStateV2(
     var emulator by mutableStateOf(source?.emulator ?: "FEXCore")
     var fexVersion by mutableStateOf(source?.fexCoreVersion ?: DefaultVersion.FEXCORE)
     var boxVersion by mutableStateOf(source?.box64Version ?: DefaultVersion.BOX64)
+    var fexAvx by mutableStateOf(source?.getExtra(AvxMode.FEX, AvxMode.AUTO) ?: AvxMode.AUTO)
+    var crossAvx by mutableStateOf(source?.getExtra(AvxMode.CROSS, AvxMode.AUTO) ?: AvxMode.AUTO)
     var fexPreset by mutableStateOf(source?.fexCorePreset ?: FEXCorePreset.INTERMEDIATE)
     var crossPreset by mutableStateOf(source?.cross86Preset ?: Cross86Presets.forNewContainer(context))
     val crossScope = "container-${editing?.id ?: java.util.UUID.randomUUID()}"
@@ -398,7 +402,7 @@ private class ContainerEditorStateV2(
         fullscreen, desktopTheme, desktopBackground, wallpaperStamp, mouseWarp, rootScheduler, upscalerPower, upscalerNpuSync,
         renderer, rendererPresentMode, rendererDriver, rendererDriverFollowsVulkan, filterMode, upscalerMode, upscalerBackend, upscalerSharpness, useDisplayX, surfaceFormat, trueDisplayX, displayBackend, preload,
         displayXPerformanceMode, displayXPresentAtRefreshRate, graphicsDriver, graphicsConfig,
-        wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, crossPreset, boxPreset, exclusive, xinput, dinput, padApi, controlsProfile, runAsAdmin,
+        wrapper, wrapperConfig, emulator, fexVersion, boxVersion, fexPreset, crossPreset, fexAvx, crossAvx, boxPreset, exclusive, xinput, dinput, padApi, controlsProfile, runAsAdmin,
         syncCpu, forceSsbs, mangoPreload, startup, openGlDefaultInitialized, autoMesaGlVersionOverride, envVars,
         cpu64.joinToString(), cpu32.joinToString(), components.entries.sortedBy { it.key }.joinToString()
     ).joinToString("|")
@@ -638,6 +642,8 @@ internal fun ContainerEditorV2(
         container.setFEXCoreVersion(state.fexVersion)
         container.setFEXCorePreset(state.fexPreset)
         container.cross86Preset = state.crossPreset
+        container.putExtra(AvxMode.FEX, state.fexAvx)
+        container.putExtra(AvxMode.CROSS, state.crossAvx)
         container.setDesktopTheme(containerDesktopThemeValueV2(state.desktopTheme, state.desktopBackground, state.wallpaperStamp))
         container.setMidiSoundFont(state.soundFont)
         container.setLC_ALL(state.locale)
@@ -707,6 +713,8 @@ internal fun ContainerEditorV2(
         put("midiSoundFont", state.soundFont)
         put("lc_all", state.locale)
         put("extraData", JSONObject()
+            .put(AvxMode.FEX, state.fexAvx)
+            .put(AvxMode.CROSS, state.crossAvx)
             .put("rendererDriverFollowsVulkan", if (state.rendererDriverFollowsVulkan) "1" else "0")
             .put("hudMode", state.hudMode.toString())
             .put("hud_show_fps", state.showFps.toString())
@@ -1310,6 +1318,10 @@ private fun ContainerCategoryV2(
                     }
                     SettingsDivider()
                     SettingPresetChoice("FEXCore Preset", PresetKind.FEXCORE, s.fexPreset, "container-${s.editing?.id ?: "new"}") { s.fexPreset = it }
+                }
+                if (arm64) {
+                    if (Cross86Runtime.selected(translator)) AvxSetting(true, s.crossAvx) { s.crossAvx = it }
+                    else AvxSetting(false, s.fexAvx) { s.fexAvx = it }
                 }
                 if (!arm64 || translator == "WOWBox64") {
                     catalog?.let { c ->

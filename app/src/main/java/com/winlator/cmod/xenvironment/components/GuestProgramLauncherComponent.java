@@ -17,6 +17,7 @@ import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contents.ContentProfile;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.Callback;
+import com.winlator.cmod.core.AvxMode;
 import com.winlator.cmod.core.Cross86Runtime;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.FileUtils;
@@ -720,6 +721,21 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         
         if (this.envVars != null) {
             execEnvVars.putAll(this.envVars);
+        }
+        // Resolve after presets, game fixes and user variables. WOWBox64 still uses FEX for x64.
+        if (wineInfo.isArm64EC()) {
+            boolean cross = Cross86Runtime.selected(emulator);
+            String key = cross ? AvxMode.CROSS : AvxMode.FEX;
+            String mode = AvxMode.resolve(container.getExtra(key, AvxMode.AUTO),
+                    shortcut == null ? null : shortcut.getExtra(key));
+            String variable = cross ? "CROSS86_GUEST_FEATURES" : "FEX_HOSTFEATURES";
+            String original = execEnvVars.get(variable);
+            String features = AvxMode.features(cross, mode, original);
+            if (!features.equals(original)) {
+                if (features.isEmpty()) execEnvVars.remove(variable);
+                else execEnvVars.put(variable, features);
+            }
+            Log.d("GuestLauncher", "AVX " + mode + ", " + variable + "=" + features);
         }
         if (FexDiskCache.supports(fexcoreVersion) && !execEnvVars.has(FexDiskCache.VARIABLE)) {
             execEnvVars.put(FexDiskCache.VARIABLE, FexDiskCache.DEFAULT_VALUE);

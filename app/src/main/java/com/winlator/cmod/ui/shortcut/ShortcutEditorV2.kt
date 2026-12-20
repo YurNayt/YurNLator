@@ -18,6 +18,8 @@ import com.winlator.cmod.ui.settings.SessionLogSettings
 import com.winlator.cmod.session.SessionLogs
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.session.MediaDecoder
+import com.winlator.cmod.core.AvxMode
+import com.winlator.cmod.ui.settings.AvxSetting
 import com.winlator.cmod.ui.settings.SettingArm64Translator
 import com.winlator.cmod.ui.settings.arm64TranslatorChoiceId
 import com.winlator.cmod.ui.settings.BcnConfigurationSetting
@@ -273,6 +275,8 @@ private class ShortcutEditorStateV2(
     var emulator by mutableStateOf(if (arm64) arm64TranslatorChoiceId(emulatorRaw, wineVersion) else "Box64")
     var fexVersion by mutableStateOf(shortcut.getExtra("fexcoreVersion", container.getFEXCoreVersion().orEmpty()))
     var boxVersion by mutableStateOf(shortcut.getExtra("box64Version", container.getBox64Version().orEmpty()))
+    var fexAvx by mutableStateOf(shortcut.getExtra(AvxMode.FEX, AvxMode.INHERIT))
+    var crossAvx by mutableStateOf(shortcut.getExtra(AvxMode.CROSS, AvxMode.INHERIT))
     var fexPreset by mutableStateOf(shortcut.getExtra("fexcorePreset", container.getFEXCorePreset()))
     var crossPreset by mutableStateOf(shortcut.getExtra("cross86Preset", container.cross86Preset))
     var boxPreset by mutableStateOf(shortcut.getExtra("box64Preset", container.getBox64Preset()))
@@ -1188,6 +1192,14 @@ private fun ShortcutCategoryV2(
                     }
                     SettingsDivider()
                     SettingPresetChoice("FEXCore Preset", PresetKind.FEXCORE, s.fexPreset, "game-${s.shortcut.name}") { s.fexPreset = it; s.extra("fexcorePreset", it) }
+                }
+                if (s.arm64) {
+                    val cross = Cross86Runtime.selected(s.emulator)
+                    val key = if (cross) AvxMode.CROSS else AvxMode.FEX
+                    AvxSetting(cross, if (cross) s.crossAvx else s.fexAvx, s.container.getExtra(key, AvxMode.AUTO)) {
+                        if (cross) s.crossAvx = it else s.fexAvx = it
+                        s.extra(key, it.takeUnless { value -> value == AvxMode.INHERIT })
+                    }
                 }
                 if (!s.arm64 || s.emulator == "WOWBox64") {
                     catalog?.let { c ->
