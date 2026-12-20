@@ -27,7 +27,7 @@ def catalog():
     return paths
 
 
-def recommendations(problems, rules, unknown):
+def recommendations(problems, rules, available):
     paths = catalog()
     data = DATA
     switches = {o["key"] for o in data["components"] if o["values"] == ["0", "1"]}
@@ -36,11 +36,8 @@ def recommendations(problems, rules, unknown):
     for problem in problems:
         for spec in by_id[problem["rule_id"]].get("logs", []):
             key, _, value = spec.partition("=")
-            if key in paths:
+            if key in paths and key not in available:
                 if key in switches:
                     value = "Включено" if value == "1" else "Выкл."
                 suggestions[key] = paths[key] + (" → " + value if value else "")
-    if unknown or not problems:
-        for key in ("pid", "timestamp", "process", "loaddll", "seh", "logcat"):
-            suggestions.setdefault(key, paths[key])
     return suggestions

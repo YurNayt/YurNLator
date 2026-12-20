@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 import json
-from .catalog import recommendations
+from .catalog import DATA, recommendations
 import re
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterable, Iterator
@@ -160,13 +160,58 @@ def detect_stages(records: Iterable[Record], session: dict | None = None) -> lis
     return stages
 
 
-def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]) -> dict:
+WINE_KEYS = {name for group in DATA["wine"] for name in group["channels"]}
+BASIC_LOGS = ("pid", "timestamp", "process", "loaddll", "seh", "module")
+DEBUG_SETTING = re.compile(r'\bWINEDEBUG\s*[=:]\s*["\x27]?([+\w.,-]+)', re.I)
+
+
+def configured_wine(value: str) -> set[str]:
+    """Only explicit trace selectors confirm channel configuration, e.g. warn+all does not."""
+    selected = set()
+    for token in value.lower().split(","):
+        match = re.fullmatch(r"(?:trace)?([+-])(\w+)", token.strip())
+        if not match:
+            continue
+        names = WINE_KEYS if match[2] == "all" else {match[2]} & WINE_KEYS
+        if match[1] == "+":
+            selected.update(names)
+        else:
+            selected.difference_update(names)
+    return selected
+
+
+@dataclass
+class LogCoverage:
+    counts: Counter = field(default_factory=Counter)
+    configured: set[str] = field(default_factory=set)
+
+    def observe(self, row: Record):
+        if row.source == "logcat":
+            self.counts["logcat"] += 1
+        elif row.source == "wine":
+            if row.tid:
+                if row.pid:
+                    self.counts["pid"] += 1
+                if row.time:
+                    self.counts["timestamp"] += 1
+                channel = (row.channel or "").lower()
+                if channel not in ("pid", "timestamp", "logcat"):
+                    self.counts[channel] += 1
+            elif "WINEDEBUG" in row.message.upper():
+                for match in DEBUG_SETTING.finditer(row.message):
+                    self.configured = configured_wine(match[1])
+
+
+def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict],
+                    *, full_log: LogCoverage | None = None) -> dict:
+    selected = LogCoverage()
     grouped = {}
     unknown: dict[str, dict] = {}
     stage_hits: list[list[str]] = [[] for _ in STAGE_NAMES]
     stage_failures: list[list[str]] = [[] for _ in STAGE_NAMES]
     records_count = 0
     for record in records:
+        selected.observe(record)
         records_count += 1
         for stage_index, stage_pattern in enumerate(STAGE_PATTERNS):
             if record.channel != "file" and len(stage_hits[stage_index]) < 30 and stage_pattern.search(record.message):
@@ -207,7 +252,14 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     stages = [{"number": i + 1, "name": name, "status": "пройдена" if stage_hits[i] else ("не пройдена" if stage_failures[i] else "неизвестно"), "evidence": stage_hits[i], "failure_evidence": stage_failures[i]} for i, name in enumerate(STAGE_NAMES)]
     highest = max((s["number"] for s in stages if s["status"] == "пройдена"), default=0)
     cause = next(iter(sorted(grouped.values(), key=lambda item: (item["confidence"] != "high", -item["count"]))), None)
-    return {"recommended_logs": recommendations(grouped.values(), rules, unknown), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": outcome.get("exit_reason", outcome.get("termination", outcome.get("exit_code"))), "likely_cause": cause["cause"] if cause else None}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
+    coverage = full_log or selected
+    setting = (metadata.get("environment") or {}).get("WINEDEBUG")
+    if isinstance(setting, str):
+        coverage.configured = configured_wine(setting)
+    available = coverage.configured.union(coverage.counts)
+    return {"log_coverage": {"all": dict(coverage.counts), "selected": dict(selected.counts),
+                             "configured": sorted(coverage.configured)},
+            "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": outcome.get("exit_reason", outcome.get("termination", outcome.get("exit_code"))), "likely_cause": cause["cause"] if cause else None}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
 
 
 EXE_LOAD = re.compile(r'\bloaded\s+(?:module\s+)?L?"([^"]+\.exe)"', re.I)
@@ -229,9 +281,12 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
         source = "wine"
     scope = {"file": path.name, "source": source, "exe": exe, "pid": pid}
     active = set()
+    full_log = LogCoverage() if exe or pid else None
 
     def records():
         for row in parse_file(path, source):
+            if full_log is not None:
+                full_log.observe(row)
             if pid and (not row.pid or row.pid.lower() != pid.lower()):
                 continue
             if exe:
@@ -252,9 +307,13 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
                     continue
             yield row
 
-    report = analyze_records(records(), {}, load_rules(rules_dir))
+    report = analyze_records(records(), {}, load_rules(rules_dir), full_log=full_log)
     if not report["records_count"]:
-        raise ValueError("Нет подходящих строк. Для фильтра Wine включите pid, module и loaddll и повторите запуск.")
+        if exe:
+            raise ValueError(f"В module и loaddll не найдена загрузка {exe}. Проверьте имя EXE или откройте файл без --exe.")
+        if pid:
+            raise ValueError(f"Нет записей с PID {pid}. Проверьте источник и номер процесса в файле.")
+        raise ValueError("Файл не содержит записей.")
     if exe:
         stage = report["stages"][1]
         stage["status"] = "пройдена"
@@ -263,7 +322,7 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
             report["summary"]["reached_stage"] = stage["name"]
         scope["ids"] = sorted(scope["ids"])
         if any(key.startswith("TID ") for key in scope["ids"]):
-            scope["warning"] = "Неполный отчёт. Без PID виден только поток загрузки EXE. Включите pid, module и loaddll."
+            scope["warning"] = "Неполный отчёт. Без PID виден только поток загрузки EXE. У строки загрузки EXE нет метки PID."
     report["input"] = scope
     return report
 
@@ -307,8 +366,22 @@ def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
     for p in report["problems"]:
         refs = ", ".join(f"`{r}`" for r in p["references"])
         lines.extend([f"### {p['rule_id']} — {p['cause']}", f"Уверенность: {p['confidence']}; совпадений: {p['count']}.", f"Что попробовать: {p['action']}", f"Строки: {refs}", ""])
-    lines.extend(["## Что включить при повторном запуске", "", "Настройки → Диагностика", ""])
-    lines.extend(f"- {path}" for path in report["recommended_logs"].values())
+    coverage = report["log_coverage"]
+    lines.extend(["", "## Какие данные есть в журнале", "",
+                  "| Канал или метка | Во всём журнале | В анализе |",
+                  "|---|---:|---:|"])
+    for key in (*BASIC_LOGS, "logcat"):
+        total = coverage["all"].get(key, 0)
+        count = coverage["selected"].get(key, 0)
+        lines.append(f"| {key} | {total} | {count} |")
+    silent = set(coverage["configured"]).difference(coverage["all"])
+    if silent:
+        lines.extend(["", "Указаны в WINEDEBUG без отдельных записей — " + ", ".join(sorted(silent))])
+    lines.extend(["", "Ноль строк не означает, что канал выключен. PID и время учитываются по префиксам Wine."])
+    if report["recommended_logs"]:
+        lines.extend(["", "## Дополнительные данные для найденных проблем", "",
+                      "Если канал уже включён, он мог не вывести сообщений. Настройки → Диагностика", ""])
+        lines.extend(f"- {path}" for path in report["recommended_logs"].values())
     lines.extend(["", "## Неопознанные ошибки", ""])
     if not report["unknown_errors"]:
         lines.append("Неопознанных ошибок нет.")
