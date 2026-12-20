@@ -252,7 +252,7 @@
       "sources": [
         "wine"
       ],
-      "pattern": "(vcruntime|msvcp\\d*|msvcr\\d*|ucrtbase).*(not found|failed|missing)|import_dll.*(msvcp|msvcr|vcruntime|ucrtbase)",
+      "pattern": "(vcruntime|msvcp\\d*|msvcr\\d*|ucrtbase).*(not found|failed|missing)|(failed to load|cannot find).*(msvcp|msvcr|vcruntime|ucrtbase)",
       "cause": "Вероятно, отсутствует или не загружается Microsoft Visual C++ runtime.",
       "action": "Установите требуемую версию Visual C++ runtime в контейнер и проверьте overrides.",
       "confidence": "medium",
@@ -261,6 +261,11 @@
         "loaddll",
         "module",
         "msvcrt"
+      ],
+      "channels": [
+        "module",
+        "loaddll",
+        "unparsed"
       ]
     },
     {

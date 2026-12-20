@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from .core import analyze_session, compare_reports, render_markdown
+from .core import analyze_file, analyze_session, compare_reports, render_markdown
 
 from .catalog import DEFAULT_RULES, catalog
 
@@ -14,6 +14,22 @@ def _write(data: dict, fmt: str, out: str | None, title: str) -> None:
     else:
         print(rendered)
 
+def pick_file(folder: Path, query: str) -> Path:
+    paths = sorted((p for p in folder.iterdir()
+                    if p.is_file() and p.suffix.lower() in (".txt", ".log")
+                    and query.casefold() in p.name.casefold()),
+                   key=lambda p: p.stat().st_mtime, reverse=True)
+    if not paths:
+        raise ValueError(f"В {folder} нет подходящих файлов .txt или .log")
+    for number, path in enumerate(paths, 1):
+        print(f"{number}. {path.name} ({path.stat().st_size / 1048576:.1f} МБ)", file=sys.stderr)
+    print("Номер журнала → ", end="", file=sys.stderr, flush=True)
+    choice = sys.stdin.readline().strip()
+    if not choice.isdecimal() or not 1 <= int(choice) <= len(paths):
+        raise ValueError("Нужно выбрать один номер из списка")
+    return paths[int(choice) - 1]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ydc", description="Offline diagnostics for Wine + Box64 game launch sessions")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -21,11 +37,19 @@ def main(argv: list[str] | None = None) -> int:
     channels.add_argument("query", nargs="?", default="")
     channels.add_argument("--format", choices=("md", "json"), default="md")
     channels.add_argument("--out")
-    analyze = sub.add_parser("analyze", help="analyze one log session directory")
+    analyze = sub.add_parser("analyze", help="Один файл или папка сессии")
     analyze.add_argument("session", type=Path)
-    analyze.add_argument("--format", choices=("md", "json"), default="md")
-    analyze.add_argument("--out")
-    analyze.add_argument("--rules", type=Path, default=DEFAULT_RULES)
+    pick = sub.add_parser("pick", help="Выбор одного файла по номеру")
+    pick.add_argument("folder", type=Path, nargs="?", default=Path("/sdcard/YurNLator/logs"))
+    pick.add_argument("--name", default="", help="Часть имени файла")
+    for command in (analyze, pick):
+        command.add_argument("--format", choices=("md", "json"), default="md")
+        command.add_argument("--out")
+        command.add_argument("--rules", type=Path, default=DEFAULT_RULES)
+        command.add_argument("--source", choices=("auto", "wine", "box64", "logcat"), default="auto")
+        filters = command.add_mutually_exclusive_group()
+        filters.add_argument("--exe", help="Имя программы Wine, например Launcher.exe")
+        filters.add_argument("--pid", help="PID как в журнале, по умолчанию Wine")
     compare = sub.add_parser("compare", help="compare two analyzed sessions")
     compare.add_argument("session_a", type=Path)
     compare.add_argument("session_b", type=Path)
@@ -43,9 +67,17 @@ def main(argv: list[str] | None = None) -> int:
                 Path(args.out).write_text(rendered + "\n", encoding="utf-8")
             else:
                 print(rendered or "Канал не найден")
-        elif args.command == "analyze":
-            a = analyze_session(args.session, args.rules)
-            _write(a, args.format, args.out, f"YDC report — {args.session.name}")
+        elif args.command in ("analyze", "pick"):
+            path = pick_file(args.folder, args.name) if args.command == "pick" else args.session
+            if path.is_file():
+                if args.out and Path(args.out).exists() and path.samefile(args.out):
+                    raise ValueError("Отчёт не может заменить исходный файл")
+                a = analyze_file(path, args.rules, source=args.source, exe=args.exe, pid=args.pid)
+            elif args.exe or args.pid or args.source != "auto":
+                raise ValueError("Для фильтра нужен отдельный файл")
+            else:
+                a = analyze_session(path, args.rules)
+            _write(a, args.format, args.out, f"YDC report — {path.name}")
         else:
             a = analyze_session(args.session_a, args.rules)
             b = analyze_session(args.session_b, args.rules)
