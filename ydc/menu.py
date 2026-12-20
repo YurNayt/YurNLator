@@ -7,6 +7,7 @@ import textwrap
 from datetime import datetime
 from pathlib import Path
 
+from .guidance import diagnostic_text
 from .catalog import DEFAULT_RULES, catalog
 from .cli import pick_file, render_comparison
 from .core import analyze_session, compare_reports, render_markdown, summary_lines
@@ -188,11 +189,15 @@ class Menu:
             def full():
                 return names + render_comparison(*reports, data, True)
         while self.view(title, summary, actions=True):
-            action = self.choose("Отчёт", ["Подробности", "Сохранить Markdown", "Сохранить JSON"], title)
+            action = self.choose("Отчёт", ["Подробности", "Сохранить Markdown", "Сохранить JSON", "Что нужно для диагностики"], title)
             if action is None:
                 continue
             if action == 0:
                 self.view(title, full())
+            elif action == 3:
+                guidance = "\n\n".join(f"{path.name}\n{diagnostic_text(report)}"
+                                       for path, report in zip(paths, reports))
+                self.view("Диагностика", guidance)
             else:
                 content = full() if action == 1 else json.dumps(data, ensure_ascii=False, indent=2)
                 root = DOWNLOAD if DOWNLOAD.is_dir() else Path.cwd()

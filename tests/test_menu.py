@@ -46,13 +46,18 @@ class MenuTests(unittest.TestCase):
 
     def test_analysis_and_export(self):
         right, left, down = map(lambda seq: list(map(ord, seq)), ("\033[C", "\033OD", "\033[B"))
-        keys = right + right + right + down + down + left + right + down + down + right + left + left + left
+        keys = right + right + right + [self.ui.curses.KEY_NPAGE] + left + right + down + down + right + left + left + left
         output = self.drive(keys)
         self.assertIn("game.exe", output)
         self.assertIn("## Стадии", output)
         reports = list((self.root / "YDC").glob("*.json"))
         self.assertEqual(len(reports), 1)
         self.assertEqual(self.ui.json.loads(reports[0].read_text())["game"]["exe"], "game.exe")
+
+    def test_diagnostic_action(self):
+        output = self.drive([10, 10, self.ui.curses.KEY_UP, 10, 113, 113, 113])
+        self.assertIn("Что нужно для диагностики", output)
+        self.assertIn("Настройки → Диагностика", output)
 
     def test_compare_files_and_back(self):
         (self.root / "before.log").write_text("wine: Unhandled exception 0xc0000005")

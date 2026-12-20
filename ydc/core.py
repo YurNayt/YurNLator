@@ -5,6 +5,7 @@ import json
 from .processes import ProcessHistory, executable, child_pid, describe_exit, game_summary
 from .diagnostics import INTERRUPTED, tail_zeros, Storms, changes, noise, read_dxvk, read_header
 from .catalog import DATA, recommendations
+from .guidance import Evidence
 import re
 from collections import defaultdict
 from functools import lru_cache
@@ -97,7 +98,7 @@ STAGE_PATTERNS = [
     re.compile(r"loaded.*(d3d11|d3d12|dxgi|vulkan-1|xaudio2)", re.I),
     re.compile(r"(created (?:a )?window|window (?:was )?created|CreateWindow\w*.*(?:succeeded|returned 0x[1-9a-f]))", re.I),
     re.compile(r"(?:created (?:a )?(?:d3d\w*|vulkan|logical) device|(?:vkCreateDevice|D3D\w*CreateDevice).{0,80}(?:VK_SUCCESS|S_OK|succeeded)|(?:d3d\w*|vulkan) device (?:was )?created)", re.I),
-    re.compile(r"(present(ed|ing)? first frame|first frame|swapchain.*present|presented first frame)", re.I),
+    re.compile(r"\b(?:presented (?:the )?first frame|first frame (?:was )?(?:presented|rendered)|swapchain.*present (?:succeeded|VK_SUCCESS))\b", re.I),
 ]
 
 
@@ -170,6 +171,7 @@ def configured_wine(value: str) -> set[str]:
 class LogCoverage:
     counts: dict = field(default_factory=lambda: defaultdict(int))
     configured: set[str] = field(default_factory=set)
+    fex_output: bool = False
 
     def observe(self, row: Record, channel=None):
         if row.source == "logcat":
@@ -183,6 +185,8 @@ class LogCoverage:
                 channel = channel or (row.channel or "").lower()
                 if channel not in ("pid", "timestamp", "logcat"):
                     self.counts[channel] += 1
+            elif row.message.lower().startswith(("[fex", "fexcore:", "fex:")):
+                self.fex_output = True
             elif "WINEDEBUG" in row.message.upper():
                 for match in DEBUG_SETTING.finditer(row.message):
                     self.configured = configured_wine(match[1])
@@ -204,6 +208,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     index = RuleIndex(rules)
     normalize = lru_cache(maxsize=1024)(_normalized_unknown)
     history = ProcessHistory()
+    evidence = Evidence()
     causes = {}
     failures = defaultdict(list)
     unidentified_crash = False
@@ -245,6 +250,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
                 warning = matches[0]["pattern"] if matches else normalize(text)
             history.observe(record, warning)
         for rule in matches:
+            evidence.observe(record, rule["id"])
             fatal = rule.get("kind", "observation" if rule.get("observation") else "fatal") == "fatal"
             signature = rule["pattern"] if not fatal else record.message[:240]
             item = grouped.get(rule["id"])
@@ -319,13 +325,15 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
         finished = game["finished_as"]
     elif zero_tail:
         finished = "обрыв — " + INTERRUPTED
-    return {"game": game, "zero_tail": zero_tail, "dxvk": dxvk,
+    report = {"game": game, "zero_tail": zero_tail, "dxvk": dxvk,
             "storms": storms.report(game), "ignored_noise": ignored,
             "zero_tail_bytes": metadata.get("zero_tail_bytes", 0),
             "processes": history.items, "repeated_warnings": history.repeated(),
             "log_coverage": {"all": dict(coverage.counts), "selected": dict(selected.counts),
                              "configured": sorted(coverage.configured)},
             "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None, "cause_rule": cause["rule_id"] if cause else None, "cause_reference": cause_ref}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
+    report["guidance"] = evidence.advise(report, coverage.fex_output)
+    return report
 
 
 def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=None, only_exe=False) -> dict:
@@ -484,7 +492,7 @@ def render_markdown(report: dict, title: str = "YDC diagnostic report") -> str:
         lines.extend(["", "Указаны в WINEDEBUG без отдельных записей — " + ", ".join(sorted(silent))])
     lines.extend(["", "Ноль строк не означает, что канал выключен. PID и время учитываются по префиксам Wine."])
     if report["recommended_logs"]:
-        lines.extend(["", "## Дополнительные данные для найденных проблем", "",
+        lines.extend(["", "## Что нужно для диагностики", "",
                       "Если канал уже включён, он мог не вывести сообщений. Настройки → Диагностика", ""])
         lines.extend(f"- {path}" for path in report["recommended_logs"].values())
     lines.extend(["", "## Неопознанные ошибки", ""])
@@ -509,7 +517,8 @@ def summary_lines(report):
         lines.append(f"Завершение — {result['finished_as']}")
     if report["zero_tail"]:
         lines.append(f"Обрыв журнала, нулевых байтов в конце — {report['zero_tail_bytes']}.")
-    lines.append(f"Стадия — {result['reached_stage']}")
+    if not report["guidance"].get("wrong_log"):
+        lines.append(f"Стадия — {result['reached_stage']}")
     env = report["environment"] or {}
     fields = [str(env[k]) for k in ("version", "proton", "fex_preset") if env.get(k)]
     if fields:
@@ -522,15 +531,20 @@ def summary_lines(report):
         lines.append(f"Причина — {result['likely_cause']} ({result['cause_reference']})")
     else:
         lines.append("Явной причины нет.")
+    lines.extend(report["guidance"]["notes"])
+    lines.extend("→ " + step for step in report["guidance"]["steps"])
+    if report["recommended_logs"]:
+        labels = {"FEX_SILENTLOG": "журнал FEXCore", "FEX_OUTPUTLOG": "вывод stderr", "logcat": "Logcat"}
+        lines.append("Проверьте логирование — " + ", ".join(labels.get(k, k) for k in report["recommended_logs"]))
     for peak in report["storms"]:
         lines.append(f"Шквал {peak['channel']} — всего {peak['total']}, пик {peak['count']} событий за 1 с "
                      f"({peak['start']}–{peak['end']} с), {peak['per_second']}/с")
-    for item in [p for p in report["problems"] if p["observation"] and p["rule_id"] not in ("font-missing", "wine-stack-limits")][:3]:
+    for item in [p for p in report["problems"] if p["observation"] and p["rule_id"] not in ("font-missing", "wine-stack-limits", "wine-lock-timeout")][:3]:
         lines.append(f"Наблюдение · {item['rule_id']} × {item['count']}")
     if not any(p["channel"] == "virtual_setup_exception" for p in report["storms"]):
         for item in report["repeated_warnings"]:
             if item["signature"] == "exception outside of stack limits" and (not game or item["pid"] == game["pid"]):
                 lines.append(f"Предупреждения о границах стека × {item['count']}")
-    for item in report["unknown_errors"][:2]:
+    for item in report["unknown_errors"][:2] if not report["guidance"].get("wrong_log") else ():
         lines.append(f"Ошибка · {item['signature']} × {item['count']}")
     return lines

@@ -1,6 +1,7 @@
 """Wine process evidence. Never infer parentage from adjacent lines or command text."""
 import re
 from collections import Counter
+from .guidance import CODES, exit_status
 from .diagnostics import CRASH, INTERRUPTED
 
 EXE_LOAD = re.compile(r'\bloaded\s+(?:module\s+)?L?"([^"]+\.exe)"', re.I)
@@ -123,7 +124,7 @@ def game_summary(items, dxvk):
             game = next((p for p in candidates if p is not launcher), None)
     game = game or launcher or candidates[0]
     code = game.get("exit_code")
-    if game.get("crash_at") or (code and re.fullmatch(r"(?:0x)?c[0-9a-f]{7}", code, re.I)):
+    if game.get("crash_at") or exit_status(code) in CODES or (code and re.fullmatch(r"(?:0x)?c[0-9a-f]{7}", code, re.I)):
         status = "падение" + (f" с кодом {code}" if code else "")
     elif code is not None:
         status = f"самозавершение с кодом {code}"

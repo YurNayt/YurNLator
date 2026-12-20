@@ -1,0 +1,16 @@
+[
+  {
+    "id": "wine-lock-timeout",
+    "sources": ["wine"],
+    "channels": ["sync"],
+    "levels": ["err", "warn"],
+    "kind": "observation",
+    "prefilter": ["wait timed out"],
+    "pattern": "RtlpWaitForCriticalSection.*wait timed out.*blocked by [0-9a-f]+",
+    "cause": "Потоки долго ждут освобождения блокировки. Это признак возможного зависания.",
+    "action": "Проверьте сообщения блокирующего потока перед первой задержкой.",
+    "confidence": "medium",
+    "stage": 2,
+    "logs": ["pid", "timestamp", "sync", "seh"]
+  }
+]
