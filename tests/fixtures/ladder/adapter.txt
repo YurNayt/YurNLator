@@ -1,0 +1,11 @@
+[YurNLator 1.1.4-dev.529] launch: wine explorer winhandler.exe "Launcher.exe"
+[YurNLator] Wine / Proton: Proton-11.0-2-arm64ec-16
+[YurNLator] x86 emulator (64-bit games: FEXCore arm64ec; 32-bit: FEXCore) 2611, preset CUSTOM-9 (FEX_TSOENABLED=1)
+[YurNLator] program DLL overrides: none
+00ec:trace:process:NtCreateUserProcess L"D:\\Games\\RDR2.exe" pid 00fc tid 0100 handles 0xc0/0xc4
+0100:trace:module:build_module loaded L"D:\\Games\\RDR2.exe" 0000000000156FE0 0000000140000000
+info:  Game: RDR2.exe
+info:  DXVK: v3.1.1-1-gplasync-arm64ec
+info:  Found device: Wrapper(Turnip Adreno (TM) 750) (Wrapper driver 26.99.99)
+[YurNLator +65s]
+X connection to :0 broken (explicit kill or server shutdown).

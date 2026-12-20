@@ -1,0 +1,9 @@
+[YurNLator 1.1.4-dev.529] launch: wine explorer winhandler.exe "Launcher.exe"
+[YurNLator] Wine / Proton: Proton-11.0-2-arm64ec-16
+[YurNLator] x86 emulator (64-bit games: FEXCore arm64ec; 32-bit: FEXCore) 2611, preset CUSTOM-9 (FEX_TSOENABLED=1)
+[YurNLator] program DLL overrides: Launcher.exe: dcomp=native,builtin, RDR2.EXE: dcomp=builtin
+0134:trace:process:NtCreateUserProcess L"D:\\Games\\RDR2.exe" pid 0148 tid 014c handles 0xc0/0xc4
+014c:trace:module:build_module loaded L"D:\\Games\\RDR2.exe" 0000000000156FD0 0000000140000000
+014c:err:module:import_dll Library vulkan-1.dll (which is needed by L"D:\\Games\\amd_ags_x64.dll") not found
+014c:trace:process:NtTerminateProcess handle 0xffffffffffffffff, exit_code -1073741515, process_exiting 0.
+[YurNLator +10s]

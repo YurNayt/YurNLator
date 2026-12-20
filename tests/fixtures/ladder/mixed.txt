@@ -1,0 +1,10 @@
+[YurNLator 1.1.4-dev.676] launch: wine explorer winhandler.exe "Launcher.exe"
+[YurNLator] Wine / Proton: Proton-Proton-11.0-3-arm64ec-v19-19
+[YurNLator] x86 emulator (64-bit games: FEXCore arm64ec; 32-bit: FEXCore) 2611, preset EXTREME_TSO (FEX_TSOENABLED=1)
+WARNING: panvk is not a conformant Vulkan implementation, testing use only.
+3535.510:0128:012c:trace:process:NtCreateUserProcess L"D:\\Games\\RDR2.exe" pid 0140 tid 0144 handles 0xc8/0xcc
+3535.514:0140:0144:trace:loaddll:build_module Loaded L"D:\\Games\\RDR2.exe" at 0000000140000000: native
+3535.898:0140:0144:trace:vulkan:DllMain winevulkan: not pinning, no Wayland environment
+3561.836:0140:0144:trace:seh:RtlLocateExtendedFeature2 context_ex 0000000100101520, feature_id 2
+3561.837:0140:0144:trace:process:NtTerminateProcess handle 0xffffffffffffffff, exit_code 0, process_exiting 0.
+[YurNLator +35s]

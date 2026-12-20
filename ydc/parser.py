@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Iterator
 
 LOG_FILES = {name: name + ".log" for name in ("wine", "box64", "logcat", "dxvk", "vkd3d")}
+LOG_FILES["gpu"] = "last-gpu-error.txt"
 DXVK_NAME = re.compile(r"(?:^|[_.-])(?:dxvk|dxgi|d3d9|d3d10(?:core)?|d3d11)(?:[_.-].*)?\.log$")
 VKD3D_NAME = re.compile(r"(?:^|[_.-])(?:vkd3d|d3d12)(?:[_.-].*)?\.log$")
 SHORT_WINE = re.compile(r"([a-f0-9]{4}):(trace|warn|err|fixme):([^:]+): *")
@@ -22,7 +23,7 @@ LEVELS = {"error": "err", "fatal": "err", "warning": "warn", "E": "err", "F": "e
 def file_source(path):
     name = path.name.lower()
     if name in LOG_FILES.values():
-        return path.stem.lower()
+        return "gpu" if name == LOG_FILES["gpu"] else path.stem.lower()
     if VKD3D_NAME.search(name):
         return "vkd3d"
     if DXVK_NAME.search(name):
@@ -58,6 +59,13 @@ class Record:
 
 def parse_other(line, source, number, name):
     text = line.lstrip()
+    if text.lower().startswith("warning: panvk "):
+        return Record("wine", number, text, level="warn", channel="panvk", filename=name)
+    if source == "gpu":
+        stamp, _, message = text.partition(" ")
+        if stamp.isdigit() and len(stamp) == 13:
+            return Record("gpu", number, message, stamp, channel="watchdog", filename=name)
+        return Record("gpu", number, text, channel="watchdog", filename=name)
     if source in ("box64", "auto", "wine") and (match := BOX.match(text)):
         time, pid, level = match.groups()
         message = text[match.end():]

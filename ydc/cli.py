@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from .core import analyze_file, analyze_session, compare_reports, render_markdown, summary_lines
 
+from . import ladder
 from .catalog import DEFAULT_RULES, catalog
 
 def _write(data: dict, fmt: str, out: str | None, title: str, full: bool) -> None:
@@ -64,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         argv = ["menu"] if sys.stdin.isatty() and sys.stdout.isatty() else ["--help"]
     parser = argparse.ArgumentParser(prog="ydc", description="Offline diagnostics for Wine + Box64 game launch sessions")
     sub = parser.add_subparsers(dest="command", required=True)
+    ladder.add_commands(sub)
     menu = sub.add_parser("menu", help="Интерактивное меню со стрелками")
     menu.add_argument("folder", type=Path, nargs="?", help="Начальная папка журналов")
     channels = sub.add_parser("channels", help="find a logging option in YurNLator")
@@ -98,6 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("--rules", type=Path, default=DEFAULT_RULES)
     args = parser.parse_args(argv)
     try:
+        if args.command == "ladder":
+            return ladder.execute(args)
         if args.command == "menu":
             if not (sys.stdin.isatty() and sys.stdout.isatty()):
                 raise ValueError("Для меню нужен интерактивный терминал")
@@ -125,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("Для фильтра нужен отдельный файл")
             else:
                 a = analyze_session(path, args.rules)
+            ladder.annotate(path, a)
             _write(a, args.format, args.out, f"YDC report — {path.name}", args.full)
         else:
             if args.out and Path(args.out).resolve() in (args.session_a.resolve(), args.session_b.resolve()):
@@ -134,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
                     return analyze_file(path, args.rules, exe=args.exe, only_exe=args.only_exe)
                 return analyze_session(path, args.rules)
             a, b = analyze(args.session_a), analyze(args.session_b)
+            ladder.annotate(args.session_a, a)
+            ladder.annotate(args.session_b, b)
             result = compare_reports(a, b)
             if args.format == "json":
                 rendered = json.dumps(result, ensure_ascii=False, indent=2)

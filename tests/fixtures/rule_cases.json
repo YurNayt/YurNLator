@@ -17,6 +17,8 @@
   "font-missing": ["wine", "err:font:ReadFontDir Can't open directory \"/usr/share/wine/fonts/\"", "0024:warn:font:opentype_get_ttc_sfnt_v1 Unsupported font format 10d5a4d"],
   "dxgi-device-removed": ["dxvk", "err:   DxvkSubmissionQueue: Command submission failed: VK_ERROR_DEVICE_LOST", "warn:  DXGI: MakeWindowAssociation: Ignoring flags"],
   "vkd3d-init-failed": ["vkd3d", "err:vkd3d-proton:vkd3d_create_vk_device: Failed to create Vulkan device, vr -3.", "info:vkd3d-proton:vkd3d_instance_apply_application_workarounds Detected game game.exe, adding 3 configuration flags"],
+  "gpu-watchdog": ["gpu", "1797776000123 Native X11 Vulkan: vkQueueSubmit timeout (10 s)", "1797776000123 Native X11 vkQueueSubmit"],
+  "gpu-loss-record": ["gpu", "1797776000123 Wayland Vulkan: VK_ERROR_DEVICE_LOST", "WARNING: panvk is not a conformant Vulkan implementation, testing use only."],
   "wine-lock-timeout": ["wine", "01b4:err:sync:RtlpWaitForCriticalSection section 000000000D7F5B38 \"?\" wait timed out in thread 01b4, blocked by 01c4, retrying (60 sec)", "01b4:trace:sync:RtlEnterCriticalSection section 000000000D7F5B38"],
   "wine-fatal-exit": ["wine", "0024:trace:process:NtTerminateProcess handle 0xffffffffffffffff, exit_code c0000135, process_exiting 0.", "0024:trace:process:NtTerminateProcess handle 0xffffffffffffffff, exit_code 0, process_exiting 0."],
   "wine-process-terminated": ["wine", "0024:trace:process:NtTerminateProcess handle 0xffffffffffffffff, exit_code 1, process_exiting 1.", "0024:trace:process:NtTerminateProcess handle 0xffffffffffffffff, exit_code 0, process_exiting 0."],

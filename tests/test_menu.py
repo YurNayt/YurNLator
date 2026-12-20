@@ -73,3 +73,15 @@ class MenuTests(unittest.TestCase):
         output = self.drive([10, 113, up, up, 10, 10, 10, 113, 113, 113, 113])
         self.assertIn("нет подходящих файлов", output)
         self.assertIn("Каналы", output)
+
+    def test_ladder_manual(self):
+        from ydc import ladder
+        down = self.ui.curses.KEY_DOWN
+        with patch.dict("os.environ", YDC_HOME=str(self.root)):
+            keys = [down]*3 + [10, down, down, 10, 10, 10, 10] + [self.ui.curses.KEY_UP]*5 + [10, 10, 113, 113, 113]
+            output = self.drive(keys)
+            self.assertIn("Записано", output)
+            row, = ladder.Journal().rows
+            self.assertEqual(row["rung"], "R0")
+            self.assertIsNone(row["log"])
+            self.assertEqual(row["outcome"]["result"], "success")

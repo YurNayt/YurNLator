@@ -60,6 +60,8 @@ def _read_json(path: Path) -> dict | None:
 def load_rules(rules_dir: Path) -> list[dict]:
     rules = []
     for path in sorted(rules_dir.glob("*.json")):
+        if path.name == "ladder.json":
+            continue
         data = json.loads(path.read_text(encoding="utf-8"))
         rules.extend(data if isinstance(data, list) else data.get("rules", []))
     for rule in rules:
@@ -172,12 +174,17 @@ class LogCoverage:
     counts: dict = field(default_factory=lambda: defaultdict(int))
     configured: set[str] = field(default_factory=set)
     fex_output: bool = False
+    traces: set[str] = field(default_factory=set)
+    levels: set[str] = field(default_factory=set)
 
     def observe(self, row: Record, channel=None):
         if row.source == "logcat":
             self.counts["logcat"] += 1
         elif row.source == "wine":
             if row.tid:
+                self.levels.add(row.level)
+                if row.level == "trace":
+                    self.traces.add(row.channel.lower())
                 if row.pid:
                     self.counts["pid"] += 1
                 if row.time:
@@ -218,6 +225,8 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     unknown: dict[str, dict] = {}
     stage_hits: list[list[str]] = [[] for _ in STAGE_NAMES]
     stage_failures: list[list[str]] = [[] for _ in STAGE_NAMES]
+    last_mark = None
+    gpu_events = []
     storms = Storms()
     dxvk = metadata.get("dxvk", {})
     records_count = 0
@@ -225,9 +234,13 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
         channel = (record.channel or "unparsed").lower()
         selected.observe(record, channel)
         records_count += 1
+        if channel == "panvk":
+            dxvk.setdefault("driver_hint", "PanVK")
         if record.source == "dxvk":
             read_dxvk(record.message, dxvk)
         if record.message.startswith("[YurNLator"):
+            if mark := re.match(r"\[YurNLator \+(\d{1,9})s\]", record.message):
+                last_mark = int(mark[1])
             continue
         if record.time and record.tid:
             storms.observe(record)
@@ -249,6 +262,12 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
             if record.level == "warn":
                 warning = matches[0]["pattern"] if matches else normalize(text)
             history.observe(record, warning)
+        if matches and any(r["id"] in ("dxgi-device-removed", "gpu-watchdog", "gpu-loss-record") for r in matches):
+            if any(r["id"] == "dxgi-device-removed" for r in matches):
+                matches = [r for r in matches if r["id"] != "gpu-loss-record"]
+            if len(gpu_events) < 12:
+                gpu_events.append(dict(reference=record.reference, time=record.time, source=record.source,
+                                       pid=record.pid, message=record.message[:180]))
         for rule in matches:
             evidence.observe(record, rule["id"])
             fatal = rule.get("kind", "observation" if rule.get("observation") else "fatal") == "fatal"
@@ -300,6 +319,13 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
         pass
     game = game_summary(history.items, dxvk)
     game_id = game["pid"] if game else None
+    if game:
+        proc = next(p for p in history.items if p["pid"] == game_id and p["exe"] == game["exe"])
+        exit_ref = proc.get("exit_at", "")
+        for event in gpu_events:
+            name, _, line = event["reference"].rpartition(":")
+            if exit_ref and name == exit_ref.rpartition(":")[0]:
+                event["relative_to_exit"] = "до выхода" if int(line) < int(exit_ref.rpartition(":")[2]) else "после выхода"
     if game and game["incomplete"] and unidentified_crash:
         game["finished_as"] = "падение"
     for (pid, stage), refs in failures.items():
@@ -325,12 +351,13 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
         finished = game["finished_as"]
     elif zero_tail:
         finished = "обрыв — " + INTERRUPTED
-    report = {"game": game, "zero_tail": zero_tail, "dxvk": dxvk,
+    report = {"last_mark_seconds": last_mark, "gpu_events": gpu_events, "game": game, "zero_tail": zero_tail, "dxvk": dxvk,
             "storms": storms.report(game), "ignored_noise": ignored,
             "zero_tail_bytes": metadata.get("zero_tail_bytes", 0),
             "processes": history.items, "repeated_warnings": history.repeated(),
             "log_coverage": {"all": dict(coverage.counts), "selected": dict(selected.counts),
-                             "configured": sorted(coverage.configured)},
+                             "configured": sorted(coverage.configured), "traces": sorted(coverage.traces),
+                             "levels": sorted(coverage.levels), "fex_output": coverage.fex_output},
             "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None, "cause_rule": cause["rule_id"] if cause else None, "cause_reference": cause_ref}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
     report["guidance"] = evidence.advise(report, coverage.fex_output)
     return report
@@ -436,7 +463,7 @@ def compare_reports(a: dict, b: dict) -> dict:
         return report["game"]["exe"] if report["game"] else None
     diff = changes(a.get("environment") or {}, b.get("environment") or {})
     diff.update(changes(a.get("dxvk", {}), b.get("dxvk", {}), "dxvk."))
-    return {"environment_diff": diff, "storms_a": a["storms"], "storms_b": b["storms"],
+    return {"unreliable": bool(a.get("unreliable") or b.get("unreliable")), "environment_diff": diff, "storms_a": a["storms"], "storms_b": b["storms"],
             "game_a": a["game"], "game_b": b["game"],
             "counts": {key: [ca.get(key, 0), cb.get(key, 0)] for key in sorted(ca.keys() | cb.keys())},
             "exits_a": a.get("processes", []), "exits_b": b.get("processes", []),
@@ -531,6 +558,15 @@ def summary_lines(report):
         lines.append(f"Причина — {result['likely_cause']} ({result['cause_reference']})")
     else:
         lines.append("Явной причины нет.")
+    if report.get("unreliable"):
+        lines.insert(0, "Ненадёжно — ступень отмечена как «наблюдатель».")
+    if report.get("gpu_events"):
+        event = report["gpu_events"][0]
+        order = event.get("relative_to_exit", "время относительно выхода неизвестно")
+        lines.append(f"Сигнал GPU — {event['message']} ({event['reference']}, {order}).")
+        lines.append("Если зависает весь телефон, прекратите тесты с этим драйвером.")
+    elif gpu.get("driver_hint") == "PanVK":
+        lines.append("Видно предупреждение PanVK. Явных признаков сбоя GPU в журнале нет.")
     lines.extend(report["guidance"]["notes"])
     lines.extend("→ " + step for step in report["guidance"]["steps"])
     if report["recommended_logs"]:

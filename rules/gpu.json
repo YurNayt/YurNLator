@@ -1,0 +1,30 @@
+[
+  {
+    "id": "gpu-watchdog",
+    "levels": [null, "err", "info", "warn"],
+    "kind": "observation",
+    "sources": ["wine","logcat","gpu","dxvk","vkd3d"],
+    "prefilter": ["timeout (10 s)", "gpu_device_error", "gpu reset", "gpu fault", "gpu hang", "gpu page fault", "mmu fault", "gpu timeout", "gpu soft reset"],
+    "pattern": "(?:vkWaitForFences|vkQueueSubmit|vkQueuePresentKHR|vkAcquireNextImageKHR|vkDeviceWaitIdle|vkGetFenceStatus) timeout \\(10 s\\)|\\bgpu_device_error\\b|\\bGPU (?:soft reset|reset|fault|hang|timeout|page fault)\\b|(?:mali|panvk|kgsl).*mmu fault",
+    "exclude": ["no gpu reset","no gpu fault","gpu reset count: 0","gpu hang detection","gpu timeout setting"],
+    "cause": "Зафиксирован тайм-аут, сбой или сброс GPU. Связь с выходом игры требует проверки.",
+    "action": "Сверьте время с историей конфликтов и системным журналом. При зависании устройства прекратите серию.",
+    "confidence": "medium",
+    "stage": 5,
+    "logs": ["logcat"]
+  },
+  {
+    "id": "gpu-loss-record",
+    "levels": [null, "err", "info"],
+    "kind": "observation",
+    "sources": ["gpu","wine","logcat","dxvk","vkd3d"],
+    "prefilter": ["device_lost","device_removed","devicelost","device lost","device removed","887a0005","88760868"],
+    "pattern": "\\b(?:VK_ERROR_DEVICE_LOST|DXGI_ERROR_DEVICE_REMOVED|D3DERR_DEVICELOST|(?:GPU|Vulkan|DXGI|D3D11|D3D12) device (?:lost|removed)|0x(?:887a0005|88760868))\\b",
+    "exclude": ["not implemented","VK_ERROR_FORMAT_NOT_SUPPORTED","no device lost"],
+    "cause": "Есть сообщение о потере графического устройства. Само сообщение не определяет первопричину.",
+    "action": "Сопоставьте время потери устройства и последнюю запись игры.",
+    "confidence": "medium",
+    "stage": 5,
+    "logs": ["logcat"]
+  }
+]

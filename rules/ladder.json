@@ -1,0 +1,13 @@
+{
+  "rungs": [
+    {"id":"R0","name":"Без записи","question":"Запускается ли игра без диагностики?","base":null,"classes":[],"channels":[],"variables":{},"cost":"нет","entry":"Начало серии"},
+    {"id":"R1","name":"Только запись","question":"Влияет ли сам сбор вывода?","base":"R0","classes":[],"channels":[],"variables":{},"cost":"минимальная","entry":"Есть контроль R0"},
+    {"id":"R2","name":"Ошибки Wine","question":"Мешает ли вывод ошибок Wine?","base":"R1","classes":["err"],"channels":[],"variables":{},"cost":"низкая","entry":"Проверена запись R1"},
+    {"id":"R3","name":"Запуск процесса","question":"Где и когда заканчивается запуск?","base":"R2","classes":[],"channels":["pid","timestamp","process"],"variables":{},"cost":"низкая","entry":"Проверены ошибки R2"},
+    {"id":"R4","name":"Загрузка DLL","question":"Влияет ли трассировка загрузчика?","base":"R3","classes":[],"channels":["module","loaddll"],"variables":{},"cost":"средняя","entry":"Стабильная база R3"},
+    {"id":"R5","name":"Графика","question":"Есть ли сообщения об ошибке устройства или инициализации?","base":"R3","classes":[],"channels":["vulkan"],"variables":{"DXVK_LOG_LEVEL":"info","VKD3D_DEBUG":"info"},"cost":"средняя","entry":"Стабильная база R3"},
+    {"id":"R6","name":"Исключения","question":"Мешает ли поток сообщений об исключениях?","base":"R3","classes":[],"channels":["seh","virtual"],"variables":{},"cost":"высокая","entry":"Стабильная база R3"},
+    {"id":"R7","name":"FEXCore","question":"Меняет ли вывод FEXCore поведение игры?","base":"R1","classes":[],"channels":[],"variables":{"FEX_SILENTLOG":"0","FEX_OUTPUTLOG":"stderr"},"cost":"переменная","entry":"Стабильная запись R1 и FEXCore"},
+    {"id":"R8","name":"Системный журнал","question":"Есть ли сообщения Android о сбое или остановке?","base":"R1","classes":[],"channels":[],"variables":{"LOGCAT_LEVEL":"I"},"cost":"переменная","entry":"Стабильная запись R1"}
+  ]
+}

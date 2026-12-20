@@ -7,6 +7,8 @@ import textwrap
 from datetime import datetime
 from pathlib import Path
 
+from .ladder import annotate
+from .ladder_menu import Experiments
 from .guidance import diagnostic_text
 from .catalog import DEFAULT_RULES, catalog
 from .cli import pick_file, render_comparison
@@ -175,6 +177,7 @@ class Menu:
             self.line(3, "Читаю журнал…", self.accent)
             self.screen.refresh()
             reports.append(analyze_session(path, DEFAULT_RULES))
+            annotate(path, reports[-1])
         if len(paths) == 1:
             data = reports[0]
             title = paths[0].name
@@ -226,11 +229,11 @@ class Menu:
 
     def main(self):
         options = ["Последний запуск", "Выбрать журнал", "Сравнить два запуска",
-                   "Изменить папку", "Анализ папки сессии", "Каналы логирования", "Выход"]
+                   "Лестница логирования", "Изменить папку", "Анализ папки сессии", "Каналы логирования", "Выход"]
         position = 0
         while True:
             position = self.choose("Диагностика", options, str(self.folder), position)
-            if position in (None, 6):
+            if position in (None, 7):
                 return
             try:
                 if position == 0:
@@ -243,8 +246,10 @@ class Menu:
                         if second := self.select_log("B · После изменения", first):
                             self.report([first, second])
                 elif position == 3:
-                    self.select_folder()
+                    Experiments(self).main()
                 elif position == 4:
+                    self.select_folder()
+                elif position == 5:
                     self.report([self.folder])
                 else:
                     self.channels()
