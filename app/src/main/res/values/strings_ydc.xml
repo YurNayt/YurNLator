@@ -9,4 +9,21 @@
     <string name="ydc_saved">Saved</string>
     <string name="ydc_back">Back</string>
     <string name="ydc_close">Close</string>
+    <string name="ydc_modules">Modules</string>
+    <string name="ydc_refresh">Check for updates</string>
+    <string name="ydc_info">Test the analyzer on sample logs. These checks do not stress the GPU.</string>
+    <string name="ydc_installed">Installed v%1$d</string>
+    <string name="ydc_download">Download</string>
+    <string name="ydc_update">Update</string>
+    <string name="ydc_local">From ZIP</string>
+    <string name="ydc_run">Run</string>
+    <string name="ydc_remove">Remove</string>
+    <string name="ydc_confirm">Remove %1$s? Saved reports will remain.</string>
+    <string name="ydc_cancel">Cancel</string>
+    <string name="ydc_pause">Pause</string>
+    <string name="ydc_resume">Resume</string>
+    <string name="ydc_invalid">Invalid YDC package or catalog</string>
+    <string name="ydc_space">Not enough storage</string>
+    <string name="ydc_download_failed">Download failed. Retry to resume.</string>
+    <string name="ydc_checked">Catalog updated</string>
 </resources>

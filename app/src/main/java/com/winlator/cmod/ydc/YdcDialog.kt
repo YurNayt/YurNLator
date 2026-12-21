@@ -9,7 +9,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.winlator.cmod.core.DownloadTracker
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -28,22 +33,26 @@ internal fun YdcDialog(model: YdcModel) {
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (selected == null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(!model.history, { model.browse(false) },
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(model.page == YdcPage.LOGS, { model.browse(YdcPage.LOGS) },
                             { Text(uiStr(R.string.ydc_logs)) }, enabled = !model.busy)
-                        FilterChip(model.history, { model.browse(true) },
+                        FilterChip(model.history, { model.browse(YdcPage.REPORTS) },
                             { Text(uiStr(R.string.ydc_reports)) }, enabled = !model.busy)
+                        FilterChip(model.page == YdcPage.MODULES, { model.browse(YdcPage.MODULES) },
+                            { Text(uiStr(R.string.ydc_modules)) }, enabled = !model.busy)
                     }
                 } else {
-                    Text(selected.name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+                    Text(selected, style = MaterialTheme.typography.titleSmall, maxLines = 2)
                 }
                 when {
+                    model.downloading -> DownloadControls()
                     model.busy -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     selected != null && model.summary.isNotEmpty() -> {
                         SelectionContainer(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                             Text(model.summary)
                         }
                     }
+                    model.page == YdcPage.MODULES && selected == null -> ModuleList(model)
                     model.error.isNotEmpty() -> Unit
                     model.entries.isEmpty() -> Text(uiStr(if (model.history) R.string.ydc_no_reports else R.string.ydc_no_logs))
                     else -> {
@@ -73,10 +82,79 @@ internal fun YdcDialog(model: YdcModel) {
         },
         confirmButton = {
             if (selected != null && !model.busy) {
-                TextButton(onClick = { model.browse(model.history) }) { Text(uiStr(R.string.ydc_back)) }
+                TextButton(onClick = { model.browse(model.page) }) { Text(uiStr(R.string.ydc_back)) }
             } else {
                 TextButton(onClick = close) { Text(uiStr(R.string.ydc_close)) }
             }
         }
     )
+}
+
+@Composable
+private fun DownloadControls() {
+    val key = YdcModules.TRACK
+    val state = DownloadTracker.state(key)
+    val pct = state?.percent ?: -1
+    if (pct < 0 || state?.installing == true) LinearProgressIndicator(Modifier.fillMaxWidth())
+    else LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+    if (state != null && !state.installing) {
+        Row {
+            TextButton(onClick = {
+                if (state.paused) DownloadTracker.resume(key) else DownloadTracker.pause(key)
+            }) { Text(uiStr(if (state.paused) R.string.ydc_resume else R.string.ydc_pause)) }
+            TextButton(onClick = { DownloadTracker.cancel(key) }) { Text(uiStr(R.string.ydc_cancel)) }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.ModuleList(model: YdcModel) {
+    val context = LocalContext.current
+    var importing by rememberSaveable { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val pack = model.packs.find { it.id == importing }
+        importing = null
+        if (uri != null && pack != null) model.install(pack, uri)
+    }
+    var removing by remember { mutableStateOf<YdcPack?>(null) }
+    removing?.let { pack ->
+        AlertDialog(onDismissRequest = { removing = null },
+            text = { Text(uiStr(R.string.ydc_confirm, pack.title)) },
+            confirmButton = {
+                TextButton(onClick = { removing = null; model.remove(pack) }) { Text(uiStr(R.string.ydc_remove)) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(uiStr(R.string.ydc_cancel)) } })
+    }
+    LazyColumn(Modifier.weight(1f, fill = false)) {
+        item {
+            Text(uiStr(R.string.ydc_info), style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = model::refresh) { Text(uiStr(R.string.ydc_refresh)) }
+            if (model.checked) Text(uiStr(R.string.ydc_checked), style = MaterialTheme.typography.bodySmall)
+        }
+        items(model.packs, key = { it.id }) { pack ->
+            HorizontalDivider()
+            Text(pack.title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall)
+            val info = "v${pack.version} · " + Formatter.formatShortFileSize(context, pack.size)
+            Text(if (pack.installed == 0) info else uiStr(R.string.ydc_installed, pack.installed) +
+                if (pack.installed < pack.version) " → $info" else " · " + Formatter.formatShortFileSize(context, pack.size),
+                style = MaterialTheme.typography.bodySmall)
+            if (pack.installed < pack.version) {
+                Row {
+                    TextButton(onClick = { model.install(pack) }) {
+                        Text(uiStr(if (pack.installed == 0) R.string.ydc_download else R.string.ydc_update))
+                    }
+                    TextButton(onClick = {
+                        importing = pack.id
+                        picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                    }) { Text(uiStr(R.string.ydc_local)) }
+                }
+            }
+            if (pack.installed > 0) {
+                Row {
+                    TextButton(onClick = { model.run(pack) }) { Text(uiStr(R.string.ydc_run)) }
+                    TextButton(onClick = { removing = pack }) { Text(uiStr(R.string.ydc_remove)) }
+                }
+            }
+        }
+    }
 }

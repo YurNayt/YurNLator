@@ -32,7 +32,7 @@ chaquopy {
     sourceSets {
         getByName("main") {
             srcDir(rootProject.projectDir)
-            include "ydc_android.py", "ydc/*.py", "ydc/data/logging.json", "rules/*.json"
+            include "ydc_android.py", "ydc_modules.py", "ydc_catalog.json", "ydc/*.py", "ydc/data/logging.json", "rules/*.json"
             exclude "ydc/__main__.py", "ydc/cli.py", "ydc/*menu.py", "ydc/ladder.py"
         }
     }

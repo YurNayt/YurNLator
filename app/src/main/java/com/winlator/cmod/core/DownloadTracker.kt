@@ -111,7 +111,8 @@ object DownloadTracker {
     @Throws(CancelledException::class)
     fun download(
         key: String, url: String, file: File,
-        resumeExisting: Boolean = false, base: Long = 0, overallTotal: Long = 0, expectedSize: Long = 0
+        resumeExisting: Boolean = false, base: Long = 0, overallTotal: Long = 0, expectedSize: Long = 0,
+        maxBytes: Long = Long.MAX_VALUE
     ): Boolean {
         if (!resumeExisting) file.delete()
         var attempts = 0
@@ -147,6 +148,7 @@ object DownloadTracker {
                                 if (key in paused) break // close the connection, resume later with Range
                                 val n = input.read(buf)
                                 if (n < 0) break
+                                if (done > maxBytes - n) return false
                                 out.write(buf, 0, n)
                                 done += n
                                 if (done > furthest) {

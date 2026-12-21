@@ -9,4 +9,21 @@
     <string name="ydc_saved">Сохранено</string>
     <string name="ydc_back">Назад</string>
     <string name="ydc_close">Закрыть</string>
+    <string name="ydc_modules">Модули</string>
+    <string name="ydc_refresh">Проверить обновления</string>
+    <string name="ydc_info">Самопроверка анализатора на примерах журналов. Нагрузки на GPU нет.</string>
+    <string name="ydc_installed">Установлена v%1$d</string>
+    <string name="ydc_download">Скачать</string>
+    <string name="ydc_update">Обновить</string>
+    <string name="ydc_local">Из ZIP</string>
+    <string name="ydc_run">Запустить</string>
+    <string name="ydc_remove">Удалить</string>
+    <string name="ydc_confirm">Удалить %1$s? Сохранённые отчёты останутся.</string>
+    <string name="ydc_cancel">Отмена</string>
+    <string name="ydc_pause">Пауза</string>
+    <string name="ydc_resume">Продолжить</string>
+    <string name="ydc_invalid">Некорректный пакет или каталог YDC</string>
+    <string name="ydc_space">Недостаточно места</string>
+    <string name="ydc_download_failed">Ошибка загрузки. Нажмите «Скачать» повторно для докачки.</string>
+    <string name="ydc_checked">Каталог обновлён</string>
 </resources>

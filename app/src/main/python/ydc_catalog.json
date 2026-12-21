@@ -1,0 +1,19 @@
+{
+  "api": 1,
+  "modules": [
+    {
+      "id": "graphics",
+      "title": "Vulkan · DXVK · GPU",
+      "version": 1,
+      "size": 2267,
+      "sha256": "71e19f785479bfdeb037d734c44b77716f3584dc4319505c601fed6275591424"
+    },
+    {
+      "id": "launch",
+      "title": "Wine · Box64 · Runtime",
+      "version": 1,
+      "size": 3700,
+      "sha256": "0129369d81798be7370cf3a095613e6e5e41fa02238493b31c85a461970ecdec"
+    }
+  ]
+}

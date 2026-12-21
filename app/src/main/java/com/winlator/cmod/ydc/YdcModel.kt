@@ -1,6 +1,7 @@
 package com.winlator.cmod.ydc
 
 import android.app.Application
+import android.net.Uri
 import android.util.AtomicFile
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import com.winlator.cmod.R
+import com.winlator.cmod.core.DownloadTracker
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.widget.LogView
 import kotlinx.coroutines.CancellationException
@@ -24,16 +26,26 @@ import java.nio.file.Files
 
 data class YdcEntry(val file: File, val modified: Long, val size: Long)
 
+enum class YdcPage { LOGS, REPORTS, MODULES }
+
 class YdcModel(app: Application) : AndroidViewModel(app) {
     private val reports = File(app.filesDir, "ydc/reports")
     var visible by mutableStateOf(false)
     var busy by mutableStateOf(false)
         private set
-    var history by mutableStateOf(false)
+    private val root = File(app.filesDir, "ydc/modules")
+    var page by mutableStateOf(YdcPage.LOGS)
+        private set
+    val history get() = page == YdcPage.REPORTS
+    var packs by mutableStateOf(emptyList<YdcPack>())
+        private set
+    var checked by mutableStateOf(false)
+        private set
+    var downloading by mutableStateOf(false)
         private set
     var entries by mutableStateOf(emptyList<YdcEntry>())
         private set
-    var selected by mutableStateOf<File?>(null)
+    var selected by mutableStateOf<String?>(null)
         private set
     var summary by mutableStateOf("")
         private set
@@ -44,15 +56,20 @@ class YdcModel(app: Application) : AndroidViewModel(app) {
 
     fun open() {
         visible = true
-        if (!busy && selected == null) browse(history)
+        if (!busy && selected == null) browse(page)
     }
 
-    fun browse(savedReports: Boolean) {
+    fun browse(target: YdcPage) {
         if (busy) return
         selected = null
-        history = savedReports
+        page = target
+        val savedReports = history
         entries = emptyList()
         summary = ""
+        if (target == YdcPage.MODULES) {
+            modules { call("inventory") }
+            return
+        }
         runTask({
             val dir = if (savedReports) reports else LogView.getLogsDirectory(getApplication<Application>())
             if (savedReports && !dir.exists()) return@runTask emptyList<YdcEntry>()
@@ -68,24 +85,74 @@ class YdcModel(app: Application) : AndroidViewModel(app) {
 
     fun read(file: File) {
         if (busy) return
-        selected = file
+        selected = file.name
         saved = history
         summary = ""
         runTask({
             if (!file.isFile || Files.isSymbolicLink(file.toPath())) throw IOException(file.name)
-            if (history) file.readText() else pythonLock.withLock {
-                // Initialization and analysis stay off the UI thread, even on first launch.
-                if (!Python.isStarted()) Python.start(AndroidPlatform(getApplication<Application>()))
-                Python.getInstance().getModule("ydc_android")
-                    .callAttr("diagnose", file.absolutePath).toString()
-            }
+            if (history) file.readText() else python("ydc_android", "diagnose", file.absolutePath)
         }) { summary = it }
+    }
+
+    private suspend fun python(module: String, function: String, vararg args: String) = pythonLock.withLock {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(getApplication<Application>()))
+        Python.getInstance().getModule(module).callAttr(function, *args).toString()
+    }
+
+    private suspend fun call(function: String, vararg args: String): String {
+        if (!root.isDirectory && !root.mkdirs()) throw IOException(root.path)
+        return python("ydc_modules", function, root.absolutePath, *args)
+    }
+
+    private fun modules(work: suspend () -> String) {
+        if (busy) return
+        runTask({ YdcPack.parse(work()) }) { packs = it }
+    }
+
+    fun refresh() {
+        if (busy) return
+        runTask({ YdcPack.parse(call("refresh", YdcModules.catalog())) }) {
+            packs = it
+            checked = true
+        }
+    }
+
+    fun remove(pack: YdcPack) = modules { call("remove", pack.id) }
+
+    fun install(pack: YdcPack, uri: Uri? = null) {
+        if (busy) return
+        val app = getApplication<Application>()
+        if (uri == null) {
+            DownloadTracker.beginComponent(app, YdcModules.TRACK, pack.title)
+            downloading = true
+        }
+        modules {
+            val staged = YdcModules.stage(app, root, pack, uri)
+            try {
+                call("install", pack.id, staged.absolutePath)
+            } finally {
+                staged.delete()
+            }
+        }
+    }
+
+    fun run(pack: YdcPack) {
+        if (busy) return
+        selected = pack.title
+        saved = false
+        summary = ""
+        runTask({ call("run", pack.id) }) { summary = it }
+    }
+
+    override fun onCleared() {
+        if (downloading) DownloadTracker.cancel(YdcModules.TRACK)
+        super.onCleared()
     }
 
     fun save() {
         val file = selected ?: return
         if (busy || saved || summary.isEmpty()) return
-        val content = file.name + "\n\n" + summary
+        val content = file + "\n\n" + summary
         runTask({
             if (!reports.isDirectory && !reports.mkdirs()) throw IOException(reports.path)
             val target = AtomicFile(File(reports, "YDC-${System.currentTimeMillis()}.txt"))
@@ -102,10 +169,13 @@ class YdcModel(app: Application) : AndroidViewModel(app) {
 
     private fun <T> runTask(work: suspend () -> T, done: (T) -> Unit) {
         error = ""
+        checked = false
         busy = true
         viewModelScope.launch {
             try {
                 done(withContext(Dispatchers.IO) { work() })
+            } catch (_: DownloadTracker.CancelledException) {
+                // User cancelled the transfer.
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -113,6 +183,10 @@ class YdcModel(app: Application) : AndroidViewModel(app) {
             } catch (e: LinkageError) {
                 error = uiStr(R.string.ydc_error, e.message ?: e.javaClass.simpleName)
             } finally {
+                if (downloading) {
+                    DownloadTracker.finish(YdcModules.TRACK)
+                    downloading = false
+                }
                 busy = false
             }
         }
