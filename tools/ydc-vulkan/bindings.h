@@ -44,6 +44,46 @@ static int descriptorLoop(VkDescriptorPool pool, VkPipeline pipeline, VkPipeline
 
 #define TEX_BYTES (4*MIB + 9*sizeof(uint32_t))
 
+static int sampleImage(VkPipeline pipeline, VkPipelineLayout layout, Buffer out, Buffer upload,
+                       VkSampler sampler, Image im, unsigned f, int copy, Buffer *mixed) {
+    VkDescriptorImageInfo image = {sampler, im.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkDescriptorBufferInfo target = {out.buffer, 0, TEX_BYTES};
+    VkWriteDescriptorSet writes[] = {
+        {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, sets[0], 0, 0, 1,
+            VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &image},
+        {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, sets[0], 1, 0, 1,
+            VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, NULL, &target}
+    };
+    vkUpdateDescriptorSets(device, 2, writes, 0, NULL);
+    TRY(beginCommands());
+    if (mixed) vkCmdFillBuffer(command, mixed->buffer, 0, 128*MIB, SEED + uploads);
+    if (copy) {
+        VkImageMemoryBarrier barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, 0,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, im.image,
+            {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+        vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            0, 0, NULL, 0, NULL, 1, &barrier);
+        vkCmdCopyBufferToImage(command, upload.buffer, im.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copyRegion);
+        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+            0, 0, NULL, 0, NULL, 1, &barrier);
+    }
+    vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+    vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, sets, 0, NULL);
+    out.words[MIB] = 0;
+    unsigned params[] = {f, passes + 1};
+    vkCmdPushConstants(command, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 8, params);
+    vkCmdDispatch(command, 128, 128, 1);
+    if (mixed) return drawChecked(1u << (uploads % 3), 1);
+    return submit(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT);
+}
+
+#include "stream.h"
+
 static int textureLoop(VkDescriptorPool pool, VkPipeline pipeline, VkPipelineLayout layout, Buffer out) {
     Buffer upload;
     TRY(makeBuffer(&upload, MIB, VK_BUFFER_USAGE_TRANSFER_SRC_BIT));
@@ -85,38 +125,9 @@ static int textureLoop(VkDescriptorPool pool, VkPipeline pipeline, VkPipelineLay
                 else p[0] = 255;
             }
         }
-        VkDescriptorImageInfo image = {sampler, im.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkDescriptorBufferInfo target = {out.buffer, 0, TEX_BYTES};
-        VkWriteDescriptorSet writes[] = {
-            {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, sets[0], 0, 0, 1,
-                VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &image},
-            {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, sets[0], 1, 0, 1,
-                VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, NULL, &target}
-        };
-        vkUpdateDescriptorSets(device, 2, writes, 0, NULL);
         uint64_t begin = clock_ms();
         do {
-            TRY(beginCommands());
-            VkImageMemoryBarrier barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, 0,
-                VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, im.image,
-                {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
-            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                0, 0, NULL, 0, NULL, 1, &barrier);
-            vkCmdCopyBufferToImage(command, upload.buffer, im.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copyRegion);
-            barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-            barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-            barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-            vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                0, 0, NULL, 0, NULL, 1, &barrier);
-            vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
-            vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, sets, 0, NULL);
-            out.words[MIB] = 0;
-            unsigned params[] = {f, passes + 1};
-            vkCmdPushConstants(command, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 8, params);
-            vkCmdDispatch(command, 128, 128, 1);
-            TRY(submit(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT));
+            TRY(sampleImage(pipeline, layout, out, upload, sampler, im, f, 1, NULL));
             int ok = checkPixels(r, out.words, passes + 1);
             ++passes;
             if (ok) ++verified;
@@ -136,7 +147,7 @@ static int textureLoop(VkDescriptorPool pool, VkPipeline pipeline, VkPipelineLay
 }
 
 static int bindingTest(void) {
-    int texture = mode == TEXTURE;
+    int texture = usesTextures();
     TRY(checkpoint(texture ? "texture-setup" : "descriptors", texture ? 0 : SETS));
     Buffer out;
     TRY(makeBuffer(&out, texture ? TEX_BYTES : 4*MIB, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT));
@@ -166,7 +177,8 @@ static int bindingTest(void) {
         texture ? 2u : 1u, sizes};
     VkDescriptorPool pool;
     VK(vkCreateDescriptorPool, device, &poolInfo, NULL, &pool);
-    if (texture) TRY(textureLoop(pool, pipeline, layout, out));
+    if (texture && mode != TEXTURE) TRY(streamLoop(pool, pipeline, layout, out));
+    else if (texture) TRY(textureLoop(pool, pipeline, layout, out));
     else TRY(descriptorLoop(pool, pipeline, layout, out));
     vkDestroyDescriptorPool(device, pool, NULL);
     vkDestroyPipeline(device, pipeline, NULL);

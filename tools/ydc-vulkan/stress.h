@@ -1,4 +1,4 @@
-// Shared submission and memory helpers for the five independently selected workloads.
+// Shared submission and memory helpers for independently selected workloads.
 #define MIB (1024u * 1024u)
 #define TRY(call) do { int rc = (call); if (rc) return rc; } while (0)
 static VkCommandPool commandPool;
@@ -92,10 +92,13 @@ static int submit(VkPipelineStageFlags stageMask, VkAccessFlags writes) {
     return 0;
 }
 
+// Append graphics to the open command buffer, submit and check the whole frame.
+static int drawChecked(unsigned layers, int compute);
+
 static int memoryTest(void) {
     static Buffer retained[64];
     static const unsigned sizes[] = {1, 16, 4, 32, 2, 8, 24, 3};
-    const int pressure = mode == PRESSURE;
+    const int pressure = mode == PRESSURE || mode == GRAPHICS_PRESSURE;
     const char *phase = pressure ? "pressure" : "churn";
     if (!pressure) TRY(checkpoint(phase, 1));
     started = clock_ms();
@@ -109,7 +112,8 @@ static int memoryTest(void) {
         allocated = liveBytes;
         TRY(beginCommands());
         vkCmdFillBuffer(command, b->buffer, 0, mb * MIB, SEED + passes);
-        TRY(submit(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT));
+        if (mode == GRAPHICS_PRESSURE) TRY(drawChecked(1u << (passes % 3), 0));
+        else TRY(submit(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT));
         // Revisit retained pages on every increase. Vary the word within each page.
         for (unsigned k = 0; k <= n; ++k) {
             unsigned expected = SEED + (pressure ? k : passes);
@@ -195,8 +199,8 @@ static int stress(void) {
     VK(vkAllocateCommandBuffers, device, &alloc, &command);
     VkFenceCreateInfo fence = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     VK(vkCreateFence, device, &fence, NULL, &completed);
-    if (mode == GRAPHICS) TRY(graphicsTest());
-    else if (mode == TEXTURE || mode == DESCRIPTORS) TRY(bindingTest());
+    if (mode == GRAPHICS || mode == GRAPHICS_PRESSURE || mode == MIXED) TRY(graphicsTest());
+    else if (usesTextures() || mode == DESCRIPTORS) TRY(bindingTest());
     else TRY(memoryTest());
     vkDestroyFence(device, completed, NULL);
     vkDestroyCommandPool(device, commandPool, NULL);

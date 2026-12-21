@@ -910,11 +910,13 @@ object Bench {
     private fun saveDiagnostic(context: Context, run: RunResult) {
         runCatching {
             File(context.filesDir, "ydc/reports").mkdirs()
-            val file = YdcCheckpoint.report(context, run.combo.reportId.takeIf { it > 0 } ?: System.currentTimeMillis())
+            val id = run.combo.reportId.takeIf { it > 0 } ?: System.currentTimeMillis()
+            val file = YdcCheckpoint.report(context, id)
             val checkpoints = if (file.isFile) file.readText() else ""
-            writeJson(file,
-                "${run.combo.label}\n${run.status}\n${run.detail}\n" +
-                    "Battery °C: ${run.tempBefore} → ${run.tempAfter}\n${run.telemetry.toString(2)}\n$checkpoints")
+            val text = "${run.combo.label}\n${run.status}\n${run.detail}\n" +
+                    "Battery °C: ${run.tempBefore} → ${run.tempAfter}\n${run.telemetry.toString(2)}\n$checkpoints"
+            writeJson(file, text)
+            YdcCheckpoint.export(context, id, text)
         }.onFailure { Log.w(TAG, "Cannot save Vulkan report", it) }
     }
 

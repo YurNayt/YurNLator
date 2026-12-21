@@ -9,10 +9,17 @@ enum class YdcWorkload(val id: Int, val title: String) {
     CHURN(2, "Memory Churn"),
     TEXTURE(3, "Texture Stress"),
     DESCRIPTORS(4, "Descriptor Stress"),
-    GRAPHICS(5, "Graphics Stress");
+    GRAPHICS(5, "Graphics Stress"),
+    TEXTURE_MEMORY(6, "Texture Memory Stress"),
+    GRAPHICS_PRESSURE(7, "Graphics + Memory Pressure"),
+    STREAMING(8, "Texture Streaming"),
+    MIXED(9, "Mixed Stress");
+
+    val pressure get() = this == PRESSURE || this == GRAPHICS_PRESSURE
+    val streamed get() = this == TEXTURE_MEMORY || this == STREAMING || this == MIXED
 
     fun suffix(option: Int) = when {
-        this == PRESSURE && option in limits -> " ${option / 1024} GiB"
+        pressure && option in limits -> " ${option / 1024} GiB"
         this == TEXTURE && option in 1..7 -> " BC$option"
         else -> ""
     }
@@ -30,11 +37,21 @@ enum class YdcWorkload(val id: Int, val title: String) {
         if (passes <= 0 || verified <= 0) return false
         return when (this) {
             COMPUTE -> r.optLong("bytes") >= 8388608 && ms >= 30000 && passes >= 3 && verified >= 3
-            PRESSURE -> {
+            PRESSURE, GRAPHICS_PRESSURE -> {
                 val limit = r.optInt("option", 2048)
-                limit in limits && passes * 128 == limit.toLong() && verified == passes && peak >= limit * MIB
+                limit in limits && passes * 128 == limit.toLong() && verified == passes && peak >= limit * MIB &&
+                    (this == PRESSURE || r.optLong("framesChecked") == passes)
             }
             CHURN -> ms >= 30000 && passes >= 8 && verified == passes && peak >= 32L * MIB
+            TEXTURE_MEMORY, STREAMING, MIXED -> {
+                val uploads = r.optLong("uploads")
+                val revisits = r.optLong("revisits")
+                val bc7 = r.optJSONObject("formats")?.optJSONObject("BC7") ?: return false
+                val complete = if (this == TEXTURE_MEMORY) uploads == 512L else uploads > 8 && ms >= 30000
+                complete && revisits == uploads / 8 && passes == uploads + revisits && verified == passes &&
+                    bc7.optString("status") == "passed" && bc7.optLong("passes") == passes &&
+                    r.optInt("tested") == 64 && (this != MIXED || r.optLong("framesChecked") == uploads)
+            }
             TEXTURE -> textureStatus(r) == "ok"
             DESCRIPTORS -> ms >= 30000 && passes >= 2 && verified == passes * 1024
             GRAPHICS -> ms >= 30000 && r.optInt("tested") == 7 && passes >= 3 && verified == passes

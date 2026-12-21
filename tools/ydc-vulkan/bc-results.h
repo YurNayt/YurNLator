@@ -7,7 +7,9 @@ typedef struct {
 static BCResult results[7];
 
 static void writeFormats(FILE *f) {
-    if (mode != TEXTURE) return;
+    if (mode >= TEXTURE_MEMORY)
+        fprintf(f, ",\"framesChecked\":%u,\"uploads\":%u,\"revisits\":%u", frames, uploads, revisits);
+    if (!usesTextures()) return;
     fprintf(f, ",\"formats\":{");
     int comma = 0;
     for (unsigned i = 0; i < 7; ++i) {

@@ -57,8 +57,12 @@ static unsigned long long allocated, peak;
 #else
 #define U64 "%llu"
 #endif
-enum { COMPUTE, PRESSURE, CHURN, TEXTURE, DESCRIPTORS, GRAPHICS };
+enum { COMPUTE, PRESSURE, CHURN, TEXTURE, DESCRIPTORS, GRAPHICS, TEXTURE_MEMORY, GRAPHICS_PRESSURE, STREAMING, MIXED };
 static unsigned mode, request, step, tested, option;
+static unsigned frames, uploads, revisits;
+static int usesTextures(void) {
+    return mode == TEXTURE || mode == TEXTURE_MEMORY || mode == STREAMING || mode == MIXED;
+}
 #include "bc-results.h"
 static char bc[] = "-------";
 static const char *stage = "loader";
@@ -117,8 +121,8 @@ static const VkFormat formats[] = {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, VK_FORMAT_BC2
 #include "stress.h"
 
 static int probe(void) {
-    if (mode == PRESSURE && !option) option = 8192;
-    if ((mode == PRESSURE && option != 2048 && option != 4096 && option != 8192) ||
+    if ((mode == PRESSURE || mode == GRAPHICS_PRESSURE) && !option) option = 8192;
+    if (((mode == PRESSURE || mode == GRAPHICS_PRESSURE) && option != 2048 && option != 4096 && option != 8192) ||
         (mode == TEXTURE && option > 7)) return finish("Invalid test option");
     heartbeat("loader");
     void *lib = LoadLibraryA("vulkan-1.dll");
@@ -153,14 +157,15 @@ static int probe(void) {
     }
     count = 64;
     vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, queues);
-    VkQueueFlags required = mode == GRAPHICS ? VK_QUEUE_GRAPHICS_BIT : VK_QUEUE_COMPUTE_BIT;
-    while (family < count && !(queues[family].queueFlags & required)) ++family;
+    VkQueueFlags required = mode == MIXED ? VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT :
+        (mode == GRAPHICS || mode == GRAPHICS_PRESSURE) ? VK_QUEUE_GRAPHICS_BIT : VK_QUEUE_COMPUTE_BIT;
+    while (family < count && (queues[family].queueFlags & required) != required) ++family;
     if (family == count) return finish("No suitable queue");
     float priority = 1;
     VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, NULL, 0, family, 1, &priority};
     VkDeviceCreateInfo dc = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, NULL, 0, 1, &qci};
     VkPhysicalDeviceFeatures features = {0};
-    if (mode == TEXTURE) {
+    if (usesTextures()) {
         VkPhysicalDeviceFeatures supported;
         vkGetPhysicalDeviceFeatures(gpu, &supported);
         features.textureCompressionBC = supported.textureCompressionBC;
@@ -304,7 +309,7 @@ void start(void) {
     path[len] = 0;
     if (!SetCurrentDirectoryA(path)) ExitProcess(2);
     FILE *config = fopen("ydc-mode.txt", "rb");
-    if (!config || fscanf(config, "%u %u", &mode, &option) != 2 || mode > GRAPHICS) ExitProcess(finish("Invalid mode"));
+    if (!config || fscanf(config, "%u %u", &mode, &option) != 2 || mode > MIXED) ExitProcess(finish("Invalid mode"));
     fclose(config);
     ExitProcess(probe());
 }
@@ -312,6 +317,6 @@ void start(void) {
 int main(int argc, char **argv) {
     if (argc > 1) mode = (unsigned)(argv[1][0] - '0');
     if (argc > 2 && sscanf(argv[2], "%u", &option) != 1) return 2;
-    return mode <= GRAPHICS ? probe() : 2;
+    return mode <= MIXED ? probe() : 2;
 }
 #endif

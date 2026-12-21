@@ -15,9 +15,9 @@ import java.security.MessageDigest
 internal object YdcVulkan {
     const val TITLE = "YDC Vulkan"
     const val EXE = "ydc-vulkan.exe"
-    private const val URL = "https://raw.githubusercontent.com/YurNayt/YurNLator/main/ydc/modules/vulkan-3.exe"
-    private const val SHA = "b396b1db63a6ee992399e98f2bc5371e18d14dd3a0c8b184d08b93957f86c40f"
-    private const val SIZE = 37888L
+    private const val URL = "https://raw.githubusercontent.com/YurNayt/YurNLator/main/ydc/modules/vulkan-4.exe"
+    private const val SHA = "b612a0b80b6bbce1f3d69dd9f2a25a1d74730af9f5aaca98b98c880194c2d475"
+    private const val SIZE = 41472L
     private fun file(context: Context) = File(context.filesDir, "ydc/modules/$EXE")
 
     private fun verified(file: File): ByteArray {
@@ -74,7 +74,7 @@ internal object YdcVulkan {
         }
         appendLine("${r.optString("adapter")} · Vulkan ${r.optString("api")} · driver ${r.optLong("driver")}")
         val workload = YdcWorkload.from(r.optInt("mode"))
-        if (workload == YdcWorkload.TEXTURE) {
+        if (workload == YdcWorkload.TEXTURE || workload.streamed) {
             for (f in 1..7) YdcWorkload.formatLine(r, f)?.let { appendLine(it) }
         }
         if (!r.optBoolean("done")) {
@@ -84,7 +84,9 @@ internal object YdcVulkan {
         }
         appendLine("VK_KHR_swapchain ${r.optInt("swapchain")} · VK_EXT_memory_budget ${r.optInt("budget")}")
         appendLine(uiStr(R.string.ydc_caps, r.optInt("extensions"), r.optString("bc")))
-        if (workload == YdcWorkload.PRESSURE)
+        if (workload.streamed || workload == YdcWorkload.GRAPHICS_PRESSURE)
+            appendLine("uploads=${r.optLong("uploads")} · revisits=${r.optLong("revisits")} · frames=${r.optLong("framesChecked")}")
+        if (workload.pressure)
             appendLine(uiStr(R.string.ydc_confirmed, 128 * r.optInt("verified"), r.optInt("step")))
         if (workload != YdcWorkload.COMPUTE)
             append(uiStr(R.string.ydc_stress_stats, r.optLong("elapsedMs"), r.optLong("passes"),

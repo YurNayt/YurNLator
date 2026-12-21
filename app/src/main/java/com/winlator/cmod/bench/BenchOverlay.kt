@@ -166,15 +166,18 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
             val mode = YdcWorkload.from(sample.optInt("mode"))
             val ms = sample.optInt("elapsedMs")
             val step = sample.optInt("step")
-            val pressure = mode == YdcWorkload.PRESSURE
+            val pressure = mode.pressure
+            val resident = mode == YdcWorkload.TEXTURE_MEMORY
+            val uploads = sample.optInt("uploads")
             progressBar?.apply {
                 isIndeterminate = phase.isBlank()
-                max = if (pressure) sample.optInt("option", 8192) else 30000
-                progress = if (pressure) sample.optInt("verified") * 128 else ms
+                max = if (pressure) sample.optInt("option", 8192) else if (resident) 512 else 30000
+                progress = if (pressure) sample.optInt("verified") * 128 else if (resident) uploads else ms
             }
             progressLabel?.text = when {
                 phase.isBlank() -> "Wine…"
                 pressure -> "$step / ${sample.optInt("option", 8192)} MiB"
+                resident -> "BC7 · $uploads / 512"
                 mode == YdcWorkload.TEXTURE && step > 0 -> "BC$step · ${ms / 1000} s"
                 mode == YdcWorkload.GRAPHICS && step > 0 -> "$step △\n${ms / 1000} s"
                 else -> "$phase\n${ms / 1000} / 30 s"

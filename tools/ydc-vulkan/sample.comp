@@ -9,6 +9,11 @@ void main() {
     float stripe = p.format <= 5 && (xy.x & 4) == 0 ? 1.0 : 0.0;
     float alpha = p.format == 2 || p.format == 3 || p.format == 7 ? 0.0 : 1.0;
     vec4 expected = vec4(stripe, p.format <= 3 ? vec2(stripe) : vec2(0), alpha);
+    // New workloads encode an image ID as one black/white block per bit.
+    if (p.format >= 8u) {
+        uint bit = (uint(xy.x) >> 2u) & 31u;
+        expected = vec4(float(((p.format - 8u) >> bit) & 1u));
+    }
     vec4 actual = texelFetch(blocks, xy, 0);
     uint index = uint(xy.y * 1024 + xy.x);
     bool match = all(equal(actual, expected));

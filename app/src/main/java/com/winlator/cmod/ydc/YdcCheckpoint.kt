@@ -3,6 +3,8 @@ package com.winlator.cmod.ydc
 import android.app.ActivityManager
 import android.content.Context
 import android.os.SystemClock
+import android.util.Log
+import com.winlator.cmod.widget.LogView
 import com.winlator.cmod.bench.Bench
 import com.winlator.cmod.bench.Combo
 import org.json.JSONObject
@@ -33,12 +35,15 @@ class YdcCheckpoint private constructor(
         val next = serial > acknowledged
         if (!next && now - savedAt < 1000) return
         val phase = row.optString("phase")
-        val growth = combo.workload == YdcWorkload.PRESSURE && phase == "pressure"
+        val growth = (combo.workload.pressure && phase == "pressure") ||
+            (combo.workload.streamed && phase in setOf("texture-memory", "mixed-buffer", "streaming", "mixed"))
         val allow = !growth || YdcWorkload.allowGrowth(memory.availMem, memory.totalMem, memory.threshold, memory.lowMemory)
         val passes = row.optLong("passes")
         val step = row.optLong("step")
-        val progress = if (combo.workload == YdcWorkload.PRESSURE)
+        val progress = if (combo.workload.pressure)
             "confirmed=${passes * 128} MiB · target=$step MiB" else "step=$step · passes=$passes"
+        if (combo.workload.streamed || combo.workload == YdcWorkload.GRAPHICS_PRESSURE)
+            samples.appendLine("uploads=${row.optLong("uploads")} · revisits=${row.optLong("revisits")} · frames=${row.optLong("framesChecked")}")
         samples.appendLine("${row.optLong("elapsedMs")} ms · $phase · $progress · verified=${row.optLong("verified")} · " +
             "peak=${row.optLong("peak") / 1024} KiB · RAM available=$available/${memory.totalMem / YdcWorkload.MIB} MiB · " +
             "swap used=$swap · mask=${row.optInt("tested")}" +
@@ -49,7 +54,9 @@ class YdcCheckpoint private constructor(
             // Cancellation and finalization must win over a late watchdog write.
             val state = Bench.load(context) ?: return
             if (!state.awaiting || state.combos.getOrNull(state.next)?.reportId != combo.reportId) return
-            write(report(context, combo.reportId), "${combo.label}\nYDC · checkpoint\n$samples")
+            val text = "${combo.label}\nYDC · checkpoint\n$samples"
+            write(report(context, combo.reportId), text)
+            if (next) export(context, combo.reportId, text)
             savedAt = now
             if (next) {
                 write(File(folder, "ydc-permit.txt"), "$serial ${if (allow) 1 else 0}\n")
@@ -58,23 +65,30 @@ class YdcCheckpoint private constructor(
         }
     }
 
-    private fun write(file: File, text: String) {
-        // A failed rename must throw: never acknowledge a step whose report was not committed.
-        val parent = file.parentFile!!
-        Files.createDirectories(parent.toPath())
-        val temp = File.createTempFile("ydc-", ".tmp", parent)
-        try {
-            temp.outputStream().use { stream ->
-                stream.write(text.toByteArray())
-                stream.fd.sync()
-            }
-            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            temp.delete()
-        }
-    }
-
     companion object {
+        // The private report remains authoritative when shared storage is unavailable.
+        fun export(context: Context, id: Long, text: String) {
+            runCatching {
+                write(File(LogView.getLogsDirectory(context), "ydc-report-$id.txt"), text)
+            }.onFailure { Log.w("YDC", "Cannot export report $id", it) }
+        }
+
+        private fun write(file: File, text: String) {
+            // A failed rename must throw: never acknowledge a step whose report was not committed.
+            val parent = file.parentFile!!
+            Files.createDirectories(parent.toPath())
+            val temp = File.createTempFile("ydc-", ".tmp", parent)
+            try {
+                temp.outputStream().use { stream ->
+                    stream.write(text.toByteArray())
+                    stream.fd.sync()
+                }
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                temp.delete()
+            }
+        }
+
         internal fun swapUsage(lines: Sequence<String>): String? {
             var total = -1L
             var free = -1L

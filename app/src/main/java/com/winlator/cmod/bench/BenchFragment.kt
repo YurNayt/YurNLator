@@ -289,6 +289,7 @@ private fun BenchScreen(
     val aioMode = testMode == "bannerlator"
     val vkMode = testMode == Combo.VULKAN
     var pressureLimit by remember { mutableStateOf(8192) }
+    var graphicsLimit by remember { mutableStateOf(2048) }
     var bcFormat by remember { mutableStateOf(0) }
     var workload by remember { mutableStateOf(YdcWorkload.COMPUTE) }
     val single = aioMode || vkMode
@@ -458,15 +459,21 @@ private fun BenchScreen(
                                 enabled = s?.running != true, label = { Text(option.title) })
                         }
                     }
-                    if (workload == YdcWorkload.PRESSURE || workload == YdcWorkload.TEXTURE) {
-                        val pressure = workload == YdcWorkload.PRESSURE
+                    if (workload.pressure || workload == YdcWorkload.TEXTURE) {
+                        val pressure = workload.pressure
+                        val graphicsPressure = workload == YdcWorkload.GRAPHICS_PRESSURE
+                        val limit = if (graphicsPressure) graphicsLimit else pressureLimit
                         val choices = if (pressure) YdcWorkload.limits else (0..7).toList()
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             choices.forEach { value ->
                                 ThemedChoiceChip(
-                                    selected = value == (if (pressure) pressureLimit else bcFormat),
+                                    selected = value == (if (pressure) limit else bcFormat),
                                     enabled = s?.running != true,
-                                    onClick = { if (pressure) pressureLimit = value else bcFormat = value },
+                                    onClick = {
+                                        if (graphicsPressure) graphicsLimit = value
+                                        else if (pressure) pressureLimit = value
+                                        else bcFormat = value
+                                    },
                                     label = { Text(if (value == 0) "BC1–BC7" else workload.suffix(value).trim()) })
                             }
                         }
@@ -478,6 +485,10 @@ private fun BenchScreen(
                         YdcWorkload.TEXTURE -> R.string.ydc_texture
                         YdcWorkload.DESCRIPTORS -> R.string.ydc_descriptors
                         YdcWorkload.GRAPHICS -> R.string.ydc_graphics
+                        YdcWorkload.TEXTURE_MEMORY -> R.string.ydc_texture_memory
+                        YdcWorkload.GRAPHICS_PRESSURE -> R.string.ydc_graphics_pressure
+                        YdcWorkload.STREAMING -> R.string.ydc_streaming
+                        YdcWorkload.MIXED -> R.string.ydc_mixed
                     }), style = MaterialTheme.typography.bodySmall)
                     Text(uiStr(R.string.ydc_checkpoint), style = MaterialTheme.typography.bodySmall)
                     if (ydc.downloading) DownloadControls()
@@ -695,6 +706,7 @@ private fun BenchScreen(
                         Combo(d, label(d), "", e.first, e.second, Combo.VULKAN, workload = workload,
                             vkOption = when (workload) {
                                 YdcWorkload.PRESSURE -> pressureLimit
+                                YdcWorkload.GRAPHICS_PRESSURE -> graphicsLimit
                                 YdcWorkload.TEXTURE -> bcFormat
                                 else -> 0
                             })

@@ -29,7 +29,7 @@
     <string name="ydc_hardware">Device diagnostics</string>
     <string name="ydc_self">YDC self-check</string>
     <string name="ydc_vk_info">Wine x64 · 30 seconds of GPU compute. Checks Vulkan, extensions, BC1–BC7 support, shader pipeline, synchronization and an 8 MiB buffer. No 3D scene. Reports are saved in YDC.</string>
-    <string name="ydc_vk_download">Download YDC Vulkan v3 · 37 KiB</string>
+    <string name="ydc_vk_download">Download YDC Vulkan v4 · 40.5 KiB</string>
     <string name="ydc_no_result">No complete Vulkan result. Check the Wine log.</string>
     <string name="ydc_caps">%1$d extensions · BC1–BC7 sampled images %2$s</string>
     <string name="ydc_stats">%1$d ms · %2$d passes · %3$d full checks · %4$d KiB</string>
@@ -41,7 +41,11 @@
     <string name="ydc_texture">BC1–BC7 · Upload compressed textures, sample them in a shader and check pixels. Select one format or all seven. RGBA mismatches are logged before continuing to the next format.</string>
     <string name="ydc_descriptors">30 s · Allocate, update, bind and recycle 1024 descriptor sets per batch.</string>
     <string name="ydc_graphics">30 s · Offscreen rendering, 131072–524288 triangles per frame. Exercises tiling and checks pixels. No direct Tiler Heap counter.</string>
-    <string name="ydc_checkpoint">Progress is saved in YDC → Reports.</string>
+    <string name="ydc_checkpoint">Reports are saved in YDC → Reports and copied to the logs folder when writable.</string>
     <string name="ydc_confirmed">Confirmed %1$d MiB · last target %2$d MiB</string>
     <string name="ydc_stress_stats">%1$d ms · passes %2$d · checks %3$d · peak allocation %4$d KiB</string>
+    <string name="ydc_texture_memory">Up to 512 BC7 textures at 1024 × 1024. Rechecks an older image every eight uploads. Memory use depends on the driver.</string>
+    <string name="ydc_graphics_pressure">Render and verify a frame at each 128 MiB step. Android may close background apps.</string>
+    <string name="ydc_streaming">30 s · Upload, read and recycle a ring of eight BC7 textures.</string>
+    <string name="ydc_mixed">30 s · BC7 streaming, descriptor reuse, a 128 MiB buffer and frame verification.</string>
 </resources>
