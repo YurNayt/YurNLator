@@ -169,12 +169,12 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
             val pressure = mode == YdcWorkload.PRESSURE
             progressBar?.apply {
                 isIndeterminate = phase.isBlank()
-                max = if (pressure) 2048 else 30000
+                max = if (pressure) sample.optInt("option", 8192) else 30000
                 progress = if (pressure) sample.optInt("verified") * 128 else ms
             }
             progressLabel?.text = when {
                 phase.isBlank() -> "Wine…"
-                pressure -> "$step / 2048 MiB"
+                pressure -> "$step / ${sample.optInt("option", 8192)} MiB"
                 mode == YdcWorkload.TEXTURE && step > 0 -> "BC$step · ${ms / 1000} s"
                 mode == YdcWorkload.GRAPHICS && step > 0 -> "$step △\n${ms / 1000} s"
                 else -> "$phase\n${ms / 1000} / 30 s"
@@ -195,7 +195,7 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
         val cpuTemp = sensor?.cpuTemp?.takeIf { it > 0 } ?: live?.cpuTemp
         val fps = sample.optDouble("fps").takeIf { it.isFinite() && it > 0 }
         values.text = listOf(
-            if (diagnostic) "GPU ×${sample.optInt("passes")}\nVulkan ${sample.optLong("bytes") / 1024} KiB\nRAM free ${sample.optLong("availableMiB")} MiB"
+            if (diagnostic) "GPU ×${sample.optInt("passes")}\nVulkan ${sample.optLong("bytes") / 1024} KiB\nRAM ${sample.optLong("availableMiB")} MiB free\nSwap ${sample.optString("swap", "—")}"
             else "FPS  ${fps?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: "—"}",
             "GPU  ${percent(gpuLoad)}  ${temp(gpuTemp)}",
             "CPU  ${percent(cpuLoad)}  ${temp(cpuTemp)}",

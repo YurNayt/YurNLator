@@ -5,9 +5,20 @@ layout(binding=1, std430) buffer Result { uint words[]; };
 layout(push_constant) uniform Parameters { uint format; uint serial; } p;
 void main() {
     ivec2 xy = ivec2(gl_GlobalInvocationID.xy);
-    // White/black stripes for BC1..5. Zero endpoints for BC6H and BC7 mode 6.
-    float expected = p.format <= 5 && (xy.x & 4) == 0 ? 1.0 : 0.0;
-    vec4 pixel = texelFetch(blocks, xy, 0);
+    // Keep v2's test blocks. BC2/3 store zero alpha. BC7 mode 6 is transparent black.
+    float stripe = p.format <= 5 && (xy.x & 4) == 0 ? 1.0 : 0.0;
+    float alpha = p.format == 2 || p.format == 3 || p.format == 7 ? 0.0 : 1.0;
+    vec4 expected = vec4(stripe, p.format <= 3 ? vec2(stripe) : vec2(0), alpha);
+    vec4 actual = texelFetch(blocks, xy, 0);
     uint index = uint(xy.y * 1024 + xy.x);
-    words[index] = pixel.r == expected ? index + p.serial : 0xffffffffu;
+    bool match = all(equal(actual, expected));
+    words[index] = match ? index + p.serial : 0xffffffffu;
+    // One writer per dispatch. Preserve exact IEEE-754 values, including NaNs.
+    const uint record = 1024u * 1024u;
+    if (!match && atomicCompSwap(words[record], 0u, index + 1u) == 0u) {
+        for (uint c = 0; c < 4; ++c) {
+            words[record + 1u + c] = floatBitsToUint(expected[c]);
+            words[record + 5u + c] = floatBitsToUint(actual[c]);
+        }
+    }
 }

@@ -10,7 +10,7 @@ static int graphicsTest(void) {
     Buffer pixels;
     TRY(makeBuffer(&pixels, 4*MIB, VK_BUFFER_USAGE_TRANSFER_DST_BIT));
     Image im;
-    TRY(makeImage(&im, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT));
+    VK(makeImage, &im, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     VkAttachmentDescription attachment = {0, VK_FORMAT_R8G8B8A8_UNORM, VK_SAMPLE_COUNT_1_BIT,
         VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
         VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL};
@@ -79,6 +79,7 @@ static int graphicsTest(void) {
             tick("graphics");
         } while (clock_ms() - begin < DURATION / 3);
         tested |= layers;
+        TRY(checkpoint("graphics-complete", 131072 * layers));
     }
     vkDestroyPipeline(device, pipeline, NULL);
     vkDestroyShaderModule(device, vs, NULL);

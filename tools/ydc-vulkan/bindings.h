@@ -42,6 +42,8 @@ static int descriptorLoop(VkDescriptorPool pool, VkPipeline pipeline, VkPipeline
     return 0;
 }
 
+#define TEX_BYTES (4*MIB + 9*sizeof(uint32_t))
+
 static int textureLoop(VkDescriptorPool pool, VkPipeline pipeline, VkPipelineLayout layout, Buffer out) {
     Buffer upload;
     TRY(makeBuffer(&upload, MIB, VK_BUFFER_USAGE_TRANSFER_SRC_BIT));
@@ -52,10 +54,27 @@ static int textureLoop(VkDescriptorPool pool, VkPipeline pipeline, VkPipelineLay
     VK(vkAllocateDescriptorSets, device, &alloc, sets);
     started = clock_ms();
     for (unsigned f = 1; f <= 7; ++f) {
-        if (bc[f-1] == '-') continue;
+        if (option && option != f) continue;
+        BCResult *r = &results[f-1];
         TRY(checkpoint("texture", f));
         Image im;
-        TRY(makeImage(&im, formats[f-1], VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT));
+        VkImageUsageFlags use = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        VkImageFormatProperties caps;
+        VkResult rc = vkGetPhysicalDeviceImageFormatProperties(gpu, formats[f-1], VK_IMAGE_TYPE_2D,
+            VK_IMAGE_TILING_OPTIMAL, use, 0, &caps);
+        if (!rc && (bc[f-1] == '-' || caps.maxExtent.width < 1024 || caps.maxExtent.height < 1024))
+            rc = VK_ERROR_FORMAT_NOT_SUPPORTED;
+        if (!rc) rc = makeImage(&im, formats[f-1], use);
+        if (rc) {
+            r->vk = rc;
+            r->status = rc == VK_ERROR_FORMAT_NOT_SUPPORTED ? "unsupported" : "api_error";
+            if (rc == VK_ERROR_DEVICE_LOST) {
+                code = rc;
+                return finish("VK_ERROR_DEVICE_LOST");
+            }
+            TRY(checkpoint("texture-complete", f));
+            continue;
+        }
         unsigned words = f == 1 || f == 4 ? 2 : 4;
         for (unsigned b = 0; b < 256*256; ++b) {
             uint32_t *p = upload.words + b * words;
@@ -67,7 +86,7 @@ static int textureLoop(VkDescriptorPool pool, VkPipeline pipeline, VkPipelineLay
             }
         }
         VkDescriptorImageInfo image = {sampler, im.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkDescriptorBufferInfo target = {out.buffer, 0, 4*MIB};
+        VkDescriptorBufferInfo target = {out.buffer, 0, TEX_BYTES};
         VkWriteDescriptorSet writes[] = {
             {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, sets[0], 0, 0, 1,
                 VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &image},
@@ -93,23 +112,26 @@ static int textureLoop(VkDescriptorPool pool, VkPipeline pipeline, VkPipelineLay
                 0, 0, NULL, 0, NULL, 1, &barrier);
             vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
             vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, sets, 0, NULL);
+            out.words[MIB] = 0;
             unsigned params[] = {f, passes + 1};
             vkCmdPushConstants(command, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 8, params);
             vkCmdDispatch(command, 128, 128, 1);
             TRY(submit(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT));
-            for (unsigned i = 0; i < MIB; ++i) {
-                if (out.words[i] != i + passes + 1) { mismatch = i; return finish("BC sample mismatch"); }
-            }
+            int ok = checkPixels(r, out.words, passes + 1);
             ++passes;
-            ++verified;
+            if (ok) ++verified;
             tick("texture");
-        } while (clock_ms() - begin < DURATION / 7);
-        tested |= 1u << (f-1);
+            if (!ok) break;
+        } while (clock_ms() - begin < (option ? DURATION : DURATION / 7));
+        if (!r->status) {
+            r->status = "passed";
+            tested |= 1u << (f-1);
+        }
+        TRY(checkpoint("texture-complete", f));
         releaseImage(im);
     }
     vkDestroySampler(device, sampler, NULL);
     releaseBuffer(&upload);
-    if (!tested) return finish("BC formats unavailable");
     return 0;
 }
 
@@ -117,7 +139,7 @@ static int bindingTest(void) {
     int texture = mode == TEXTURE;
     TRY(checkpoint(texture ? "texture-setup" : "descriptors", texture ? 0 : SETS));
     Buffer out;
-    TRY(makeBuffer(&out, 4*MIB, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT));
+    TRY(makeBuffer(&out, texture ? TEX_BYTES : 4*MIB, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT));
     allocated = liveBytes;
     VkDescriptorSetLayoutBinding bindings[] = {
         {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT},

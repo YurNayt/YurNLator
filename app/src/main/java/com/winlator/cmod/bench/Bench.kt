@@ -75,12 +75,13 @@ data class Combo(
     val advanced: Map<String, String> = emptyMap(),
     val workload: YdcWorkload = YdcWorkload.COMPUTE,
     val reportId: Long = 0,
+    val vkOption: Int = 0,
 ) {
     val optionKey by lazy { BenchOptions.fingerprint(advanced) }
     val vulkan: Boolean get() = api == VULKAN
     val dx12: Boolean get() = api == API12
     /** DXVK for DX11 runs, VKD3D for DX12 runs: the translation layer the run compares. */
-    val layer: String get() = if (vulkan) "${YdcVulkan.TITLE} · ${workload.title}" else if (dx12) "VKD3D $vkd3d" else "DXVK $dxvk"
+    val layer: String get() = if (vulkan) "${YdcVulkan.TITLE} · ${workload.title}${workload.suffix(vkOption)}" else if (dx12) "VKD3D $vkd3d" else "DXVK $dxvk"
     val label: String get() = "$driverLabel · " + (if (wrapperLabel.isNotEmpty()) "$wrapperLabel · " else "") +
         "$layer · ${translatorLabel(emulator, emulatorVersion)}" +
         (if (freqLabel.isNotEmpty()) " · $freqLabel" else "") +
@@ -88,7 +89,7 @@ data class Combo(
         (if (presetLabel.isNotEmpty()) " · $presetLabel" else "") +
         (if (sceneVersion > 0) " · YurNBench v$sceneVersion" else if (sceneRepeats > 0) " · ×$sceneRepeats" else "")
     /** Same bundle (for averaging repeated runs). */
-    val key: String get() = listOf(if (vulkan) "$api-${workload.id}" else api, driverId, if (dx12) vkd3d else dxvk, emulator, emulatorVersion).joinToString("|") +
+    val key: String get() = listOf(if (vulkan) "$api-${workload.id}-$vkOption" else api, driverId, if (dx12) vkd3d else dxvk, emulator, emulatorVersion).joinToString("|") +
         (if (wrapper.isNotEmpty()) "|w=$wrapper" else "") + (if (freq.isNotEmpty()) "|f=$freq" else "") +
         (if (sceneVersion > 0) "|scene=$sceneVersion" else if (sceneRepeats > 0) "|reps=$sceneRepeats" else "") +
         (if (fexPreset.isNotEmpty()) "|fex=$fexPreset" else "") +
@@ -98,7 +99,7 @@ data class Combo(
 
     fun toJson(): JSONObject = JSONObject().put("advanced", JSONObject(advanced)).put("driver", driverId).put("driverLabel", driverLabel).put("dxvk", dxvk)
         .put("emulator", emulator).put("emulatorVersion", emulatorVersion).put("api", api).put("vkd3d", vkd3d)
-        .put("workload", workload.id).put("reportId", reportId)
+        .put("workload", workload.id).put("vkOption", vkOption).put("reportId", reportId)
         .put("wrapper", wrapper).put("wrapperLabel", wrapperLabel).put("freq", freq).put("freqLabel", freqLabel)
         .put("sceneRepeats", sceneRepeats).put("crossPreset", crossPreset).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("presetLabel", presetLabel).put("sceneVersion", sceneVersion)
 
@@ -113,7 +114,7 @@ data class Combo(
             o.optString("wrapper"), o.optString("wrapperLabel"), o.optString("freq"), o.optString("freqLabel"),
             o.optInt("sceneRepeats").takeIf { it in 1..24 } ?: 0, o.optString("fexPreset"),
             o.optString("boxPreset"), o.optString("presetLabel"), o.optInt("sceneVersion"), o.optString("crossPreset"),
-            BenchOptions.read(o.optJSONObject("advanced")), YdcWorkload.from(o.optInt("workload")), o.optLong("reportId"))
+            BenchOptions.read(o.optJSONObject("advanced")), YdcWorkload.from(o.optInt("workload")), o.optLong("reportId"), o.optInt("vkOption"))
     }
 }
 
@@ -624,7 +625,7 @@ object Bench {
             java.nio.file.Files.deleteIfExists(File(folder, it).toPath())
         }
         val name = if (combo.vulkan) YdcVulkan.EXE else "yurnbench.exe"
-        if (combo.vulkan) YdcVulkan.prepare(context, folder, combo.workload)
+        if (combo.vulkan) YdcVulkan.prepare(context, folder, combo.workload, combo.vkOption)
         else context.assets.open("yurnbench/yurnbench.exe").use { input ->
             File(folder, name).outputStream().use { input.copyTo(it) }
         }
@@ -954,10 +955,11 @@ object Bench {
             container?.let { File(benchFolder(it), YdcVulkan.EXE).delete() }
             val diagnostic = result ?: JSONObject()
             val status = when {
+                diagnostic.optBoolean("done") && diagnostic.optInt("option", -1) != combo.vkOption -> "failed"
+                combo.workload == YdcWorkload.TEXTURE && diagnostic.optBoolean("done") ->
+                    YdcWorkload.textureStatus(diagnostic)
                 combo.workload.accepts(diagnostic) -> "ok"
                 diagnostic.optString("error") == "System memory reserve reached" -> "limited"
-                combo.workload == YdcWorkload.TEXTURE && diagnostic.optBoolean("done") &&
-                    diagnostic.optInt("tested") in 1..126 -> "partial"
                 outcome?.optString("status") == "timeout" -> "timeout"
                 outcome?.optString("status") == "crash" -> "crash"
                 else -> "failed"

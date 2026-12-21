@@ -1,5 +1,6 @@
 package com.winlator.cmod.bench
 
+import com.winlator.cmod.ydc.YdcCheckpoint
 import com.winlator.cmod.ydc.YdcVulkan
 import com.winlator.cmod.ydc.YdcWorkload
 import org.json.JSONObject
@@ -47,11 +48,40 @@ class VulkanResultTest {
         assertFalse(YdcWorkload.GRAPHICS.accepts(graphics.put("tested", 3)))
     }
 
+    @Test fun pressureUses64BitPeaksAndRequiresAllSteps() {
+        val r = report().put("mode", 1).put("option", 8192).put("passes", 64).put("verified", 64)
+        assertFalse(YdcVulkan.passed(r.put("peak", 4294967296L)))
+        assertTrue(YdcVulkan.passed(r.put("peak", 8589934592L)))
+        assertFalse(YdcVulkan.passed(r.put("verified", 63)))
+        assertTrue(YdcCheckpoint.swapUsage(sequenceOf("SwapTotal: 4096 kB", "SwapFree: 1024 kB")) == "3/4 MiB")
+        assertTrue(YdcCheckpoint.swapUsage(sequenceOf("SwapTotal: 0 kB", "SwapFree: 0 kB")) == "0/0 MiB")
+        assertTrue(YdcCheckpoint.swapUsage(emptySequence()) == null)
+    }
+
+    @Test fun textureFailureTakesPriorityOverMissingSupport() {
+        val formats = JSONObject()
+        val r = report().put("mode", 3).put("option", 0).put("tested", 0)
+            .put("passes", 0).put("verified", 0).put("formats", formats)
+        for (f in 1..7) formats.put("BC$f", JSONObject().put("status", "unsupported"))
+        assertTrue(YdcWorkload.textureStatus(r) == "unsupported")
+        formats.put("BC7", JSONObject().put("status", "passed").put("passes", 10))
+        r.put("tested", 64).put("passes", 10).put("verified", 10)
+        assertTrue(YdcWorkload.textureStatus(r) == "partial")
+        formats.put("BC1", JSONObject("""{"status":"decode_error","x":1,"y":2,
+            "expectedBits":[1065353216,0,0,1065353216],"actualBits":[0,0,0,1065353216]}"""))
+        assertTrue(YdcWorkload.textureStatus(r) == "failed")
+        val line = YdcWorkload.formatLine(r, 1)!!
+        assertTrue(line.contains("expected=(1.0, 0.0, 0.0, 1.0) actual=(0.0, 0.0, 0.0, 1.0)"))
+        val single = JSONObject().put("BC7", formats.getJSONObject("BC7"))
+        assertTrue(YdcVulkan.passed(r.put("option", 7).put("formats", single)))
+        assertFalse(YdcVulkan.passed(r.put("option", 6)))
+    }
+
     @Test fun workloadAndCheckpointSurviveRestart() {
         val original = Combo("driver", "GPU", "", "Box64", "1", Combo.VULKAN,
-            workload = YdcWorkload.GRAPHICS, reportId = 1234567890123L)
+            workload = YdcWorkload.PRESSURE, reportId = 1234567890123L, vkOption = 8192)
         val restored = Combo.from(JSONObject(original.toJson().toString()))
-        assertTrue(restored.workload == YdcWorkload.GRAPHICS && restored.reportId == original.reportId)
+        assertTrue(restored.vkOption == 8192 && restored.workload == YdcWorkload.PRESSURE && restored.reportId == original.reportId)
         assertFalse(original.key == original.copy(workload = YdcWorkload.TEXTURE).key)
         assertTrue(Combo.from(JSONObject()).workload == YdcWorkload.COMPUTE)
     }

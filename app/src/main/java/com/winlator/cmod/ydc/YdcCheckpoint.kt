@@ -24,7 +24,10 @@ class YdcCheckpoint private constructor(
         if (!row.optBoolean("ydc") || row.optInt("mode", -1) != combo.workload.id) return
         manager.getMemoryInfo(memory)
         val available = memory.availMem / YdcWorkload.MIB
-        row.put("availableMiB", available)
+        val swap = runCatching {
+            File("/proc/meminfo").useLines { swapUsage(it) }
+        }.getOrNull() ?: "—"
+        row.put("availableMiB", available).put("swap", swap)
         val now = SystemClock.elapsedRealtime()
         val serial = row.optInt("request")
         val next = serial > acknowledged
@@ -37,8 +40,11 @@ class YdcCheckpoint private constructor(
         val progress = if (combo.workload == YdcWorkload.PRESSURE)
             "confirmed=${passes * 128} MiB · target=$step MiB" else "step=$step · passes=$passes"
         samples.appendLine("${row.optLong("elapsedMs")} ms · $phase · $progress · verified=${row.optLong("verified")} · " +
-            "peak=${row.optLong("peak") / 1024} KiB · RAM available=$available MiB · mask=${row.optInt("tested")}" +
+            "peak=${row.optLong("peak") / 1024} KiB · RAM available=$available/${memory.totalMem / YdcWorkload.MIB} MiB · " +
+            "swap used=$swap · mask=${row.optInt("tested")}" +
             if (next && !allow) " · STOP" else "")
+        if (next && phase == "texture-complete")
+            YdcWorkload.formatLine(row, step.toInt())?.let { samples.appendLine(it) }
         synchronized(Bench) {
             // Cancellation and finalization must win over a late watchdog write.
             val state = Bench.load(context) ?: return
@@ -69,6 +75,19 @@ class YdcCheckpoint private constructor(
     }
 
     companion object {
+        internal fun swapUsage(lines: Sequence<String>): String? {
+            var total = -1L
+            var free = -1L
+            for (line in lines) {
+                val key = line.substringBefore(':')
+                if (key != "SwapTotal" && key != "SwapFree") continue
+                val kb = line.substringAfter(':').substringBefore("kB").trim().toLongOrNull() ?: return null
+                if (key == "SwapTotal") total = kb else free = kb
+                if (free in 0..total) return "${(total - free) / 1024}/${total / 1024} MiB"
+            }
+            return null
+        }
+
         fun report(context: Context, id: Long) = File(context.filesDir, "ydc/reports/YDC-$id.txt")
 
         @JvmStatic fun open(context: Context, folder: File): YdcCheckpoint? {

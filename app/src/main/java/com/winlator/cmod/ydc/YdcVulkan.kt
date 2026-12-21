@@ -15,9 +15,9 @@ import java.security.MessageDigest
 internal object YdcVulkan {
     const val TITLE = "YDC Vulkan"
     const val EXE = "ydc-vulkan.exe"
-    private const val URL = "https://raw.githubusercontent.com/YurNayt/YurNLator/main/ydc/modules/vulkan-2.exe"
-    private const val SHA = "88ea52acf33be7e18aa42dac297b3981854c306c1e020ab13b6b531e4e0df8c1"
-    private const val SIZE = 33792L
+    private const val URL = "https://raw.githubusercontent.com/YurNayt/YurNLator/main/ydc/modules/vulkan-3.exe"
+    private const val SHA = "b396b1db63a6ee992399e98f2bc5371e18d14dd3a0c8b184d08b93957f86c40f"
+    private const val SIZE = 37888L
     private fun file(context: Context) = File(context.filesDir, "ydc/modules/$EXE")
 
     private fun verified(file: File): ByteArray {
@@ -49,10 +49,10 @@ internal object YdcVulkan {
 
     fun remove(context: Context) { Files.deleteIfExists(file(context).toPath()) }
 
-    fun prepare(context: Context, folder: File, workload: YdcWorkload) {
+    fun prepare(context: Context, folder: File, workload: YdcWorkload, option: Int) {
         for (name in listOf("ydc-mode.txt", "ydc-permit.txt", "ydc-permit.txt.new", "ydc-permit.txt.bak"))
             Files.deleteIfExists(File(folder, name).toPath())
-        Files.write(File(folder, "ydc-mode.txt").toPath(), workload.id.toString().toByteArray(),
+        Files.write(File(folder, "ydc-mode.txt").toPath(), "${workload.id} $option".toByteArray(),
             java.nio.file.StandardOpenOption.CREATE_NEW)
         val bytes = verified(file(context))
         val temp = File.createTempFile("ydc-", ".tmp", folder)
@@ -75,8 +75,7 @@ internal object YdcVulkan {
         appendLine("${r.optString("adapter")} · Vulkan ${r.optString("api")} · driver ${r.optLong("driver")}")
         val workload = YdcWorkload.from(r.optInt("mode"))
         if (workload == YdcWorkload.TEXTURE) {
-            val mask = r.optInt("tested")
-            appendLine("BC · " + (1..7).joinToString(" ") { if (mask and (1 shl (it - 1)) != 0) "$it✓" else "$it–" })
+            for (f in 1..7) YdcWorkload.formatLine(r, f)?.let { appendLine(it) }
         }
         if (!r.optBoolean("done")) {
             appendLine("${r.optString("stage")} · ${r.optString("error").ifBlank { uiStr(R.string.ydc_no_result) }} · VkResult ${r.optInt("code")}")

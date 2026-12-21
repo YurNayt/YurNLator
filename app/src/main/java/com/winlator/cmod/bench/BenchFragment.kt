@@ -288,6 +288,8 @@ private fun BenchScreen(
     val gameMode = testMode == "game"
     val aioMode = testMode == "bannerlator"
     val vkMode = testMode == Combo.VULKAN
+    var pressureLimit by remember { mutableStateOf(8192) }
+    var bcFormat by remember { mutableStateOf(0) }
     var workload by remember { mutableStateOf(YdcWorkload.COMPUTE) }
     val single = aioMode || vkMode
     LaunchedEffect(vkMode) { if (vkMode) ydc.checkVulkan() }
@@ -454,6 +456,19 @@ private fun BenchScreen(
                         YdcWorkload.values().forEach { option ->
                             ThemedChoiceChip(selected = workload == option, onClick = { workload = option },
                                 enabled = s?.running != true, label = { Text(option.title) })
+                        }
+                    }
+                    if (workload == YdcWorkload.PRESSURE || workload == YdcWorkload.TEXTURE) {
+                        val pressure = workload == YdcWorkload.PRESSURE
+                        val choices = if (pressure) YdcWorkload.limits else (0..7).toList()
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            choices.forEach { value ->
+                                ThemedChoiceChip(
+                                    selected = value == (if (pressure) pressureLimit else bcFormat),
+                                    enabled = s?.running != true,
+                                    onClick = { if (pressure) pressureLimit = value else bcFormat = value },
+                                    label = { Text(if (value == 0) "BC1–BC7" else workload.suffix(value).trim()) })
+                            }
                         }
                     }
                     Text(uiStr(when (workload) {
@@ -677,7 +692,12 @@ private fun BenchScreen(
                     .find(c0?.getGraphicsDriverConfig().orEmpty())?.groupValues?.get(1).orEmpty() else ""
                 val base = if (vkMode) {
                     drivers.flatMap { d -> emus.map { e ->
-                        Combo(d, label(d), "", e.first, e.second, Combo.VULKAN, workload = workload)
+                        Combo(d, label(d), "", e.first, e.second, Combo.VULKAN, workload = workload,
+                            vkOption = when (workload) {
+                                YdcWorkload.PRESSURE -> pressureLimit
+                                YdcWorkload.TEXTURE -> bcFormat
+                                else -> 0
+                            })
                     } }
                 } else if (aioMode) {
                     val vkd3d = vkd3dVersions.firstOrNull() ?: currentVkd3dForRun

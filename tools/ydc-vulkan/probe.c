@@ -50,9 +50,16 @@ static VkPhysicalDeviceProperties props;
 static VkPhysicalDeviceMemoryProperties memory;
 static VkQueueFamilyProperties queues[64];
 static VkExtensionProperties extensions[1024];
-static uint32_t extCount, swapchain, budget, passes, verified, elapsed, allocated;
+static uint32_t extCount, swapchain, budget, passes, verified, elapsed;
+static unsigned long long allocated, peak;
+#ifdef _WIN32
+#define U64 "%I64u"
+#else
+#define U64 "%llu"
+#endif
 enum { COMPUTE, PRESSURE, CHURN, TEXTURE, DESCRIPTORS, GRAPHICS };
-static unsigned mode, request, step, peak, tested;
+static unsigned mode, request, step, tested, option;
+#include "bc-results.h"
 static char bc[] = "-------";
 static const char *stage = "loader";
 static int code;
@@ -64,8 +71,10 @@ static void heartbeat(const char *phase) {
     if (allocated > peak) peak = allocated;
     FILE *f = fopen("status.tmp", "wb");
     if (!f) return;
-    fprintf(f, "{\"phase\":\"%s\",\"ydc\":true,\"elapsedMs\":%u,\"passes\":%u,\"bytes\":%u,\"mode\":%u,\"request\":%u,\"step\":%u,\"verified\":%u,\"peak\":%u,\"tested\":%u}",
-            phase, elapsed, passes, allocated, mode, request, step, verified, peak, tested);
+    fprintf(f, "{\"phase\":\"%s\",\"ydc\":true,\"elapsedMs\":%u,\"passes\":%u,\"bytes\":" U64 ",\"mode\":%u,\"request\":%u,\"step\":%u,\"verified\":%u,\"peak\":" U64 ",\"tested\":%u,\"option\":%u",
+            phase, elapsed, passes, allocated, mode, request, step, verified, peak, tested, option);
+    writeFormats(f);
+    fprintf(f, "}");
     fclose(f);
     publish("status.tmp","status.json");
     lastBeat = clock_ms();
@@ -78,12 +87,14 @@ static int finish(const char *error) {
         if ((unsigned char)*p < 32 || *p == '"' || *p == 92) *p = '_';
     fprintf(f, "{\"ydc\":1,\"done\":%s,\"error\":\"%s\",\"stage\":\"%s\",\"code\":%d,"
             "\"adapter\":\"%s\",\"api\":\"%u.%u.%u\",\"driver\":%u,\"extensions\":%u,"
-            "\"swapchain\":%u,\"budget\":%u,\"bc\":\"%s\",\"bytes\":%u,\"elapsedMs\":%u,"
-            "\"passes\":%u,\"verified\":%u,\"mismatch\":%u,\"mode\":%u,\"step\":%u,\"peak\":%u,\"tested\":%u}",
+            "\"swapchain\":%u,\"budget\":%u,\"bc\":\"%s\",\"bytes\":" U64 ",\"elapsedMs\":%u,"
+            "\"passes\":%u,\"verified\":%u,\"mismatch\":%u,\"mode\":%u,\"step\":%u,\"peak\":" U64 ",\"tested\":%u,\"option\":%u",
             *error ? "false" : "true", error, stage, code, props.deviceName,
             VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion),
             VK_VERSION_PATCH(props.apiVersion), props.driverVersion, extCount,
-            swapchain, budget, bc, allocated, elapsed, passes, verified, mismatch, mode, step, peak, tested);
+            swapchain, budget, bc, allocated, elapsed, passes, verified, mismatch, mode, step, peak, tested, option);
+    writeFormats(f);
+    fprintf(f, "}");
     fclose(f);
     publish("result.tmp","result.json");
     return *error != 0;
@@ -96,6 +107,7 @@ static int finish(const char *error) {
 #define VK(fn, ...) do { code = fn(__VA_ARGS__); if (code != VK_SUCCESS) \
     return finish(code == VK_ERROR_DEVICE_LOST ? "VK_ERROR_DEVICE_LOST" : #fn); } while (0)
 
+static VkPhysicalDevice gpu;
 static VkDevice device;
 static VkQueue queue;
 static unsigned family;
@@ -105,6 +117,9 @@ static const VkFormat formats[] = {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, VK_FORMAT_BC2
 #include "stress.h"
 
 static int probe(void) {
+    if (mode == PRESSURE && !option) option = 8192;
+    if ((mode == PRESSURE && option != 2048 && option != 4096 && option != 8192) ||
+        (mode == TEXTURE && option > 7)) return finish("Invalid test option");
     heartbeat("loader");
     void *lib = LoadLibraryA("vulkan-1.dll");
     if (!lib) return finish("vulkan-1.dll unavailable");
@@ -121,7 +136,7 @@ static int probe(void) {
     if (!count || count > 32) return finish("No usable Vulkan device");
     VkPhysicalDevice devices[32];
     VK(vkEnumeratePhysicalDevices, instance, &count, devices);
-    VkPhysicalDevice gpu = devices[0];
+    gpu = devices[0];
     vkGetPhysicalDeviceProperties(gpu, &props);
     heartbeat("capabilities");
     VK(vkEnumerateDeviceExtensionProperties, gpu, NULL, &extCount, NULL);
@@ -148,8 +163,7 @@ static int probe(void) {
     if (mode == TEXTURE) {
         VkPhysicalDeviceFeatures supported;
         vkGetPhysicalDeviceFeatures(gpu, &supported);
-        if (!supported.textureCompressionBC) return finish("textureCompressionBC unavailable");
-        features.textureCompressionBC = VK_TRUE;
+        features.textureCompressionBC = supported.textureCompressionBC;
         dc.pEnabledFeatures = &features;
     }
     VK(vkCreateDevice, gpu, &dc, NULL, &device);
@@ -290,13 +304,14 @@ void start(void) {
     path[len] = 0;
     if (!SetCurrentDirectoryA(path)) ExitProcess(2);
     FILE *config = fopen("ydc-mode.txt", "rb");
-    if (!config || fscanf(config, "%u", &mode) != 1 || mode > GRAPHICS) ExitProcess(finish("Invalid mode"));
+    if (!config || fscanf(config, "%u %u", &mode, &option) != 2 || mode > GRAPHICS) ExitProcess(finish("Invalid mode"));
     fclose(config);
     ExitProcess(probe());
 }
 #else
 int main(int argc, char **argv) {
     if (argc > 1) mode = (unsigned)(argv[1][0] - '0');
+    if (argc > 2 && sscanf(argv[2], "%u", &option) != 1) return 2;
     return mode <= GRAPHICS ? probe() : 2;
 }
 #endif

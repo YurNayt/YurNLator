@@ -5,7 +5,7 @@ static VkCommandPool commandPool;
 static VkCommandBuffer command;
 static VkFence completed;
 static uint64_t started;
-static unsigned liveBytes;
+static VkDeviceSize liveBytes;
 
 typedef struct {
     VkBuffer buffer;
@@ -40,14 +40,15 @@ static void tick(const char *phase) {
     if (clock_ms() - lastBeat >= 400) heartbeat(phase);
 }
 
-static int allocate(VkMemoryRequirements req, VkMemoryPropertyFlags flags, VkDeviceMemory *out) {
+static VkResult allocate(VkMemoryRequirements req, VkMemoryPropertyFlags flags, VkDeviceMemory *out) {
     unsigned type = 0;
     while (type < memory.memoryTypeCount && (!(req.memoryTypeBits & (1u << type)) ||
            (memory.memoryTypes[type].propertyFlags & flags) != flags)) ++type;
-    if (type == memory.memoryTypeCount) return finish("No suitable memory type");
+    if (type == memory.memoryTypeCount) return VK_ERROR_FEATURE_NOT_PRESENT;
     VkMemoryAllocateInfo ai = {VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, NULL, req.size, type};
-    VK(vkAllocateMemory, device, &ai, NULL, out);
-    liveBytes += (unsigned)req.size;
+    VkResult rc = vkAllocateMemory(device, &ai, NULL, out);
+    if (rc) return rc;
+    liveBytes += req.size;
     if (liveBytes > peak) peak = liveBytes;
     return 0;
 }
@@ -57,7 +58,7 @@ static int makeBuffer(Buffer *b, unsigned bytes, VkBufferUsageFlags usage) {
     VK(vkCreateBuffer, device, &info, NULL, &b->buffer);
     VkMemoryRequirements req;
     vkGetBufferMemoryRequirements(device, b->buffer, &req);
-    TRY(allocate(req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &b->memory));
+    VK(allocate, req, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &b->memory);
     VK(vkBindBufferMemory, device, b->buffer, b->memory, 0);
     void *ptr;
     VK(vkMapMemory, device, b->memory, 0, bytes, 0, &ptr);
@@ -92,7 +93,7 @@ static int submit(VkPipelineStageFlags stageMask, VkAccessFlags writes) {
 }
 
 static int memoryTest(void) {
-    static Buffer retained[16];
+    static Buffer retained[64];
     static const unsigned sizes[] = {1, 16, 4, 32, 2, 8, 24, 3};
     const int pressure = mode == PRESSURE;
     const char *phase = pressure ? "pressure" : "churn";
@@ -123,10 +124,11 @@ static int memoryTest(void) {
         ++passes;
         ++verified;
         tick(phase);
-    } while (pressure ? passes < 16 : elapsed < DURATION);
+        if (pressure) TRY(checkpoint("pressure-complete", passes * 128));
+    } while (pressure ? passes < option / 128 : elapsed < DURATION);
     if (pressure) {
-        TRY(checkpoint("release", 2048));
-        for (unsigned i = 0; i < 16; ++i) releaseBuffer(&retained[i]);
+        heartbeat("release");
+        for (unsigned i = 0; i < passes; ++i) releaseBuffer(&retained[i]);
     }
     return 0;
 }
@@ -138,18 +140,29 @@ typedef struct {
     unsigned bytes;
 } Image;
 
-static int makeImage(Image *im, VkFormat format, VkImageUsageFlags use) {
+static VkResult makeImage(Image *im, VkFormat format, VkImageUsageFlags use) {
     VkImageCreateInfo ci = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, NULL, 0, VK_IMAGE_TYPE_2D,
         format, {1024, 1024, 1}, 1, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL, use};
-    VK(vkCreateImage, device, &ci, NULL, &im->image);
+    VkResult rc = vkCreateImage(device, &ci, NULL, &im->image);
+    if (rc) return rc;
     VkMemoryRequirements req;
     vkGetImageMemoryRequirements(device, im->image, &req);
-    TRY(allocate(req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &im->memory));
+    rc = allocate(req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &im->memory);
+    if (rc) {
+        vkDestroyImage(device, im->image, NULL);
+        return rc;
+    }
     im->bytes = (unsigned)req.size;
-    VK(vkBindImageMemory, device, im->image, im->memory, 0);
+    rc = vkBindImageMemory(device, im->image, im->memory, 0);
     VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, NULL, 0, im->image,
         VK_IMAGE_VIEW_TYPE_2D, format, {0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
-    VK(vkCreateImageView, device, &view, NULL, &im->view);
+    if (!rc) rc = vkCreateImageView(device, &view, NULL, &im->view);
+    if (rc) {
+        vkDestroyImage(device, im->image, NULL);
+        vkFreeMemory(device, im->memory, NULL);
+        liveBytes -= req.size;
+        return rc;
+    }
     allocated = liveBytes;
     return 0;
 }
