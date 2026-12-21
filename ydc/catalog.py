@@ -30,7 +30,7 @@ def catalog():
 def recommendations(problems, rules, available):
     paths = catalog()
     data = DATA
-    switches = {o["key"] for o in data["components"] if o["values"] == ["0", "1"]}
+    switches = {o["key"] for o in data["components"] if o["values"] in (["0", "1"], ["1"])}
     suggestions = {}
     by_id = {rule["id"]: rule for rule in rules}
     for problem in problems:

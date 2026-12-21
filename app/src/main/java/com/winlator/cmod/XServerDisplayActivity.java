@@ -177,6 +177,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             () -> xServerView, () -> touchpadView, () -> waylandSession);
     DebugDialog debugDialog;
     private java.lang.Process systemLogcat;
+    private java.lang.Process panvkLogcat;
     private com.winlator.cmod.session.SessionLogs sessionLogs;
     /** CPU cores of the game's processes (session/CpuAffinity). */
     com.winlator.cmod.session.CpuAffinity cpuAffinity = com.winlator.cmod.session.CpuAffinity.none();
@@ -796,6 +797,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.store.steam.SteamPlaying.stop();
         if (gameExitWatcher != null) gameExitWatcher.stop();
         lifecycle.destroy();
+        if (panvkLogcat != null) {
+            panvkLogcat.destroy();
+            panvkLogcat = null;
+        }
         if (systemLogcat != null) {
             systemLogcat.destroy();
             systemLogcat = null;
@@ -930,6 +935,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // SysV shm, X server and audio servers: session/XEnvironmentSetup.
         environment = com.winlator.cmod.session.XEnvironmentSetup.create(this, imageFs, xServer, audioDriver, envVars);
 
+        if (sessionLogs.panvkMemory() && debugDialog != null) {
+            File events = com.winlator.cmod.session.PanvkMemory.configure(envVars, debugDialog.getSessionFile());
+            if (events != null) {
+                if (panvkLogcat != null) panvkLogcat.destroy();
+                panvkLogcat = com.winlator.cmod.session.SystemSessionLog.startPanvk(events);
+                log.accept("[YurNLator] PanVK memory: enabled interval_ms=" + envVars.get("PANVK_MEM_LOG_MS")
+                        + " events=" + (panvkLogcat != null) + " driver=" + graphicsDriverConfig.get("version")
+                        + " wrapper=" + graphicsDriverConfig.get("wrapper"));
+            } else {
+                log.accept("[YurNLator] PanVK memory: file unavailable");
+            }
+        }
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(this::exit));
 

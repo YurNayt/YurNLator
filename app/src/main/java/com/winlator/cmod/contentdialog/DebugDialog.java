@@ -29,6 +29,9 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
     private final LogView logView;
     private static boolean paused = false;
     private BufferedWriter writer;
+    private java.io.File sessionFile;
+
+    public java.io.File getSessionFile() { return sessionFile; }
     private ScheduledExecutorService flusher;
     private int unflushed = 0;
     private long lastFlushMs = 0;
@@ -165,7 +168,9 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         actions.addView(toolbarView);
         llBottomBarPanel.addView(actions);
         try {
-            writer = new BufferedWriter(new FileWriter(logView.getLogFile(context)));
+            java.io.File file = LogView.getLogFile(context);
+            writer = new BufferedWriter(new FileWriter(file));
+            sessionFile = file;
             // The tail (what the game printed before it closed) reaches the file within 0.5 s.
             flusher = Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "LogFlush"); t.setDaemon(true); return t;

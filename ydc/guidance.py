@@ -77,6 +77,8 @@ class Evidence:
             if report["gpu_events"]:
                 steps.append("Проверьте историю сбоев GPU до повторного запуска.")
             elif progress.get("outdated") or progress.get("error_ref"):
+                if not report["panvk"]["enabled"] and not report["panvk"]["processes"] and report["dxvk"].get("driver_hint") == "PanVK":
+                    recommended["YDC_PANVK_MEMORY"] = paths["YDC_PANVK_MEMORY"] + " → Включено"
                 steps.append("Сверьте время окна ошибки и последнего Present. Уточните версии драйвера и Wrapper, оба режима Present и итоговые переменные окружения.")
             elif report["storms"] and (progress["warn"] == "on" or progress["warn_channels"].get("virtual")):
                 steps.append("Сравните с записью без общего WARN. Оставьте точечные каналы process и vulkan. Меняйте только логирование.")

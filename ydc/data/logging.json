@@ -882,6 +882,13 @@
       ]
     },
     {
+      "key": "YDC_PANVK_MEMORY",
+      "ru": "PanVK · память и ошибки GPU (отдельные файлы)",
+      "en": "PanVK memory and GPU errors (separate files)",
+      "values": ["1"],
+      "group": "Mesa"
+    },
+    {
       "key": "MESA_DEBUG",
       "ru": "Диагностика Mesa",
       "en": "Mesa diagnostics",

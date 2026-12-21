@@ -6,6 +6,7 @@ import sys
 from .core import analyze_file, analyze_session, compare_reports, render_markdown, summary_lines
 
 from . import ladder
+from .parser import PANVK_FILE
 from .catalog import DEFAULT_RULES, catalog
 
 def _write(data: dict, fmt: str, out: str | None, title: str, full: bool) -> None:
@@ -23,7 +24,8 @@ def _write(data: dict, fmt: str, out: str | None, title: str, full: bool) -> Non
 def pick_file(folder: Path, query: str, latest=False) -> Path:
     paths = sorted((p for p in folder.iterdir()
                     if p.is_file() and p.suffix.lower() in (".txt", ".log")
-                    and (not latest or (p.stat().st_size and not p.name.lower().startswith("logcat")))
+                    and (not latest or (p.stat().st_size and not p.name.lower().startswith("logcat")
+                                        and not PANVK_FILE.fullmatch(p.name) and p.name.lower() != "panvk.log"))
                     and query.casefold() in p.name.casefold()),
                    key=lambda p: p.stat().st_mtime, reverse=True)
     if not paths:
@@ -85,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("--format", choices=("md", "json"), default="md")
         command.add_argument("--out")
         command.add_argument("--rules", type=Path, default=DEFAULT_RULES)
-        command.add_argument("--source", choices=("auto", "wine", "box64", "logcat", "dxvk", "vkd3d"), default="auto")
+        command.add_argument("--source", choices=("auto", "wine", "box64", "logcat", "dxvk", "vkd3d", "panvk"), default="auto")
         filters = command.add_mutually_exclusive_group()
         filters.add_argument("--exe", help="Имя программы Wine, например Launcher.exe")
         command.add_argument("--only-exe", action="store_true", help="Исключить дочерние процессы при --exe")

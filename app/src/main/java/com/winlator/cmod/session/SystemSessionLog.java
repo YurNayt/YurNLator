@@ -16,6 +16,22 @@ public final class SystemSessionLog {
 
     private SystemSessionLog() {}
 
+    /** Capture only this UID's Mesa and fence diagnostics, even if verbose Wine logs rotate. */
+    public static java.lang.Process startPanvk(File file) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null;
+        try {
+            String since = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
+                    .format(new java.util.Date());
+            return new ProcessBuilder("/system/bin/logcat", "-v", "threadtime", "-T", since,
+                    "--uid=" + Process.myUid(), "-f", file.getAbsolutePath(), "-r", "1024", "-n", "1",
+                    "MESA:I", "GED:E", "*:S")
+                    .redirectErrorStream(true).redirectOutput(new File("/dev/null")).start();
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "PanVK logcat unavailable", e);
+            return null;
+        }
+    }
+
     public static java.lang.Process start(Context context, String level) {
         try {
             File file = new File(LogView.getLogsDirectory(context),

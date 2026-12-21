@@ -82,6 +82,8 @@ data class SessionLogs(
         COMPONENTS to components,
     )
 
+    fun panvkMemory() = enabled && componentValues(components)[PanvkMemory.SETTING] == "1"
+
     fun logcatLevel() = componentValues(components)["LOGCAT_LEVEL"]
         ?.takeIf { it.length == 1 && it[0] in "VDIWEF" } ?: "V"
 

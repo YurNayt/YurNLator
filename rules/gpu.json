@@ -1,5 +1,69 @@
 [
   {
+    "id": "mali-csf-fatal",
+    "kind": "observation",
+    "sources": [
+      "wine",
+      "gpu",
+      "logcat",
+      "dxvk",
+      "vkd3d"
+    ],
+    "prefilter": [
+      "csf group"
+    ],
+    "pattern": "\\bCSF group \\d+ fatal error:\\s*status 0x[0-9a-f]+",
+    "cause": "Mali сообщил о сбое группы команд GPU. По нему нельзя установить, завис ли весь телефон.",
+    "action": "Сохраните журнал Mesa. Не повторяйте опасный запуск ради статистики.",
+    "confidence": "high",
+    "stage": 5,
+    "logs": [
+      "logcat"
+    ]
+  },
+  {
+    "id": "ahb-unsupported-format",
+    "kind": "fatal",
+    "sources": [
+      "wine",
+      "logcat",
+      "dxvk",
+      "vkd3d",
+      "box64"
+    ],
+    "prefilter": [
+      "to_ahardware_buffer_format"
+    ],
+    "pattern": "\\bto_ahardware_buffer_format\\b.*assertion.*unsupported format.*failed",
+    "cause": "Mesa прервала преобразование формата Vulkan в Android Hardware Buffer (AHB).",
+    "action": "Сверьте формат поверхности и Wrapper. Если сбой в explorer.exe, сначала проверьте запуск контейнера.",
+    "confidence": "high",
+    "stage": 4,
+    "logs": [
+      "vulkan",
+      "logcat"
+    ]
+  },
+  {
+    "id": "mali-fence-timeout",
+    "kind": "observation",
+    "sources": [
+      "logcat",
+      "wine"
+    ],
+    "prefilter": [
+      "queuebuffer:"
+    ],
+    "pattern": "\\bqueueBuffer:\\s*fence \\d+ didn.t signal in \\d+ ms",
+    "cause": "Android ждал сигнала fence дольше указанного срока.",
+    "action": "Проверьте, пришёл ли сигнал позже и есть ли сообщения CSF в этом же запуске.",
+    "confidence": "medium",
+    "stage": 5,
+    "logs": [
+      "logcat"
+    ]
+  },
+  {
     "id": "swapchain-outdated",
     "kind": "observation",
     "sources": ["wine", "logcat", "dxvk", "vkd3d"],

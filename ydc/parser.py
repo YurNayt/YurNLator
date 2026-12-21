@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Iterator
 
 LOG_FILES = {name: name + ".log" for name in ("wine", "box64", "logcat", "dxvk", "vkd3d")}
+LOG_FILES["panvk"] = "panvk.log"
+PANVK_FILE = re.compile(r"(.+)[.]panvk-(?:(\d+)[.]log|system[.]log(?:[.]1)?)$", re.I)
 LOG_FILES["gpu"] = "last-gpu-error.txt"
 DXVK_NAME = re.compile(r"(?:^|[_.-])(?:dxvk|dxgi|d3d9|d3d10(?:core)?|d3d11)(?:[_.-].*)?\.log$")
 VKD3D_NAME = re.compile(r"(?:^|[_.-])(?:vkd3d|d3d12)(?:[_.-].*)?\.log$")
@@ -20,8 +22,19 @@ LEVELS = {"error": "err", "fatal": "err", "warning": "warn", "E": "err", "F": "e
           "W": "warn", "I": "info", "D": "debug", "V": "trace"}
 
 
+def companions(path):
+    if path.suffix.lower() not in (".txt", ".log") or PANVK_FILE.fullmatch(path.name):
+        return
+    for other in sorted(path.parent.iterdir(), key=lambda p: (not p.name.endswith(".1"), p.name)):
+        match = PANVK_FILE.fullmatch(other.name)
+        if match and match[1] == path.stem and not other.is_symlink() and other.is_file():
+            yield ("panvk" if match[2] else "logcat"), other
+
+
 def file_source(path):
     name = path.name.lower()
+    if match := PANVK_FILE.fullmatch(name):
+        return "panvk" if match[2] else "logcat"
     if name in LOG_FILES.values():
         return "gpu" if name == LOG_FILES["gpu"] else path.stem.lower()
     if VKD3D_NAME.search(name):
@@ -32,6 +45,10 @@ def file_source(path):
 
 def session_files(folder):
     for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+        if PANVK_FILE.fullmatch(path.name):
+            if path.name.startswith("wine.panvk-") and not path.is_symlink() and path.is_file():
+                yield file_source(path), path
+            continue
         source = file_source(path)
         if source and path.is_file():
             yield source, path
@@ -61,6 +78,9 @@ def parse_other(line, source, number, name):
     text = line.lstrip()
     if text.lower().startswith("warning: panvk "):
         return Record("wine", number, text, level="warn", channel="panvk", filename=name)
+    if source == "panvk":
+        match = PANVK_FILE.fullmatch(name)
+        return Record(source, number, text, pid=match[2] if match else None, channel="panvk-mem", filename=name)
     if source == "gpu":
         stamp, _, message = text.partition(" ")
         if stamp.isdigit() and len(stamp) == 13:

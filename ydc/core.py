@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+from itertools import chain
+from . import panvk
 from .progress import Graphics, comparison, detail_lines
 from .processes import ProcessHistory, executable, child_pid, describe_exit, game_summary
 from .diagnostics import INTERRUPTED, tail_zeros, Storms, changes, noise, read_dxvk, read_header
@@ -15,7 +17,7 @@ from pathlib import Path
 from typing import Iterable, Iterator
 
 from .matching import RuleIndex
-from .parser import Record, parse_file, file_source, session_files
+from .parser import companions, Record, parse_file, file_source, session_files
 
 
 def launch_metadata(path):
@@ -217,6 +219,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
                     *, full_log: LogCoverage | None = None) -> dict:
     index = RuleIndex(rules)
     normalize = lru_cache(maxsize=1024)(_normalized_unknown)
+    memory = panvk.Panvk()
     graphics = Graphics()
     history = ProcessHistory()
     evidence = Evidence()
@@ -240,6 +243,8 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
         selected.observe(record, channel)
         graphics.observe(record, channel, history.identity(record) if record.source == "wine" and record.tid else None)
         records_count += 1
+        if record.source in ("panvk", "logcat") or "panvk-mem" in record.message or "CSF group" in record.message or record.message.startswith("[YurNLator] PanVK"):
+            memory.observe(record)
         if channel == "panvk":
             dxvk.setdefault("driver_hint", "PanVK")
         if record.source == "dxvk":
@@ -271,7 +276,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
             if record.level == "warn":
                 warning = matches[0]["pattern"] if matches else normalize(text)
             history.observe(record, warning)
-        if matches and any(r["id"] in ("dxgi-device-removed", "gpu-watchdog", "gpu-loss-record") for r in matches):
+        if matches and any(r["id"] in ("dxgi-device-removed", "gpu-watchdog", "gpu-loss-record", "mali-csf-fatal") for r in matches):
             if any(r["id"] == "dxgi-device-removed" for r in matches):
                 matches = [r for r in matches if r["id"] != "gpu-loss-record"]
             if len(gpu_events) < 12:
@@ -348,6 +353,9 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     for (pid, stage), refs in failures.items():
         if not game or pid in (None, game_id):
             stage_failures[stage].extend(refs[:30 - len(stage_failures[stage])])
+    if not game and "ahb-unsupported-format" in grouped:
+        # A Wine explorer startup is not evidence that the game started.
+        stage_hits[1] = []
     stages = [{"number": i + 1, "name": name, "status": "пройдена" if stage_hits[i] else ("не пройдена" if stage_failures[i] else "неизвестно"), "evidence": stage_hits[i], "failure_evidence": stage_failures[i]} for i, name in enumerate(STAGE_NAMES)]
     highest = max((s["number"] for s in stages if s["status"] == "пройдена"), default=0)
     coverage = full_log or selected
@@ -378,6 +386,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
                              "configured": sorted(coverage.configured), "traces": sorted(coverage.traces),
                              "levels": sorted(coverage.levels), "fex_output": coverage.fex_output},
             "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None, "cause_rule": cause["rule_id"] if cause else None, "cause_reference": cause_ref}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
+    report["panvk"] = memory.report()
     report["progress"] = graphics.report(game, env, setting)
     if game and process_hits.get(game_id) and process_hits[game_id][5]:
         report["progress"]["milestones"]["frame"] = True
@@ -389,6 +398,14 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
             if game["finished_as"].startswith("самозавершение"):
                 game["finished_as"] = report["summary"]["finished_as"] = "выход после разрыва X11"
     report["guidance"] = evidence.advise(report, coverage.fex_output)
+    if not game and "ahb-unsupported-format" in grouped:
+        report["guidance"]["notes"].append("Запуск игрового EXE не подтверждён. Сначала проверьте формат поверхности.")
+    if report["panvk"]["faults"]:
+        report["guidance"]["notes"].append("Сбой группы команд Mali зарегистрирован. Причина и состояние телефона требуют отдельной проверки.")
+        report["guidance"]["steps"] = ["Сохраните файлы этого запуска. Не повторяйте опасную конфигурацию ради статистики."]
+        report["recommended_logs"] = {}
+    elif memory.enabled and not memory.processes:
+        report["guidance"]["steps"].insert(0, "Проверьте поддержку отчётов памяти в сборке PanVK и доступ к каталогу logs.")
     return report
 
 
@@ -443,6 +460,8 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
             yield row
 
     stream = records() if exe or pid else parse_file(path, source)
+    if not exe and not pid and source in ("wine", "auto"):
+        stream = chain(stream, (record for kind, file in companions(path) for record in parse_file(file, kind)))
     report = analyze_records(stream, metadata, load_rules(rules_dir), full_log=full_log)
     if not report["records_count"] and (exe or pid or not report["zero_tail"]):
         if exe:
@@ -498,7 +517,8 @@ def compare_reports(a: dict, b: dict) -> dict:
         return max(rank.get(stage, 0), 8 if flags.get("menu") else 6 if flags.get("frame") else
                    5.5 if flags.get("present") else 5 if flags.get("device") else 0)
 
-    return {"progress_notes": comparison(a, b), "progress_a": a["progress"], "progress_b": b["progress"],
+    return {"panvk_a": a["panvk"], "panvk_b": b["panvk"],
+            "progress_notes": comparison(a, b), "progress_a": a["progress"], "progress_b": b["progress"],
             "unreliable": bool(a.get("unreliable") or b.get("unreliable")), "environment_diff": diff, "storms_a": a["storms"], "storms_b": b["storms"],
             "game_a": a["game"], "game_b": b["game"],
             "counts": {key: [ca.get(key, 0), cb.get(key, 0)] for key in sorted(ca.keys() | cb.keys())},
@@ -592,6 +612,8 @@ def summary_lines(report):
         lines.append("DXVK · " + " · ".join(details))
     if result["likely_cause"]:
         lines.append(f"Причина — {result['likely_cause']} ({result['cause_reference']})")
+    elif report["panvk"]["faults"]:
+        lines.append("Ошибка CSF в графической очереди Mali. Первопричина не установлена.")
     else:
         lines.append("Явной причины нет.")
     if report.get("unreliable"):
@@ -603,6 +625,7 @@ def summary_lines(report):
         lines.append("Если зависает весь телефон, прекратите тесты с этим драйвером.")
     elif gpu.get("driver_hint") == "PanVK":
         lines.append("Видно предупреждение PanVK. Явных признаков сбоя GPU в журнале нет.")
+    lines.extend(panvk.lines(report["panvk"]))
     lines.extend(detail_lines(report["progress"]))
     lines.extend(report["guidance"]["notes"])
     lines.extend("→ " + step for step in report["guidance"]["steps"])

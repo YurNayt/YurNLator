@@ -91,6 +91,8 @@ def infer(report):
     coverage = report["log_coverage"]
     traces = set(coverage["traces"])
     groups = []
+    if report.get("panvk", {}).get("enabled") or report.get("panvk", {}).get("processes"):
+        return []  # Custom memory diagnostics do not imply a standard rung.
     for rung, keys in (("R4", {"module", "loaddll"}),
                        ("R5", {"vulkan", "d3d11", "d3d12", "dxgi"}),
                        ("R6", {"seh", "virtual"})):
@@ -112,7 +114,7 @@ def infer(report):
 
 
 def config_hash(env, driver=None):
-    excluded = set(COMPONENTS) | {"WINEDEBUG", "session_id", "timestamp", "config_hash"}
+    excluded = set(COMPONENTS) | {"WINEDEBUG", "PANVK_MEM_LOG", "PANVK_MEM_LOG_MS", "session_id", "timestamp", "config_hash"}
     def clean(value):
         if isinstance(value, dict):
             return {k: clean(v) for k, v in value.items() if k not in excluded}

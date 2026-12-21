@@ -1,4 +1,7 @@
 {
+  "mali-csf-fatal": ["logcat", "12-21 13:00:34.513 14965 15552 E MESA : kbase: CSF group 0 fatal error: status 0x20c00488 (exception 0x88)", "12-21 13:00:31.464 14965 15538 I MESA : kbase: CSF group 0 created"],
+  "ahb-unsupported-format": ["wine", "../src/vulkan/wsi/wsi_common_android.c:313: uint32_t to_ahardware_buffer_format(VkFormat): assertion \"!\"\" \"unsupported format\"\" failed", "to_ahardware_buffer_format(VkFormat): format supported"],
+  "mali-fence-timeout": ["logcat", "12-21 12:43:43.313 1504 1735 E GED : queueBuffer: fence 418 didn't signal in 1000 ms", "12-21 12:43:43.366 1504 1735 I GED : queueBuffer: fence 418 is signaled during 2000 ms"],
   "swapchain-outdated": ["wine", "Swapchain status changed to VK_ERROR_OUT_OF_DATE_KHR", "vkQueuePresentKHR VK_SUCCESS"],
   "missing-dll": ["wine", "0024:err:module:import_dll Library vulkan-1.dll (which is needed by L\"C:\\\\game\\\\amd_ags_x64.dll\") not found", "0024:warn:module:load_dll Failed to load module L\"openvr_api_dxvk.dll\"; status=c0000135"],
   "dll-load-failed": ["wine", "0024:err:module:loader_init Importing dlls for L\"C:\\\\game\\\\game.exe\" failed, status c0000135", "0024:warn:module:load_dll Failed to load module L\"nvapi64.dll\"; status=c0000135"],
