@@ -23,6 +23,23 @@ using namespace yurn_errors;
     X(vkCreateRayTracingPipelinesNV) \
     X(vkCreateDataGraphPipelinesARM) \
     X(vkAllocateMemory) \
+    X(vkCreateDescriptorPool) \
+    X(vkResetDescriptorPool) \
+    X(vkDestroyDescriptorPool) \
+    X(vkFreeDescriptorSets) \
+    X(vkUpdateDescriptorSets) \
+    X(vkCmdBindDescriptorSets) \
+    X(vkCmdBindDescriptorSets2) \
+    X(vkCmdBindDescriptorSets2KHR) \
+    X(vkAllocateCommandBuffers) \
+    X(vkFreeCommandBuffers) \
+    X(vkDestroyCommandPool) \
+    X(vkResetCommandPool) \
+    X(vkBeginCommandBuffer) \
+    X(vkResetCommandBuffer) \
+    X(vkCmdExecuteCommands) \
+    X(vkResetFences) \
+    X(vkDestroyFence) \
     X(vkAllocateDescriptorSets) \
     X(vkCreateSwapchainKHR)
 
@@ -33,6 +50,7 @@ struct Instance {
     PFN_vkDestroyInstance destroy;
 };
 struct Device {
+    Resources resources;
     PFN_vkGetDeviceProcAddr next;
     PFN_vkDestroyDevice destroy;
 #define FIELD(name) PFN_##name name;
@@ -117,7 +135,7 @@ VKAPI_ATTR VkResult VKAPI_CALL createDevice(VkPhysicalDevice gpu, const VkDevice
         COMMANDS(LOAD)
 #undef LOAD
         std::lock_guard<std::mutex> guard(tables);
-        devices[key(*out)] = d;
+        devices[key(*out)] = std::move(d);
     }
     return result;
 }
@@ -142,19 +160,28 @@ const bool enabled = [] {
 Recorder recorder(enabled ? getenv("YURN_VK_ERROR_PREFIX") : nullptr);
 
 template<typename Fn, Fn Device::*member> struct Hook;
-template<typename Handle, typename... Args, VkResult (VKAPI_PTR *Device::*member)(Handle, Args...)>
-struct Hook<VkResult (VKAPI_PTR *)(Handle, Args...), member> {
+template<typename Result, typename Handle, typename... Args, Result (VKAPI_PTR *Device::*member)(Handle, Args...)>
+struct Hook<Result (VKAPI_PTR *)(Handle, Args...), member> {
     static const char *name;
-    static VKAPI_ATTR VkResult VKAPI_CALL call(Handle handle, Args... args) {
-        VkResult (VKAPI_PTR *fn)(Handle, Args...) = nullptr;
+    static VKAPI_ATTR Result VKAPI_CALL call(Handle handle, Args... args) {
+        Resources *resources = nullptr;
+        Result (VKAPI_PTR *fn)(Handle, Args...) = nullptr;
         {
             std::lock_guard<std::mutex> guard(tables);
             auto it = devices.find(key(handle));
-            if (it != devices.end()) fn = it->second.*member;
+            if (it != devices.end()) {
+                fn = it->second.*member;
+                resources = &it->second.resources;
+            }
         }
-        if (!fn) return VK_ERROR_EXTENSION_NOT_PRESENT;
+        if (!fn) {
+            if constexpr (std::is_void_v<Result>) return;
+            else return VK_ERROR_EXTENSION_NOT_PRESENT;
+        }
         const Ns start = now(CLOCK_MONOTONIC);
-        auto result = fn(handle, args...);
+        VkResult result = VK_SUCCESS;
+        if constexpr (std::is_void_v<Result>) fn(handle, args...);
+        else result = fn(handle, args...);
         const Ns end = now(CLOCK_MONOTONIC);
         const int saved = errno;
         const VkPresentInfoKHR *present = nullptr;
@@ -162,11 +189,15 @@ struct Hook<VkResult (VKAPI_PTR *)(Handle, Args...), member> {
             present = (args, ...);
         // Logging must not replace the original result, even under host memory pressure.
         try {
-            recorder.record(name, start, end, result, present);
+            recorder.record(name, start, end, result, present, [&](Details &details, Ns seq) {
+                details.isVoid = std::is_void_v<Result>;
+                resources->track(details, result, seq, handle, args...);
+                if (result == VK_ERROR_DEVICE_LOST) resources->recentFailures(details);
+            });
         } catch (const std::bad_alloc &) {
         }
         errno = saved;
-        return result;
+        if constexpr (!std::is_void_v<Result>) return result;
     }
 };
 #define LABEL(cmd) template<> const char *Hook<PFN_##cmd, &Device::cmd>::name = #cmd;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vulkan/vulkan_core.h>
+#include "vk_resources.hpp"
 #include <array>
 #include <type_traits>
 #include <cstdio>
@@ -55,6 +56,7 @@ struct Call {
     const char *function;
     VkResult result;
     std::vector<VkResult> present;
+    Details details;
 };
 
 struct Counter {
@@ -98,8 +100,11 @@ class Recorder {
         const Ns first = serial > history.size() ? serial - history.size() : 0;
         for (Ns i = first; i < serial; ++i) {
             const Call &c = history[i % history.size()];
-            fprintf(f, "seq=%llu mono_ns=%llu tid=%ld %s VkResult=%d %s duration_ns=%llu",
-                    i + 1, c.start, c.tid, c.function, int(c.result), label(c.result), c.duration);
+            fprintf(f, "seq=%llu mono_ns=%llu tid=%ld %s", i + 1, c.start, c.tid, c.function);
+            if (c.details.isVoid) fputs(" void", f);
+            else fprintf(f, " VkResult=%d %s", int(c.result), label(c.result));
+            fprintf(f, " duration_ns=%llu", c.duration);
+            c.details.print(f);
             for (size_t j = 0; j < c.present.size(); ++j)
                 fprintf(f, " pResults[%zu]=%d(%s)", j, int(c.present[j]), label(c.present[j]));
             fputc('\n', f);
@@ -113,6 +118,12 @@ public:
 
     void record(const char *name, Ns start, Ns end, VkResult value,
                 const VkPresentInfoKHR *info = nullptr) {
+        record(name, start, end, value, info, [](Details &, Ns) {});
+    }
+
+    template<class Capture>
+    void record(const char *name, Ns start, Ns end, VkResult value,
+                const VkPresentInfoKHR *info, Capture capture) {
         if (prefix.empty()) return;
         const long tid = syscall(SYS_gettid);
         std::lock_guard<std::mutex> guard(lock);
@@ -122,7 +133,9 @@ public:
         c.tid = tid;
         c.function = name;
         c.result = value;
+        c.details.clear();
         c.present.clear();
+        capture(c.details, serial);
         if (info && info->pResults)
             c.present.assign(info->pResults, info->pResults + info->swapchainCount);
         if (value == VK_NOT_READY) notReady += c.duration;
