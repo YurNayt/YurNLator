@@ -1,0 +1,12 @@
+<resources>
+    <string name="ydc_title">YDC · Diagnostics</string>
+    <string name="ydc_logs">Logs</string>
+    <string name="ydc_reports">Reports</string>
+    <string name="ydc_no_logs">No logs found. Enable logging and launch a game, then open YDC again.</string>
+    <string name="ydc_no_reports">Select a log and save the analysis to see it here.</string>
+    <string name="ydc_error">YDC error — %1$s</string>
+    <string name="ydc_save">Save report</string>
+    <string name="ydc_saved">Saved</string>
+    <string name="ydc_back">Back</string>
+    <string name="ydc_close">Close</string>
+</resources>

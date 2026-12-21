@@ -20,6 +20,22 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.compose'
+    id 'com.chaquo.python' version '17.2.0'
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.13"
+        // CI and local builds need not have the same Python minor version.
+        pyc { src = false }
+    }
+    sourceSets {
+        getByName("main") {
+            srcDir(rootProject.projectDir)
+            include "ydc_android.py", "ydc/*.py", "ydc/data/logging.json", "rules/*.json"
+            exclude "ydc/__main__.py", "ydc/cli.py", "ydc/*menu.py", "ydc/ladder.py"
+        }
+    }
 }
 
 tasks.register("downloadImageFS") {

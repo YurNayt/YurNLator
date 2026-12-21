@@ -75,6 +75,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import com.winlator.cmod.ydc.YdcDialog
+import com.winlator.cmod.ydc.YdcModel
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.session.SessionLogs
 import com.winlator.cmod.ui.settings.DriverOption
@@ -102,6 +105,7 @@ import kotlinx.coroutines.withContext
 
 /** The bundle finder tab (hidden developer option, rightmost in the bottom bar). */
 class BenchFragment : Fragment() {
+    private val ydc by viewModels<YdcModel>()
     private val state = mutableStateOf<BenchState?>(null)
     private val historyRevision = mutableStateOf(0)
     private val cooling = mutableStateOf<String?>(null)
@@ -111,7 +115,7 @@ class BenchFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, saved: Bundle?): View =
         ComposeView(requireContext()).apply {
-            setContent { WinZTheme { BenchScreen(state, cooling, historyRevision.value, ::start, ::stop, ::reset) } }
+            setContent { WinZTheme { BenchScreen(ydc, state, cooling, historyRevision.value, ::start, ::stop, ::reset) } }
         }
 
     override fun onResume() {
@@ -216,6 +220,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun BenchScreen(
+    ydc: YdcModel,
     state: MutableState<BenchState?>,
     cooling: MutableState<String?>,
     historyRevision: Int,
@@ -244,6 +249,7 @@ private fun BenchScreen(
     var crossPreset by remember(container?.id) { mutableStateOf("") }
     val crossName = Cross86Presets.builtins[crossPreset] ?: crossPreset
     var boxPreset by remember(container?.id) { mutableStateOf("") }
+    if (ydc.visible) YdcDialog(ydc)
     var testOptionsOpen by remember { mutableStateOf(false) }
     var containerOpen by remember { mutableStateOf(false) }
     var driversOpen by remember { mutableStateOf(false) }
@@ -379,6 +385,7 @@ private fun BenchScreen(
                     ThemedChoiceChip(selected = testMode == "yurnbench", onClick = { selectTestMode("yurnbench") }, label = { Text("YurNBench") })
                     ThemedChoiceChip(selected = gameMode, onClick = { selectTestMode("game") }, label = { Text(uiStr(R.string.l_bench_a_game)) })
                     ThemedChoiceChip(selected = aioMode, onClick = { selectTestMode("bannerlator") }, label = { Text("Bannerlator · куб") })
+                    ThemedChoiceChip(selected = ydc.visible, onClick = ydc::open, label = { Text(uiStr(R.string.ydc_title)) })
                 }
                 if (gameMode) {
                     if (games.isEmpty()) Text(uiStr(R.string.l_bench_no_games_in_this_container), style = MaterialTheme.typography.bodySmall)

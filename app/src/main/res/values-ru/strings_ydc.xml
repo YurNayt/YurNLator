@@ -1,0 +1,12 @@
+<resources>
+    <string name="ydc_title">YDC · Диагностика</string>
+    <string name="ydc_logs">Журналы</string>
+    <string name="ydc_reports">Отчёты</string>
+    <string name="ydc_no_logs">Журналов нет. Включите логирование, запустите игру и снова откройте YDC.</string>
+    <string name="ydc_no_reports">Выберите журнал и сохраните заключение. Оно появится здесь.</string>
+    <string name="ydc_error">Ошибка YDC — %1$s</string>
+    <string name="ydc_save">Сохранить отчёт</string>
+    <string name="ydc_saved">Сохранено</string>
+    <string name="ydc_back">Назад</string>
+    <string name="ydc_close">Закрыть</string>
+</resources>
