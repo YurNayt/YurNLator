@@ -823,6 +823,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             return -1;
         }
         if (Thread.currentThread().isInterrupted()) return -1;
+        com.winlator.cmod.session.VulkanErrors.configure(context, execEnvVars);
         return ProcessHelper.exec(command, execEnvVars.toStringArray(), rootDir, (status) -> {
             synchronized (lock) {
                 pid = -1;

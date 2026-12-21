@@ -105,3 +105,9 @@ for dest, mode, files in [('libYurnCapture.so','-shared',layer), ('yurn-replay',
                     *(['-static-libstdc++'] if ndk else []), '-o', out/dest,
                     *(name+'.o' for name in base+files), '-ldl', '-llog'], check=True)
 shutil.copyfile(here/'NOTICES.txt', out/'NOTICES.txt')
+
+# Standalone explicit layer. No dependency on shader capture or replay at runtime.
+subprocess.run([str(cc)+'++' if ndk else 'clang++', *flags, '-std=c++17', '-shared',
+                '-Wl,-z,defs,-s,--exclude-libs,ALL,-z,max-page-size=16384',
+                *(['-static-libstdc++'] if ndk else []), here/'vk_errors.cpp',
+                '-o', out/'libYurnErrors.so'], check=True)

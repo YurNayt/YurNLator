@@ -75,3 +75,46 @@ LD_LIBRARY_PATH=../out FOSSILIZE_DUMP_PATH="$PWD/check" YURN_SHADER_INPUT="$PWD/
 находится сразу после успешного vkCreatePipelineCache игры, до возврата объекта
 игре. Потребуется перехват создания кеша, проверка совместимости и отдельная
 проверка синхронизации. Текущий слой сохраняет кеш игры без изменений.
+
+## Регистратор ошибок Vulkan
+
+Добавьте в окружение ярлыка или контейнера `YDC_VK_ERRORS=1` перед запуском.
+По умолчанию слой выключен. Для отключения уберите переменную или задайте
+`YDC_VK_ERRORS=0`. Запись шейдеров, Wine WARN и мониторинг PanVK не требуются.
+Приложение добавляет отдельный гостевой слой `VK_LAYER_YURN_errors` перед
+остальными явно включёнными слоями. Применяется при запуске через гостевой
+Vulkan Loader с поддержкой `VK_LAYER_PATH` и `VK_INSTANCE_LAYERS`.
+
+В каталоге логов YurNLator файл `vk-errors-<время запуска в мс>-<PID>.log`
+появляется только при первом отрицательном VkResult (включая
+`VK_ERROR_OUT_OF_DATE_KHR`) или `VK_SUBOPTIMAL_KHR`. Каждый новый код за время
+жизни слоя в процессе добавляет один снимок. Повторы видны в поле repeats
+следующего снимка. Отдельной записи на выходе нет. Один вызов Present
+учитывается один раз для каждого отличающегося кода, включая pResults.
+Отсутствие файла само по себе не подтверждает загрузку слоя.
+
+Снимок содержит до 512 последних завершённых вызовов, включая вызов,
+вызвавший запись. В кольцо попадают Present, AcquireNextImageKHR и 2KHR,
+QueueSubmit, QueueSubmit2 и 2KHR, WaitForFences, GetFenceStatus, создание
+графических, вычислительных, Ray Tracing KHR/NV и Data Graph ARM конвейеров,
+AllocateMemory, AllocateDescriptorSets и CreateSwapchainKHR. Время начала
+mono_ns и длительность duration_ns указаны в наносекундах. PID и TID
+относятся к системным процессам и потокам. NOT_READY и TIMEOUT не вызывают
+записи. В заголовке приведены их суммарные длительности с начала наблюдения.
+
+Для сверки с logcat используйте пару CLOCK_REALTIME и CLOCK_MONOTONIC
+в заголовке одного снимка. Обе метки записаны в секундах с девятью знаками
+после точки. Приблизительное время вызова в Unix-секундах равно
+`CLOCK_REALTIME + mono_ns / 1e9 - CLOCK_MONOTONIC`. Для журналов ядра
+учтите возможное различие шкал времени после сна телефона.
+
+Локальная проверка после извлечения заголовков в build/ydcvk/khronos
+командой `sh tools/ydc-vulkan/build.sh` из корня репозитория
+
+```sh
+g++ -std=c++17 -pthread -Ibuild/ydcvk/khronos tools/shaders/vk_errors_test.cpp -o build/vk-errors-test
+export YURN_VK_ERROR_PREFIX="$(mktemp -d)/test"
+env -u YDC_VK_ERRORS build/vk-errors-test
+YDC_VK_ERRORS=0 build/vk-errors-test
+YDC_VK_ERRORS=1 build/vk-errors-test
+```
