@@ -78,6 +78,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import com.winlator.cmod.ydc.DownloadControls
 import com.winlator.cmod.ydc.YdcVulkan
+import com.winlator.cmod.ydc.YdcWorkload
 import com.winlator.cmod.ydc.YdcDialog
 import com.winlator.cmod.ydc.YdcModel
 import androidx.preference.PreferenceManager
@@ -168,7 +169,8 @@ class BenchFragment : Fragment() {
 
     private fun start(containerId: Int, combos: List<Combo>, long: Boolean, wrapper: String, game: BenchGame?, logs: SessionLogs) {
         val ctx = context ?: return
-        Bench.save(ctx, BenchState(containerId, combos, 0, running = true, awaiting = false, results = emptyList(),
+        val runs = combos.map { if (it.vulkan) it.copy(reportId = System.currentTimeMillis()) else it }
+        Bench.save(ctx, BenchState(containerId, runs, 0, running = true, awaiting = false, results = emptyList(),
             long = long, baseBattery = Bench.temperature(ctx), baseCpu = Bench.cpuTemp(), wrapper = wrapper, game = game, logs = logs))
         state.value = Bench.load(ctx)
         scheduleNext()
@@ -286,6 +288,7 @@ private fun BenchScreen(
     val gameMode = testMode == "game"
     val aioMode = testMode == "bannerlator"
     val vkMode = testMode == Combo.VULKAN
+    var workload by remember { mutableStateOf(YdcWorkload.COMPUTE) }
     val single = aioMode || vkMode
     LaunchedEffect(vkMode) { if (vkMode) ydc.checkVulkan() }
     var advancedOpen by remember { mutableStateOf(false) }
@@ -385,7 +388,7 @@ private fun BenchScreen(
         item {
             val testSummary = when {
                 gameMode -> gameName.ifBlank { uiStr(R.string.l_bench_a_game) }
-                vkMode -> YdcVulkan.TITLE
+                vkMode -> "YDC · ${workload.title}"
                 aioMode -> "Bannerlator · куб"
                 else -> "YurNBench"
             }
@@ -447,7 +450,21 @@ private fun BenchScreen(
                     Text(uiStr(R.string.l_bench_the_fps_and_1_0_1),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (vkMode) {
-                    Text(uiStr(R.string.ydc_vk_info), style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        YdcWorkload.values().forEach { option ->
+                            ThemedChoiceChip(selected = workload == option, onClick = { workload = option },
+                                enabled = s?.running != true, label = { Text(option.title) })
+                        }
+                    }
+                    Text(uiStr(when (workload) {
+                        YdcWorkload.COMPUTE -> R.string.ydc_vk_info
+                        YdcWorkload.PRESSURE -> R.string.ydc_pressure
+                        YdcWorkload.CHURN -> R.string.ydc_churn
+                        YdcWorkload.TEXTURE -> R.string.ydc_texture
+                        YdcWorkload.DESCRIPTORS -> R.string.ydc_descriptors
+                        YdcWorkload.GRAPHICS -> R.string.ydc_graphics
+                    }), style = MaterialTheme.typography.bodySmall)
+                    Text(uiStr(R.string.ydc_checkpoint), style = MaterialTheme.typography.bodySmall)
                     if (ydc.downloading) DownloadControls()
                     else OutlinedButton(enabled = !ydc.busy && s?.running != true,
                         onClick = { ydc.changeVulkan(!ydc.vulkanReady) }) {
@@ -660,7 +677,7 @@ private fun BenchScreen(
                     .find(c0?.getGraphicsDriverConfig().orEmpty())?.groupValues?.get(1).orEmpty() else ""
                 val base = if (vkMode) {
                     drivers.flatMap { d -> emus.map { e ->
-                        Combo(d, label(d), "", e.first, e.second, Combo.VULKAN)
+                        Combo(d, label(d), "", e.first, e.second, Combo.VULKAN, workload = workload)
                     } }
                 } else if (aioMode) {
                     val vkd3d = vkd3dVersions.firstOrNull() ?: currentVkd3dForRun

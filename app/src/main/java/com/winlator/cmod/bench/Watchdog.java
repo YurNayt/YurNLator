@@ -41,6 +41,7 @@ public final class Watchdog {
             boolean rootMode = RootMode.INSTANCE.enabled(context) && RootMode.INSTANCE.available();
             RootShell root = rootMode ? RootShell.Companion.open() : null;
             Telemetry telemetry = new Telemetry(root);
+            com.winlator.cmod.ydc.YdcCheckpoint checkpoint = com.winlator.cmod.ydc.YdcCheckpoint.open(context, folder);
             final String[] current = {"start"};
             PerfStat perf = rootMode ? new PerfStat(() -> current[0]) : null;
             if (perf != null) perf.start();
@@ -64,6 +65,16 @@ public final class Watchdog {
                                     + (live != null && live.getCpuTemp() > 0 ? " cpu_c=" + live.getCpuTemp() : "")
                                     + " battery_c=" + Bench.INSTANCE.temperature(context));
                             lastStage = stage;
+                        }
+                    }
+                    if (checkpoint != null) {
+                        try {
+                            checkpoint.sample(sample);
+                        } catch (Exception e) {
+                            Log.e(TAG, "YDC checkpoint", e);
+                            state = "failed";
+                            detail = "YDC checkpoint failed: " + e.getMessage();
+                            break;
                         }
                     }
                     onSample.accept(sample, live);

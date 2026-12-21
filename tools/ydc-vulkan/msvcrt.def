@@ -6,3 +6,4 @@ fclose
 memset
 memcpy
 strcmp
+fscanf

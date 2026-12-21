@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.winlator.cmod.R
+import com.winlator.cmod.ydc.YdcWorkload
 import com.winlator.cmod.core.HudSensorFeed
 import com.winlator.cmod.renderer.ViewTransformation
 import com.winlator.cmod.ui.uiStr
@@ -162,10 +163,23 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
         val gpu = sample.optInt("gpu_level")
         val cpu = sample.optInt("cpu_level")
         phaseLabel.text = if (diagnostic) {
-            val ms = sample.optInt("elapsedMs").coerceIn(0, 30000)
-            progressBar?.apply { isIndeterminate = phase.isBlank(); progress = ms }
-            progressLabel?.text = if (phase.isBlank()) "Wine…" else "$phase\n${ms / 1000} / 30 s"
-            "Vulkan · Compute"
+            val mode = YdcWorkload.from(sample.optInt("mode"))
+            val ms = sample.optInt("elapsedMs")
+            val step = sample.optInt("step")
+            val pressure = mode == YdcWorkload.PRESSURE
+            progressBar?.apply {
+                isIndeterminate = phase.isBlank()
+                max = if (pressure) 2048 else 30000
+                progress = if (pressure) sample.optInt("verified") * 128 else ms
+            }
+            progressLabel?.text = when {
+                phase.isBlank() -> "Wine…"
+                pressure -> "$step / 2048 MiB"
+                mode == YdcWorkload.TEXTURE && step > 0 -> "BC$step · ${ms / 1000} s"
+                mode == YdcWorkload.GRAPHICS && step > 0 -> "$step △\n${ms / 1000} s"
+                else -> "$phase\n${ms / 1000} / 30 s"
+            }
+            if (phase.isBlank()) "Vulkan" else mode.title
         } else when (phase) {
             "gpu" -> uiStr(R.string.l_bench_overlay_gpu, gpu)
             "cpu" -> uiStr(R.string.l_bench_overlay_cpu, cpu)
@@ -181,7 +195,7 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
         val cpuTemp = sensor?.cpuTemp?.takeIf { it > 0 } ?: live?.cpuTemp
         val fps = sample.optDouble("fps").takeIf { it.isFinite() && it > 0 }
         values.text = listOf(
-            if (diagnostic) "GPU ×${sample.optInt("passes")}\nBuffer ${sample.optLong("bytes") / 1024} KiB"
+            if (diagnostic) "GPU ×${sample.optInt("passes")}\nVulkan ${sample.optLong("bytes") / 1024} KiB\nRAM free ${sample.optLong("availableMiB")} MiB"
             else "FPS  ${fps?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: "—"}",
             "GPU  ${percent(gpuLoad)}  ${temp(gpuTemp)}",
             "CPU  ${percent(cpuLoad)}  ${temp(cpuTemp)}",

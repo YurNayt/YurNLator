@@ -18,5 +18,7 @@ class VulkanModuleTests(unittest.TestCase):
         pe, = struct.unpack_from("<I", payload, 0x3c)
         self.assertEqual(struct.unpack_from("<4sH", payload, pe), (b"PE\0\0", 0x8664))
         for symbol in (b"vulkan-1.dll", b"vkCreateComputePipelines", b"vkCmdDispatch",
-                       b"vkCmdPipelineBarrier", b"vkWaitForFences"):
+                       b"vkCmdPipelineBarrier", b"vkWaitForFences", b"vkCmdCopyBufferToImage",
+                       b"vkCmdCopyImageToBuffer", b"vkResetDescriptorPool", b"vkCmdDraw",
+                       b"vkCreateGraphicsPipelines", b"ydc-permit.txt"):
             self.assertIn(symbol, payload)

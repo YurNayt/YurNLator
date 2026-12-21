@@ -1,6 +1,8 @@
 package com.winlator.cmod.bench
 
 import com.winlator.cmod.ydc.YdcVulkan
+import com.winlator.cmod.ydc.YdcWorkload
+import com.winlator.cmod.ydc.YdcCheckpoint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -71,12 +73,14 @@ data class Combo(
     val sceneVersion: Int = 0,
     val crossPreset: String = "",
     val advanced: Map<String, String> = emptyMap(),
+    val workload: YdcWorkload = YdcWorkload.COMPUTE,
+    val reportId: Long = 0,
 ) {
     val optionKey by lazy { BenchOptions.fingerprint(advanced) }
     val vulkan: Boolean get() = api == VULKAN
     val dx12: Boolean get() = api == API12
     /** DXVK for DX11 runs, VKD3D for DX12 runs: the translation layer the run compares. */
-    val layer: String get() = if (vulkan) YdcVulkan.TITLE else if (dx12) "VKD3D $vkd3d" else "DXVK $dxvk"
+    val layer: String get() = if (vulkan) "${YdcVulkan.TITLE} · ${workload.title}" else if (dx12) "VKD3D $vkd3d" else "DXVK $dxvk"
     val label: String get() = "$driverLabel · " + (if (wrapperLabel.isNotEmpty()) "$wrapperLabel · " else "") +
         "$layer · ${translatorLabel(emulator, emulatorVersion)}" +
         (if (freqLabel.isNotEmpty()) " · $freqLabel" else "") +
@@ -84,7 +88,7 @@ data class Combo(
         (if (presetLabel.isNotEmpty()) " · $presetLabel" else "") +
         (if (sceneVersion > 0) " · YurNBench v$sceneVersion" else if (sceneRepeats > 0) " · ×$sceneRepeats" else "")
     /** Same bundle (for averaging repeated runs). */
-    val key: String get() = listOf(api, driverId, if (dx12) vkd3d else dxvk, emulator, emulatorVersion).joinToString("|") +
+    val key: String get() = listOf(if (vulkan) "$api-${workload.id}" else api, driverId, if (dx12) vkd3d else dxvk, emulator, emulatorVersion).joinToString("|") +
         (if (wrapper.isNotEmpty()) "|w=$wrapper" else "") + (if (freq.isNotEmpty()) "|f=$freq" else "") +
         (if (sceneVersion > 0) "|scene=$sceneVersion" else if (sceneRepeats > 0) "|reps=$sceneRepeats" else "") +
         (if (fexPreset.isNotEmpty()) "|fex=$fexPreset" else "") +
@@ -94,6 +98,7 @@ data class Combo(
 
     fun toJson(): JSONObject = JSONObject().put("advanced", JSONObject(advanced)).put("driver", driverId).put("driverLabel", driverLabel).put("dxvk", dxvk)
         .put("emulator", emulator).put("emulatorVersion", emulatorVersion).put("api", api).put("vkd3d", vkd3d)
+        .put("workload", workload.id).put("reportId", reportId)
         .put("wrapper", wrapper).put("wrapperLabel", wrapperLabel).put("freq", freq).put("freqLabel", freqLabel)
         .put("sceneRepeats", sceneRepeats).put("crossPreset", crossPreset).put("fexPreset", fexPreset).put("boxPreset", boxPreset).put("presetLabel", presetLabel).put("sceneVersion", sceneVersion)
 
@@ -108,7 +113,7 @@ data class Combo(
             o.optString("wrapper"), o.optString("wrapperLabel"), o.optString("freq"), o.optString("freqLabel"),
             o.optInt("sceneRepeats").takeIf { it in 1..24 } ?: 0, o.optString("fexPreset"),
             o.optString("boxPreset"), o.optString("presetLabel"), o.optInt("sceneVersion"), o.optString("crossPreset"),
-            BenchOptions.read(o.optJSONObject("advanced")))
+            BenchOptions.read(o.optJSONObject("advanced")), YdcWorkload.from(o.optInt("workload")), o.optLong("reportId"))
     }
 }
 
@@ -619,7 +624,7 @@ object Bench {
             java.nio.file.Files.deleteIfExists(File(folder, it).toPath())
         }
         val name = if (combo.vulkan) YdcVulkan.EXE else "yurnbench.exe"
-        if (combo.vulkan) YdcVulkan.prepare(context, folder)
+        if (combo.vulkan) YdcVulkan.prepare(context, folder, combo.workload)
         else context.assets.open("yurnbench/yurnbench.exe").use { input ->
             File(folder, name).outputStream().use { input.copyTo(it) }
         }
@@ -903,10 +908,12 @@ object Bench {
 
     private fun saveDiagnostic(context: Context, run: RunResult) {
         runCatching {
-            val reports = File(context.filesDir, "ydc/reports").apply { mkdirs() }
-            writeJson(File(reports, "YDC-${System.currentTimeMillis()}.txt"),
+            File(context.filesDir, "ydc/reports").mkdirs()
+            val file = YdcCheckpoint.report(context, run.combo.reportId.takeIf { it > 0 } ?: System.currentTimeMillis())
+            val checkpoints = if (file.isFile) file.readText() else ""
+            writeJson(file,
                 "${run.combo.label}\n${run.status}\n${run.detail}\n" +
-                    "Battery °C: ${run.tempBefore} → ${run.tempAfter}\n${run.telemetry.toString(2)}")
+                    "Battery °C: ${run.tempBefore} → ${run.tempAfter}\n${run.telemetry.toString(2)}\n$checkpoints")
         }.onFailure { Log.w(TAG, "Cannot save Vulkan report", it) }
     }
 
@@ -947,7 +954,10 @@ object Bench {
             container?.let { File(benchFolder(it), YdcVulkan.EXE).delete() }
             val diagnostic = result ?: JSONObject()
             val status = when {
-                YdcVulkan.passed(diagnostic) -> "ok"
+                combo.workload.accepts(diagnostic) -> "ok"
+                diagnostic.optString("error") == "System memory reserve reached" -> "limited"
+                combo.workload == YdcWorkload.TEXTURE && diagnostic.optBoolean("done") &&
+                    diagnostic.optInt("tested") in 1..126 -> "partial"
                 outcome?.optString("status") == "timeout" -> "timeout"
                 outcome?.optString("status") == "crash" -> "crash"
                 else -> "failed"

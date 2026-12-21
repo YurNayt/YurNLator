@@ -1,0 +1,13 @@
+#version 450
+layout(local_size_x=8, local_size_y=8) in;
+layout(binding=0) uniform sampler2D blocks;
+layout(binding=1, std430) buffer Result { uint words[]; };
+layout(push_constant) uniform Parameters { uint format; uint serial; } p;
+void main() {
+    ivec2 xy = ivec2(gl_GlobalInvocationID.xy);
+    // White/black stripes for BC1..5. Zero endpoints for BC6H and BC7 mode 6.
+    float expected = p.format <= 5 && (xy.x & 4) == 0 ? 1.0 : 0.0;
+    vec4 pixel = texelFetch(blocks, xy, 0);
+    uint index = uint(xy.y * 1024 + xy.x);
+    words[index] = pixel.r == expected ? index + p.serial : 0xffffffffu;
+}

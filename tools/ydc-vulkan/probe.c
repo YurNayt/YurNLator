@@ -1,9 +1,11 @@
-// Direct Vulkan 1.0 compute diagnostic. No presentation, DXGI or Direct3D.
+// Direct Vulkan 1.0 diagnostics without presentation, DXGI or Direct3D.
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan_core.h>
 #ifdef _WIN32
 int _fltused = 0;
 typedef void FILE;
+__declspec(dllimport) int fscanf(FILE *, const char *, ...);
+__declspec(dllimport) void Sleep(unsigned);
 __declspec(dllimport) FILE *fopen(const char *, const char *);
 __declspec(dllimport) int fprintf(FILE *, const char *, ...);
 __declspec(dllimport) int fclose(FILE *);
@@ -20,6 +22,8 @@ __declspec(dllimport) void *GetProcAddress(void *, const char *);
 #define DURATION 30000
 #else
 #include <stdio.h>
+#include <unistd.h>
+#define Sleep(ms) usleep((ms)*1000)
 #include <string.h>
 #include <time.h>
 #include <dlfcn.h>
@@ -40,13 +44,15 @@ static uint64_t clock_ms(void) {
 #define BYTES (WORDS * 4)
 #define SEED 0x1234abcdu
 static const uint32_t shader[] = {
-#include "code.inc"
+#include "check.inc"
 };
 static VkPhysicalDeviceProperties props;
 static VkPhysicalDeviceMemoryProperties memory;
 static VkQueueFamilyProperties queues[64];
 static VkExtensionProperties extensions[1024];
 static uint32_t extCount, swapchain, budget, passes, verified, elapsed, allocated;
+enum { COMPUTE, PRESSURE, CHURN, TEXTURE, DESCRIPTORS, GRAPHICS };
+static unsigned mode, request, step, peak, tested;
 static char bc[] = "-------";
 static const char *stage = "loader";
 static int code;
@@ -55,10 +61,11 @@ static uint64_t lastBeat;
 
 static void heartbeat(const char *phase) {
     stage = phase;
+    if (allocated > peak) peak = allocated;
     FILE *f = fopen("status.tmp", "wb");
     if (!f) return;
-    fprintf(f, "{\"phase\":\"%s\",\"ydc\":true,\"elapsedMs\":%u,\"passes\":%u,\"bytes\":%u}",
-            phase, elapsed, passes, allocated);
+    fprintf(f, "{\"phase\":\"%s\",\"ydc\":true,\"elapsedMs\":%u,\"passes\":%u,\"bytes\":%u,\"mode\":%u,\"request\":%u,\"step\":%u,\"verified\":%u,\"peak\":%u,\"tested\":%u}",
+            phase, elapsed, passes, allocated, mode, request, step, verified, peak, tested);
     fclose(f);
     publish("status.tmp","status.json");
     lastBeat = clock_ms();
@@ -72,38 +79,38 @@ static int finish(const char *error) {
     fprintf(f, "{\"ydc\":1,\"done\":%s,\"error\":\"%s\",\"stage\":\"%s\",\"code\":%d,"
             "\"adapter\":\"%s\",\"api\":\"%u.%u.%u\",\"driver\":%u,\"extensions\":%u,"
             "\"swapchain\":%u,\"budget\":%u,\"bc\":\"%s\",\"bytes\":%u,\"elapsedMs\":%u,"
-            "\"passes\":%u,\"verified\":%u,\"mismatch\":%u}",
+            "\"passes\":%u,\"verified\":%u,\"mismatch\":%u,\"mode\":%u,\"step\":%u,\"peak\":%u,\"tested\":%u}",
             *error ? "false" : "true", error, stage, code, props.deviceName,
             VK_VERSION_MAJOR(props.apiVersion), VK_VERSION_MINOR(props.apiVersion),
             VK_VERSION_PATCH(props.apiVersion), props.driverVersion, extCount,
-            swapchain, budget, bc, allocated, elapsed, passes, verified, mismatch);
+            swapchain, budget, bc, allocated, elapsed, passes, verified, mismatch, mode, step, peak, tested);
     fclose(f);
     publish("result.tmp","result.json");
     return *error != 0;
 }
 
-#define LOAD(fn) PFN_##fn fn = (PFN_##fn)GetProcAddress(lib, #fn); if (!fn) return finish(#fn " unavailable")
+#define VK_FN(fn) static PFN_##fn fn;
+#include "functions.inc"
+#undef VK_FN
+#define LOAD(fn) fn = (PFN_##fn)GetProcAddress(lib, #fn); if (!fn) return finish(#fn " unavailable")
 #define VK(fn, ...) do { code = fn(__VA_ARGS__); if (code != VK_SUCCESS) \
     return finish(code == VK_ERROR_DEVICE_LOST ? "VK_ERROR_DEVICE_LOST" : #fn); } while (0)
+
+static VkDevice device;
+static VkQueue queue;
+static unsigned family;
+static const VkFormat formats[] = {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, VK_FORMAT_BC2_UNORM_BLOCK,
+    VK_FORMAT_BC3_UNORM_BLOCK, VK_FORMAT_BC4_UNORM_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK,
+    VK_FORMAT_BC6H_UFLOAT_BLOCK, VK_FORMAT_BC7_UNORM_BLOCK};
+#include "stress.h"
 
 static int probe(void) {
     heartbeat("loader");
     void *lib = LoadLibraryA("vulkan-1.dll");
     if (!lib) return finish("vulkan-1.dll unavailable");
-    LOAD(vkCreateInstance); LOAD(vkEnumeratePhysicalDevices); LOAD(vkGetPhysicalDeviceProperties);
-    LOAD(vkEnumerateDeviceExtensionProperties); LOAD(vkGetPhysicalDeviceFormatProperties);
-    LOAD(vkGetPhysicalDeviceQueueFamilyProperties); LOAD(vkGetPhysicalDeviceMemoryProperties);
-    LOAD(vkCreateDevice); LOAD(vkGetDeviceQueue); LOAD(vkCreateBuffer); LOAD(vkGetBufferMemoryRequirements);
-    LOAD(vkAllocateMemory); LOAD(vkBindBufferMemory); LOAD(vkMapMemory); LOAD(vkUnmapMemory);
-    LOAD(vkCreateDescriptorSetLayout); LOAD(vkCreatePipelineLayout); LOAD(vkCreateShaderModule);
-    LOAD(vkCreateComputePipelines); LOAD(vkCreateDescriptorPool); LOAD(vkAllocateDescriptorSets);
-    LOAD(vkUpdateDescriptorSets); LOAD(vkCreateCommandPool); LOAD(vkAllocateCommandBuffers);
-    LOAD(vkBeginCommandBuffer); LOAD(vkCmdFillBuffer); LOAD(vkCmdPipelineBarrier); LOAD(vkCmdBindPipeline);
-    LOAD(vkCmdBindDescriptorSets); LOAD(vkCmdDispatch); LOAD(vkEndCommandBuffer); LOAD(vkCreateFence);
-    LOAD(vkQueueSubmit); LOAD(vkWaitForFences); LOAD(vkResetFences); LOAD(vkDestroyFence);
-    LOAD(vkDestroyCommandPool); LOAD(vkDestroyDescriptorPool); LOAD(vkDestroyPipeline);
-    LOAD(vkDestroyShaderModule); LOAD(vkDestroyPipelineLayout); LOAD(vkDestroyDescriptorSetLayout);
-    LOAD(vkDestroyBuffer); LOAD(vkFreeMemory); LOAD(vkDestroyDevice); LOAD(vkDestroyInstance);
+#define VK_FN(fn) LOAD(fn);
+#include "functions.inc"
+#undef VK_FN
 
     heartbeat("instance");
     VkInstance instance;
@@ -124,9 +131,6 @@ static int probe(void) {
         if (!strcmp(extensions[i].extensionName, "VK_KHR_swapchain")) swapchain = 1;
         if (!strcmp(extensions[i].extensionName, "VK_EXT_memory_budget")) budget = 1;
     }
-    const VkFormat formats[] = {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, VK_FORMAT_BC2_UNORM_BLOCK,
-        VK_FORMAT_BC3_UNORM_BLOCK, VK_FORMAT_BC4_UNORM_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK,
-        VK_FORMAT_BC6H_UFLOAT_BLOCK, VK_FORMAT_BC7_UNORM_BLOCK};
     for (unsigned i = 0; i < 7; ++i) {
         VkFormatProperties format;
         vkGetPhysicalDeviceFormatProperties(gpu, formats[i], &format);
@@ -134,17 +138,33 @@ static int probe(void) {
     }
     count = 64;
     vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, queues);
-    unsigned family = 0;
-    while (family < count && !(queues[family].queueFlags & VK_QUEUE_COMPUTE_BIT)) ++family;
-    if (family == count) return finish("No compute queue");
+    VkQueueFlags required = mode == GRAPHICS ? VK_QUEUE_GRAPHICS_BIT : VK_QUEUE_COMPUTE_BIT;
+    while (family < count && !(queues[family].queueFlags & required)) ++family;
+    if (family == count) return finish("No suitable queue");
     float priority = 1;
     VkDeviceQueueCreateInfo qci = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, NULL, 0, family, 1, &priority};
     VkDeviceCreateInfo dc = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, NULL, 0, 1, &qci};
-    VkDevice device;
+    VkPhysicalDeviceFeatures features = {0};
+    if (mode == TEXTURE) {
+        VkPhysicalDeviceFeatures supported;
+        vkGetPhysicalDeviceFeatures(gpu, &supported);
+        if (!supported.textureCompressionBC) return finish("textureCompressionBC unavailable");
+        features.textureCompressionBC = VK_TRUE;
+        dc.pEnabledFeatures = &features;
+    }
     VK(vkCreateDevice, gpu, &dc, NULL, &device);
-    VkQueue queue;
     vkGetDeviceQueue(device, family, 0, &queue);
 
+    if (mode != COMPUTE) {
+        vkGetPhysicalDeviceMemoryProperties(gpu, &memory);
+        int result = stress();
+        if (result) return result;
+        heartbeat("cleanup");
+        vkDestroyDevice(device, NULL);
+        vkDestroyInstance(instance, NULL);
+        stage = "done";
+        return finish("");
+    }
     heartbeat("memory");
     VkBufferCreateInfo bi = {VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, NULL, 0, BYTES,
         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT};
@@ -269,8 +289,14 @@ void start(void) {
     while (len && path[len - 1] != 92) --len;
     path[len] = 0;
     if (!SetCurrentDirectoryA(path)) ExitProcess(2);
+    FILE *config = fopen("ydc-mode.txt", "rb");
+    if (!config || fscanf(config, "%u", &mode) != 1 || mode > GRAPHICS) ExitProcess(finish("Invalid mode"));
+    fclose(config);
     ExitProcess(probe());
 }
 #else
-int main(void) { return probe(); }
+int main(int argc, char **argv) {
+    if (argc > 1) mode = (unsigned)(argv[1][0] - '0');
+    return mode <= GRAPHICS ? probe() : 2;
+}
 #endif

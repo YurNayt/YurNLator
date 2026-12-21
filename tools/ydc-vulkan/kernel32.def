@@ -7,3 +7,4 @@ GetTickCount64
 MoveFileExA
 LoadLibraryA
 GetProcAddress
+Sleep

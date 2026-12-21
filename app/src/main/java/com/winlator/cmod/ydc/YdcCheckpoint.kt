@@ -1,0 +1,81 @@
+package com.winlator.cmod.ydc
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.SystemClock
+import com.winlator.cmod.bench.Bench
+import com.winlator.cmod.bench.Combo
+import org.json.JSONObject
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/** Owned by the watchdog. A step may start only after its report has reached disk. */
+class YdcCheckpoint private constructor(
+    private val context: Context, private val folder: File, private val combo: Combo
+) {
+    private val memory = ActivityManager.MemoryInfo()
+    private val manager = context.getSystemService(ActivityManager::class.java)!!
+    private val samples = StringBuilder()
+    private var acknowledged = 0
+    private var savedAt = -1000L
+
+    fun sample(row: JSONObject) {
+        if (!row.optBoolean("ydc") || row.optInt("mode", -1) != combo.workload.id) return
+        manager.getMemoryInfo(memory)
+        val available = memory.availMem / YdcWorkload.MIB
+        row.put("availableMiB", available)
+        val now = SystemClock.elapsedRealtime()
+        val serial = row.optInt("request")
+        val next = serial > acknowledged
+        if (!next && now - savedAt < 1000) return
+        val phase = row.optString("phase")
+        val growth = combo.workload == YdcWorkload.PRESSURE && phase == "pressure"
+        val allow = !growth || YdcWorkload.allowGrowth(memory.availMem, memory.totalMem, memory.threshold, memory.lowMemory)
+        val passes = row.optLong("passes")
+        val step = row.optLong("step")
+        val progress = if (combo.workload == YdcWorkload.PRESSURE)
+            "confirmed=${passes * 128} MiB · target=$step MiB" else "step=$step · passes=$passes"
+        samples.appendLine("${row.optLong("elapsedMs")} ms · $phase · $progress · verified=${row.optLong("verified")} · " +
+            "peak=${row.optLong("peak") / 1024} KiB · RAM available=$available MiB · mask=${row.optInt("tested")}" +
+            if (next && !allow) " · STOP" else "")
+        synchronized(Bench) {
+            // Cancellation and finalization must win over a late watchdog write.
+            val state = Bench.load(context) ?: return
+            if (!state.awaiting || state.combos.getOrNull(state.next)?.reportId != combo.reportId) return
+            write(report(context, combo.reportId), "${combo.label}\nYDC · checkpoint\n$samples")
+            savedAt = now
+            if (next) {
+                write(File(folder, "ydc-permit.txt"), "$serial ${if (allow) 1 else 0}\n")
+                acknowledged = serial
+            }
+        }
+    }
+
+    private fun write(file: File, text: String) {
+        // A failed rename must throw: never acknowledge a step whose report was not committed.
+        val parent = file.parentFile!!
+        Files.createDirectories(parent.toPath())
+        val temp = File.createTempFile("ydc-", ".tmp", parent)
+        try {
+            temp.outputStream().use { stream ->
+                stream.write(text.toByteArray())
+                stream.fd.sync()
+            }
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    companion object {
+        fun report(context: Context, id: Long) = File(context.filesDir, "ydc/reports/YDC-$id.txt")
+
+        @JvmStatic fun open(context: Context, folder: File): YdcCheckpoint? {
+            val state = Bench.load(context) ?: return null
+            val combo = state.combos.getOrNull(state.next) ?: return null
+            if (!state.awaiting || !combo.vulkan || combo.reportId <= 0) return null
+            return YdcCheckpoint(context, folder, combo)
+        }
+    }
+}
