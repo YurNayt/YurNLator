@@ -47,3 +47,11 @@ class AndroidLogTest(unittest.TestCase):
         self.assertTrue(analyze_session(self.log, DEFAULT_RULES)["gpu_events"])
         (self.root / "other_2026-12-21_17-18-13.txt").write_text("Wine")
         self.assertFalse(analyze_session(self.log, DEFAULT_RULES)["gpu_events"])
+
+    def test_supplement_truncated_dedicated_log(self):
+        self.log.with_suffix(".panvk-system.log").write_text(event(11) + "12-21 17:18:12.123 1 1 I MESA : partial")
+        self.part.write_text(event(11) + event(13))
+        report = analyze_session(self.log, DEFAULT_RULES)
+        self.assertEqual(len(report["gpu_events"]), 2)
+        self.assertEqual(report["panvk"]["faults"][1]["reference"], self.part.name + ":2")
+        self.assertIn("logcat_window", report["input"])

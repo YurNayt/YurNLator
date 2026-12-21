@@ -55,9 +55,19 @@ class Graphics:
             data.setdefault("device", row.reference)
         if msg.startswith("win32u_vkCreateSwapchainKHR Created swapchain") or ("vkCreateSwapchainKHR" in msg and "VK_SUCCESS" in msg):
             data["swapchain"] = (row.filename, row.line, row.reference)
+        # Wine can print both the thunk and its implementation. Use just the
+        # thunk for frees and the same Present stream as the existing counter.
+        if msg.startswith(("thunk64_vkFreeMemory ", "thunk32_vkFreeMemory ")):
+            data["free_calls"] = data.get("free_calls", 0) + 1
+            data["last_free"] = row.reference
+            data["free_time"] = row.time
+            data["after_free"] = 0
         # Count the Wine implementation only. Thunks and logcat echo the same call.
         if msg.startswith("win32u_vkQueuePresentKHR queue "):
             data["calls"] = data.get("calls", 0) + 1
+            data["present_time"] = row.time
+            if "last_free" in data:
+                data["after_free"] += 1
             data.setdefault("first", row.reference)
             data["last"] = (row.filename, row.line, row.reference)
 
@@ -74,6 +84,13 @@ class Graphics:
                       shutdown=list(self.shutdown.values()))
         if data.get("last"):
             result["last"] = data["last"][2]
+        if "last_free" in data:
+            free = result["vk_free"] = dict(calls=data["free_calls"], last=data["last_free"],
+                                            presents_after=data["after_free"])
+            if data["after_free"] and data.get("present_time") and data.get("free_time"):
+                elapsed = float(data["present_time"]) - float(data["free_time"])
+                if elapsed >= 0:
+                    free["to_last_present_s"] = round(elapsed, 3)
         # Compare line numbers only in the same file. Prefer the actual game trace over logcat echoes.
         source = data["last"][0] if data.get("last") else None
         candidates = [(file, owner, line, ref) for (file, owner), (line, ref) in self.outdated.items()
@@ -104,6 +121,11 @@ def detail_lines(p):
         lines.append(f"Вызовы Present игры — {p['calls']} ({p['first']} → {p['last']}).")
         if not p["milestones"].get("frame"):
             lines.append("Показ кадра требует подтверждения.")
+    if free := p.get("vk_free"):
+        lines.append(f"Вызовов vkFreeMemory игры в трассировке · {free['calls']} · последний {free['last']}")
+        if free["presents_after"]:
+            gap = f" за {free['to_last_present_s']:g} с" if "to_last_present_s" in free else ""
+            lines.append(f"После него вызовов Present · {free['presents_after']}{gap}")
     if event := p.get("outdated"):
         lines.append(f"{OUTDATED} ({event['reference']}) · " +
                      ("процесс известен" if event["scoped"] else "без PID") + ". Потеря GPU не установлена этим кодом.")

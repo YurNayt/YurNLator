@@ -89,3 +89,75 @@ class PanvkTest(unittest.TestCase):
         report = analyze_file(log, RULES)
         self.assertEqual(report["summary"]["cause_rule"], "ahb-unsupported-format")
         self.assertFalse(report["stages"][1]["evidence"])
+
+    def test_tiler_recent_and_mmu(self):
+        def sample(t, renew, init):
+            return memory(t, 900).replace("heap live=9",
+                f"heap live=6 peak=7 init={init}.0 renew={renew} term_sync=0 termq_max=1")
+        log = self.write("game.txt", HEADER)
+        self.write("game.panvk-17.log", sample(0, 0, 24), sample(24, 5, 44),
+                   sample(25, 11, 68), sample(30, 33, 156), memory(31, 0, 10, "-final"))
+        self.write("game.panvk-system.log",
+                   android(17, "kbase: tiler heaps 4 initial / 400 max chunks of 1024 KiB"),
+                   android(17, "CSF group 0 fatal error: status 0x027002c1 (exception 0xc1), sideband 0x0000"),
+                   android(17, "CSF group 1 fatal error: status 0x001003c1, sideband 0x1234"),
+                   android(17, FAULT))
+        report = analyze_file(log, RULES)
+        a, b, c = report["panvk"]["faults"]
+        self.assertEqual((a["access"], a["sideband"]), ("чтение", "0x0000"))
+        self.assertEqual((b["access"], b["sideband"]), ("запись", "0x1234"))
+        self.assertNotIn("access", c)
+        heap = report["panvk"]["processes"][0]["tiler"]
+        self.assertEqual(heap["total"]["renew"], 33)
+        self.assertEqual(heap["recent"]["renew"], 22)
+        self.assertEqual(heap["recent"]["estimated_freed"], 22)
+        self.assertEqual(heap["recent"]["estimated_freed_per_second"], 4.4)
+        self.assertIn("Tiler Heap", "\n".join(summary_lines(report)))
+
+    def test_reset_without_chunk_size(self):
+        def sample(t, n):
+            return memory(t, 250).replace("heap live=9", f"heap live=6 init={n * 4}.0 renew={n}")
+        log = self.write("panvk.log", sample(0, 7), sample(1, 0), sample(3, 5))
+        stats = analyze_file(log, RULES)["panvk"]["processes"][0]["tiler"]["recent"]
+        self.assertEqual(stats["renew_per_second"], 2.5)
+        self.assertNotIn("estimated_freed", stats)
+
+    def test_variable_isolation(self):
+        def analyze(container, shortcut):
+            return analyze_file(self.write("game.txt", "[YurNLator] container variables: " + container,
+                                          "[YurNLator] shortcut variables: " + shortcut, HEADER), RULES)
+        base = analyze("WINEESYNC=1", "")
+        self.assertEqual(base["panvk"]["test"]["state"], "baseline")
+        for variable in ("PANVK_KBASE_ASYNC_HEAP_TERM=0", "PANVK_KBASE_ZERO_ALL=1",
+                         "PANVK_TLS_SPARSE=0", "PANVK_KBASE_TILER_IR=0"):
+            with self.subTest(variable=variable):
+                report = analyze("WINEESYNC=1", variable)
+                self.assertEqual(report["panvk"]["test"]["state"], "single")
+                self.assertIn(variable, "\n".join(summary_lines(report)))
+                self.assertIn("четырёх", "\n".join(compare_reports(base, report)["progress_notes"]))
+        self.assertEqual(analyze("PANVK_TLS_SPARSE=1", "PANVK_TLS_SPARSE=0")["panvk"]["test"]["state"], "unexpected")
+        mixed = analyze("PANVK_KBASE_ZERO_ALL=1", "PANVK_TLS_SPARSE=0")
+        self.assertIn("Смешаны", "\n".join(summary_lines(mixed)))
+
+    def test_game_free_thunks(self):
+        from ydc.parser import Record
+        from ydc.progress import Graphics
+        graphics = Graphics()
+        for i, (pid, msg) in enumerate([("01", "thunk64_vkFreeMemory "), ("02", "thunk64_vkFreeMemory "),
+                                         ("01", "win32u_vkFreeMemory "), ("01", "win32u_vkQueuePresentKHR queue 0")]):
+            graphics.observe(Record("wine", i+1, msg, str(i), pid), "vulkan", pid)
+        data = graphics.report({"pid": "01"}, {}, "")["vk_free"]
+        self.assertEqual((data["calls"], data["presents_after"], data["to_last_present_s"]), (1, 1, 3))
+
+    def test_driver_markers(self):
+        def read(option, streams, flags, sync, queued):
+            log = self.write("game.txt", "[YurNLator] shortcut variables: " + option, HEADER)
+            self.write("game.panvk-system.log",
+                       android(85, f"kbase: queue_group_create layout=112 bytes, {streams} CS, csi_handlers {flags}"))
+            self.write("game.panvk-85.log", memory(0, 900).replace("heap live=9",
+                       f"heap live=6 term_sync={sync} termq_max={queued}"))
+            return "\n".join(summary_lines(analyze_file(log, RULES)))
+        self.assertIn("без очереди", read("PANVK_KBASE_ASYNC_HEAP_TERM=0", 3, "0x1", 10, 0))
+        self.assertIn("Проверьте применение", read("PANVK_KBASE_ASYNC_HEAP_TERM=0", 3, "0x1", 0, 1))
+        self.assertIn("соответствует", read("PANVK_KBASE_TILER_IR=0", 1, "0x0", 0, 1))
+        self.assertIn("Проверьте применение", read("PANVK_KBASE_TILER_IR=0", 3, "0x1", 0, 1))

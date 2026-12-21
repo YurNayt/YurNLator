@@ -17,7 +17,27 @@ def start_time(path):
             pass
 
 
-def gpu_rows(path, package, scope):
+def _gpu_event(row):
+    if row.channel not in ("MESA", "GED") or not row.time:
+        return False
+    msg = row.message.lower()
+    return any(key in msg for key in ("csf group", "queue_group_create", "queuebuffer:", "panvk-mem", "tiler heaps ",
+                                      "vk_error_device_lost", "to_ahardware_buffer_format"))
+
+
+def _identity(row):
+    return row.time, row.pid, row.tid, row.channel, row.message
+
+
+def gpu_rows(path, package, scope, dedicated=()):
+    # Capture may end mid-line when the app is killed. Keep the dedicated
+    # references and supplement them with distinct records from the same UID.
+    seen = set()
+    for file in dedicated:
+        for row in parse_file(file, "logcat"):
+            if _gpu_event(row) and len(seen) < 65536:
+                seen.add(_identity(row))
+            yield row
     start = start_time(path)
     if start is None:
         return
@@ -41,11 +61,7 @@ def gpu_rows(path, package, scope):
         try:
             for row in parse_file(log, "logcat"):
                 # Do not replay System.out Wine traces into the game history.
-                if row.channel not in ("MESA", "GED") or not row.time:
-                    continue
-                msg = row.message.lower()
-                if not any(key in msg for key in ("csf group", "queuebuffer:", "panvk-mem",
-                                                  "vk_error_device_lost", "to_ahardware_buffer_format")):
+                if not _gpu_event(row) or _identity(row) in seen:
                     continue
                 year = end.year if row.time.startswith("01-") else start.year
                 try:
@@ -53,6 +69,8 @@ def gpu_rows(path, package, scope):
                 except ValueError:
                     continue
                 if start <= when <= end:
+                    if len(seen) < 65536:
+                        seen.add(_identity(row))
                     scope["logcat_window"] = f"{package} · {start} — {end}"
                     yield row
         except OSError:

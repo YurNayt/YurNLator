@@ -398,7 +398,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
                              "levels": sorted(coverage.levels), "fex_output": coverage.fex_output},
             "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None, "cause_rule": cause["rule_id"] if cause else None, "cause_reference": cause_ref}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
     report["shaders"] = shader.report()
-    report["panvk"] = memory.report()
+    report["panvk"] = memory.report(env)
     report["progress"] = graphics.report(game, env, setting)
     if game and process_hits.get(game_id) and process_hits[game_id][5]:
         report["progress"]["milestones"]["frame"] = True
@@ -474,9 +474,9 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
     stream = records() if exe or pid else parse_file(path, source)
     if not exe and not pid and source in ("wine", "auto"):
         extra = list(companions(path))
-        stream = chain(stream, (record for kind, file in extra for record in parse_file(file, kind)))
-        if not any(kind == "logcat" for kind, _ in extra):
-            stream = chain(stream, gpu_rows(path, metadata.get("package"), scope))
+        dedicated = [file for kind, file in extra if kind == "logcat"]
+        stream = chain(stream, (record for kind, file in extra if kind != "logcat" for record in parse_file(file, kind)),
+                       gpu_rows(path, metadata.get("package"), scope, dedicated))
     report = analyze_records(stream, metadata, load_rules(rules_dir), full_log=full_log)
     if not report["records_count"] and (exe or pid or not report["zero_tail"]):
         if exe:
@@ -533,7 +533,7 @@ def compare_reports(a: dict, b: dict) -> dict:
                    5.5 if flags.get("present") else 5 if flags.get("device") else 0)
 
     return {"shaders_a": a["shaders"], "shaders_b": b["shaders"], "panvk_a": a["panvk"], "panvk_b": b["panvk"],
-            "progress_notes": comparison(a, b), "progress_a": a["progress"], "progress_b": b["progress"],
+            "progress_notes": comparison(a, b) + panvk.compare_tests(a["panvk"], b["panvk"]), "progress_a": a["progress"], "progress_b": b["progress"],
             "unreliable": bool(a.get("unreliable") or b.get("unreliable")), "environment_diff": diff, "storms_a": a["storms"], "storms_b": b["storms"],
             "game_a": a["game"], "game_b": b["game"],
             "counts": {key: [ca.get(key, 0), cb.get(key, 0)] for key in sorted(ca.keys() | cb.keys())},
