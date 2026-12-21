@@ -6,6 +6,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ShaderStoreTest {
+    @Test fun pauseReasons() {
+        val root = Files.createTempDirectory("pauses").toFile()
+        try {
+            assertNull(ShaderStore.pause(root))
+            val marker = File(root, "hold")
+            marker.createNewFile()
+            assertEquals("legacy_pause", ShaderStore.pause(root))
+            ShaderStore.store(marker, "archive")
+            assertEquals("replay_pause", ShaderStore.pause(root))
+            File(root, "lost").createNewFile()
+            assertEquals("gpu_pause", ShaderStore.pause(root))
+        } finally { ShaderStore.clear(root) }
+    }
+
     @Test fun options() {
         val profile = ShaderOptions("auto", 4, 1024, true, diagnostics = true)
         assertEquals(profile, ShaderOptions.parse(profile.encode()))

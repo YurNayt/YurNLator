@@ -7,6 +7,17 @@ import java.security.MessageDigest
 
 /** Only regular files in the private shader tree belong to this manager. */
 internal object ShaderStore {
+    // Empty holds from older builds could mean either a timeout or device loss.
+    fun pause(profile: File): String? {
+        val hold = File(profile, "hold")
+        return when {
+            File(profile, "lost").exists() -> "gpu_pause"
+            !hold.exists() -> null
+            hold.length() == 0L -> "legacy_pause"
+            else -> "replay_pause"
+        }
+    }
+
     fun key(vararg parts: String): String = MessageDigest.getInstance("SHA-256")
         .digest(parts.joinToString("\u0000").toByteArray()).take(16).joinToString("") { "%02x".format(it) }
 

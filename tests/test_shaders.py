@@ -53,3 +53,27 @@ class ShaderTest(unittest.TestCase):
         self.assertEqual(report["shaders"]["errors"], 0)
         self.assertEqual(len(report["shaders"]["outstanding"]), 1)
         self.assertFalse(report["gpu_events"])
+
+    def test_native_stage_and_exit_are_separate(self):
+        self.side.write_text(row("replay", result=1, ms=202, pid=0))
+        replay = self.root / "wine.replay.log"
+        replay.write_text("YURN config threads=1 low=true archives=1 driver=test\n"
+                          "YURN stage loader\nYURN vk loader 0\nYURN stage device\n"
+                          "YURN vk device -7\nFossilize ERROR: Failed to create device.\n"
+                          "YURN stage save\n")
+        report = analyze_session(self.log, DEFAULT_RULES)
+        self.assertFalse(report["gpu_events"])
+        self.assertEqual(pick_file(self.root, "", True), self.log)
+        self.assertEqual(report["shaders"]["exit"], dict(code=1, ms=202))
+        self.assertIn("vkCreateDevice = -7", "\n".join(summary_lines(report)))
+        self.assertEqual(report["shaders"]["replay"]["failure_stage"], "device")
+        self.assertIn("Failed to create device", analyze_session(self.root, DEFAULT_RULES)["shaders"]["replay"]["error"])
+
+    def test_replay_timeout_and_old_pauses_do_not_imply_new_gpu_loss(self):
+        for kind in ("legacy_pause", "replay_pause", "gpu_pause", "timeout"):
+            self.side.write_text(row(kind, pid=0))
+            report = analyze_session(self.log, DEFAULT_RULES)
+            self.assertFalse(report["gpu_events"])
+            self.assertFalse(report["shaders"]["lost"])
+        self.side.write_text(row("replay", result=-4, pid=0))
+        self.assertTrue(analyze_session(self.log, DEFAULT_RULES)["gpu_events"])

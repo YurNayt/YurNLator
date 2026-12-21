@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Iterator
 
 LOG_FILES = {name: name + ".log" for name in ("wine", "box64", "logcat", "dxvk", "vkd3d")}
+LOG_FILES["replay"] = "replay.log"
 LOG_FILES["shaders"] = "shaders.log"
 LOG_FILES["panvk"] = "panvk.log"
 PANVK_FILE = re.compile(r"(.+)[.]panvk-(?:(\d+)[.]log|system[.]log(?:[.]1)?)$", re.I)
@@ -26,6 +27,9 @@ LEVELS = {"error": "err", "fatal": "err", "warning": "warn", "E": "err", "F": "e
 def companions(path):
     if path.suffix.lower() not in (".txt", ".log") or PANVK_FILE.fullmatch(path.name):
         return
+    replay = path.with_suffix(".replay.log")
+    if replay.is_file() and not replay.is_symlink():
+        yield "replay", replay
     companion = path.with_suffix(".shaders.log")
     if companion.is_file() and not companion.is_symlink():
         yield "shaders", companion
@@ -37,6 +41,8 @@ def companions(path):
 
 def file_source(path):
     name = path.name.lower()
+    if name.endswith(".replay.log"):
+        return "replay"
     if name.endswith(".shaders.log"):
         return "shaders"
     if match := PANVK_FILE.fullmatch(name):
@@ -51,6 +57,8 @@ def file_source(path):
 
 def session_files(folder):
     for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+        if path.name.endswith(".replay.log") and (path.name != "wine.replay.log" or path.is_symlink()):
+            continue
         if path.name.endswith(".shaders.log") and (path.name != "wine.shaders.log" or path.is_symlink()):
             continue
         if PANVK_FILE.fullmatch(path.name):
@@ -86,6 +94,8 @@ def parse_other(line, source, number, name):
     text = line.lstrip()
     if text.lower().startswith("warning: panvk "):
         return Record("wine", number, text, level="warn", channel="panvk", filename=name)
+    if source == "replay":
+        return Record(source, number, text, channel="replay", filename=name)
     if source == "shaders" or text.startswith("[YurnShader]"):
         return Record("shaders", number, text, channel="pipeline", filename=name)
     if source == "panvk":

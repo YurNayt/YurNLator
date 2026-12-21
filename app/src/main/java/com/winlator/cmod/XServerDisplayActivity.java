@@ -939,6 +939,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // SysV shm, X server and audio servers: session/XEnvironmentSetup.
         environment = com.winlator.cmod.session.XEnvironmentSetup.create(this, imageFs, xServer, audioDriver, envVars);
 
+        if (debugDialog != null) log.accept("[YurNLator] package=" + getPackageName());
         if (sessionLogs.panvkMemory() && debugDialog != null) {
             File events = com.winlator.cmod.session.PanvkMemory.configure(envVars, debugDialog.getSessionFile());
             if (events != null) {
@@ -958,6 +959,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
             shaderSession = com.winlator.cmod.session.ShaderSession.create(this, container, shortcut,
                     driver, identity, debugDialog != null ? debugDialog.getSessionFile() : null);
             if (shaderSession != null) {
+                if (shaderSession.diagnosticsEnabled() && panvkLogcat == null && debugDialog != null) {
+                    File sessionFile = debugDialog.getSessionFile();
+                    if (sessionFile != null) {
+                        File gpuLog = new File(sessionFile.getAbsolutePath().replaceFirst("[.]txt$", ".panvk-system.log"));
+                        panvkLogcat = com.winlator.cmod.session.SystemSessionLog.startPanvk(gpuLog);
+                    }
+                }
                 shaderSession.setProgress(preloaderDialog::shaderProgress);
                 guestProgramLauncherComponent.setShaderSession(shaderSession);
                 log.accept("[YurNLator] Shader capture requested, driver=" + driver);

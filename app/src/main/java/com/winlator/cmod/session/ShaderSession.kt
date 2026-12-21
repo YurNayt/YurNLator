@@ -30,6 +30,8 @@ class ShaderSession private constructor(
     @Volatile var abortLaunch = false
         private set
     private val hold = File(profile, "hold")
+    fun diagnosticsEnabled() = events != null
+    private val replayLog = events?.let { File(it.parentFile, it.name.removeSuffix(".shaders.log") + ".replay.log") }
     private val request = File(game, "request")
     private val variables = linkedMapOf<String,String>()
     private lateinit var root: File
@@ -78,13 +80,22 @@ class ShaderSession private constructor(
             check(inputs.mkdirs() || inputs.isDirectory)
             ShaderStore.store(File(game, "last"), profile.name)
             val action = request.takeIf { it.isFile }?.readText()
+            if (action == "prepare" && ShaderStore.pause(profile) == "replay_pause" && !hot()) {
+                check(hold.delete())
+            }
             if (action == "rebuild") {
                 hold.delete()
                 lost.delete()
                 stamp.delete()
             }
-            if (lost.exists() || hold.exists()) {
-                status("Пауза после ошибки GPU или подготовки. Проверьте драйвер.")
+            val pause = ShaderStore.pause(profile)
+            if (pause != null) {
+                record(pause, 0, 0)
+                status(when (pause) {
+                    "gpu_pause" -> "Пауза после потери GPU. Проверьте драйвер."
+                    "legacy_pause" -> "Пауза от предыдущей версии. Причина не сохранена."
+                    else -> "Пауза подготовки · ${hold.readText().take(160)}"
+                })
                 return
             }
             // An uncommitted capture belongs to an interrupted launch.
@@ -98,7 +109,7 @@ class ShaderSession private constructor(
             }
             if (action != null && !hot()) request.delete()
             if (action != null || options.mode == "auto") {
-                if (!replay(action != null) && (hold.exists() || failed)) return
+                if (!replay(action != null) && (hold.exists() || lost.exists() || abortLaunch || failed)) return
             }
             if (cancelled || failed) return
             val layers = env.get("VK_INSTANCE_LAYERS").split(':').filter { it.isNotBlank() }
@@ -168,14 +179,37 @@ class ShaderSession private constructor(
         val seen = AtomicLong()
         val recorded = File(profile, "recorded").takeIf { it.isFile }?.readText()?.toLongOrNull()
         status("Подготовка · ${files.size} архивов")
-        val proc = builder.start()
+        val output = runCatching { replayLog?.let { java.io.FileOutputStream(it, true).bufferedWriter() } }.getOrNull()
+        fun writeLog(text: String) {
+            // Do not stop draining the subprocess pipe on a storage failure.
+            runCatching {
+                output?.write(text + "\n")
+                if (!text.startsWith("YURN begin ") && !text.startsWith("YURN end ")) output?.flush()
+            }
+        }
+        writeLog("YURN config threads=${options.workers} low=${options.lowPriority} archives=${files.size} driver=$driver")
+        val proc = try {
+            builder.start()
+        } catch (e: java.io.IOException) {
+            writeLog("Fossilize ERROR: ${e.message}")
+            runCatching { output?.close() }
+            record("spawn_error", -1, 0)
+            ShaderStore.store(hold, "не удалось запустить Fossilize")
+            status("Подготовка · не удалось запустить Fossilize")
+            return false
+        }
+        val stage = java.util.concurrent.atomic.AtomicReference("запуск")
         process = proc
         try {
             val reader = Thread({
                 runCatching {
                     proc.inputStream.bufferedReader().useLines { lines ->
                         for (line in lines) {
-                            if (line.startsWith("YURN begin ")) {
+                            writeLog(line)
+                            if (line.startsWith("YURN stage ")) {
+                                stage.set(line.removePrefix("YURN stage ").take(48))
+                            } else if (line.startsWith("YURN begin ")) {
+                                stage.set("компиляция")
                                 last.set(SystemClock.elapsedRealtime())
                                 seen.incrementAndGet()
                                 running[line.substringAfterLast(' ')] = last.get()
@@ -187,6 +221,7 @@ class ShaderSession private constructor(
                         }
                     }
                 }
+                runCatching { output?.close() }
             }, "ShaderProgress").apply { isDaemon = true; start() }
             while (!proc.waitFor(1, TimeUnit.SECONDS)) {
                 if (cancelled || hot() || failed) {
@@ -198,8 +233,8 @@ class ShaderSession private constructor(
                     abortLaunch = true
                     unfinished(running)
                     record("timeout", -1, now - start)
-                    hold.createNewFile()
-                    status("Пауза · тайм-аут подготовки")
+                    ShaderStore.store(hold, "тайм-аут · ${stage.get()}")
+                    status("Пауза · тайм-аут подготовки · ${stage.get()}")
                     return false
                 }
                 status("Подготовлено ${count.get()} из ${recorded ?: seen.get()}")
@@ -208,12 +243,26 @@ class ShaderSession private constructor(
             if (cancelled || failed) return false
             val rc = proc.exitValue()
             if (rc != 0) unfinished(running)
-            if (rc == 42) abortLaunch = true
-            record("replay", if (rc == 42) -4 else rc, SystemClock.elapsedRealtime() - start)
+            if (rc == 42) {
+                abortLaunch = true
+                lost.createNewFile()
+                record("replay", -4, SystemClock.elapsedRealtime() - start)
+                status("Пауза · потеря GPU при подготовке · ${stage.get()}")
+                return false
+            }
+            record("replay", rc, SystemClock.elapsedRealtime() - start)
             if (rc != 0 || reader.isAlive || count.get() == 0L || errors.get() != 0L ||
                 temp.length() !in 32L..minOf(options.bytes, 512L*1048576)) {
-                hold.createNewFile()
-                status("Подготовка не завершена · код $rc · ${count.get()} успешно · ${errors.get()} ошибок")
+                val reason = when {
+                    rc != 0 -> "код $rc · ${stage.get()}"
+                    reader.isAlive -> "чтение журнала не завершено"
+                    errors.get() != 0L -> "ошибок компиляции · ${errors.get()}"
+                    count.get() == 0L -> "нет готовых пайплайнов"
+                    else -> "некорректный размер кеша · ${temp.length()} байт"
+                }
+                if (rc == 0) record("invalid_cache", -1, 0)
+                ShaderStore.store(hold, reason)
+                status("Подготовка не завершена · $reason · ${count.get()} успешно")
                 return false
             }
             check(temp.renameTo(cache))
@@ -253,7 +302,7 @@ class ShaderSession private constructor(
                     if (lost.exists() || failed) {
                         ShaderStore.clear(pending)
                         if (options.protect) {
-                            hold.createNewFile()
+                            lost.createNewFile()
                             status("Пауза · потеря GPU. Новая запись исключена.")
                         } else {
                             lost.delete()

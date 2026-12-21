@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from itertools import chain
 from . import panvk, shaders
+from .android_log import gpu_rows
 from .progress import Graphics, comparison, detail_lines
 from .processes import ProcessHistory, executable, child_pid, describe_exit, game_summary
 from .diagnostics import INTERRUPTED, tail_zeros, Storms, changes, noise, read_dxvk, read_header
@@ -22,6 +23,7 @@ from .parser import companions, Record, parse_file, file_source, session_files
 
 def launch_metadata(path):
     env = {}
+    package = None
     if not path.is_file():
         return {}
     with path.open("rb") as stream:
@@ -29,9 +31,11 @@ def launch_metadata(path):
             line = stream.readline(16384).decode("utf-8-sig", "replace").strip()
             if not line.startswith("[YurNLator"):
                 break
+            if line.startswith("[YurNLator] package="):
+                package = line.partition("=")[2]
             read_header(line, env)
     zeros = tail_zeros(path)
-    return {"environment": env or None, "zero_tail": bool(zeros), "zero_tail_bytes": zeros}
+    return {"package": package, "environment": env or None, "zero_tail": bool(zeros), "zero_tail_bytes": zeros}
 
 
 def session_metadata(folder):
@@ -240,7 +244,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     dxvk = metadata.get("dxvk", {})
     records_count = 0
     for record in records:
-        if record.source == "shaders":
+        if record.source in ("shaders", "replay"):
             records_count += 1
             signal = shader.observe(record)
             if signal and len(gpu_events) < 12:
@@ -469,7 +473,10 @@ def analyze_file(path: Path, rules_dir: Path, *, source="auto", exe=None, pid=No
 
     stream = records() if exe or pid else parse_file(path, source)
     if not exe and not pid and source in ("wine", "auto"):
-        stream = chain(stream, (record for kind, file in companions(path) for record in parse_file(file, kind)))
+        extra = list(companions(path))
+        stream = chain(stream, (record for kind, file in extra for record in parse_file(file, kind)))
+        if not any(kind == "logcat" for kind, _ in extra):
+            stream = chain(stream, gpu_rows(path, metadata.get("package"), scope))
     report = analyze_records(stream, metadata, load_rules(rules_dir), full_log=full_log)
     if not report["records_count"] and (exe or pid or not report["zero_tail"]):
         if exe:
@@ -626,6 +633,8 @@ def summary_lines(report):
         lines.append("Явной причины нет.")
     if report.get("unreliable"):
         lines.insert(0, "Ненадёжно — ступень отмечена как «наблюдатель».")
+    if window := report.get("input", {}).get("logcat_window"):
+        lines.append("Logcat · совпадение по времени · " + window)
     if report.get("gpu_events"):
         event = report["gpu_events"][0]
         order = event.get("relative_to_exit", "время относительно выхода неизвестно")

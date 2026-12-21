@@ -54,7 +54,29 @@ replay = 'cli/fossilize_replay.cpp'
 replace(replay, 'int main(int argc, char *argv[])\n{', """#include <sys/resource.h>
 int main(int argc, char *argv[])
 {
+    fprintf(stderr, "YURN stage arguments\\n");
     if (getenv("YURN_REPLAY_NICE")) setpriority(PRIO_PROCESS, 0, 10);""")
+# Emit the actual Vulkan return value separately from the replay process exit code.
+for stage, call in [
+    ('loader', 'volkInitialize()'),
+    ('instance', 'vkCreateInstance(&instance_info, nullptr, &instance)'),
+    ('enumerate', 'vkEnumeratePhysicalDevices(instance, &gpu_count, nullptr)'),
+    ('adapters', 'vkEnumeratePhysicalDevices(instance, &gpu_count, gpus.data())'),
+    ('device', 'vkCreateDevice(gpu, &device_info, nullptr, &device)'),
+]:
+    replace('cli/device.cpp', f'if ({call} != VK_SUCCESS)',
+            f'fprintf(stderr, "YURN stage {stage}\\n");\n'
+            f'\tconst VkResult yurn_{stage} = {call};\n'
+            f'\tfprintf(stderr, "YURN vk {stage} %d\\n", int(yurn_{stage}));\n'
+            f'\tif (yurn_{stage} == VK_ERROR_DEVICE_LOST) std::_Exit(42);\n'
+            f'\tif (yurn_{stage} != VK_SUCCESS)')
+replace('cli/device.cpp', '#include "device.hpp"', '#include <cstdlib>\n#include "device.hpp"')
+for stage, marker in [('archive', 'if (!resolver->prepare())'),
+                      ('cache', 'if (vkCreatePipelineCache(device->get_device(), &info, nullptr, &disk_pipeline_cache) != VK_SUCCESS)'),
+                      ('save', 'if (vkGetPipelineCacheData(device->get_device(), disk_pipeline_cache, &pipeline_cache_size, nullptr) == VK_SUCCESS)')]:
+    source = Path(replay).read_text()
+    assert marker in source
+    Path(replay).write_text(source.replace(marker, f'fprintf(stderr, "YURN stage {stage}\\n");\n' + marker, 1))
 for kind in ['Graphics', 'Compute']:
     s = Path(replay).read_text()
     start = s.index('VkResult result = vkCreate'+kind+'Pipelines(')

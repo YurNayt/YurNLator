@@ -100,7 +100,7 @@ internal fun ShaderCard(shortcut: Shortcut) {
     if (question.isNotEmpty()) AlertDialog(onDismissRequest = { question = "" },
         title = { Text(if (question == "clear") "Очистить все профили этой игры?" else "Пересобрать кеш при следующем запуске?") },
         text = { Text(if (question == "clear") "Записи пайплайнов тоже будут удалены." else
-            "Снимает блокировку после ошибки GPU. Если зависал телефон, сначала смените драйвер.") },
+            "Снимает блокировку подготовки, включая защиту после потери GPU. Если зависал телефон, сначала смените драйвер.") },
         confirmButton = { TextButton(onClick = { submit(question); question = "" }) { Text("Подтвердить") } },
         dismissButton = { TextButton(onClick = { question = "" }) { Text("Отмена") } })
 }
