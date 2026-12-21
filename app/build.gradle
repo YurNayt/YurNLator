@@ -99,11 +99,9 @@ def shaderAndroid = project.extensions.getByName("android")
 def buildShaderGuest = tasks.register("buildShaderGuest", Exec) {
     inputs.dir(shaderTools)
     outputs.dir(shaderAssets)
-    doFirst {
-        def host = System.getProperty("os.name").toLowerCase().contains("mac") ? "darwin-x86_64" : "linux-x86_64"
-        def toolchain = new File(shaderAndroid.ndkDirectory, "toolchains/llvm/prebuilt/" + host + "/bin")
-        commandLine "python3", new File(shaderTools, "build.py"), new File(shaderAssets.get().asFile, "shaders"), toolchain
-    }
+    def host = System.getProperty("os.name").toLowerCase().contains("mac") ? "darwin-x86_64" : "linux-x86_64"
+    def toolchain = new File(shaderAndroid.ndkDirectory, "toolchains/llvm/prebuilt/" + host + "/bin")
+    commandLine "python3", new File(shaderTools, "build.py"), new File(shaderAssets.get().asFile, "shaders"), toolchain
 }
 preBuild.dependsOn(buildShaderGuest)
 
