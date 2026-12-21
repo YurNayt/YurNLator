@@ -26,4 +26,14 @@
     <string name="ydc_space">Not enough storage</string>
     <string name="ydc_download_failed">Download failed. Retry to resume.</string>
     <string name="ydc_checked">Catalog updated</string>
+    <string name="ydc_hardware">Device diagnostics</string>
+    <string name="ydc_self">YDC self-check</string>
+    <string name="ydc_vk_info">Wine x64 · 30 seconds of GPU compute. Checks Vulkan, extensions, BC1–BC7 support, shader pipeline, synchronization and an 8 MiB buffer. No 3D scene. Reports are saved in YDC.</string>
+    <string name="ydc_vk_download">Download YDC Vulkan · 15.5 KiB</string>
+    <string name="ydc_no_result">No complete Vulkan result. Check the Wine log.</string>
+    <string name="ydc_caps">%1$d extensions · BC1–BC7 sampled images %2$s</string>
+    <string name="ydc_stats">%1$d ms · %2$d passes · %3$d full checks · %4$d KiB</string>
+    <string name="ydc_choose">Choose one driver and one emulator.</string>
+    <string name="ydc_battery">Battery %1$.1f → %2$.1f °C</string>
+    <string name="ydc_stopped">Stopped by user</string>
 </resources>

@@ -127,11 +127,46 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
         stackLabel.text = listOf(baseStack, actualApi, actualDriver).filter { it.isNotBlank() }.distinct().joinToString("\n")
     }
 
+    private var diagnostic = false
+    private var progressBar: android.widget.ProgressBar? = null
+    private var progressLabel: TextView? = null
+
+    fun vulkan(stop: Runnable) {
+        diagnostic = true
+        (info.getChildAt(0) as TextView).text = "YDC Vulkan · Wine"
+        setBackgroundColor(Color.rgb(13, 19, 29))
+        val center = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        progressLabel = text("Wine…", true).apply {
+            textSize = 17f
+            gravity = Gravity.CENTER
+            center.addView(this)
+        }
+        progressBar = android.widget.ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 30000
+            isIndeterminate = true
+            center.addView(this, LinearLayout.LayoutParams(dp(160), dp(12)))
+        }
+        addView(center, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        addView(android.widget.Button(context).apply {
+            text = uiStr(R.string.l_bench_stop)
+            setOnClickListener { isEnabled = false; stop.run() }
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM)
+            .apply { bottomMargin = dp(26) })
+    }
+
     fun update(sample: JSONObject, live: Telemetry.Live?, battery: Float) {
         val phase = sample.optString("phase")
         val gpu = sample.optInt("gpu_level")
         val cpu = sample.optInt("cpu_level")
-        phaseLabel.text = when (phase) {
+        phaseLabel.text = if (diagnostic) {
+            val ms = sample.optInt("elapsedMs").coerceIn(0, 30000)
+            progressBar?.apply { isIndeterminate = phase.isBlank(); progress = ms }
+            progressLabel?.text = if (phase.isBlank()) "Wine…" else "$phase\n${ms / 1000} / 30 s"
+            "Vulkan · Compute"
+        } else when (phase) {
             "gpu" -> uiStr(R.string.l_bench_overlay_gpu, gpu)
             "cpu" -> uiStr(R.string.l_bench_overlay_cpu, cpu)
             "cpu-single" -> uiStr(R.string.l_bench_overlay_single)
@@ -146,7 +181,8 @@ class BenchOverlay(context: Context, runtime: String, stack: String, gpu: String
         val cpuTemp = sensor?.cpuTemp?.takeIf { it > 0 } ?: live?.cpuTemp
         val fps = sample.optDouble("fps").takeIf { it.isFinite() && it > 0 }
         values.text = listOf(
-            "FPS  ${fps?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: "—"}",
+            if (diagnostic) "GPU ×${sample.optInt("passes")}\nBuffer ${sample.optLong("bytes") / 1024} KiB"
+            else "FPS  ${fps?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: "—"}",
             "GPU  ${percent(gpuLoad)}  ${temp(gpuTemp)}",
             "CPU  ${percent(cpuLoad)}  ${temp(cpuTemp)}",
             "GPU  ${clocks(live?.gpuMhz, sensor?.gpuMhz)}",

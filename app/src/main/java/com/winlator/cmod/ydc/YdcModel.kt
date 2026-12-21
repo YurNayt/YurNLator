@@ -39,6 +39,30 @@ class YdcModel(app: Application) : AndroidViewModel(app) {
     val history get() = page == YdcPage.REPORTS
     var packs by mutableStateOf(emptyList<YdcPack>())
         private set
+    var vulkanReady by mutableStateOf(false)
+        private set
+    var vulkanError by mutableStateOf("")
+        private set
+
+    fun checkVulkan() {
+        viewModelScope.launch {
+            vulkanReady = withContext(Dispatchers.IO) { YdcVulkan.installed(getApplication<Application>()) }
+        }
+    }
+
+    fun changeVulkan(install: Boolean) {
+        if (busy) return
+        val app = getApplication<Application>()
+        if (install) {
+            DownloadTracker.beginComponent(app, YdcModules.TRACK, YdcVulkan.TITLE)
+            downloading = true
+        }
+        vulkanError = ""
+        runTask({
+            if (install) YdcVulkan.download(app) else YdcVulkan.remove(app)
+        }, vulkan = true) { vulkanReady = install }
+    }
+
     var checked by mutableStateOf(false)
         private set
     var downloading by mutableStateOf(false)
@@ -167,7 +191,7 @@ class YdcModel(app: Application) : AndroidViewModel(app) {
         }) { saved = true }
     }
 
-    private fun <T> runTask(work: suspend () -> T, done: (T) -> Unit) {
+    private fun <T> runTask(work: suspend () -> T, vulkan: Boolean = false, done: (T) -> Unit) {
         error = ""
         checked = false
         busy = true
@@ -187,6 +211,7 @@ class YdcModel(app: Application) : AndroidViewModel(app) {
                     DownloadTracker.finish(YdcModules.TRACK)
                     downloading = false
                 }
+                if (vulkan) vulkanError = error
                 busy = false
             }
         }

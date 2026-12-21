@@ -76,6 +76,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
+import com.winlator.cmod.ydc.DownloadControls
+import com.winlator.cmod.ydc.YdcVulkan
 import com.winlator.cmod.ydc.YdcDialog
 import com.winlator.cmod.ydc.YdcModel
 import androidx.preference.PreferenceManager
@@ -249,7 +251,6 @@ private fun BenchScreen(
     var crossPreset by remember(container?.id) { mutableStateOf("") }
     val crossName = Cross86Presets.builtins[crossPreset] ?: crossPreset
     var boxPreset by remember(container?.id) { mutableStateOf("") }
-    if (ydc.visible) YdcDialog(ydc)
     var testOptionsOpen by remember { mutableStateOf(false) }
     var containerOpen by remember { mutableStateOf(false) }
     var driversOpen by remember { mutableStateOf(false) }
@@ -284,6 +285,9 @@ private fun BenchScreen(
     var testMode by remember { mutableStateOf("yurnbench") }
     val gameMode = testMode == "game"
     val aioMode = testMode == "bannerlator"
+    val vkMode = testMode == Combo.VULKAN
+    val single = aioMode || vkMode
+    LaunchedEffect(vkMode) { if (vkMode) ydc.checkVulkan() }
     var advancedOpen by remember { mutableStateOf(false) }
     val maliProfile = com.winlator.cmod.core.MaliCompat.active(context)
     var cubeMode by remember(maliProfile) { mutableStateOf(CubeMode.defaultFor(maliProfile)) }
@@ -347,13 +351,18 @@ private fun BenchScreen(
     }
     fun selectTestMode(mode: String) {
         testMode = mode
-        if (mode == "bannerlator") {
+        if (mode == "bannerlator" || mode == Combo.VULKAN) {
             keepFirstSelection(drivers); keepFirstSelection(wrappers); keepFirstSelection(dxvks)
             keepFirstSelection(vkd3ds); keepFirstSelection(emus)
             freqs.clear()
         }
     }
 
+    if (ydc.visible) YdcDialog(ydc) {
+        ydc.visible = false
+        selectTestMode(Combo.VULKAN)
+        testOptionsOpen = true
+    }
     val s = state.value
     // Landscape: the tabs' top bar (Library / Containers / Settings / Benchmark), like the other tabs.
     val config = androidx.compose.ui.platform.LocalConfiguration.current
@@ -376,6 +385,7 @@ private fun BenchScreen(
         item {
             val testSummary = when {
                 gameMode -> gameName.ifBlank { uiStr(R.string.l_bench_a_game) }
+                vkMode -> YdcVulkan.TITLE
                 aioMode -> "Bannerlator · куб"
                 else -> "YurNBench"
             }
@@ -385,6 +395,7 @@ private fun BenchScreen(
                     ThemedChoiceChip(selected = testMode == "yurnbench", onClick = { selectTestMode("yurnbench") }, label = { Text("YurNBench") })
                     ThemedChoiceChip(selected = gameMode, onClick = { selectTestMode("game") }, label = { Text(uiStr(R.string.l_bench_a_game)) })
                     ThemedChoiceChip(selected = aioMode, onClick = { selectTestMode("bannerlator") }, label = { Text("Bannerlator · куб") })
+                    ThemedChoiceChip(selected = vkMode, onClick = { selectTestMode(Combo.VULKAN) }, label = { Text(YdcVulkan.TITLE) })
                     ThemedChoiceChip(selected = ydc.visible, onClick = ydc::open, label = { Text(uiStr(R.string.ydc_title)) })
                 }
                 if (gameMode) {
@@ -435,6 +446,14 @@ private fun BenchScreen(
                     }
                     Text(uiStr(R.string.l_bench_the_fps_and_1_0_1),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (vkMode) {
+                    Text(uiStr(R.string.ydc_vk_info), style = MaterialTheme.typography.bodySmall)
+                    if (ydc.downloading) DownloadControls()
+                    else OutlinedButton(enabled = !ydc.busy && s?.running != true,
+                        onClick = { ydc.changeVulkan(!ydc.vulkanReady) }) {
+                        Text(uiStr(if (ydc.vulkanReady) R.string.ydc_remove else R.string.ydc_vk_download))
+                    }
+                    if (ydc.vulkanError.isNotEmpty()) Text(ydc.vulkanError, color = MaterialTheme.colorScheme.error)
                 } else if (aioMode) {
                     Text(uiStr(R.string.l_bench_aio_details), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -511,8 +530,8 @@ private fun BenchScreen(
                         ch.drivers.forEach { option ->
                             val (id, label) = option
                             ThemedChoiceChip(selected = id in drivers, onClick = {
-                                if (id in drivers) toggleSelection(drivers, id, aioMode)
-                                else chooseDriver("$id $label", option.sourceId) { toggleSelection(drivers, id, aioMode) }
+                                if (id in drivers) toggleSelection(drivers, id, single)
+                                else chooseDriver("$id $label", option.sourceId) { toggleSelection(drivers, id, single) }
                             }, label = { Text(label) })
                         }
                     }
@@ -531,13 +550,13 @@ private fun BenchScreen(
                         ThemedChoiceChip(selected = wrappers.isEmpty(), onClick = { wrappers.clear() },
                             label = { Text(uiStr(R.string.l_bench_from_container) + (installed.firstOrNull { it.id == containerWrapper }?.let { " (${it.name})" } ?: "")) })
                         installed.forEach { w ->
-                            ThemedChoiceChip(selected = w.id in wrappers, onClick = { toggleSelection(wrappers, w.id, aioMode) },
+                            ThemedChoiceChip(selected = w.id in wrappers, onClick = { toggleSelection(wrappers, w.id, single) },
                                 label = { Text(w.name + (w.author?.let { " · $it" } ?: "")) })
                         }
                     }
                 }
             }
-            item {
+            if (!vkMode) item {
                 val none = uiStr(R.string.l_bench_none_use_container)
                 CollapsibleSection("DXVK", dxvks.benchVersionSummary(none), layersOpen, onToggle = { layersOpen = !layersOpen },
                     secondRow = "VKD3D" to vkd3ds.benchVersionSummary(none)) {
@@ -565,7 +584,7 @@ private fun BenchScreen(
                     onToggle = { emulatorsOpen = !emulatorsOpen }) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ch.emulators.forEach { e ->
-                            ThemedChoiceChip(selected = e in emus, onClick = { toggleSelection(emus, e, aioMode) },
+                            ThemedChoiceChip(selected = e in emus, onClick = { toggleSelection(emus, e, single) },
                                 label = { Text(if (e.first == Cross86Runtime.EMULATOR) uiStr(R.string.l_cross86_experimental, e.second)
                                     else translatorLabelForUi(e.first, e.second)) })
                         }
@@ -637,7 +656,13 @@ private fun BenchScreen(
                 fun label(d: String) = ch.drivers.firstOrNull { it.id == d }?.label ?: d
                 val wrapperNames = com.winlator.cmod.contents.WrapperManager.installed(context).associate { it.id to it.name }
                 val ws = if (wrappers.isEmpty()) listOf("") else wrappers.toList()
-                val base = if (aioMode) {
+                val defaultWrapper = if (vkMode) Regex("(?:^|;)wrapper=([^;]*)")
+                    .find(c0?.getGraphicsDriverConfig().orEmpty())?.groupValues?.get(1).orEmpty() else ""
+                val base = if (vkMode) {
+                    drivers.flatMap { d -> emus.map { e ->
+                        Combo(d, label(d), "", e.first, e.second, Combo.VULKAN)
+                    } }
+                } else if (aioMode) {
                     val vkd3d = vkd3dVersions.firstOrNull() ?: currentVkd3dForRun
                     val dxvk = (dxvkVersions.firstOrNull() ?: currentDxvkForRun).let {
                         if (it.equals("None", true) && !vkd3d.equals("None", true)) com.winlator.cmod.core.DefaultVersion.DXVK else it
@@ -671,9 +696,10 @@ private fun BenchScreen(
                     )
                 }
                 val withWrappers = ws.flatMap { w ->
-                    configured.map { it.copy(wrapper = w, wrapperLabel = if (w.isEmpty()) "" else wrapperNames[w] ?: w) }
+                    val effective = w.ifEmpty { defaultWrapper }
+                    configured.map { it.copy(wrapper = w, wrapperLabel = wrapperNames[effective] ?: effective) }
                 }
-                val combos = if (freqs.isEmpty() || aioMode) withWrappers
+                val combos = if (freqs.isEmpty() || single) withWrappers
                     else withWrappers.flatMap { combo -> freqOptions.filter { it.first in freqs }.map { (code, name) ->
                         combo.copy(freq = code, freqLabel = name)
                     } }
@@ -685,8 +711,10 @@ private fun BenchScreen(
                 // A game: loading (~1.5 min) + warm-up + measurement per run. Bannerlator is launched as a live app.
                 val perRun = if (game != null) 90 + game.warmup + (if (game.measure == BenchGame.UNTIL_END) 120 else game.measure) else 80
                 val minutes = ((combos.size - known) * perRun + 60 + 59) / 60
-                val canLaunchAio = !aioMode || combos.size == 1
-                if (aioMode) Text(uiStr(R.string.l_bench_aio_one_bundle),
+                val canLaunch = (!single || combos.size == 1) && (!vkMode || (ydc.vulkanReady && !ydc.busy))
+                if (vkMode) Text(if (combos.size == 1) combos.first().label else uiStr(R.string.ydc_choose),
+                    style = MaterialTheme.typography.bodySmall)
+                else if (aioMode) Text(uiStr(R.string.l_bench_aio_one_bundle),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else if (synthetic && dxvkVersions.isEmpty() && vkd3dVersions.isEmpty())
                     Text(uiStr(R.string.l_bench_choose_api), style = MaterialTheme.typography.bodyMedium)
@@ -694,8 +722,8 @@ private fun BenchScreen(
                         uiStr(R.string.l_bench_about_min, minutes) + if (combos.size - known > 24) uiStr(R.string.l_bench_large_series) else "",
                     style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
-                Button(enabled = combos.isNotEmpty() && canLaunchAio && s?.running != true && container != null &&
-                    (testMode == "yurnbench" || aioMode || game != null), onClick = {
+                Button(enabled = combos.isNotEmpty() && canLaunch && s?.running != true && container != null &&
+                    (testMode == "yurnbench" || single || game != null), onClick = {
                     val selectedContainer = container ?: return@Button
                     if (aioMode) {
                         val activity = context.findActivity()
@@ -713,6 +741,15 @@ private fun BenchScreen(
         }
         if (s != null && (s.running || s.results.isNotEmpty())) {
             item { Progress(s, cooling.value, stop, reset) }
+            s.results.lastOrNull()?.takeIf { it.combo.vulkan }?.let { run ->
+                item {
+                    Section("YDC Vulkan · ${run.status}") {
+                        Text(run.combo.label, style = MaterialTheme.typography.bodySmall)
+                        Text(run.detail)
+                        Text(uiStr(R.string.ydc_battery, run.tempBefore, run.tempAfter))
+                    }
+                }
+            }
             if (!s.running && !s.long && s.next == s.combos.size && Bench.confirmation(s).isNotEmpty()) item {
                 Section(uiStr(R.string.l_bench_confirm_the_best)) {
                     Text(uiStr(if (s.game != null) R.string.l_bench_runs_every_working_bundle_3_times else R.string.l_bench_confirm_api, Bench.confirmation(s).size * (if (s.game != null) 4 else 5) / 2),
@@ -1028,9 +1065,9 @@ private fun TestLogSection(historyRevision: Int) {
     }
     if (log.isEmpty()) return
     val filters = remember { mutableStateMapOf<String, Set<String>>() }
-    fun apiLabel(run: RunResult) = run.telemetry.optString("cubeMode").ifEmpty { if (run.combo.dx12) "DX12" else "DX11" }
+    fun apiLabel(run: RunResult) = run.telemetry.optString("cubeMode").ifEmpty { if (run.combo.vulkan) "Vulkan" else if (run.combo.dx12) "DX12" else "DX11" }
     val dims: List<Pair<String, (Bench.LoggedRun) -> String>> = listOf(
-        uiStr(R.string.bench_game_label) to { e -> e.run.telemetry.optString("gameName").ifBlank { if (e.run.telemetry.optBoolean("game")) "—" else "YurNBench" } },
+        uiStr(R.string.bench_game_label) to { e -> e.run.telemetry.optString("gameName").ifBlank { if (e.run.combo.vulkan) YdcVulkan.TITLE else if (e.run.telemetry.optBoolean("game")) "—" else "YurNBench" } },
         "API" to { e -> apiLabel(e.run) },
         uiStr(R.string.l_bench_driver) to { e -> e.run.combo.driverLabel },
         uiStr(R.string.l_bench_wrapper) to { e -> e.run.combo.wrapperLabel.ifEmpty { uiStr(R.string.l_bench_container_s) } },
@@ -1090,7 +1127,7 @@ private fun TestLogSection(historyRevision: Int) {
                         Text(apiLabel(last.run) + " · " + last.run.combo.label, Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(16.dp))
-                        Text(if (avg >= 0) "$avg" else last.run.status, fontWeight = FontWeight.Bold,
+                        Text(if (avg >= 0 && !last.run.combo.vulkan) "$avg" else last.run.status, fontWeight = FontWeight.Bold,
                             color = if (avg >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                     }
                     if (last.run.status == GpuDeviceError.STATUS) {

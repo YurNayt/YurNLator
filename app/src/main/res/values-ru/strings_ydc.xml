@@ -26,4 +26,14 @@
     <string name="ydc_space">Недостаточно места</string>
     <string name="ydc_download_failed">Ошибка загрузки. Нажмите «Скачать» повторно для докачки.</string>
     <string name="ydc_checked">Каталог обновлён</string>
+    <string name="ydc_hardware">Диагностика устройства</string>
+    <string name="ydc_self">Самопроверка YDC</string>
+    <string name="ydc_vk_info">Wine x64 · 30 секунд вычислений на GPU. Проверяет Vulkan, расширения, поддержку BC1–BC7, конвейер шейдера, синхронизацию и буфер 8 МиБ. Без 3D-сцены. Отчёт сохраняется в YDC.</string>
+    <string name="ydc_vk_download">Скачать YDC Vulkan · 15,5 КиБ</string>
+    <string name="ydc_no_result">Нет полного результата Vulkan. Проверьте журнал Wine.</string>
+    <string name="ydc_caps">Расширений %1$d · BC1–BC7 для чтения в шейдере %2$s</string>
+    <string name="ydc_stats">%1$d мс · проходов %2$d · полных сверок %3$d · %4$d КиБ</string>
+    <string name="ydc_choose">Выберите один драйвер и один эмулятор.</string>
+    <string name="ydc_battery">Аккумулятор %1$.1f → %2$.1f °C</string>
+    <string name="ydc_stopped">Остановлено пользователем</string>
 </resources>

@@ -1077,6 +1077,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
             String stack = getIntent().getStringExtra(com.winlator.cmod.bench.Bench.EXTRA_STACK_LABEL);
             benchOverlay = new com.winlator.cmod.bench.BenchOverlay(this, wineVersion, stack == null ? "" : stack,
                     com.winlator.cmod.core.GPUInformation.getRenderer(null, null));
+            if (getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_VULKAN, false)) {
+                benchOverlay.vulkan(() -> {
+                    com.winlator.cmod.bench.Bench.INSTANCE.cancelVulkan(this, container);
+                    exit();
+                });
+            }
             rootView.addView(benchOverlay, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
             updateBenchmarkBounds();

@@ -1,5 +1,6 @@
 package com.winlator.cmod.bench
 
+import com.winlator.cmod.ydc.YdcVulkan
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -51,7 +52,7 @@ data class Combo(
     /** "FEXCore" or "Box64" (WOWBox64 on arm64ec is stored as Box64, like the editors do). */
     val emulator: String,
     val emulatorVersion: String,
-    /** "d3d11" (DXVK) or "d3d12" (VKD3D). */
+    /** "d3d11" (DXVK), "d3d12" (VKD3D) or a direct YDC Vulkan probe. */
     val api: String = API11,
     val vkd3d: String = "",
     /** Vulkan wrapper id ("" = the container's) and its name for the label. */
@@ -72,9 +73,10 @@ data class Combo(
     val advanced: Map<String, String> = emptyMap(),
 ) {
     val optionKey by lazy { BenchOptions.fingerprint(advanced) }
+    val vulkan: Boolean get() = api == VULKAN
     val dx12: Boolean get() = api == API12
     /** DXVK for DX11 runs, VKD3D for DX12 runs: the translation layer the run compares. */
-    val layer: String get() = if (dx12) "VKD3D $vkd3d" else "DXVK $dxvk"
+    val layer: String get() = if (vulkan) YdcVulkan.TITLE else if (dx12) "VKD3D $vkd3d" else "DXVK $dxvk"
     val label: String get() = "$driverLabel · " + (if (wrapperLabel.isNotEmpty()) "$wrapperLabel · " else "") +
         "$layer · ${translatorLabel(emulator, emulatorVersion)}" +
         (if (freqLabel.isNotEmpty()) " · $freqLabel" else "") +
@@ -97,6 +99,7 @@ data class Combo(
 
     companion object {
         const val SCENE_VERSION = 10
+        const val VULKAN = "ydc-vulkan"
         const val API11 = "d3d11"
         const val API12 = "d3d12"
         const val FREQ_SYSTEM = "-"
@@ -239,7 +242,7 @@ data class RunResult(
             o.optDouble("tempBefore", 0.0).toFloat(), o.optDouble("tempAfter", 0.0).toFloat(),
             o.optJSONObject("telemetry") ?: JSONObject(), o.optString("phase"), o.optString("device"), o.optString("resolution"),
         ).let { run ->
-            if (run.ok && run.phase != "game" && !run.telemetry.optBoolean("game") &&
+            if (run.ok && !run.combo.vulkan && run.phase != "game" && !run.telemetry.optBoolean("game") &&
                 (run.gpu.gpuFps <= 0 || run.gpu.gpuLow1 <= 0 || run.mix.gpuMs <= 0))
                 run.copy(status = "failed", detail = "No valid GPU timing in saved result")
             else run
@@ -427,6 +430,7 @@ object Bench {
     private const val TAG = "BundleFinder"
     private const val EXTRA_CUBE_MODE = "yurn_cube_mode"
     private const val EXTRA_CUBE_COMBO = "yurn_cube_combo"
+    const val EXTRA_VULKAN = "ydc_vulkan"
     const val EXTRA_BENCH = "yurn_bench"
     const val EXTRA_STACK_LABEL = "yurn_bench_stack"
     const val EXTRA_GAME_WARMUP = "yurn_bench_warmup"
@@ -469,7 +473,7 @@ object Bench {
     }
 
     private fun finishSeries(context: Context, state: BenchState) {
-        if (!state.historyRecorded) recordHistory(context, state)
+        if (!state.historyRecorded && state.combos.none { it.vulkan }) recordHistory(context, state)
         save(context, state.copy(running = false, awaiting = false, runProcess = "", historyRecorded = true))
     }
 
@@ -570,7 +574,11 @@ object Bench {
         if (status == GpuDeviceError.STATUS) {
             recordGpuDeviceError(context, proton, combo.driverLabel.ifBlank { combo.driverId },
                 combo.wrapperLabel, combo.dxvk, if (combo.dx12) combo.vkd3d else "",
-                s.game?.name ?: "YurNBench", detail)
+                s.game?.name ?: if (combo.vulkan) YdcVulkan.TITLE else "YurNBench", detail)
+        }
+        if (combo.vulkan) {
+            container?.let { File(benchFolder(it), YdcVulkan.EXE).delete() }
+            saveDiagnostic(context, run)
         }
         s.game?.let { run.telemetry.put("gameName", it.name).put("game", true) }
         logRun(context, run, proton, container?.getName().orEmpty(), s.long)
@@ -597,12 +605,24 @@ object Bench {
         return out.joinToString(sep.toString())
     }
 
-    /** Copies YurNBench into the container and writes the run's shortcut. */
+    @Synchronized
+    fun cancelVulkan(context: Context, container: Container?) {
+        val state = load(context) ?: return
+        if (state.awaiting && state.combos.getOrNull(state.next)?.vulkan == true)
+            stopPendingRun(context, state, container, "cancelled", uiStr(R.string.ydc_stopped))
+    }
+
+    /** Stage the selected Windows benchmark and write its temporary shortcut. */
     private fun prepare(context: Context, container: Container, combo: Combo, long: Boolean, wrapper: String, logs: SessionLogs): File {
         val folder = benchFolder(container).apply { mkdirs() }
-        listOf("status.json", "result.json", "status.tmp", "result.tmp").forEach { File(folder, it).delete() }
-        val exe = File(folder, "yurnbench.exe")
-        context.assets.open("yurnbench/yurnbench.exe").use { input -> exe.outputStream().use { input.copyTo(it) } }
+        listOf("status.json", "result.json", "status.tmp", "result.tmp").forEach {
+            java.nio.file.Files.deleteIfExists(File(folder, it).toPath())
+        }
+        val name = if (combo.vulkan) YdcVulkan.EXE else "yurnbench.exe"
+        if (combo.vulkan) YdcVulkan.prepare(context, folder)
+        else context.assets.open("yurnbench/yurnbench.exe").use { input ->
+            File(folder, name).outputStream().use { input.copyTo(it) }
+        }
 
         val dxwrapper = container.getDXWrapper().takeIf { it.contains("dxvk") } ?: "dxvk+vkd3d"
         val shortcut = File(dir(context), "run.desktop")
@@ -626,6 +646,10 @@ object Bench {
             "screenSize" to "1920x1080",
             "emulator" to combo.emulator,
         )
+        if (combo.vulkan) {
+            extras.remove("dxwrapper")
+            extras.remove("dxwrapperConfig")
+        }
         extras.putAll(combo.advanced - "graphicsDriverConfig" - "dxwrapperConfig")
         putEmulator(extras, combo)
         if (combo.fexPreset.isNotEmpty()) extras["fexcorePreset"] = combo.fexPreset
@@ -634,9 +658,9 @@ object Bench {
         putFreq(extras, combo)
         extras.putAll(logs.shortcutExtras())
         // The guest sees the active container's home as /home/xuser.
-        val guestExe = "/home/xuser/.wine/drive_c/$BENCH_DIR/yurnbench.exe"
+        val guestExe = "/home/xuser/.wine/drive_c/$BENCH_DIR/$name"
         val text = buildString {
-            append("[Desktop Entry]\nName=YurNBench\nExec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"$guestExe\"\nType=Application\n")
+            append("[Desktop Entry]\nName=${if (combo.vulkan) YdcVulkan.TITLE else "YurNBench"}\nExec=env WINEPREFIX=\"/home/xuser/.wine\" wine \"$guestExe\"\nType=Application\n")
             append("container_id:${container.id}\n\n[Extra Data]\n")
             extras.forEach { (k, v) -> append("$k=$v\n") }
         }
@@ -825,7 +849,7 @@ object Bench {
         val saved = load(activity) ?: return false
         if (saved.awaiting) return false
         val pending = saved.combos.getOrNull(saved.next)
-        val s = if (saved.game == null && pending != null && pending.sceneVersion < Combo.SCENE_VERSION) {
+        val s = if (saved.game == null && pending != null && !pending.vulkan && pending.sceneVersion < Combo.SCENE_VERSION) {
             val prefix = saved.combos.take(saved.next)
             val remaining = saved.combos.drop(saved.next)
                 .map { it.copy(sceneRepeats = 1, sceneVersion = Combo.SCENE_VERSION) }
@@ -841,7 +865,7 @@ object Bench {
         }
         val combo = s.combos[s.next]
         val proton = container.getWineVersion().orEmpty()
-        (if (s.game == null) conflictFor(conflicts(activity), proton, combo) else null)?.let { known ->
+        (if (s.game == null && !combo.vulkan) conflictFor(conflicts(activity), proton, combo) else null)?.let { known ->
             save(activity, s.copy(next = s.next + 1, results = s.results + RunResult(combo, "skipped", "known conflict: ${known.reason}", "",
                 0.0, 0.0, Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0), 0.0, 0f, 0f)))
             return launchNext(activity)
@@ -859,7 +883,8 @@ object Bench {
         activity.startActivity(Intent(activity, XServerDisplayActivity::class.java)
             .putExtra("container_id", container.id)
             .putExtra("shortcut_path", shortcut.path)
-            .putExtra("shortcut_name", if (s.game != null) "Benchmark · ${s.game.name}" else "YurNBench")
+            .putExtra("shortcut_name", if (s.game != null) "Benchmark · ${s.game.name}" else if (combo.vulkan) YdcVulkan.TITLE else "YurNBench")
+            .putExtra(EXTRA_VULKAN, combo.vulkan)
             .putExtra(EXTRA_BENCH, true).apply {
                 if (s.game == null) {
                     val translator = translatorLabel(combo.emulator, combo.emulatorVersion)
@@ -874,6 +899,15 @@ object Bench {
                 }
             })
         return true
+    }
+
+    private fun saveDiagnostic(context: Context, run: RunResult) {
+        runCatching {
+            val reports = File(context.filesDir, "ydc/reports").apply { mkdirs() }
+            writeJson(File(reports, "YDC-${System.currentTimeMillis()}.txt"),
+                "${run.combo.label}\n${run.status}\n${run.detail}\n" +
+                    "Battery °C: ${run.tempBefore} → ${run.tempAfter}\n${run.telemetry.toString(2)}")
+        }.onFailure { Log.w(TAG, "Cannot save Vulkan report", it) }
     }
 
     /** Back from a run: records its outcome. True when another run should start. */
@@ -908,6 +942,25 @@ object Bench {
             logRun(context, run, container?.getWineVersion().orEmpty(), container?.getName().orEmpty(), s.long)
             val next = s.copy(results = s.results + run, next = s.next + 1, awaiting = false, runProcess = "")
             return advanceSeries(context, next)
+        }
+        if (combo.vulkan) {
+            container?.let { File(benchFolder(it), YdcVulkan.EXE).delete() }
+            val diagnostic = result ?: JSONObject()
+            val status = when {
+                YdcVulkan.passed(diagnostic) -> "ok"
+                outcome?.optString("status") == "timeout" -> "timeout"
+                outcome?.optString("status") == "crash" -> "crash"
+                else -> "failed"
+            }
+            val run = RunResult(combo, status, YdcVulkan.describe(diagnostic, outcome?.optString("detail").orEmpty()),
+                diagnostic.optString("adapter"), 0.0, 0.0, Phase(0.0, 0.0, 0), Phase(0.0, 0.0, 0),
+                diagnostic.optLong("elapsedMs") / 1000.0, s.tempBefore, temperature(context),
+                (outcome?.optJSONObject("telemetry") ?: JSONObject()).put("vulkan", diagnostic),
+                diagnostic.optString("stage", outcome?.optString("phase").orEmpty()))
+            saveDiagnostic(context, run)
+            logRun(context, run, container?.wineVersion.orEmpty(), container?.name.orEmpty(), false)
+            finishSeries(context, s.copy(results = s.results + run, next = s.next + 1))
+            return false
         }
         val gpuResult = result?.optJSONObject("gpu")
         val gpu = Phase.from(gpuResult)

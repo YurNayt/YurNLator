@@ -24,7 +24,7 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun YdcDialog(model: YdcModel) {
+internal fun YdcDialog(model: YdcModel, chooseVulkan: () -> Unit) {
     val selected = model.selected
     val close = { model.visible = false }
     AlertDialog(
@@ -52,7 +52,7 @@ internal fun YdcDialog(model: YdcModel) {
                             Text(model.summary)
                         }
                     }
-                    model.page == YdcPage.MODULES && selected == null -> ModuleList(model)
+                    model.page == YdcPage.MODULES && selected == null -> ModuleList(model, chooseVulkan)
                     model.error.isNotEmpty() -> Unit
                     model.entries.isEmpty() -> Text(uiStr(if (model.history) R.string.ydc_no_reports else R.string.ydc_no_logs))
                     else -> {
@@ -91,7 +91,7 @@ internal fun YdcDialog(model: YdcModel) {
 }
 
 @Composable
-private fun DownloadControls() {
+internal fun DownloadControls() {
     val key = YdcModules.TRACK
     val state = DownloadTracker.state(key)
     val pct = state?.percent ?: -1
@@ -108,7 +108,7 @@ private fun DownloadControls() {
 }
 
 @Composable
-private fun ColumnScope.ModuleList(model: YdcModel) {
+private fun ColumnScope.ModuleList(model: YdcModel, chooseVulkan: () -> Unit) {
     val context = LocalContext.current
     var importing by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -127,6 +127,10 @@ private fun ColumnScope.ModuleList(model: YdcModel) {
     }
     LazyColumn(Modifier.weight(1f, fill = false)) {
         item {
+            Text(uiStr(R.string.ydc_hardware), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = chooseVulkan) { Text("YDC Vulkan · Wine →") }
+            HorizontalDivider()
+            Text(uiStr(R.string.ydc_self), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
             Text(uiStr(R.string.ydc_info), style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = model::refresh) { Text(uiStr(R.string.ydc_refresh)) }
             if (model.checked) Text(uiStr(R.string.ydc_checked), style = MaterialTheme.typography.bodySmall)
