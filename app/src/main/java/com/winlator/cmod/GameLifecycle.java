@@ -141,6 +141,7 @@ final class GameLifecycle {
                     GuestProgramLauncherComponent launcher = a.environment.getComponent(GuestProgramLauncherComponent.class);
                     if (launcher != null) launcher.restoreCross86AfterShutdown();
                 }
+                if (a.shaderSession != null) a.shaderSession.finish();
                 if (a.container != null)
                     com.winlator.cmod.components.ComponentExecInstaller.finish(a, a.container, a.getIntent());
                 // Wine is stopped, its files are written: copy the saves to Download/YurNLator/Saves.

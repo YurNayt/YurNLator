@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Iterator
 
 LOG_FILES = {name: name + ".log" for name in ("wine", "box64", "logcat", "dxvk", "vkd3d")}
+LOG_FILES["shaders"] = "shaders.log"
 LOG_FILES["panvk"] = "panvk.log"
 PANVK_FILE = re.compile(r"(.+)[.]panvk-(?:(\d+)[.]log|system[.]log(?:[.]1)?)$", re.I)
 LOG_FILES["gpu"] = "last-gpu-error.txt"
@@ -25,6 +26,9 @@ LEVELS = {"error": "err", "fatal": "err", "warning": "warn", "E": "err", "F": "e
 def companions(path):
     if path.suffix.lower() not in (".txt", ".log") or PANVK_FILE.fullmatch(path.name):
         return
+    companion = path.with_suffix(".shaders.log")
+    if companion.is_file() and not companion.is_symlink():
+        yield "shaders", companion
     for other in sorted(path.parent.iterdir(), key=lambda p: (not p.name.endswith(".1"), p.name)):
         match = PANVK_FILE.fullmatch(other.name)
         if match and match[1] == path.stem and not other.is_symlink() and other.is_file():
@@ -33,6 +37,8 @@ def companions(path):
 
 def file_source(path):
     name = path.name.lower()
+    if name.endswith(".shaders.log"):
+        return "shaders"
     if match := PANVK_FILE.fullmatch(name):
         return "panvk" if match[2] else "logcat"
     if name in LOG_FILES.values():
@@ -45,6 +51,8 @@ def file_source(path):
 
 def session_files(folder):
     for path in sorted(folder.iterdir(), key=lambda p: p.name.lower()):
+        if path.name.endswith(".shaders.log") and (path.name != "wine.shaders.log" or path.is_symlink()):
+            continue
         if PANVK_FILE.fullmatch(path.name):
             if path.name.startswith("wine.panvk-") and not path.is_symlink() and path.is_file():
                 yield file_source(path), path
@@ -78,6 +86,8 @@ def parse_other(line, source, number, name):
     text = line.lstrip()
     if text.lower().startswith("warning: panvk "):
         return Record("wine", number, text, level="warn", channel="panvk", filename=name)
+    if source == "shaders" or text.startswith("[YurnShader]"):
+        return Record("shaders", number, text, channel="pipeline", filename=name)
     if source == "panvk":
         match = PANVK_FILE.fullmatch(name)
         return Record(source, number, text, pid=match[2] if match else None, channel="panvk-mem", filename=name)

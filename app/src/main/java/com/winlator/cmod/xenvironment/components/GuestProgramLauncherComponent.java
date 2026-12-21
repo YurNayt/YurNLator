@@ -79,6 +79,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         return this.wineInfo;
     }
 
+    private com.winlator.cmod.session.ShaderSession shaders;
+    public void setShaderSession(com.winlator.cmod.session.ShaderSession value) { shaders = value; }
     private Runnable preload;
     public void setPreload(Runnable preload) { this.preload = preload; }
 
@@ -815,6 +817,12 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         if (!logs.getComponents().isEmpty())
             com.winlator.cmod.session.LogCatalog.get(context).applyTo(execEnvVars, logs);
+        if (shaders != null) shaders.prepare(execEnvVars, rootDir);
+        if (shaders != null && shaders.getAbortLaunch()) {
+            if (terminationCallback != null) terminationCallback.call(-1);
+            return -1;
+        }
+        if (Thread.currentThread().isInterrupted()) return -1;
         return ProcessHelper.exec(command, execEnvVars.toStringArray(), rootDir, (status) -> {
             synchronized (lock) {
                 pid = -1;

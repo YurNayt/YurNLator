@@ -221,6 +221,7 @@ private class ShortcutEditorStateV2(
     var renderer by mutableStateOf(if (shortcut.getUseDisplayX()) "DisplayX" else if (shortcut.getRendererNative()) "EGL" else "Vulkan")
     var presentMode by mutableStateOf(shortcut.getRendererPresentMode())
     /** "" = container default, "x11", "wayland". */
+    var shaderProfile by mutableStateOf(shortcut.getExtra("shaderProfile", ""))
     var preload by mutableStateOf(shortcut.getExtra("preload", ""))
     var displayBackend by mutableStateOf(shortcut.getExtra("displayBackend", ""))
     var rendererDriver by mutableStateOf(shortcut.getRendererDriverId())
@@ -1020,6 +1021,11 @@ private fun ShortcutCategoryV2(
                 ResolutionSetting(s.screen) {
                     s.screen = it
                     s.extra("screenSize", it)
+                }
+                SettingsDivider()
+                com.winlator.cmod.ui.settings.ShaderSettings(s.shaderProfile, true) {
+                    s.shaderProfile = it
+                    s.extra("shaderProfile", it.ifEmpty { null })
                 }
                 SettingsDivider()
                 com.winlator.cmod.ui.settings.PreloadSetting(s.preload, true) {

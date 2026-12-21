@@ -219,6 +219,7 @@ private fun LandscapeDetail(title: DisplayName, subtitle: String, artworkShortcu
             ) {
                 Column(Modifier.weight(.9f).verticalScroll(rememberScrollState())) {
                     StatsGrid(stats, twoColumnWidth = 200.dp, onArtwork = true)
+                    artworkShortcut?.let { com.winlator.cmod.ui.settings.ShaderCard(it) }
                 }
                 Surface(
                     Modifier.weight(1.1f).appearanceSurfaceEffect(MaterialTheme.shapes.medium),
@@ -265,6 +266,7 @@ private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut
             }
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatsGrid(stats, Modifier.fillMaxWidth())
+                artworkShortcut?.let { com.winlator.cmod.ui.settings.ShaderCard(it) }
                 PlayRow(callbacks)
                 DetailAction(Icons.Outlined.Settings, uiStr(R.string.l_lib_configure), callbacks::onConfigure)
                 DetailAction(Icons.Outlined.Dns, uiStr(R.string.l_lib_enter_container), callbacks::onArguments)

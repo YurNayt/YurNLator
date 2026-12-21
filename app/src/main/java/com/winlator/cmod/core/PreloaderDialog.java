@@ -398,6 +398,14 @@ public class PreloaderDialog {
         }
     }
 
+    public void shaderProgress(String message) {
+        activity.runOnUiThread(() -> {
+            if (dialog == null || !dialog.isShowing()) return;
+            TextView status = dialog.findViewById(R.id.LaunchStatus);
+            if (status != null) status.setText(message);
+        });
+    }
+
     public void showOnUiThread(final int textResId) {
         activity.runOnUiThread(() -> show(textResId));
     }

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from itertools import chain
-from . import panvk
+from . import panvk, shaders
 from .progress import Graphics, comparison, detail_lines
 from .processes import ProcessHistory, executable, child_pid, describe_exit, game_summary
 from .diagnostics import INTERRUPTED, tail_zeros, Storms, changes, noise, read_dxvk, read_header
@@ -220,6 +220,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     index = RuleIndex(rules)
     normalize = lru_cache(maxsize=1024)(_normalized_unknown)
     memory = panvk.Panvk()
+    shader = shaders.ShaderEvents()
     graphics = Graphics()
     history = ProcessHistory()
     evidence = Evidence()
@@ -239,6 +240,12 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
     dxvk = metadata.get("dxvk", {})
     records_count = 0
     for record in records:
+        if record.source == "shaders":
+            records_count += 1
+            signal = shader.observe(record)
+            if signal and len(gpu_events) < 12:
+                gpu_events.append(signal)
+            continue
         channel = (record.channel or "unparsed").lower()
         selected.observe(record, channel)
         graphics.observe(record, channel, history.identity(record) if record.source == "wine" and record.tid else None)
@@ -386,6 +393,7 @@ def analyze_records(records: Iterable[Record], metadata: dict, rules: list[dict]
                              "configured": sorted(coverage.configured), "traces": sorted(coverage.traces),
                              "levels": sorted(coverage.levels), "fex_output": coverage.fex_output},
             "recommended_logs": recommendations(grouped.values(), rules, available), "summary": {"reached_stage": stages[highest - 1]["name"] if highest else "не определена", "finished_as": finished, "likely_cause": cause["cause"] if cause else None, "cause_rule": cause["rule_id"] if cause else None, "cause_reference": cause_ref}, "stages": stages, "problems": list(grouped.values()), "unknown_errors": sorted(unknown.values(), key=lambda x: (-x["count"], x["signature"])), "environment": metadata.get("environment"), "session": metadata.get("session"), "records_count": records_count}
+    report["shaders"] = shader.report()
     report["panvk"] = memory.report()
     report["progress"] = graphics.report(game, env, setting)
     if game and process_hits.get(game_id) and process_hits[game_id][5]:
@@ -517,7 +525,7 @@ def compare_reports(a: dict, b: dict) -> dict:
         return max(rank.get(stage, 0), 8 if flags.get("menu") else 6 if flags.get("frame") else
                    5.5 if flags.get("present") else 5 if flags.get("device") else 0)
 
-    return {"panvk_a": a["panvk"], "panvk_b": b["panvk"],
+    return {"shaders_a": a["shaders"], "shaders_b": b["shaders"], "panvk_a": a["panvk"], "panvk_b": b["panvk"],
             "progress_notes": comparison(a, b), "progress_a": a["progress"], "progress_b": b["progress"],
             "unreliable": bool(a.get("unreliable") or b.get("unreliable")), "environment_diff": diff, "storms_a": a["storms"], "storms_b": b["storms"],
             "game_a": a["game"], "game_b": b["game"],
@@ -626,6 +634,7 @@ def summary_lines(report):
     elif gpu.get("driver_hint") == "PanVK":
         lines.append("Видно предупреждение PanVK. Явных признаков сбоя GPU в журнале нет.")
     lines.extend(panvk.lines(report["panvk"]))
+    lines.extend(shaders.lines(report["shaders"]))
     lines.extend(detail_lines(report["progress"]))
     lines.extend(report["guidance"]["notes"])
     lines.extend("→ " + step for step in report["guidance"]["steps"])

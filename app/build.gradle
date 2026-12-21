@@ -92,7 +92,22 @@ tasks.register("prepareKotlinBuildScriptModel"){}
 downloadProton.dependsOn(downloadImageFS)
 preBuild.dependsOn(downloadProton)
 
+// Build the Vulkan guest layer and an independent replay executable with the same NDK.
+def shaderAssets = layout.buildDirectory.dir("generated/yurnShaderAssets")
+def shaderTools = rootProject.file("tools/shaders")
+def buildShaderGuest = tasks.register("buildShaderGuest", Exec) {
+    inputs.dir(shaderTools)
+    outputs.dir(shaderAssets)
+    doFirst {
+        def host = System.getProperty("os.name").toLowerCase().contains("mac") ? "darwin-x86_64" : "linux-x86_64"
+        def toolchain = new File(android.ndkDirectory, "toolchains/llvm/prebuilt/" + host + "/bin")
+        commandLine "python3", new File(shaderTools, "build.py"), new File(shaderAssets.get().asFile, "shaders"), toolchain
+    }
+}
+preBuild.dependsOn(buildShaderGuest)
+
 android {
+    sourceSets.main.assets.srcDir shaderAssets
     sourceSets.main.assets.srcDir rootProject.file("ydc/data")
     namespace 'com.winlator.cmod'
     // Keep compileSdk from your current config. If you want to match Termux-X11, you could set to 34.

@@ -102,6 +102,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private final java.util.concurrent.atomic.AtomicBoolean gpuDeviceError = new java.util.concurrent.atomic.AtomicBoolean();
     private final com.winlator.cmod.session.GpuWatchdog gpuWatchdog = new com.winlator.cmod.session.GpuWatchdog();
     private volatile boolean gpuMonitoringEnded;
+    volatile com.winlator.cmod.session.ShaderSession shaderSession;
 
     private boolean isSyntheticBenchmark() {
         return getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)
@@ -293,6 +294,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 try (com.winlator.cmod.session.ContainerPreparationLocks.Lease ignored =
                              com.winlator.cmod.session.ContainerPreparationLocks.acquire(container.id)) {
                     checkPreparationInterrupted();
+                    com.winlator.cmod.session.ShaderSession.beforeLaunch();
                     if (!reloadContainerStateForPreparation()) {
                         runOnUiThread(() -> {
                             Toast.makeText(this, R.string.l_sc_prefix_setup_failed, Toast.LENGTH_LONG).show();
@@ -576,6 +578,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void reportGpuDeviceError(String detail, boolean timeout) {
         if (gpuMonitoringEnded || !gpuDeviceError.compareAndSet(false, true)) return;
+        if (shaderSession != null) shaderSession.gpuFailure();
         Thread benchmarkTimer = benchWatchdog;
         if (benchmarkTimer != null) benchmarkTimer.interrupt();
         // Cleanup may block in nativeDestroy before the normal Wine shutdown is reached.
@@ -777,6 +780,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (shaderSession != null) shaderSession.detachUi();
         gpuMonitoringEnded = true;
         gpuWatchdog.close();
         if (waylandMode) com.winlator.cmod.wayland.WaylandCompositor.setDeviceLostListener(null);
@@ -945,6 +949,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         + " wrapper=" + graphicsDriverConfig.get("wrapper"));
             } else {
                 log.accept("[YurNLator] PanVK memory: file unavailable");
+            }
+        }
+        if (componentCommand == null && !isSyntheticBenchmark() && shortcut != null) {
+            String driver = graphicsDriverConfig.getOrDefault("version", "System");
+            String identity = new java.util.TreeMap<>(graphicsDriverConfig) + "|" + dxwrapper + "|"
+                    + dxwrapperConfig + "|" + wineVersion + "|" + waylandMode;
+            shaderSession = com.winlator.cmod.session.ShaderSession.create(this, container, shortcut,
+                    driver, identity, debugDialog != null ? debugDialog.getSessionFile() : null);
+            if (shaderSession != null) {
+                shaderSession.setProgress(preloaderDialog::shaderProgress);
+                guestProgramLauncherComponent.setShaderSession(shaderSession);
+                log.accept("[YurNLator] Shader capture requested, driver=" + driver);
             }
         }
         guestProgramLauncherComponent.setEnvVars(envVars);
