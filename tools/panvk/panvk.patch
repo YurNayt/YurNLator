@@ -1,14 +1,3 @@
---- a/src/panfrost/lib/kmod/meson.build
-+++ b/src/panfrost/lib/kmod/meson.build
-@@ -8,7 +8,7 @@
- )
-
- if panfrost_kmds.contains('kbase')
--  libpankmod_lib_files += files('kbase_kmod.c')
-+  libpankmod_lib_files += files('kbase_kmod.c', 'ydc_trace.c')
- endif
-
- libpankmod_lib = static_library(
 --- a/src/panfrost/lib/kmod/kbase_kmod.c
 +++ b/src/panfrost/lib/kmod/kbase_kmod.c
 @@ -34,6 +34,7 @@
@@ -58,41 +47,288 @@
        kbase_log_csf_queue_error(
           "recoverable fault", group_handle, payload->csi_index,
           payload->status, payload->sideband, payload->has_extra,
-@@ -2525,6 +2532,8 @@
+@@ -2525,6 +2532,10 @@
     uint32_t handle = p_atomic_inc_return(&kbase_dev->next_handle);
     pan_kmod_bo_init(&kbase_bo->base, dev, NULL, bo_size,
                      PAN_KMOD_BO_FLAG_IMPORTED, handle);
 +   ydc_range("BO", kbase_bo->base.dev, kbase_bo, kbase_bo->gpu_va,
-+             pan_kmod_bo_size(&kbase_bo->base), kbase_bo->base.flags, true);
++             pan_kmod_bo_size(&kbase_bo->base), kbase_bo->base.flags |
++             ((unsigned)kbase_bo->cpu_gpu_coherent << 31) |
++             ((unsigned)kbase_bo->nc_listed << 30), true);
     return &kbase_bo->base;
  }
 
-@@ -2719,6 +2728,8 @@
+@@ -2719,6 +2730,10 @@
               (unsigned long long)req.out.gpu_va,
               (unsigned long long)req.out.va_pages,
               (unsigned long long)req.out.flags);
 +   ydc_range("BO", kbase_bo->base.dev, kbase_bo, kbase_bo->gpu_va,
-+             pan_kmod_bo_size(&kbase_bo->base), kbase_bo->base.flags, true);
++             pan_kmod_bo_size(&kbase_bo->base), kbase_bo->base.flags |
++             ((unsigned)kbase_bo->cpu_gpu_coherent << 31) |
++             ((unsigned)kbase_bo->nc_listed << 30), true);
     return &kbase_bo->base;
 
  err_unmap_gpu:
-@@ -3122,6 +3133,8 @@
+@@ -3122,6 +3137,10 @@
                      want_coherent ? kmod_flags | PAN_KMOD_BO_FLAG_IO_COHERENT
                                    : kmod_flags,
                      handle);
 +   ydc_range("BO", kbase_bo->base.dev, kbase_bo, kbase_bo->gpu_va,
-+             pan_kmod_bo_size(&kbase_bo->base), kbase_bo->base.flags, true);
++             pan_kmod_bo_size(&kbase_bo->base), kbase_bo->base.flags |
++             ((unsigned)kbase_bo->cpu_gpu_coherent << 31) |
++             ((unsigned)kbase_bo->nc_listed << 30), true);
     return &kbase_bo->base;
 
  err_alloc:
-@@ -3151,6 +3164,7 @@
+@@ -3151,6 +3170,9 @@
        simple_mtx_unlock(&kbase_dev->nc_lock);
     }
 
-+   ydc_range("BO", bo->dev, kbase_bo, kbase_bo->gpu_va, pan_kmod_bo_size(bo), bo->flags, false);
++   ydc_range("BO", bo->dev, kbase_bo, kbase_bo->gpu_va, pan_kmod_bo_size(bo),
++             bo->flags | ((unsigned)kbase_bo->cpu_gpu_coherent << 31) |
++             ((unsigned)kbase_bo->nc_listed << 30), false);
     pan_kmod_bo_cleanup(bo);
 
     /* For SAME_VA regions, munmap() alone tears the whole region down
+--- a/src/panfrost/lib/kmod/meson.build
++++ b/src/panfrost/lib/kmod/meson.build
+@@ -8,7 +8,7 @@
+ )
+
+ if panfrost_kmds.contains('kbase')
+-  libpankmod_lib_files += files('kbase_kmod.c')
++  libpankmod_lib_files += files('kbase_kmod.c', 'ydc_trace.c')
+ endif
+
+ libpankmod_lib = static_library(
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
+@@ -10,6 +10,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+
++#include "../../lib/kmod/ydc_trace.h"
+ #include "drm-uapi/panthor_drm.h"
+
+ #include <inttypes.h>
+@@ -463,6 +464,8 @@
+
+       cmdbuf->state.tls.info.tls.ptr =
+          get_device_tls(cmdbuf, &layout, &sparse_thread_size);
++      ydc_event("tls", cmdbuf, cmdbuf->state.tls.info.tls.ptr, layout.span,
++                cmdbuf->state.tls.info.tls.size, sparse_thread_size);
+    }
+
+    assert(!cmdbuf->state.tls.info.wls.size);
+@@ -1635,6 +1638,7 @@
+ {
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+
++   ydc_event("begin", cmdbuf, 0, 0, pBeginInfo->flags, 0);
+    vk_command_buffer_begin(&cmdbuf->vk, pBeginInfo);
+    cmdbuf->flags = pBeginInfo->flags;
+
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_dispatch.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_dispatch.c
+@@ -10,6 +10,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+
++#include "../../lib/kmod/ydc_trace.h"
+ #include "genxml/gen_macros.h"
+
+ #include "panvk_buffer.h"
+@@ -129,6 +130,8 @@
+    panvk_per_arch(cmd_fill_dyn_bufs)(desc_state, cs_desc_info,
+                                      (struct mali_buffer_packed *)(&descs[1]));
+
++   ydc_descriptors(cmdbuf, driver_set.gpu, driver_set.cpu,
++                   desc_count, UINT32_MAX, 0, UINT32_MAX);
+    cs_desc_state->driver_set.dev_addr = driver_set.gpu;
+    cs_desc_state->driver_set.size = desc_count * PANVK_DESCRIPTOR_SIZE;
+    compute_state_set_dirty(cmdbuf, DESC_STATE);
+@@ -194,6 +197,12 @@
+    uint64_t push_uniforms, uint64_t tsd,
+    const struct panvk_dispatch_info *info)
+ {
++   ydc_event("cs_code", cmdbuf, panvk_shader_variant_get_dev_addr(cs),
++             cs->bin_size, cs->info.work_reg_count, cs->info.tls_size);
++   ydc_event("cs", cmdbuf, cs_desc_state->res_table, 0,
++             cs_desc_state->driver_set.dev_addr, (uintptr_t)cs);
++   ydc_event("cs_spd", cmdbuf, panvk_priv_mem_dev_addr(cs->spd), 32,
++             push_uniforms, tsd);
+    struct panvk_physical_device *phys_dev =
+       to_panvk_physical_device(cmdbuf->vk.base.device->physical);
+    const struct cs_tracing_ctx *tracing_ctx =
+--- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
+@@ -11,6 +11,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+
++#include "../../lib/kmod/ydc_trace.h"
+ #include <stdint.h>
+ #include "genxml/gen_macros.h"
+
+@@ -407,6 +408,7 @@
+          const bool nulldesc = (vb->address == 0 && vb->size == 0);
+
+          if ((vi->bindings_valid & BITFIELD_BIT(i)) && !nulldesc) {
++            ydc_event("vb", cmdbuf, vb->address, vb->size, i, 0);
+             pan_cast_and_pack(&descs[vb_offset + i], BUFFER, cfg) {
+                cfg.address = vb->address;
+                cfg.size = vb->size;
+@@ -421,6 +423,8 @@
+       descs += desc_count;
+    }
+
++   ydc_descriptors(cmdbuf, driver_set.gpu, driver_set.cpu,
++                   repeat_count * desc_count, UINT32_MAX, 0, UINT32_MAX);
+    vs_desc_state->driver_set.dev_addr = driver_set.gpu;
+    vs_desc_state->driver_set.size = desc_count * PANVK_DESCRIPTOR_SIZE;
+    /* A2 (115): this only made the FS tables rebuild too; with per-set
+@@ -606,6 +610,8 @@
+       desc_state, fs_desc_info,
+       (struct mali_buffer_packed *)(&descs[sampler_idx + 1]));
+
++   ydc_descriptors(cmdbuf, driver_set.gpu, driver_set.cpu,
++                   desc_count, UINT32_MAX, 0, UINT32_MAX);
+    fs_desc_state->driver_set.dev_addr = driver_set.gpu;
+    fs_desc_state->driver_set.size = desc_count * PANVK_DESCRIPTOR_SIZE;
+    /* A2 (115): this only re-emitted VERTEX_SRT, see prepare_vs_driver_set(). */
+@@ -2388,6 +2394,7 @@
+             cmdbuf->state.gfx.idvs.prim == MESA_PRIM_POINTS
+             ? panvk_priv_mem_dev_addr(vs->spds.all_points)
+             : panvk_priv_mem_dev_addr(vs->spds.all_triangles);
++         ydc_event("vs_spd", cmdbuf, spd_addr, 0, (uintptr_t)vs, 0);
+          cs_move64_to(b, cs_sr_reg64(b, IDVS, VERTEX_SPD), spd_addr);
+       }
+ #else
+@@ -3179,6 +3186,27 @@
+    if (result != VK_SUCCESS)
+       return result;
+
++   ydc_event("vs_fau", cmdbuf, cmdbuf->state.gfx.vs.push_uniforms,
++             0, vs->fau.total_count, 0);
++   if (fs && fs->fau.total_count)
++      ydc_event("fs_fau", cmdbuf, cmdbuf->state.gfx.fs.push_uniforms,
++                0, fs->fau.total_count, 0);
++   ydc_event("vs_code", cmdbuf, panvk_shader_variant_get_dev_addr(vs),
++             vs->bin_size, vs->info.work_reg_count, vs->info.tls_size);
++   if (fs) {
++      ydc_event("fs_code", cmdbuf, panvk_shader_variant_get_dev_addr(fs),
++                fs->bin_size, fs->info.work_reg_count, fs->info.tls_size);
++      ydc_event("fs_spd", cmdbuf, panvk_priv_mem_dev_addr(fs->spd),
++                32, (uintptr_t)fs, 0);
++   }
++   ydc_event("vs", cmdbuf, cmdbuf->state.gfx.vs.desc.res_table, 0,
++             cmdbuf->state.gfx.vs.desc.driver_set.dev_addr, (uintptr_t)vs);
++   if (fs)
++      ydc_event("fs", cmdbuf, cmdbuf->state.gfx.fs.desc.res_table, 0,
++                cmdbuf->state.gfx.fs.desc.driver_set.dev_addr, (uintptr_t)fs);
++   if (draw->index.index_size)
++      ydc_event("index", cmdbuf, draw->index.buffer_dev_addr,
++                draw->index.buffer_size, draw->index.index_size, 0);
+    prepare_vs(cmdbuf, vs);
+    prepare_fs(cmdbuf, fs);
+
+--- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
++++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
+@@ -4,6 +4,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+
++#include "../../lib/kmod/ydc_trace.h"
+ #include "drm-uapi/panthor_drm.h"
+
+ #include "genxml/cs_builder.h"
+@@ -777,6 +778,9 @@
+    kbase_cache_clean_range((uint8_t *)subq->kbase.ringbuf_cpu + offset,
+                            padded_size);
+
++   ydc_event("emit", queue, stream_addr, stream_size, subqueue, target_seqno);
++   ydc_event("ring_entry", queue, subq->kbase.ringbuf_dev + offset,
++             padded_size, flush_id, target_seqno);
+    subq->kbase.insert += padded_size;
+    subq->kbase.emitted_jobs++;
+
+@@ -880,6 +884,7 @@
+     * asynchronous GPU jobs issued by those commands may still be running.
+     * Only accept the completion writes emitted after the all-scoreboard wait.
+     */
++   bool ydc_wait_logged = false;
+    uint64_t prev_extract = 0xffffffffffffffffULL;
+    uint64_t prev_seqno = 0xffffffffffffffffULL;
+    int prev_error_type = 0xffffffff;
+@@ -896,10 +901,19 @@
+          prev_seqno = cell->seqno;
+       }
+       kbase_cache_invalidate_range((const void *)cell, kbase_seqno_stride());
++      if (!ydc_wait_logged) {
++         ydc_event("wait", queue, seqno_addr, 8, subqueue, target_seqno);
++         ydc_event("progress", queue, subq->kbase.ringbuf_dev, active,
++                   extract, insert);
++         ydc_event("completion", queue, seqno_addr, 8, subqueue, cell->seqno);
++         ydc_wait_logged = true;
++      }
+       if (cell->seqno >= target_seqno ||
+           (PANVK_DEBUG(KBASE_DIAG) && *ls_copy >= target_seqno) ||
+-          (allow_ring_drain && extract >= target_insert && !active))
++          (allow_ring_drain && extract >= target_insert && !active)) {
++         ydc_event("done", queue, seqno_addr, 8, subqueue, cell->seqno);
+          break;
++      }
+
+       if (cell->error) {
+          /* CS output block mirrors the CS registers. cell->error is only
+@@ -913,6 +927,8 @@
+          uint32_t exc = cs_fault & 0xffu;
+          if (exc == 0 && cs_fault_lo == 0 && cs_fault_hi == 0)
+             goto kbase_wait_continue;
++         ydc_event("cs_error", queue, seqno_addr, 8, cell->seqno, target_seqno);
++         ydc_fault("cs_error", dev->kmod.dev, UINT32_MAX, cs_fault, ((uint64_t)cs_fault_hi << 32) | cs_fault_lo);
+          mesa_loge("kbase: CS error 0x%x on subqueue %u"
+                    " fault 0x%x info 0x%08x%08x",
+                    cell->error, subqueue, cs_fault, cs_fault_hi, cs_fault_lo);
+@@ -942,6 +958,9 @@
+             return VK_TIMEOUT;
+
+          const volatile uint64_t *ring = subq->kbase.ringbuf_cpu;
++         ydc_event("watchdog", queue, seqno_addr, 8, cell->seqno, target_seqno);
++         ydc_event("ring", queue, subq->kbase.ringbuf_dev, 0, extract, target_insert);
++         ydc_fault("watchdog", dev->kmod.dev, UINT32_MAX, 0, 0);
+          uint64_t extract_line = extract & ~(uint64_t)63;
+          uint64_t last_off = subq->kbase.last_job_offset;
+
+@@ -1044,6 +1063,10 @@
+                        : -1;
+
+       if (cqs_ret < 0) {
++         ydc_event("markers", queue, seqno_addr, *stream_progress,
++                   *mark_pre_call, *mark_post_call);
++         ydc_event("scoreboard", queue, seqno_addr, cell->seqno,
++                   *mark_post_wait, *ls_copy);
+          int error_type = kbase_kmod_csf_wait_event(dev->kmod.dev, remaining);
+
+          if (dev->debug.decode_ctx && insert > extract && error_type) {
+@@ -3034,6 +3057,8 @@
+          // Use csf decoding instead
+ #endif
+
++         ydc_event("stream", cmdbuf, cs_root_chunk_gpu_addr(b),
++                   cs_root_chunk_size(b), j, flush_id);
+          submit->qsubmits[submit->qsubmit_count++] =
+             (struct drm_panthor_queue_submit){
+                .queue_index = j,
+@@ -3279,6 +3304,8 @@
+       if (!qsubmit->stream_size)
+          continue;
+
++      ydc_event("submit", queue, qsubmit->stream_addr, qsubmit->stream_size,
++                qsubmit->queue_index, queue->subqueues[qsubmit->queue_index].kbase.emitted_jobs);
+       result = kbase_subqueue_emit_job(queue, qsubmit->queue_index,
+                                        qsubmit->stream_addr,
+                                        qsubmit->stream_size,
 --- a/src/panfrost/vulkan/panvk_device.h
 +++ b/src/panfrost/vulkan/panvk_device.h
 @@ -6,6 +6,7 @@
@@ -141,104 +377,25 @@
 
     panvk_mem_account(priv_bo->mem_kind, -(int64_t)pan_kmod_bo_size(priv_bo->bo));
     if (priv_bo->grow_tracked) {
---- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
-+++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
-@@ -4,6 +4,7 @@
+--- a/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
+@@ -9,6 +9,7 @@
   * SPDX-License-Identifier: MIT
   */
 
-+#include "../../lib/kmod/ydc_trace.h"
- #include "drm-uapi/panthor_drm.h"
-
- #include "genxml/cs_builder.h"
-@@ -913,6 +914,8 @@
-          uint32_t exc = cs_fault & 0xffu;
-          if (exc == 0 && cs_fault_lo == 0 && cs_fault_hi == 0)
-             goto kbase_wait_continue;
-+         ydc_event("cs_error", queue, seqno_addr, 8, cell->seqno, target_seqno);
-+         ydc_fault("cs_error", dev->kmod.dev, UINT32_MAX, cs_fault, ((uint64_t)cs_fault_hi << 32) | cs_fault_lo);
-          mesa_loge("kbase: CS error 0x%x on subqueue %u"
-                    " fault 0x%x info 0x%08x%08x",
-                    cell->error, subqueue, cs_fault, cs_fault_hi, cs_fault_lo);
-@@ -942,6 +945,9 @@
-             return VK_TIMEOUT;
-
-          const volatile uint64_t *ring = subq->kbase.ringbuf_cpu;
-+         ydc_event("watchdog", queue, seqno_addr, 8, cell->seqno, target_seqno);
-+         ydc_event("ring", queue, subq->kbase.ringbuf_dev, 0, extract, target_insert);
-+         ydc_fault("watchdog", dev->kmod.dev, UINT32_MAX, 0, 0);
-          uint64_t extract_line = extract & ~(uint64_t)63;
-          uint64_t last_off = subq->kbase.last_job_offset;
-
-@@ -3279,6 +3285,8 @@
-       if (!qsubmit->stream_size)
-          continue;
-
-+      ydc_event("submit", queue, qsubmit->stream_addr, qsubmit->stream_size,
-+                qsubmit->queue_index, queue->subqueues[qsubmit->queue_index].kbase.emitted_jobs);
-       result = kbase_subqueue_emit_job(queue, qsubmit->queue_index,
-                                        qsubmit->stream_addr,
-                                        qsubmit->stream_size,
---- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
-+++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
-@@ -11,6 +11,7 @@
-  * SPDX-License-Identifier: MIT
-  */
-
-+#include "../../lib/kmod/ydc_trace.h"
- #include <stdint.h>
++#include "../lib/kmod/ydc_trace.h"
  #include "genxml/gen_macros.h"
 
-@@ -407,6 +408,7 @@
-          const bool nulldesc = (vb->address == 0 && vb->size == 0);
-
-          if ((vi->bindings_valid & BITFIELD_BIT(i)) && !nulldesc) {
-+            ydc_event("vb", cmdbuf, vb->address, vb->size, i, 0);
-             pan_cast_and_pack(&descs[vb_offset + i], BUFFER, cfg) {
-                cfg.address = vb->address;
-                cfg.size = vb->size;
-@@ -2388,6 +2390,7 @@
-             cmdbuf->state.gfx.idvs.prim == MESA_PRIM_POINTS
-             ? panvk_priv_mem_dev_addr(vs->spds.all_points)
-             : panvk_priv_mem_dev_addr(vs->spds.all_triangles);
-+         ydc_event("vs_spd", cmdbuf, spd_addr, 0, (uintptr_t)vs, 0);
-          cs_move64_to(b, cs_sr_reg64(b, IDVS, VERTEX_SPD), spd_addr);
+ #include "panvk_buffer.h"
+@@ -390,6 +391,8 @@
+          }
        }
- #else
-@@ -3179,6 +3182,14 @@
-    if (result != VK_SUCCESS)
-       return result;
 
-+   ydc_event("vs", cmdbuf, cmdbuf->state.gfx.vs.desc.res_table, 0,
-+             cmdbuf->state.gfx.vs.desc.driver_set.dev_addr, (uintptr_t)vs);
-+   if (fs)
-+      ydc_event("fs", cmdbuf, cmdbuf->state.gfx.fs.desc.res_table, 0,
-+                cmdbuf->state.gfx.fs.desc.driver_set.dev_addr, (uintptr_t)fs);
-+   if (draw->index.index_size)
-+      ydc_event("index", cmdbuf, draw->index.buffer_dev_addr,
-+                draw->index.buffer_size, draw->index.index_size, 0);
-    prepare_vs(cmdbuf, vs);
-    prepare_fs(cmdbuf, fs);
-
---- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
-+++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
-@@ -10,6 +10,7 @@
-  * SPDX-License-Identifier: MIT
-  */
-
-+#include "../../lib/kmod/ydc_trace.h"
- #include "drm-uapi/panthor_drm.h"
-
- #include <inttypes.h>
-@@ -463,6 +464,8 @@
-
-       cmdbuf->state.tls.info.tls.ptr =
-          get_device_tls(cmdbuf, &layout, &sparse_thread_size);
-+      ydc_event("tls", cmdbuf, cmdbuf->state.tls.info.tls.ptr, layout.span,
-+                cmdbuf->state.tls.info.tls.size, sparse_thread_size);
++      ydc_table(cmdbuf, ptr.gpu + (uint64_t)r * res_count * sizeof(*res_table),
++                res_table, res_count);
+       res_table += res_count;
     }
 
-    assert(!cmdbuf->state.tls.info.wls.size);
 --- a/src/panfrost/vulkan/panvk_vX_descriptor_set.c
 +++ b/src/panfrost/vulkan/panvk_vX_descriptor_set.c
 @@ -5,6 +5,7 @@
@@ -249,7 +406,20 @@
  #include <assert.h>
  #include <fcntl.h>
  #include <stdbool.h>
-@@ -1093,7 +1094,9 @@
+@@ -66,6 +67,12 @@
+
+    uint32_t offset_B = desc_offset + index * PANVK_DESCRIPTOR_SIZE;
+
++#if PAN_ARCH >= 9
++   if (set->descs.dev && !desc_offset && desc_size % 32 == 0 &&
++       binding_layout->type != VK_DESCRIPTOR_TYPE_INLINE_UNIFORM_BLOCK)
++      ydc_descriptors(set, set->descs.dev + offset_B, desc_data, desc_size / 32,
++                      binding, elem, binding_layout->type);
++#endif
+    memcpy((char *)set->descs.host + offset_B, desc_data, desc_size);
+
+    set->descs.dirty_min = MIN2(set->descs.dirty_min, offset_B);
+@@ -1093,6 +1100,8 @@
        size_t offset = set_offset + set->descs.dirty_min;
        size_t range = set->descs.dirty_max - set->descs.dirty_min;
 
@@ -258,4 +428,22 @@
        panvk_priv_bo_flush(set->pool->desc_bo, offset, range);
     }
 
-    set->descs.dirty_min = SIZE_MAX;
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -9,6 +9,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+
++#include "../lib/kmod/ydc_trace.h"
+ #include "genxml/gen_macros.h"
+
+ #include "panvk_cmd_buffer.h"
+@@ -3813,6 +3814,8 @@
+       return panvk_error(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY);
+
+ #if PAN_ARCH >= 9
++   ydc_binary(shader, panvk_priv_mem_dev_addr(shader->code_mem),
++              shader->bin_ptr, shader->bin_size, shader->info.stage);
+    /* The inline constant pool is addressed as PC plus a 32-bit offset */
+    ASSERTED uint64_t code_dev_addr = panvk_priv_mem_dev_addr(shader->code_mem);
+    assert(code_dev_addr >> 32 == (code_dev_addr + shader->bin_size - 1) >> 32);

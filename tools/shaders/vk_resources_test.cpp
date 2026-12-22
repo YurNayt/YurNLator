@@ -114,6 +114,11 @@ int main() {
     assert(CALL(vkWaitForFences)(device, 1, &fence, VK_TRUE, 1) == waitResult);
     auto lost = readLog().substr(first.size());
     assert(lost.find("fence=0x444 submit_seq=16") != std::string::npos);
+    auto drawLine = lost.find("CMD cmd_seq=15 vkCmdDrawIndexedIndirect");
+    assert(drawLine != std::string::npos);
+    auto draw = lost.substr(drawLine, lost.find('\n', drawLine) - drawLine);
+    assert(draw.find(" begin_ns=") != std::string::npos && draw.find(" begin_ns=0 ") == std::string::npos);
+    assert(draw.find(" end_ns=") != std::string::npos && draw.find(" tid=") != std::string::npos);
     assert(lost.find("draws=1 indexed=1 indirectDraws=1 dispatches=1 last_work_seq=15") != std::string::npos);
     assert(lost.find("ib=0x777 vb0=0x777") != std::string::npos);
     assert(lost.find("UPDATE update_seq=7 writes=1") != std::string::npos);

@@ -43,7 +43,7 @@ ydc_init(void)
    if (n < 0 || (size_t)n >= sizeof(trace_path))
       trace_path[0] = 0;
    else
-      fprintf(stderr, "YDC PanVK trace v1 enabled pid=%d\n", getpid());
+      fprintf(stderr, "YDC PanVK trace v2 enabled pid=%d\n", getpid());
 }
 
 static bool
@@ -73,6 +73,77 @@ ydc_record(const char *kind, const void *obj, uint64_t base,
 {
    return (struct ydc_row){kind, (uintptr_t)obj, base, size, x, y,
                            ydc_ns(CLOCK_MONOTONIC), ++serial, syscall(SYS_gettid), 0};
+}
+
+// Fields are decoded only while PanVK owns the source bytes. Never follow a
+// GPU pointer, or read a descriptor set asynchronously from a fault handler.
+#define YDC_FIELDS 16384
+#define YDC_BINARIES 4096
+struct ydc_field {
+   uint64_t seq, slot, address, length, owner;
+   uint32_t binding, element, type, tag;
+};
+static struct ydc_field fields[YDC_FIELDS];
+static struct ydc_row binaries[YDC_BINARIES];
+static uint64_t field_count, binary_count;
+
+void
+ydc_descriptors(const void *owner, uint64_t slot, const void *data, unsigned count,
+                unsigned binding, unsigned element, unsigned type)
+{
+   if (!data || !count || !ydc_begin())
+      return;
+   for (unsigned i = 0; i < count; i++) {
+      const uint8_t *p = (const uint8_t *)data + 32ull * i;
+      uint32_t tag;
+      memcpy(&tag, p, 4);
+      uint64_t address = 0, length = 0;
+      // Panfrost v12 genxml: buffer address at word 2, texture surfaces at 4.
+      // Other tags invalidate an older slot without interpreting payload data.
+      if ((tag & 15) == 9) {
+         memcpy(&address, p + 8, 8);
+         memcpy(&length, p + 4, 4);
+      } else if ((tag & 15) == 2) {
+         memcpy(&address, p + 16, 8);
+         length = 32;
+      }
+      fields[field_count++ % YDC_FIELDS] = (struct ydc_field){
+         ++serial, slot + 32ull * i, address, length, (uintptr_t)owner,
+         binding, element, type, tag & 15};
+   }
+   pthread_mutex_unlock(&trace_lock);
+}
+
+void
+ydc_table(const void *cmd, uint64_t gpu, const void *data, unsigned count)
+{
+   if (!data || !ydc_begin())
+      return;
+   for (unsigned i = 0; i < count; i++) {
+      uint64_t resource[2];
+      memcpy(resource, (const uint8_t *)data + 16ull * i, sizeof(resource));
+      fields[field_count++ % YDC_FIELDS] = (struct ydc_field){
+         ++serial, gpu + 16ull * i, resource[0] & UINT64_C(0x00ffffffffffffff),
+         resource[1], (uintptr_t)cmd, i, count, (resource[0] >> 56) & 1, 16};
+   }
+   pthread_mutex_unlock(&trace_lock);
+}
+
+void
+ydc_binary(const void *variant, uint64_t gpu, const void *data, unsigned size, unsigned stage)
+{
+   if (!data || !size || !ydc_begin())
+      return;
+   pthread_mutex_unlock(&trace_lock);
+   // Stable FNV-1a identifier for the compiled variant, never dump machine code.
+   uint64_t hash = UINT64_C(14695981039346656037);
+   for (unsigned i = 0; i < size; i++)
+      hash = (hash ^ ((const uint8_t *)data)[i]) * UINT64_C(1099511628211);
+   if (!ydc_begin())
+      return;
+   binaries[binary_count++ % YDC_BINARIES] =
+      ydc_record("binary", variant, gpu, size, hash, stage);
+   pthread_mutex_unlock(&trace_lock);
 }
 
 void
@@ -154,12 +225,24 @@ ydc_fault(const char *reason, const void *dev, unsigned group,
       fprintf(stderr, "YDC PanVK trace open failed\n");
       return;
    }
-   fprintf(out, "DRIVER v=1 pid=%d mono_ns=%llu CLOCK_REALTIME=%llu reason=%s dev=0x%llx group=%u status=0x%x sideband=0x%llx missed=%u unmatched=%u events=%llu retired=%llu\n",
+   fprintf(out, "DRIVER v=2 pid=%d mono_ns=%llu CLOCK_REALTIME=%llu reason=%s dev=0x%llx group=%u status=0x%x sideband=0x%llx missed=%u unmatched=%u events=%llu retired=%llu\n",
            getpid(), (unsigned long long)mono, (unsigned long long)wall, reason,
            (unsigned long long)(uintptr_t)dev, group, status, (unsigned long long)sideband,
            missed, unmatched, (unsigned long long)event_count, (unsigned long long)old_count);
    for (uint64_t i = event_count > YDC_EVENTS ? event_count - YDC_EVENTS : 0; i < event_count; i++)
       ydc_print(out, "EVENT", &history[i % YDC_EVENTS]);
+   fprintf(out, "TRACE fields=%llu binaries=%llu retained_fields=%u retained_binaries=%u\n",
+           (unsigned long long)field_count, (unsigned long long)binary_count,
+           YDC_FIELDS, YDC_BINARIES);
+   for (uint64_t i = binary_count > YDC_BINARIES ? binary_count - YDC_BINARIES : 0; i < binary_count; i++)
+      ydc_print(out, "BINARY", &binaries[i % YDC_BINARIES]);
+   for (uint64_t i = field_count > YDC_FIELDS ? field_count - YDC_FIELDS : 0; i < field_count; i++) {
+      const struct ydc_field *f = &fields[i % YDC_FIELDS];
+      fprintf(out, "FIELD seq=%llu slot=0x%llx gpu=0x%llx bytes=%llu obj=0x%llx binding=%u element=%u type=%u tag=%u\n",
+              (unsigned long long)f->seq, (unsigned long long)f->slot,
+              (unsigned long long)f->address, (unsigned long long)f->length,
+              (unsigned long long)f->owner, f->binding, f->element, f->type, f->tag);
+   }
    for (unsigned i = 1; i < unused; i++)
       if (live_va[i].kind)
          ydc_print(out, "ACTIVE", &live_va[i]);

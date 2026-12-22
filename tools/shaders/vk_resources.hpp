@@ -21,6 +21,7 @@ struct Details {
     std::vector<Field> fields;
     bool truncated = false;
     Id seq = 0;
+    Id startNs = 0, endNs = 0, threadId = 0;
     bool isAddress = false;
     bool isVoid = false;
     bool indexedIndirect = false;
@@ -130,6 +131,9 @@ class Resources {
         slot.name = name;
         // Bound retained memory even for very large barrier lists.
         const size_t n = details.fields.size() > 256 ? 256 : details.fields.size();
+        slot.details.startNs = details.startNs;
+        slot.details.endNs = details.endNs;
+        slot.details.threadId = details.threadId;
         slot.details.fields.assign(details.fields.begin(), details.fields.begin() + n);
         slot.details.truncated = details.truncated || n < details.fields.size();
         slot.seq = seq;
@@ -347,6 +351,8 @@ public:
                 checkLifetime(f, slot, batch.seq);
                 fprintf(f, "CMD cmd_seq=%llu %s", slot.seq, slot.name);
                 slot.details.print(f);
+                fprintf(f, " begin_ns=%llu end_ns=%llu tid=%llu", slot.details.startNs,
+                        slot.details.endNs, slot.details.threadId);
                 fputc('\n', f);
             }
             fprintf(f, "END_SUBMIT missing_commands=%zu missing_updates=%zu\n", missing, missingUpdates);

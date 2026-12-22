@@ -170,6 +170,9 @@ public:
         c.function = name;
         c.result = value;
         c.details.clear();
+        c.details.startNs = start;
+        c.details.endNs = end;
+        c.details.threadId = tid;
         c.present.clear();
         capture(c.details, serial);
         if (info && info->pResults)
