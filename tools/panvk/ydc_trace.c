@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "ydc_trace.h"
 #include <fcntl.h>
+#include <inttypes.h>
+#include <sys/mman.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +60,58 @@ option(const char *key, bool fallback)
    return s ? !strcmp(s, "1") : fallback;
 }
 
+
+static FILE *v7;
+static unsigned seconds, mib_limit;
+static const struct { const char *name; unsigned bit; } selections[] = {
+   {"CAPTURE", Y7_CAPTURE}, {"MARKS", Y7_MARKS}, {"WAIT_BEFORE", Y7_BEFORE},
+   {"WAIT_AFTER", Y7_AFTER}, {"BO_QUARANTINE", Y7_BO},
+};
+
+static unsigned
+bounded(const char *key, unsigned fallback, unsigned upper)
+{
+   const char *s = getenv(key);
+   if (!s)
+      return fallback;
+   char *end;
+   unsigned long n = strtoul(s, &end, 10);
+   return (*end || !n || n > upper) ? fallback : (unsigned)n;
+}
+
+static void
+start7(const char *mode)
+{
+   char path[sizeof(trace_path) + 8];
+   snprintf(path, sizeof(path), "%s.v7", trace_path);
+   int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+   if (fd < 0 || !(v7 = fdopen(fd, "w"))) {
+      if (fd >= 0)
+         close(fd);
+      fprintf(stderr, "YDC dev7 cannot open journal, mode disabled\n");
+      return;
+   }
+   seconds = bounded("YDC_BO_SECONDS", 2, 30);
+   mib_limit = bounded("YDC_BO_MIB", 64, 256);
+   const char *chosen = "INVALID";
+   if (!option("YDC_SYNC", false) && !option("YDC_HOLD", false) &&
+       !option("YDC_QUARANTINE", false)) {
+      for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++) {
+         if (!strcmp(mode, selections[i].name)) {
+            modes = selections[i].bit;
+            chosen = selections[i].name;
+         }
+      }
+   }
+   fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
+   for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
+      fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
+   fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0\n", seconds, mib_limit);
+   fflush(v7);
+   fprintf(stderr, "YDC PanVK trace v7 enabled pid=%d mode=%s seconds=%u mib=%u\n",
+           getpid(), chosen, seconds, mib_limit);
+}
+
 static void
 ydc_init(void)
 {
@@ -70,7 +124,11 @@ ydc_init(void)
    int n = snprintf(trace_path, sizeof(trace_path), "%s-%d.log.panvk", prefix, getpid());
    if (n < 0 || (size_t)n >= sizeof(trace_path))
       trace_path[0] = 0;
-   else {
+   else if (getenv("YDC_MODE") && *getenv("YDC_MODE")) {
+      start7(getenv("YDC_MODE"));
+      if (!modes)
+         trace_path[0] = 0;
+   } else {
       modes = (option("YDC_INPUTS", true) ? YDC_INPUTS : 0) |
               (option("YDC_LIVE", true) ? YDC_LIVE : 0) |
               (option("YDC_SYNC", false) ? YDC_SYNC : 0) |
@@ -103,7 +161,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v6 enabled pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v7 enabled pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -141,6 +199,241 @@ ydc_record(const char *kind, const void *obj, uint64_t base,
 {
    return (struct ydc_row){kind, (uintptr_t)obj, base, size, x, y,
                            ydc_ns(CLOCK_MONOTONIC), ++serial, syscall(SYS_gettid), 0};
+}
+
+
+// Control-plane observations only. The last emitted job is context for a BO
+// operation; it need not be the job that used this allocation.
+#define BO_RING 32768
+#define Y7_QUEUES 32
+struct job7 { const void *queue; uint64_t job; unsigned sq; };
+struct queue7 {
+   const void *dev, *queue;
+   const volatile uint64_t *page;
+   unsigned visibility;
+   uint64_t emitted[3], ordinal;
+};
+static struct queue7 queues[Y7_QUEUES];
+static struct { struct ydc_row r; struct job7 context; } bo_log[BO_RING];
+static uint64_t bo_count, emitted, skipped_queues, skipped_waits;
+static _Thread_local struct job7 waiting;
+
+static void
+record_bo(const void *dev, const char *action, const void *obj,
+          uint64_t va, uint64_t bytes, unsigned flags)
+{
+   if (!(modes & Y7_ANY))
+      return;
+   unsigned i = bo_count++ % BO_RING;
+   bo_log[i].r = ydc_record(action, obj, va, bytes, flags, (uintptr_t)dev);
+   bo_log[i].context = (struct job7){0};
+   uint64_t latest = 0;
+   for (unsigned k = 0; k < Y7_QUEUES; k++) {
+      const struct queue7 *q = &queues[k];
+      if (q->dev == dev && q->ordinal > latest) {
+         latest = q->ordinal;
+         unsigned sq = (unsigned)(latest & 3);
+         bo_log[i].context = (struct job7){q->queue, q->emitted[sq], sq};
+      }
+   }
+}
+
+static void
+dump7(const char *reason, const void *dev, unsigned status, uint64_t sideband)
+{
+   if (!v7 || !(modes & Y7_ANY))
+      return;
+   // Called with trace_lock held, so the registered pages cannot be unmapped.
+   // Snapshot before file I/O. No cache invalidation or new GPU submission.
+   static uint64_t page[Y7_QUEUES][(Y7_BASE / 8) + Y7_POINTS * Y7_PASSES];
+   for (unsigned k = 0; k < Y7_QUEUES; k++) {
+      const struct queue7 *q = &queues[k];
+      if (!q->page || q->dev != dev)
+         continue;
+      for (unsigned i = 0; i < sizeof(page[k])/8; i++)
+         page[k][i] = q->page[i];
+   }
+   bool fault = strcmp(reason, "close") != 0;
+   fprintf(v7, "%s reason=%s mono_ns=%" PRIu64 " real_ns=%" PRIu64
+           " dev=%p status=0x%x sideband=0x%" PRIx64 " emitted=%" PRIu64
+           " skipped_queues=%" PRIu64 " skipped_waits=%" PRIu64
+           " wait_queue=%p wait_sq=%u target=%" PRIu64 " bo_events=%" PRIu64 "\n",
+           fault ? "FAULT" : "CLOSE", reason, ydc_ns(CLOCK_MONOTONIC),
+           ydc_ns(CLOCK_REALTIME), dev, status, sideband, emitted, skipped_queues,
+           skipped_waits, fault ? waiting.queue : NULL, fault ? waiting.sq : 0,
+           fault ? waiting.job : 0, bo_count);
+   fflush(v7);
+   for (unsigned k = 0; k < Y7_QUEUES; k++) {
+      const struct queue7 *q = &queues[k];
+      if (!q->page || q->dev != dev)
+         continue;
+      fprintf(v7, "QUEUE queue=%p visibility=%u guaranteed=0", q->queue, q->visibility);
+      for (unsigned i = 0; i < 3; i++)
+         fprintf(v7, " emitted%u=%" PRIu64 " done%u=%" PRIu64 " pre%u=%" PRIu64,
+                 i, q->emitted[i], i, page[k][8*i], i, page[k][8*i+3] & UINT64_C(0xfffffffffff));
+      fprintf(v7, "\n");
+      if (modes & Y7_GPU) {
+         for (unsigned i = 0; i < Y7_POINTS * Y7_PASSES; i++) {
+            uint64_t m = page[k][Y7_BASE/8 + i];
+            if (m)
+               fprintf(v7, "MARK queue=%p slot=%u point=%u pass=%u job=%u\n",
+                       q->queue, i/Y7_POINTS, i%Y7_POINTS, (unsigned)(m>>32), (unsigned)m);
+         }
+      }
+   }
+   if (fault) {
+      for (uint64_t n = bo_count > BO_RING ? bo_count-BO_RING : 0; n < bo_count; n++) {
+         const struct ydc_row *r = &bo_log[n % BO_RING].r;
+         const struct job7 *j = &bo_log[n % BO_RING].context;
+         fprintf(v7, "BO op=%s seq=%" PRIu64 " mono_ns=%" PRIu64
+                 " dev=0x%" PRIx64 " obj=0x%" PRIxPTR " va=0x%" PRIx64
+                 " bytes=%" PRIu64 " flags=0x%" PRIx64 " queue=%p sq=%u job=%" PRIu64 "\n",
+                 r->kind, r->seq, r->ns, r->y, r->object, r->base, r->size, r->x,
+                 j->queue, j->sq, j->job);
+      }
+   }
+   fprintf(v7, "END7\n");
+   fflush(v7);
+}
+
+void
+ydc7_queue(const void *dev, const void *queue, const void *page, unsigned visibility)
+{
+   if (!ydc_option(Y7_ANY) || !ydc_begin())
+      return;
+   for (unsigned i = 0; i < Y7_QUEUES; i++) {
+      if (page ? !queues[i].page : queues[i].queue == queue) {
+         if (!page)
+            dump7("close", dev, 0, 0);
+         queues[i] = page ? (struct queue7){dev,queue,page,visibility,{0},0}
+                          : (struct queue7){0};
+         pthread_mutex_unlock(&trace_lock);
+         return;
+      }
+   }
+   if (page)
+      skipped_queues++;
+   pthread_mutex_unlock(&trace_lock);
+}
+
+void
+ydc7_wait(const void *queue, unsigned sq, uint64_t target)
+{
+   waiting = (struct job7){queue, target, sq};
+}
+
+// Ownership is transferred only for native free-on-munmap SAME_VA mappings.
+// One joinable worker per kbase device, with a process-wide byte ceiling.
+struct ydc7_hold {
+   pthread_t worker;
+   pthread_mutex_t lock;
+   pthread_cond_t wake;
+   bool stop;
+   unsigned first, count;
+   const void *device;
+   struct { void *p; size_t size; uint64_t deadline; } entries[256];
+};
+static size_t held7;
+
+static void *
+expire7(void *arg)
+{
+   struct ydc7_hold *h = arg;
+   pthread_mutex_lock(&h->lock);
+   while (!h->stop || h->count) {
+      if (!h->count) {
+         pthread_cond_wait(&h->wake, &h->lock);
+         continue;
+      }
+      unsigned i = h->first;
+      uint64_t d = h->entries[i].deadline;
+      if (!h->stop && ydc_ns(CLOCK_MONOTONIC) < d) {
+         struct timespec until = {d / 1000000000, d % 1000000000};
+         pthread_cond_timedwait(&h->wake, &h->lock, &until);
+         continue;
+      }
+      void *p = h->entries[i].p;
+      size_t size = h->entries[i].size;
+      h->first = (i+1) % 256;
+      h->count--;
+      pthread_mutex_unlock(&h->lock);
+      int ret = munmap(p, size);
+      if (ydc_begin()) {
+         if (!ret)
+            held7 -= size;
+         record_bo(h->device, ret ? "unmap_error" : "unmap", NULL, (uintptr_t)p, size, 0);
+         pthread_mutex_unlock(&trace_lock);
+      }
+      pthread_mutex_lock(&h->lock);
+   }
+   pthread_mutex_unlock(&h->lock);
+   return NULL;
+}
+
+struct ydc7_hold *
+ydc7_create(const void *device)
+{
+   if (!ydc_option(Y7_BO))
+      return NULL;
+   struct ydc7_hold *h = calloc(1, sizeof(*h));
+   if (!h)
+      return NULL;
+   h->device = device;
+   pthread_condattr_t a;
+   if (pthread_condattr_init(&a))
+      goto fail;
+   if (pthread_condattr_setclock(&a, CLOCK_MONOTONIC) || pthread_cond_init(&h->wake, &a)) {
+      pthread_condattr_destroy(&a);
+      goto fail;
+   }
+   pthread_condattr_destroy(&a);
+   if (pthread_mutex_init(&h->lock, NULL))
+      goto cond;
+   if (!pthread_create(&h->worker, NULL, expire7, h))
+      return h;
+   pthread_mutex_destroy(&h->lock);
+cond:
+   pthread_cond_destroy(&h->wake);
+fail:
+   free(h);
+   fprintf(stderr, "YDC dev7 quarantine unavailable\n");
+   return NULL;
+}
+
+bool
+ydc7_defer(struct ydc7_hold *h, void *p, size_t size)
+{
+   if (!h || !p || !size || !ydc_begin())
+      return false;
+   pthread_mutex_lock(&h->lock);
+   bool ok = !h->stop && h->count < 256 && size <= (size_t)mib_limit*1024*1024-held7;
+   if (ok) {
+      unsigned i = (h->first + h->count++) % 256;
+      h->entries[i].p = p;
+      h->entries[i].size = size;
+      h->entries[i].deadline = ydc_ns(CLOCK_MONOTONIC) + seconds * UINT64_C(1000000000);
+      held7 += size;
+      pthread_cond_signal(&h->wake);
+   }
+   record_bo(h->device, ok ? "hold" : "limit", NULL, (uintptr_t)p, size, 0);
+   pthread_mutex_unlock(&h->lock);
+   pthread_mutex_unlock(&trace_lock);
+   return ok;
+}
+
+void
+ydc7_destroy(struct ydc7_hold *h)
+{
+   if (!h)
+      return;
+   pthread_mutex_lock(&h->lock);
+   h->stop = true;
+   pthread_cond_signal(&h->wake);
+   pthread_mutex_unlock(&h->lock);
+   pthread_join(h->worker, NULL);
+   pthread_cond_destroy(&h->wake);
+   pthread_mutex_destroy(&h->lock);
+   free(h);
 }
 
 // Only called with trace_lock held and a validated CPU source.
@@ -504,6 +797,20 @@ ydc_event(const char *kind, const void *obj, uint64_t base,
       return;
    struct ydc_row r = ydc_record(kind, obj, base, size, x, y);
    history[event_count++ % YDC_EVENTS] = r;
+   if (modes & Y7_ANY) {
+      if (!strcmp(kind, "wait_skip"))
+         skipped_waits++;
+      if (!strcmp(kind, "emit") && x < 3) {
+         emitted++;
+         for (unsigned i = 0; i < Y7_QUEUES; i++) {
+            if (queues[i].queue == obj) {
+               queues[i].emitted[x] = y;
+               queues[i].ordinal = (emitted << 2) | x;
+               break;
+            }
+         }
+      }
+   }
    for (unsigned i = 0; i < NCOUNTERS; i++)
       if (!strcmp(kind, counters[i])) {
          totals[i]++;
@@ -538,6 +845,8 @@ ydc_range(const char *kind, const void *dev, const void *obj,
 {
    if (!size || !ydc_begin())
       return;
+   if (!strcmp(kind, "BO"))
+      record_bo(dev, bind ? "alloc" : "free", obj, base, size, type);
    int *link = &buckets[((base >> 8) ^ ((uintptr_t)obj >> 4)) % YDC_SLOTS];
    if (bind) {
       int i = free_head;
@@ -601,6 +910,7 @@ ydc_fault(const char *reason, const void *dev, unsigned group,
       return;
    // Freeze before I/O. No driver thread waits on a file writer under trace_lock.
    frozen = true;
+   dump7(reason, dev, status, sideband);
    pthread_mutex_unlock(&trace_lock);
    uint64_t mono = ydc_ns(CLOCK_MONOTONIC), wall = ydc_ns(CLOCK_REALTIME);
    int fd = open(trace_path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);

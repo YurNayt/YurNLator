@@ -10,6 +10,22 @@ extern "C" {
 enum ydc_mode {
    YDC_INPUTS = 1, YDC_LIVE = 2, YDC_SYNC = 4, YDC_HOLD = 8, YDC_QUARANTINE = 16, YDC_MAX = 32,
 };
+enum ydc7_mode {
+   Y7_CAPTURE = 64, Y7_MARKS = 128, Y7_BEFORE = 256, Y7_AFTER = 512, Y7_BO = 1024,
+   Y7_GPU = Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
+};
+enum ydc7_point {
+   Y7_IDVS, Y7_VT_DONE, Y7_FRAGMENT, Y7_FINISH, Y7_QUERIES,
+   Y7_TS_VT, Y7_TS_FS, Y7_TS_C, Y7_A, Y7_B, Y7_POINTS
+};
+#define Y7_PASSES 8
+#define Y7_BASE 192
+void ydc7_queue(const void *dev, const void *queue, const void *page, unsigned visibility);
+void ydc7_wait(const void *queue, unsigned sq, uint64_t target);
+struct ydc7_hold;
+struct ydc7_hold *ydc7_create(const void *device);
+bool ydc7_defer(struct ydc7_hold *h, void *ptr, size_t size);
+void ydc7_destroy(struct ydc7_hold *h);
 bool ydc_option(unsigned flag);
 uint64_t ydc_start(void);
 void ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu);
