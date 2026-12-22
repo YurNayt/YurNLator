@@ -6,6 +6,12 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+void ydc_root(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu,
+              unsigned count, unsigned capacity);
+typedef const char *(*ydc_opcode_name)(unsigned);
+void ydc_csf_dump(const void *queue, unsigned subqueue, uint64_t job, uint64_t completed,
+                  uint64_t gpu, const volatile void *cpu, unsigned capacity,
+                  uint64_t extract, uint64_t insert, uint32_t fragment, ydc_opcode_name name);
 void ydc_descriptors(const void *owner, uint64_t slot, const void *data, unsigned count,
                      unsigned binding, unsigned element, unsigned type);
 void ydc_table(const void *cmd, uint64_t gpu, const void *data, unsigned count);

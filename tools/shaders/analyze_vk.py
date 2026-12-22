@@ -341,6 +341,26 @@ def analyze_driver(text, pid, commands=()):
                 candidate_events=refs[-16:], recent=list(events))
 
 
+def analyze_csf(text, pid, subqueue):
+    lines = text.splitlines()
+    if not lines or not lines[0].startswith("CSF ") or lines[-1] != "END_CSF":
+        return {"error": "incomplete_csf_dump"}
+    head = fields(lines[0])
+    if head.get("pid") != str(pid) or head.get("subqueue") != str(subqueue):
+        return {"error": "csf_pid_or_subqueue_mismatch"}
+    markers = {"0": "not_observed", "2": "enter", "4": "before_tiling_wait",
+               "8": "after_tiling_wait", "16": "before_run", "32": "after_run",
+               "64": "after_finish"}
+    ring = [fields(line)["gpu"] for line in lines if line.startswith("RING gpu=")]
+    root = next((fields(line) for line in lines if line.startswith("ROOT job=")), {})
+    ops = [line.split()[-1] for line in lines if line.startswith("OP index=")]
+    return dict(header=head, fragment_stage=markers.get(head.get("fragment"), "unknown"),
+                ring_available="RING unavailable" not in lines, ring_words=len(ring),
+                first_gpu=ring[0] if ring else None, last_gpu=ring[-1] if ring else None,
+                root=root, opcode_counts=dict(collections.Counter(ops)),
+                fragment_indices=[i for i, op in enumerate(ops) if op.startswith("RUN_FRAGMENT")])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -370,6 +390,11 @@ def main():
         if driver.is_file():
             pid = report.get("pid", path.stem.rsplit("-", 1)[-1])
             report["driver"] = analyze_driver(driver.read_text(errors="replace"), pid, report.get("commands", []))
+            for subqueue in range(3):
+                csf = Path(f"{driver}.cs{subqueue}")
+                if csf.is_file():
+                    report.setdefault("csf", []).append(analyze_csf(
+                        csf.read_text(errors="replace"), pid, subqueue))
         wrapper = path.with_name(path.stem.rsplit("-", 1)[0] + ".wrapper.txt")
         if wrapper.is_file():
             report["wrapper_session_file"] = wrapper.name
