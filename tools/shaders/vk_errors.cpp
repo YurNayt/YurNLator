@@ -49,6 +49,28 @@ using namespace yurn_errors;
     X(vkSignalSemaphoreKHR) \
     X(vkGetSemaphoreCounterValue) \
     X(vkGetSemaphoreCounterValueKHR) \
+    X(vkFreeMemory) \
+    X(vkMapMemory) \
+    X(vkMapMemory2) \
+    X(vkMapMemory2KHR) \
+    X(vkUnmapMemory) \
+    X(vkUnmapMemory2) \
+    X(vkUnmapMemory2KHR) \
+    X(vkFlushMappedMemoryRanges) \
+    X(vkInvalidateMappedMemoryRanges) \
+    X(vkGetBufferDeviceAddress) \
+    X(vkGetBufferDeviceAddressKHR) \
+    X(vkGetBufferDeviceAddressEXT) \
+    X(vkCmdCopyBuffer) \
+    X(vkCmdCopyBuffer2) \
+    X(vkCmdCopyBuffer2KHR) \
+    X(vkCmdUpdateBuffer) \
+    X(vkCmdFillBuffer) \
+    X(vkGetSwapchainImagesKHR) \
+    X(vkDestroySwapchainKHR) \
+    X(vkCreateShaderModule) \
+    X(vkDestroyShaderModule) \
+    X(vkDestroyPipeline) \
     X(vkCreateBuffer) \
     X(vkDestroyBuffer) \
     X(vkBindBufferMemory) \
@@ -87,6 +109,11 @@ using namespace yurn_errors;
     X(vkDestroyFence) \
     X(vkAllocateDescriptorSets) \
     X(vkCreateSwapchainKHR)
+
+const bool enabled = [] {
+    const char *value = getenv("YDC_VK_ERRORS");
+    return value && !strcmp(value, "1");
+}();
 
 struct Instance {
     VkInstance handle;
@@ -169,11 +196,18 @@ VKAPI_ATTR VkResult VKAPI_CALL createDevice(VkPhysicalDevice gpu, const VkDevice
     auto layer = link->u.pLayerInfo;
     auto next = layer->pfnNextGetDeviceProcAddr;
     auto create = (PFN_vkCreateDevice)layer->pfnNextGetInstanceProcAddr(handle, "vkCreateDevice");
+    VkPhysicalDeviceMemoryProperties props{};
+    if (enabled) {
+        auto query = (PFN_vkGetPhysicalDeviceMemoryProperties)layer->pfnNextGetInstanceProcAddr(
+            handle, "vkGetPhysicalDeviceMemoryProperties");
+        if (query) query(gpu, &props);
+    }
     if (!create) return VK_ERROR_INITIALIZATION_FAILED;
     link->u.pLayerInfo = layer->pNext;
     auto result = create(gpu, ci, allocator, out);
     if (result == VK_SUCCESS) {
         Device d{};
+        d.resources.setProperties(props);
         d.next = next;
         d.destroy = (PFN_vkDestroyDevice)next(*out, "vkDestroyDevice");
 #define LOAD(name) d.name = (PFN_##name)next(*out, #name);
@@ -198,10 +232,6 @@ VKAPI_ATTR void VKAPI_CALL destroyDevice(VkDevice handle, const VkAllocationCall
     destroy(handle, allocator);
 }
 
-const bool enabled = [] {
-    const char *value = getenv("YDC_VK_ERRORS");
-    return value && !strcmp(value, "1");
-}();
 Recorder recorder(enabled ? getenv("YURN_VK_ERROR_PREFIX") : nullptr);
 
 template<typename Fn, Fn Device::*member> struct Hook;
@@ -221,11 +251,14 @@ struct Hook<Result (VKAPI_PTR *)(Handle, Args...), member> {
         }
         if (!fn) {
             if constexpr (std::is_void_v<Result>) return;
+            else if constexpr (std::is_same_v<Result, VkDeviceAddress>) return 0;
             else return VK_ERROR_EXTENSION_NOT_PRESENT;
         }
         const Ns start = now(CLOCK_MONOTONIC);
         VkResult result = VK_SUCCESS;
+        VkDeviceAddress gpuAddress = 0;
         if constexpr (std::is_void_v<Result>) fn(handle, args...);
+        else if constexpr (std::is_same_v<Result, VkDeviceAddress>) gpuAddress = fn(handle, args...);
         else result = fn(handle, args...);
         const Ns end = now(CLOCK_MONOTONIC);
         const int saved = errno;
@@ -235,6 +268,7 @@ struct Hook<Result (VKAPI_PTR *)(Handle, Args...), member> {
         // Logging must not replace the original result, even under host memory pressure.
         try {
             recorder.record(name, start, end, result, present, [&](Details &details, Ns seq) {
+                details.seq = seq;
                 details.isVoid = std::is_void_v<Result>;
                 // Indexed and non-indexed indirect commands share Vulkan signatures.
                 if constexpr (std::is_same_v<decltype(fn), PFN_vkCmdDrawIndirect>)
@@ -242,7 +276,13 @@ struct Hook<Result (VKAPI_PTR *)(Handle, Args...), member> {
                 if constexpr (std::is_same_v<decltype(fn), PFN_vkCmdDrawIndirectCount>)
                     details.indexedIndirect = member == &Device::vkCmdDrawIndexedIndirectCount ||
                                               member == &Device::vkCmdDrawIndexedIndirectCountKHR;
-                resources->track(details, result, seq, handle, args...);
+                if constexpr (std::is_same_v<Result, VkDeviceAddress>) {
+                    details.isAddress = true;
+                    resources->address(details, gpuAddress, handle, args...);
+                } else if constexpr (std::is_same_v<decltype(fn), PFN_vkFlushMappedMemoryRanges>) {
+                    resources->ranges(details, result, seq, member == &Device::vkFlushMappedMemoryRanges,
+                                      handle, args...);
+                } else resources->track(details, result, seq, handle, args...);
                 if constexpr (std::is_same_v<Handle, VkCommandBuffer> && std::is_void_v<Result>)
                     resources->remember(handle, seq, name, details);
                 if (result == VK_ERROR_DEVICE_LOST) resources->recentFailures(details);
@@ -250,7 +290,8 @@ struct Hook<Result (VKAPI_PTR *)(Handle, Args...), member> {
         } catch (const std::bad_alloc &) {
         }
         errno = saved;
-        if constexpr (!std::is_void_v<Result>) return result;
+        if constexpr (std::is_same_v<Result, VkDeviceAddress>) return gpuAddress;
+        else if constexpr (!std::is_void_v<Result>) return result;
     }
 };
 #define LABEL(cmd) template<> const char *Hook<PFN_##cmd, &Device::cmd>::name = #cmd;

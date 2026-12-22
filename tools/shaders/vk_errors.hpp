@@ -136,7 +136,8 @@ class Recorder {
         for (Ns i = first; i < serial; ++i) {
             const Call &c = history[i % history.size()];
             fprintf(f, "seq=%llu mono_ns=%llu tid=%ld %s", i + 1, c.start, c.tid, c.function);
-            if (c.details.isVoid) fputs(" void", f);
+            if (c.details.isAddress) fputs(" VkDeviceAddress", f);
+            else if (c.details.isVoid) fputs(" void", f);
             else fprintf(f, " VkResult=%d %s", int(c.result), label(c.result));
             fprintf(f, " duration_ns=%llu", c.duration);
             c.details.print(f);

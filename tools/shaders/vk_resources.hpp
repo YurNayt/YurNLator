@@ -2,6 +2,7 @@
 
 #include <vulkan/vulkan_core.h>
 #include <array>
+#include <cstring>
 #include <deque>
 #include <memory>
 #include <type_traits>
@@ -19,6 +20,8 @@ struct Details {
     struct Field { const char *name; Id value; bool hex; };
     std::vector<Field> fields;
     bool truncated = false;
+    Id seq = 0;
+    bool isAddress = false;
     bool isVoid = false;
     bool indexedIndirect = false;
     size_t limit = 640;
@@ -26,7 +29,8 @@ struct Details {
     void clear() {
         limit = 640;
         fields.clear();
-        truncated = isVoid = indexedIndirect = false;
+        seq = 0;
+        truncated = isAddress = isVoid = indexedIndirect = false;
     }
     void add(const char *name, Id value, bool hex = false) {
         if (fields.size() < limit) fields.push_back({name, value, hex});
@@ -47,7 +51,7 @@ class Resources {
     struct Set { Id pool, epoch, allocation, update, ticket = 0; };
     struct Binding { Id command, set, bind, pool, epoch, allocation, update = 0, ticket = 0; };
     struct Buffer {
-        Id created, size, memory, base;
+        Id created, size, memory, base, allocation = 0, gpu = 0;
     };
     std::unordered_map<Id, Buffer> buffers;
     struct Work {
@@ -125,7 +129,7 @@ class Resources {
         slot.ticket = 0;
         slot.name = name;
         // Bound retained memory even for very large barrier lists.
-        const size_t n = details.fields.size() > 128 ? 128 : details.fields.size();
+        const size_t n = details.fields.size() > 256 ? 256 : details.fields.size();
         slot.details.fields.assign(details.fields.begin(), details.fields.begin() + n);
         slot.details.truncated = details.truncated || n < details.fields.size();
         slot.seq = seq;
@@ -313,6 +317,8 @@ public:
     }
 
     void printRecent(FILE *f) const {
+        printMemory(f);
+        printFrames(f);
         std::array<bool, 1024> printed{};
         for (const auto &entry : recent) {
             const auto &batch = *entry.batch;
@@ -327,6 +333,7 @@ public:
                 size_t index = b.ticket % updates.size();
                 const auto &update = updates[index];
                 if (update.ticket != b.ticket) { ++missingUpdates; continue; }
+                checkLifetime(f, update, batch.seq);
                 if (printed[index]) continue;
                 printed[index] = true;
                 fprintf(f, "UPDATE update_seq=%llu", update.seq);
@@ -337,6 +344,7 @@ public:
             for (Id ticket : batch.trace) {
                 const auto &slot = archive[ticket % archive.size()];
                 if (slot.ticket != ticket) { ++missing; continue; }
+                checkLifetime(f, slot, batch.seq);
                 fprintf(f, "CMD cmd_seq=%llu %s", slot.seq, slot.name);
                 slot.details.print(f);
                 fputc('\n', f);
@@ -346,6 +354,8 @@ public:
     }
 
 #include "vk_sync.hpp"
+#include "vk_memory.hpp"
+#include "vk_frames.hpp"
 #include "vk_transfers.hpp"
 
     // A repeat may have fallen out of the ring by the time the GPU is lost.
@@ -435,7 +445,7 @@ public:
             }
         }
     }
-    void describe(Details &d, VkBuffer buffer, VkDeviceSize offset) const {
+    void describe(Details &d, VkBuffer buffer, VkDeviceSize offset, Id size = VK_WHOLE_SIZE) {
         d.handle("buffer", id(buffer));
         d.add("offset", offset);
         auto it = buffers.find(id(buffer));
@@ -443,10 +453,10 @@ public:
         const auto &b = it->second;
         d.add("buffer_seq", b.created);
         d.add("bytes", b.size);
-        if (b.memory) {
-            d.handle("memory", b.memory);
-            d.add("memoryOffset", b.base);
-        }
+        if (b.memory) memoryRange(d, d.seq, b.memory, b.allocation, b.base, b.size);
+        if (b.gpu) d.handle("gpu", b.gpu);
+        if (size == VK_WHOLE_SIZE && offset <= b.size) size = b.size - offset;
+        if (!fits(b.size, offset, size)) warn(d, d.seq, "buffer_bounds", b.created, offset, size, b.size);
     }
     void track(Details &d, VkResult r, Id seq, VkDevice, const VkBufferCreateInfo *info,
                const VkAllocationCallbacks *, VkBuffer *out) {
@@ -457,14 +467,24 @@ public:
         buffers[id(*out)] = {seq, info->size, 0, 0};
         d.handle("buffer", id(*out));
     }
-    void track(Details &d, VkResult, Id, VkDevice, VkBuffer buffer, const VkAllocationCallbacks *) {
+    void track(Details &d, VkResult, Id seq, VkDevice, VkBuffer buffer, const VkAllocationCallbacks *) {
         d.handle("buffer", id(buffer));
+        auto it = buffers.find(id(buffer));
+        if (it != buffers.end()) {
+            auto &b = it->second;
+            retire(b.created, seq);
+            if (b.gpu) {
+                oldAddresses.push_back({id(buffer), b.created, b.gpu, b.size, b.allocation, seq});
+                if (oldAddresses.size() > 1024) oldAddresses.pop_front();
+            }
+        }
         buffers.erase(id(buffer));
     }
     void track(Details &d, VkResult r, Id, VkDevice, VkBuffer buffer, VkDeviceMemory memory, VkDeviceSize base) {
         auto it = buffers.find(id(buffer));
         if (r == VK_SUCCESS && it != buffers.end()) {
             it->second.memory = id(memory);
+            it->second.allocation = generation(id(memory));
             it->second.base = base;
         }
         describe(d, buffer, 0);
@@ -476,7 +496,7 @@ public:
     void track(Details &d, VkResult, Id, VkCommandBuffer cb, VkPipelineBindPoint point, VkPipeline pipeline) {
         d.handle("cb", id(cb));
         d.add("bindPoint", point);
-        d.handle("pipeline", id(pipeline));
+        pipelineInfo(d, id(pipeline));
         auto it = commands.find(id(cb));
         if (it == commands.end()) return;
         if (point == VK_PIPELINE_BIND_POINT_GRAPHICS) it->second.graphics = id(pipeline);
@@ -490,7 +510,7 @@ public:
         if (!first && count && it != commands.end()) it->second.vb0 = id(list[0]);
         for (uint32_t i = 0; i < count && !d.truncated; ++i) {
             d.add("slot", first + i);
-            describe(d, list[i], offsets[i]);
+            describe(d, list[i], offsets[i], sizes ? sizes[i] : VK_WHOLE_SIZE);
             if (sizes) d.add("range", sizes[i]);
             if (strides) d.add("stride", strides[i]);
         }
@@ -498,7 +518,7 @@ public:
     void track(Details &d, VkResult, Id, VkCommandBuffer cb, VkBuffer buffer, VkDeviceSize offset,
                VkDeviceSize size, VkIndexType type) {
         d.handle("cb", id(cb));
-        describe(d, buffer, offset);
+        describe(d, buffer, offset, size);
         d.add("range", size);
         d.add("indexType", type);
         auto it = commands.find(id(cb));
@@ -525,7 +545,7 @@ public:
         w.pipeline = compute ? cmd.compute : cmd.graphics;
         w.indexBuffer = indexed ? cmd.ib : 0;
         w.vertexBuffer = compute ? 0 : cmd.vb0;
-        d.handle("pipeline", w.pipeline);
+        pipelineInfo(d, w.pipeline);
         if (indexed) d.handle("ib", w.indexBuffer);
         if (!compute) d.handle("vb0", w.vertexBuffer);
     }
@@ -597,7 +617,7 @@ public:
                 case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
                 case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC: {
                     const auto &b = write.pBufferInfo[j];
-                    describe(d, b.buffer, b.offset);
+                    describe(d, b.buffer, b.offset, b.range);
                     d.add("range", b.range);
                     break;
                 }

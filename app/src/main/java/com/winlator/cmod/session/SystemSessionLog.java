@@ -7,6 +7,9 @@ import android.util.Log;
 
 import com.winlator.cmod.widget.LogView;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.io.File;
 import java.io.IOException;
 
@@ -22,10 +25,34 @@ public final class SystemSessionLog {
         try {
             String since = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
                     .format(new java.util.Date());
-            return new ProcessBuilder("/system/bin/logcat", "-v", "threadtime", "-T", since,
+            java.lang.Process capture = new ProcessBuilder("/system/bin/logcat", "-v", "threadtime", "-T", since,
                     "--uid=" + Process.myUid(), "-f", file.getAbsolutePath(), "-r", "1024", "-n", "1",
                     "MESA:I", "GED:E", "*:S")
                     .redirectErrorStream(true).redirectOutput(new File("/dev/null")).start();
+            // logcat -f may terminate with the final page still buffered.
+            // Re-read just the errors for this UID and session after it exits.
+            Thread recovery = new Thread(() -> {
+                java.lang.Process dump = null;
+                try {
+                    capture.waitFor();
+                    dump = new ProcessBuilder("/system/bin/logcat", "-v", "threadtime", "-d", "-T", since,
+                            "--uid=" + Process.myUid(), "MESA:E", "GED:E", "*:S")
+                            .redirectErrorStream(true).start();
+                    try (BufferedReader input = new BufferedReader(
+                            new InputStreamReader(dump.getInputStream(), StandardCharsets.UTF_8))) {
+                        PanvkLogTail.recover(file, input);
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (IOException | RuntimeException e) {
+                    Log.w(TAG, "PanVK log tail unavailable", e);
+                } finally {
+                    if (dump != null) dump.destroy();
+                }
+            }, "PanvkLogTail");
+            recovery.setDaemon(true);
+            recovery.start();
+            return capture;
         } catch (IOException | RuntimeException e) {
             Log.w(TAG, "PanVK logcat unavailable", e);
             return null;

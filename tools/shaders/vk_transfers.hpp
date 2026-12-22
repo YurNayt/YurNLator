@@ -4,7 +4,7 @@
 // under the recorder lock. Only copy Vulkan metadata, never mapped image bytes.
 private:
     struct Image {
-        Id created, format, width, height, depth, levels, layers, memory, base;
+        Id created, format, width, height, depth, levels, layers, memory, base, allocation = 0;
     };
     struct View {
         Id created, image, generation, format, mip, layer;
@@ -15,6 +15,12 @@ private:
     void imageInfo(Details &d, Id image, Id expected = 0) const {
         d.handle("image", image);
         auto it = images.find(image);
+        if (it == images.end() && !expected && swapImages.count(image)) {
+            const auto &s = swapImages.at(image);
+            d.handle("swapchain", s.chain);
+            d.add("imageIndex", s.index);
+            return;
+        }
         if (it == images.end() || (expected && it->second.created != expected)) {
             d.add("unknown_image", 1);
             return;
@@ -30,6 +36,7 @@ private:
         if (im.memory) {
             d.handle("imageMemory", im.memory);
             d.add("imageMemoryOffset", im.base);
+            if (im.allocation) d.add("memory_seq", im.allocation);
         }
     }
     void viewInfo(Details &d, Id view) const {
@@ -100,7 +107,7 @@ private:
         for (uint32_t i = 0; i < nm && !d.truncated; ++i) accessMasks(d, mem[i]);
         for (uint32_t i = 0; i < nb && !d.truncated; ++i) {
             const auto &b = buf[i];
-            describe(d, b.buffer, b.offset);
+            describe(d, b.buffer, b.offset, b.size);
             d.add("range", b.size);
             d.add("srcFamily", b.srcQueueFamilyIndex);
             d.add("dstFamily", b.dstQueueFamilyIndex);
@@ -133,7 +140,8 @@ public:
                             info->extent.depth, info->mipLevels, info->arrayLayers, 0, 0};
         imageInfo(d, id(*out));
     }
-    void track(Details &d, VkResult, Id, VkDevice, VkImage image, const VkAllocationCallbacks *) {
+    void track(Details &d, VkResult, Id seq, VkDevice, VkImage image, const VkAllocationCallbacks *) {
+        if (images.count(id(image))) retire(images.at(id(image)).created, seq);
         imageInfo(d, id(image));
         images.erase(id(image));
     }
@@ -141,6 +149,7 @@ public:
         auto it = images.find(id(image));
         if (r == VK_SUCCESS && it != images.end()) {
             it->second.memory = id(memory);
+            it->second.allocation = generation(id(memory));
             it->second.base = offset;
         }
         imageInfo(d, id(image));
@@ -170,7 +179,8 @@ public:
                            info->subresourceRange.baseMipLevel, info->subresourceRange.baseArrayLayer};
         viewInfo(d, id(*out));
     }
-    void track(Details &d, VkResult, Id, VkDevice, VkImageView view, const VkAllocationCallbacks *) {
+    void track(Details &d, VkResult, Id seq, VkDevice, VkImageView view, const VkAllocationCallbacks *) {
+        if (views.count(id(view))) retire(views.at(id(view)).created, seq);
         viewInfo(d, id(view));
         views.erase(id(view));
     }
