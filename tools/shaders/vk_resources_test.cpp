@@ -116,6 +116,7 @@ int main() {
     assert(lost.find("fence=0x444 submit_seq=16") != std::string::npos);
     assert(lost.find("draws=1 indexed=1 indirectDraws=1 dispatches=1 last_work_seq=15") != std::string::npos);
     assert(lost.find("ib=0x777 vb0=0x777") != std::string::npos);
+    assert(lost.find("UPDATE update_seq=7 writes=1") != std::string::npos);
     assert(lost.find("bind_seq=9 set=0x222 pool=0x111 pool_epoch=5 alloc_seq=6 submit_update_seq=7 update_seq=7") != std::string::npos);
     assert(lost.find("pool_fail_seq=4 failed_pool=0x111 failed_epoch=1 failed_live=1 failed_requested=1 next_alloc_seq=6") != std::string::npos);
     assert(CALL(vkResetFences)(device, 1, &fence) == VK_SUCCESS);

@@ -28,6 +28,27 @@ using namespace yurn_errors;
     X(vkDestroyDescriptorPool) \
     X(vkFreeDescriptorSets) \
     X(vkUpdateDescriptorSets) \
+    X(vkCreateImage) \
+    X(vkDestroyImage) \
+    X(vkCreateImageView) \
+    X(vkDestroyImageView) \
+    X(vkBindImageMemory) \
+    X(vkBindImageMemory2) \
+    X(vkBindImageMemory2KHR) \
+    X(vkCmdCopyBufferToImage) \
+    X(vkCmdCopyBufferToImage2) \
+    X(vkCmdCopyBufferToImage2KHR) \
+    X(vkCmdPipelineBarrier) \
+    X(vkCmdPipelineBarrier2) \
+    X(vkCmdPipelineBarrier2KHR) \
+    X(vkCreateSemaphore) \
+    X(vkDestroySemaphore) \
+    X(vkWaitSemaphores) \
+    X(vkWaitSemaphoresKHR) \
+    X(vkSignalSemaphore) \
+    X(vkSignalSemaphoreKHR) \
+    X(vkGetSemaphoreCounterValue) \
+    X(vkGetSemaphoreCounterValueKHR) \
     X(vkCreateBuffer) \
     X(vkDestroyBuffer) \
     X(vkBindBufferMemory) \
@@ -222,8 +243,10 @@ struct Hook<Result (VKAPI_PTR *)(Handle, Args...), member> {
                     details.indexedIndirect = member == &Device::vkCmdDrawIndexedIndirectCount ||
                                               member == &Device::vkCmdDrawIndexedIndirectCountKHR;
                 resources->track(details, result, seq, handle, args...);
+                if constexpr (std::is_same_v<Handle, VkCommandBuffer> && std::is_void_v<Result>)
+                    resources->remember(handle, seq, name, details);
                 if (result == VK_ERROR_DEVICE_LOST) resources->recentFailures(details);
-            });
+            }, resources);
         } catch (const std::bad_alloc &) {
         }
         errno = saved;

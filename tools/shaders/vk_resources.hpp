@@ -2,6 +2,8 @@
 
 #include <vulkan/vulkan_core.h>
 #include <array>
+#include <deque>
+#include <memory>
 #include <type_traits>
 #include <utility>
 #include <cstdio>
@@ -19,13 +21,15 @@ struct Details {
     bool truncated = false;
     bool isVoid = false;
     bool indexedIndirect = false;
+    size_t limit = 640;
 
     void clear() {
+        limit = 640;
         fields.clear();
         truncated = isVoid = indexedIndirect = false;
     }
     void add(const char *name, Id value, bool hex = false) {
-        if (fields.size() < 640) fields.push_back({name, value, hex});
+        if (fields.size() < limit) fields.push_back({name, value, hex});
         else truncated = true;
     }
     void handle(const char *name, Id value) { add(name, value, true); }
@@ -40,8 +44,8 @@ struct Details {
 // the downstream call. The generation is the create/reset sequence number.
 class Resources {
     struct Pool { Id epoch, limit, live; };
-    struct Set { Id pool, epoch, allocation, update; };
-    struct Binding { Id command, set, bind, pool, epoch, allocation, update = 0; };
+    struct Set { Id pool, epoch, allocation, update, ticket = 0; };
+    struct Binding { Id command, set, bind, pool, epoch, allocation, update = 0, ticket = 0; };
     struct Buffer {
         Id created, size, memory, base;
     };
@@ -75,7 +79,18 @@ class Resources {
             if (vertexBuffer) d.handle("vb0", vertexBuffer);
         }
     };
+    struct Entry {
+        Id ticket, seq;
+        const char *name;
+        Details details;
+    };
     struct Command {
+        std::vector<Id> trace;
+        bool incomplete = false;
+        void note(Id seq) {
+            if (trace.size() < 1024) trace.push_back(seq);
+            else incomplete = true;
+        }
         Work work;
         Id graphics = 0, compute = 0, ib = 0, vb0 = 0;
         Id pool = 0;
@@ -83,7 +98,7 @@ class Resources {
         size_t cursor = 0;
         bool wrapped = false;
         void bind(Binding binding) {
-            if (bindings.size() < 32) bindings.push_back(binding);
+            if (bindings.size() < 256) bindings.push_back(binding);
             else {
                 bindings[cursor] = binding;
                 cursor = (cursor + 1) % bindings.size();
@@ -91,6 +106,8 @@ class Resources {
             }
         }
         void reset() {
+            trace.clear();
+            incomplete = false;
             bindings.clear();
             cursor = 0;
             wrapped = false;
@@ -98,14 +115,37 @@ class Resources {
             graphics = compute = ib = vb0 = 0;
         }
     };
+    // A separate bounded archive holds recorded commands across reuse of the
+    // same Vulkan handle. Submission snapshots below retain sequence IDs only.
+    std::vector<Entry> archive;
+    Id lastTicket = 0;
+    std::vector<Entry> updates;
+    Id updateTicket = 0;
+    static void store(Entry &slot, Id ticket, Id seq, const char *name, const Details &details) {
+        slot.ticket = 0;
+        slot.name = name;
+        // Bound retained memory even for very large barrier lists.
+        const size_t n = details.fields.size() > 128 ? 128 : details.fields.size();
+        slot.details.fields.assign(details.fields.begin(), details.fields.begin() + n);
+        slot.details.truncated = details.truncated || n < details.fields.size();
+        slot.seq = seq;
+        slot.ticket = ticket;
+    }
     struct Submission {
         Id seq, queue;
+        std::vector<Id> trace;
         std::vector<Id> buffers;
         std::vector<Work> work;
         std::vector<Binding> bindings;
         bool truncated = false;
     };
 
+    struct Recent {
+        std::shared_ptr<Submission> batch;
+        Details summary;
+        VkResult result;
+    };
+    std::deque<Recent> recent;
     struct PoolFailure {
         Id seq, pool, epoch, live, requested, nextAllocation, nextPool;
     };
@@ -114,7 +154,7 @@ class Resources {
     std::unordered_map<Id, Pool> pools;
     std::unordered_map<Id, Set> sets;
     std::unordered_map<Id, Command> commands;
-    std::unordered_map<Id, Submission> fences;
+    std::unordered_map<Id, std::shared_ptr<Submission>> fences;
 
     // Bound diagnostic memory even for applications with many long-lived objects.
     template<class Map>
@@ -142,7 +182,10 @@ class Resources {
     }
 
     void update(Details &d, Id seq, Id dst, uint32_t binding, uint32_t count) {
-        if (auto *s = findSet(dst)) s->update = seq;
+        if (auto *s = findSet(dst)) {
+            s->update = seq;
+            s->ticket = updateTicket;
+        }
         d.handle("dstSet", dst);
         d.add("binding", binding);
         d.add("descriptors", count);
@@ -182,13 +225,20 @@ class Resources {
         auto &cmd = it->second;
         cmd.work.print(d);
         if (batch.work.size() < 32) batch.work.push_back(cmd.work);
-        batch.truncated |= cmd.wrapped;
+        batch.truncated |= cmd.wrapped || cmd.incomplete;
+        for (Id seq : cmd.trace) {
+            if (batch.trace.size() == 2048) { batch.truncated = true; break; }
+            batch.trace.push_back(seq);
+        }
         for (size_t i = 0; i < cmd.bindings.size(); ++i) {
             auto &b = cmd.bindings[(cmd.cursor + i) % cmd.bindings.size()];
-            if (batch.bindings.size() >= 64) { batch.truncated = true; break; }
+            if (batch.bindings.size() >= 512) { batch.truncated = true; break; }
             auto snapshot = b;
             auto *s = findSet(b.set);
-            if (s && s->allocation == b.allocation) snapshot.update = s->update;
+            if (s && s->allocation == b.allocation) {
+                snapshot.update = s->update;
+                snapshot.ticket = s->ticket;
+            }
             batch.bindings.push_back(snapshot);
         }
     }
@@ -204,6 +254,8 @@ class Resources {
         batch.queue = id(queue);
         for (uint32_t i = 0; i < count; ++i) {
             const auto &info = infos[i];
+            d.add("submitIndex", i);
+            syncInfo(d, info);
             if constexpr (std::is_same_v<Info, VkSubmitInfo>) {
                 for (uint32_t j = 0; j < info.commandBufferCount; ++j)
                     submitBuffer(d, batch, id(info.pCommandBuffers[j]));
@@ -213,9 +265,12 @@ class Resources {
             }
         }
         if (batch.truncated) d.truncated = true;
+        auto snapshot = std::make_shared<Submission>(std::move(batch));
+        recent.push_back({snapshot, d, r});
+        if (recent.size() > 8) recent.pop_front();
         if (r == VK_SUCCESS && fence) {
             room(fences, 256, d);
-            fences[id(fence)] = std::move(batch);
+            fences[id(fence)] = std::move(snapshot);
         }
     }
 
@@ -223,10 +278,11 @@ class Resources {
         d.handle("fence", fence);
         auto it = fences.find(fence);
         if (it == fences.end()) { d.add("submit_seq", 0); return; }
-        auto &batch = it->second;
+        auto &batch = *it->second;
         d.add("submit_seq", batch.seq);
         d.handle("queue", batch.queue);
         if (r >= 0) return;
+        d.limit = 6144;
         for (size_t i = 0; i < batch.buffers.size(); ++i) {
             d.handle("cb", batch.buffers[i]);
             batch.work[i].print(d);
@@ -247,6 +303,51 @@ class Resources {
     }
 
 public:
+    void remember(VkCommandBuffer cb, Id seq, const char *name, const Details &details) {
+        auto it = commands.find(id(cb));
+        if (it == commands.end()) return;
+        if (archive.empty()) archive.resize(4096);
+        const Id ticket = ++lastTicket;
+        store(archive[ticket % archive.size()], ticket, seq, name, details);
+        it->second.note(ticket);
+    }
+
+    void printRecent(FILE *f) const {
+        std::array<bool, 1024> printed{};
+        for (const auto &entry : recent) {
+            const auto &batch = *entry.batch;
+            fprintf(f, "SUBMIT submit_seq=%llu VkResult=%d", batch.seq, int(entry.result));
+            entry.summary.print(f);
+            fputc('\n', f);
+            size_t missingUpdates = 0;
+            for (const auto &b : batch.bindings) {
+                fprintf(f, "BIND bind_seq=%llu cb=0x%llx set=0x%llx pool=0x%llx pool_epoch=%llu alloc_seq=%llu submit_update_seq=%llu\n",
+                        b.bind, b.command, b.set, b.pool, b.epoch, b.allocation, b.update);
+                if (!b.ticket) continue;
+                size_t index = b.ticket % updates.size();
+                const auto &update = updates[index];
+                if (update.ticket != b.ticket) { ++missingUpdates; continue; }
+                if (printed[index]) continue;
+                printed[index] = true;
+                fprintf(f, "UPDATE update_seq=%llu", update.seq);
+                update.details.print(f);
+                fputc('\n', f);
+            }
+            size_t missing = 0;
+            for (Id ticket : batch.trace) {
+                const auto &slot = archive[ticket % archive.size()];
+                if (slot.ticket != ticket) { ++missing; continue; }
+                fprintf(f, "CMD cmd_seq=%llu %s", slot.seq, slot.name);
+                slot.details.print(f);
+                fputc('\n', f);
+            }
+            fprintf(f, "END_SUBMIT missing_commands=%zu missing_updates=%zu\n", missing, missingUpdates);
+        }
+    }
+
+#include "vk_sync.hpp"
+#include "vk_transfers.hpp"
+
     // A repeat may have fallen out of the ring by the time the GPU is lost.
     // "next" means chronological order on this device, not proof of a retry.
     void recentFailures(Details &d) const {
@@ -480,6 +581,8 @@ public:
 
     void track(Details &d, VkResult, Id seq, VkDevice, uint32_t n,
                const VkWriteDescriptorSet *w, uint32_t copies, const VkCopyDescriptorSet *c) {
+        if (updates.empty()) updates.resize(1024);
+        ++updateTicket;
         d.add("writes", n);
         d.add("copies", copies);
         for (uint32_t i = 0; i < n; ++i) {
@@ -502,7 +605,7 @@ public:
                 case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
                 case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
                 case VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT:
-                    d.handle("imageView", id(write.pImageInfo[j].imageView));
+                    viewInfo(d, id(write.pImageInfo[j].imageView));
                     d.add("imageLayout", write.pImageInfo[j].imageLayout);
                     break;
                 default: break;
@@ -513,6 +616,7 @@ public:
             d.handle("srcSet", id(c[i].srcSet));
             update(d, seq, id(c[i].dstSet), c[i].dstBinding, c[i].descriptorCount);
         }
+        store(updates[updateTicket % updates.size()], updateTicket, seq, "vkUpdateDescriptorSets", d);
     }
 
     void track(Details &d, VkResult r, Id, VkDevice, const VkCommandBufferAllocateInfo *info, VkCommandBuffer *out) {
@@ -575,7 +679,11 @@ public:
             auto &primary = parent->second;
             primary.work.append(child->second.work);
             primary.graphics = primary.compute = primary.ib = primary.vb0 = 0;
-            for (auto &binding : child->second.bindings) parent->second.bind(binding);
+            const auto &secondary = child->second;
+            for (Id command : secondary.trace) primary.note(command);
+            primary.incomplete |= secondary.incomplete;
+            for (size_t j = 0; j < secondary.bindings.size(); ++j)
+                primary.bind(secondary.bindings[(secondary.cursor + j) % secondary.bindings.size()]);
             parent->second.wrapped |= child->second.wrapped;
         }
     }

@@ -79,7 +79,40 @@ class Recorder {
         return ++count.calls == 1;
     }
 
-    void dump() {
+    // Report only file names of mapped graphics modules. A mapped library
+    // alone does not establish which dispatch chain handled a particular call.
+    static void modules(FILE *out) {
+        FILE *maps = fopen("/proc/self/maps", "r");
+        if (!maps) { fputs("MODULES unavailable\n", out); return; }
+        char line[2048], previous[256]{};
+        unsigned count = 0;
+        while (count < 128 && fgets(line, sizeof(line), maps)) {
+            const char *path = strrchr(line, '/');
+            if (!path || !strstr(++path, ".so")) continue;
+            char name[256], lower[256];
+            size_t i = 0;
+            while (i < sizeof(name) - 1 && path[i] && path[i] != '\n' && path[i] != ' ') {
+                unsigned char c = path[i];
+                name[i] = c >= 33 && c <= 126 ? char(c) : '_';
+                lower[i] = c >= 'A' && c <= 'Z' ? char(c + 32) : name[i];
+                ++i;
+            }
+            name[i] = lower[i] = 0;
+            if (!strcmp(previous, name)) continue;
+            for (const char *token : {"vulkan", "vk_layer", "vklayer", "wrapper", "adapter", "mali",
+                                      "panvk", "turnip", "freedreno", "adreno", "yurn", "bcn", "libvk"}) {
+                if (!strstr(lower, token)) continue;
+                fprintf(out, "MODULE mapped=%s\n", name);
+                strcpy(previous, name);
+                ++count;
+                break;
+            }
+        }
+        fclose(maps);
+        fprintf(out, "MODULES found=%u\n", count);
+    }
+
+    void dump(const Resources *resources) {
         const Ns mono = now(CLOCK_MONOTONIC);
         const Ns wall = now(CLOCK_REALTIME);
         const int pid = getpid();
@@ -97,6 +130,8 @@ class Recorder {
             fprintf(f, "%s code=%d %s calls=%llu repeats=%llu\n",
                     entry.second.last == serial && entry.second.calls == 1 ? "trigger" : "count",
                     int(entry.first), label(entry.first), entry.second.calls, entry.second.calls - 1);
+        modules(f);
+        if (resources) resources->printRecent(f);
         const Ns first = serial > history.size() ? serial - history.size() : 0;
         for (Ns i = first; i < serial; ++i) {
             const Call &c = history[i % history.size()];
@@ -123,7 +158,7 @@ public:
 
     template<class Capture>
     void record(const char *name, Ns start, Ns end, VkResult value,
-                const VkPresentInfoKHR *info, Capture capture) {
+                const VkPresentInfoKHR *info, Capture capture, const Resources *resources = nullptr) {
         if (prefix.empty()) return;
         const long tid = syscall(SYS_gettid);
         std::lock_guard<std::mutex> guard(lock);
@@ -142,7 +177,7 @@ public:
         if (value == VK_TIMEOUT) timeout += c.duration;
         bool fresh = observe(value);
         for (VkResult r : c.present) fresh |= observe(r);
-        if (fresh) dump();
+        if (fresh) dump(resources);
     }
 };
 } // namespace yurn_errors
