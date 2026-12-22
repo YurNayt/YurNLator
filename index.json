@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797970438,
+ "updated": 1797970958,
  "presets": [
+  {
+   "id": "01a16fd73605",
+   "game": "Scars Above",
+   "game_key": "scarsabove",
+   "exe": "project-win64-shipping.exe",
+   "title": "40+ Высокая графика 720р",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1797970930,
+   "app_version": "1.1.4-dev.709",
+   "issue": 32,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1797970958
+  },
   {
    "id": "965bebf45102",
    "game": "BootstrapPackagedGame (2)",
