@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797970958,
+ "updated": 1797971376,
  "presets": [
+  {
+   "id": "f79d74aa9aa7",
+   "game": "game",
+   "game_key": "game",
+   "exe": "wcmq.exe",
+   "title": "40+",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1797971361,
+   "app_version": "1.1.4-dev.709",
+   "issue": 33,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1797971376
+  },
   {
    "id": "01a16fd73605",
    "game": "Scars Above",
