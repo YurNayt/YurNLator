@@ -36,6 +36,11 @@ object VulkanErrors {
                 .put("file_format_version", "1.1.2").put("layer", layer).toString())
             val base = File(LogView.getLogsDirectory(context), "vk-errors-${System.currentTimeMillis()}")
             env.put("YURN_VK_ERROR_PREFIX", base.absolutePath)
+            if (env.get("YDC_VK_DEEP") == "1") {
+                // Keep the wrapper report separate from the Vulkan error snapshots.
+                if (!env.has("WRAPPER_DIAG_FILE")) env.put("WRAPPER_DIAG_FILE", base.absolutePath + ".wrapper.txt")
+                if (!env.has("WRAPPER_DIAG")) env.put("WRAPPER_DIAG", "1")
+            }
             fun prepend(key: String, value: String) {
                 val rest = env.get(key).split(':').filter { it.isNotEmpty() && it != value }
                 env.put(key, (listOf(value) + rest).joinToString(":"))

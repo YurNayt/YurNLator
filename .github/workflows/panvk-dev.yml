@@ -1,0 +1,41 @@
+name: PanVK dev
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  driver:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: zenithblue-oss/panvk-kbase-android
+          ref: 3c82008657f3edd44cc5fbed4c2f80f8a29c90fc
+          path: zen
+          sparse-checkout: |
+            patches
+            LICENSES
+          persist-credentials: false
+      - name: Build ARM64 diagnostic driver
+        run: |
+          ndk="$ANDROID_HOME/ndk/29.0.14206865"
+          if ! test -d "$ndk"; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
+          fi
+          mkdir out
+          docker run --rm -v "$ndk:/ndk:ro" -v "$PWD/tools/panvk:/ydc:ro" \
+            -v "$PWD/zen:/zen:ro" -v "$PWD/out:/out" -w /build \
+            ubuntu:26.04 bash /ydc/build-dev.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PanVK-YDC-dev-${{ github.run_number }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 14

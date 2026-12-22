@@ -140,6 +140,46 @@ def analyze(text, faults, utc_offset=None):
                 recent=list(submits.values()), truncated_lines=snapshot.count("truncated=1"))
 
 
+def analyze_driver(text, pid):
+    """Sideband is a candidate value, never assume that it is a fault VA."""
+    lines = text.splitlines()
+    if not lines or not lines[0].startswith("DRIVER ") or lines[-1] != "END_DRIVER":
+        return {"error": "incomplete_driver_dump"}
+    head = fields(lines[0])
+    if head.get("v") != "1" or head.get("pid") != str(pid):
+        return {"error": "driver_version_or_pid_mismatch"}
+    pools = ("misc", "device", "shader", "command_stream", "command_descriptors",
+             "command_tls", "device_tls", "descriptor_pool", "bc_raw", "utrace", "other")
+    objects = {8: "memory", 9: "buffer", 10: "image", 23: "descriptor_set"}
+    events = collections.deque(maxlen=32)
+    hits, refs = [], []
+    counts = collections.Counter()
+    try:
+        candidate = int(head["sideband"], 0)
+        for line in lines[1:-1]:
+            row = fields(line)
+            state = line.split()[0]
+            base, size = int(row["gpu"], 0), int(row["bytes"])
+            x = int(row["x"], 0)
+            hit = candidate != 0 and base <= candidate < base + size
+            if state == "EVENT":
+                counts[row["kind"]] += 1
+                events.append(row)
+                if hit or (candidate and (candidate == base or
+                        (row["kind"] in ("vs", "fs", "descriptor") and candidate == x))):
+                    refs.append(row)
+            elif state in ("ACTIVE", "RETIRED") and row["y"] == head["dev"] and hit:
+                if row["kind"] == "VK":
+                    row["type"] = objects.get(x, str(x))
+                if row["kind"] == "POOL" and 0 <= x < len(pools):
+                    row["type"] = pools[x]
+                hits.append(dict(row, state=state, offset=candidate - base))
+    except (ValueError, KeyError, IndexError):
+        return {"error": "invalid_driver_dump"}
+    return dict(header=head, candidate_ranges=hits, event_counts=dict(counts),
+                candidate_events=refs[-16:], recent=list(events))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -149,13 +189,30 @@ def main():
     if args.n < 1:
         parser.error("-n must be positive")
     root = args.directory
-    dumps = sorted(root.glob("vk-errors-*.log"), key=lambda p: p.stat().st_mtime_ns, reverse=True)
+    sessions = {}
+    for pattern in ("vk-errors-*.log", "vk-errors-*.log.panvk"):
+        for path in root.glob(pattern):
+            key = path.with_suffix("") if path.suffix == ".panvk" else path
+            sessions[key] = max(sessions.get(key, 0), path.stat().st_mtime_ns)
+    dumps = sorted(sessions, key=sessions.get, reverse=True)
     if not dumps:
         parser.error("no vk-errors files")
     paths = list(root.glob("launcher_*.panvk*.log")) + list(root.glob("logcat*.txt*"))
     faults = read_faults(p for p in paths if p.is_file())
     for path in dumps[:args.n]:
-        print(json.dumps({"file": path.name, **analyze(path.read_text(errors="replace"), faults, args.utc_offset)}))
+        report = {"file": path.name}
+        if path.is_file():
+            report.update(analyze(path.read_text(errors="replace"), faults, args.utc_offset))
+        else:
+            report["error"] = "missing_layer_snapshot"
+        driver = Path(str(path) + ".panvk")
+        if driver.is_file():
+            pid = report.get("pid", path.stem.rsplit("-", 1)[-1])
+            report["driver"] = analyze_driver(driver.read_text(errors="replace"), pid)
+        wrapper = path.with_name(path.stem.rsplit("-", 1)[0] + ".wrapper.txt")
+        if wrapper.is_file():
+            report["wrapper_session_file"] = wrapper.name
+        print(json.dumps(report))
 
 
 if __name__ == "__main__":
