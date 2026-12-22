@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797969387,
+ "updated": 1797970438,
  "presets": [
+  {
+   "id": "965bebf45102",
+   "game": "BootstrapPackagedGame (2)",
+   "game_key": "bootstrappackagedgame2",
+   "exe": "milogameeos.exe",
+   "title": "40+ Средеяя графика 540р",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1797970362,
+   "app_version": "1.1.4-dev.709",
+   "issue": 31,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1797970438
+  },
   {
    "id": "6adedc43b37e",
    "game": "Wreckfest.2-InsaneRamZes",
