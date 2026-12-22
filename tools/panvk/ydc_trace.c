@@ -9,9 +9,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#define YDC_SLOTS 32768
-#define YDC_OLD 2048
-#define YDC_EVENTS 4096
+#define YDC_SLOTS 65536
+#define YDC_OLD 16384
+#define YDC_EVENTS 16384
 
 struct ydc_row {
    const char *kind;
@@ -21,7 +21,7 @@ struct ydc_row {
    int next;
 };
 
-static struct ydc_row live_va[YDC_SLOTS + 1], retired[YDC_OLD], history[YDC_EVENTS];
+static struct ydc_row live_va[YDC_SLOTS + 1], retired[YDC_OLD], life[YDC_OLD], history[YDC_EVENTS];
 static int buckets[YDC_SLOTS], free_head;
 static unsigned unused = 1, missed, unmatched;
 static uint64_t old_count, event_count, serial;
@@ -43,7 +43,7 @@ ydc_init(void)
    if (n < 0 || (size_t)n >= sizeof(trace_path))
       trace_path[0] = 0;
    else
-      fprintf(stderr, "YDC PanVK trace v3 enabled pid=%d\n", getpid());
+      fprintf(stderr, "YDC PanVK trace v4 enabled pid=%d\n", getpid());
 }
 
 static bool
@@ -77,11 +77,12 @@ ydc_record(const char *kind, const void *obj, uint64_t base,
 
 // Fields are decoded only while PanVK owns the source bytes. Never follow a
 // GPU pointer, or read a descriptor set asynchronously from a fault handler.
-#define YDC_FIELDS 16384
-#define YDC_BINARIES 4096
+#define YDC_FIELDS 65536
+#define YDC_BINARIES 8192
 struct ydc_field {
    uint64_t seq, slot, address, length, owner;
    uint32_t binding, element, type, tag;
+   uint8_t raw[32];
 };
 static struct ydc_field fields[YDC_FIELDS];
 static struct ydc_row binaries[YDC_BINARIES];
@@ -109,7 +110,8 @@ ydc_descriptors(const void *owner, uint64_t slot, const void *data, unsigned cou
       }
       fields[field_count++ % YDC_FIELDS] = (struct ydc_field){
          ++serial, slot + 32ull * i, address, length, (uintptr_t)owner,
-         binding, element, type, tag & 15};
+         binding, element, type, tag & 15, {0}};
+      memcpy(fields[(field_count - 1) % YDC_FIELDS].raw, p, 32);
    }
    pthread_mutex_unlock(&trace_lock);
 }
@@ -124,8 +126,36 @@ ydc_table(const void *cmd, uint64_t gpu, const void *data, unsigned count)
       memcpy(resource, (const uint8_t *)data + 16ull * i, sizeof(resource));
       fields[field_count++ % YDC_FIELDS] = (struct ydc_field){
          ++serial, gpu + 16ull * i, resource[0] & UINT64_C(0x00ffffffffffffff),
-         resource[1], (uintptr_t)cmd, i, count, (resource[0] >> 56) & 1, 16};
+         resource[1], (uintptr_t)cmd, i, count, (resource[0] >> 56) & 1, 16, {0}};
+      memcpy(fields[(field_count - 1) % YDC_FIELDS].raw, resource, 16);
    }
+   pthread_mutex_unlock(&trace_lock);
+}
+
+// Absolute offsets distinguish overwritten code from a new shader at the same VA.
+#define YDC_CODE_BYTES (32u * 1024 * 1024)
+static uint8_t code_store[YDC_CODE_BYTES];
+static uint64_t code_head, code_offsets[YDC_BINARIES], code_skipped;
+#define YDC_SNAPSHOTS 8192
+struct ydc_snapshot {
+   struct ydc_row row;
+   uint8_t raw[512];
+};
+static struct ydc_snapshot snapshots[2][YDC_SNAPSHOTS];
+static uint64_t snapshot_count[2];
+
+void
+ydc_snapshot(const char *kind, const void *owner, uint64_t gpu,
+             const void *data, size_t size, uint64_t aux)
+{
+   if (!data || !size || !ydc_begin())
+      return;
+   // Long-lived texture tables must survive many frames of per-draw captures.
+   unsigned bank = !strcmp(kind, "surface");
+   struct ydc_snapshot *s = &snapshots[bank][snapshot_count[bank]++ % YDC_SNAPSHOTS];
+   size_t n = size > sizeof(s->raw) ? sizeof(s->raw) : size;
+   s->row = ydc_record(kind, owner, gpu, n, size, aux);
+   memcpy(s->raw, data, n);
    pthread_mutex_unlock(&trace_lock);
 }
 
@@ -135,13 +165,27 @@ ydc_binary(const void *variant, uint64_t gpu, const void *data, unsigned size, u
    if (!data || !size || !ydc_begin())
       return;
    pthread_mutex_unlock(&trace_lock);
-   // Stable FNV-1a identifier for the compiled variant, never dump machine code.
+   // Stable FNV-1a identifier for matching code to BINARY and verifying export.
    uint64_t hash = UINT64_C(14695981039346656037);
    for (unsigned i = 0; i < size; i++)
       hash = (hash ^ ((const uint8_t *)data)[i]) * UINT64_C(1099511628211);
    if (!ydc_begin())
       return;
-   binaries[binary_count++ % YDC_BINARIES] =
+   unsigned index = binary_count++ % YDC_BINARIES;
+   code_offsets[index] = UINT64_MAX;
+   if (size <= YDC_CODE_BYTES) {
+      unsigned start = code_head % YDC_CODE_BYTES;
+      if (size > YDC_CODE_BYTES - start) {
+         code_head += YDC_CODE_BYTES - start;
+         start = 0;
+      }
+      code_offsets[index] = code_head;
+      memcpy(code_store + start, data, size);
+      code_head += size;
+   } else {
+      code_skipped++;
+   }
+   binaries[index] =
       ydc_record("binary", variant, gpu, size, hash, stage);
    pthread_mutex_unlock(&trace_lock);
 }
@@ -187,6 +231,8 @@ ydc_range(const char *kind, const void *dev, const void *obj,
       int i = *link;
       if (i) {
          retired[old_count++ % YDC_OLD] = ydc_record(kind, obj, base, size, type, (uintptr_t)dev);
+         // Preserve the actual bind generation even if the same VA is reused.
+         life[(old_count - 1) % YDC_OLD] = live_va[i];
          *link = live_va[i].next;
          live_va[i].kind = NULL;
          live_va[i].next = free_head;
@@ -201,11 +247,19 @@ ydc_range(const char *kind, const void *dev, const void *obj,
 static void
 ydc_print(FILE *out, const char *state, const struct ydc_row *r)
 {
+   if (state[0] == 'R') {
+      const struct ydc_row *start = &life[r - retired];
+      fprintf(out, "RETIRED bind_seq=%llu bind_ns=%llu bind_tid=%ld",
+              (unsigned long long)start->seq, (unsigned long long)start->ns, start->tid);
+      state = "";
+   }
    fprintf(out, "%s kind=%s seq=%llu mono_ns=%llu tid=%ld obj=0x%llx gpu=0x%llx bytes=%llu x=0x%llx y=0x%llx\n",
            state, r->kind, (unsigned long long)r->seq, (unsigned long long)r->ns,
            r->tid, (unsigned long long)r->object, (unsigned long long)r->base,
            (unsigned long long)r->size, (unsigned long long)r->x, (unsigned long long)r->y);
 }
+
+static void ydc_dump_raw(uint64_t sideband);
 
 void
 ydc_fault(const char *reason, const void *dev, unsigned group,
@@ -246,22 +300,24 @@ ydc_fault(const char *reason, const void *dev, unsigned group,
    for (unsigned i = 1; i < unused; i++)
       if (live_va[i].kind)
          ydc_print(out, "ACTIVE", &live_va[i]);
-   for (uint64_t i = old_count > YDC_OLD ? old_count - YDC_OLD : 0; i < old_count; i++)
+   for (uint64_t i = old_count > YDC_OLD ? old_count - YDC_OLD : 0; i < old_count; i++) {
       ydc_print(out, "RETIRED", &retired[i % YDC_OLD]);
+   }
    fprintf(out, "END_DRIVER\n");
    if (fclose(out))
       fprintf(stderr, "YDC PanVK trace write failed\n");
+   ydc_dump_raw(sideband);
 }
 
-// Retain only instruction opcodes from CPU-owned root chunks. Never look up
+// Retain full instruction words from CPU-owned root chunks. Never look up
 // or follow an address from a CALL after the GPU has reported an error.
-#define YDC_ROOTS 96
-#define YDC_OPS 1024
+#define YDC_ROOTS 192
+#define YDC_OPS 4096
 struct ydc_root_record {
    uintptr_t queue;
    uint64_t gpu, serial;
    unsigned subqueue, count;
-   uint8_t op[YDC_OPS];
+   uint64_t words[YDC_OPS];
 };
 static struct ydc_root_record roots[YDC_ROOTS];
 static uint64_t root_count;
@@ -279,7 +335,7 @@ ydc_root(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu
    r->serial = ++serial;
    r->count = count;
    for (unsigned i = 0; i < count && i < YDC_OPS; i++)
-      r->op[i] = cpu[i] >> 56;
+      r->words[i] = cpu[i];
    pthread_mutex_unlock(&trace_lock);
 }
 
@@ -342,9 +398,12 @@ ydc_csf_dump(const void *queue, unsigned subqueue, uint64_t job, uint64_t comple
       const volatile uint8_t *ring = cpu;
       for (uint64_t pos = extract; pos < insert; pos += 8) {
          unsigned off = pos % capacity;
-         unsigned op = ring[off + 7];
-         fprintf(out, "RING gpu=0x%llx opcode=%u %s\n",
-                 (unsigned long long)(gpu + off), op, name(op));
+         uint64_t word = 0;
+         for (unsigned j = 0; j < 8; j++)
+            word |= (uint64_t)ring[off + j] << (8 * j);
+         unsigned op = word >> 56;
+         fprintf(out, "RING gpu=0x%llx opcode=%u word=0x%016llx %s\n",
+                 (unsigned long long)(gpu + off), op, (unsigned long long)word, name(op));
       }
    }
    // A fence can target a later job than the first unfinished one.
@@ -355,11 +414,80 @@ ydc_csf_dump(const void *queue, unsigned subqueue, uint64_t job, uint64_t comple
               (unsigned long long)(completed + 1), (unsigned long long)root->gpu,
               root->count, (unsigned)(root->count > YDC_OPS));
       for (unsigned i = 0; i < root->count && i < YDC_OPS; i++)
-         fprintf(out, "OP index=%u opcode=%u %s\n", i, root->op[i], name(root->op[i]));
+         fprintf(out, "OP index=%u opcode=%u word=0x%016llx %s\n", i,
+                 (unsigned)(root->words[i] >> 56), (unsigned long long)root->words[i],
+                 name(root->words[i] >> 56));
    } else {
       fprintf(out, "ROOT unavailable\n");
    }
    fprintf(out, "END_CSF\n");
    if (fclose(out))
       fprintf(stderr, "YDC CSF trace write failed\n");
+}
+
+// A length-prefixed stream: a partial file still has a readable prefix.
+// All words are little endian on Android arm64. No pointers are followed here.
+static void
+raw_block(FILE *out, const char *kind, uint64_t seq, uint64_t gpu, uint64_t obj,
+          uint64_t x, uint64_t y, const void *data, uint64_t n)
+{
+   char tag[16] = {0};
+   snprintf(tag, sizeof(tag), "%s", kind);
+   const uint64_t hdr[] = {seq, gpu, obj, x, y, n};
+   fwrite(tag, sizeof(tag), 1, out);
+   fwrite(hdr, sizeof(hdr), 1, out);
+   if (n)
+      fwrite(data, 1, n, out);
+}
+
+static void
+ydc_dump_raw(uint64_t sideband)
+{
+   char path[sizeof(trace_path) + 8];
+   snprintf(path, sizeof(path), "%s.raw", trace_path);
+   int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+   FILE *out = fd >= 0 ? fdopen(fd, "wb") : NULL;
+   if (!out) {
+      if (fd >= 0)
+         close(fd);
+      fprintf(stderr, "YDC raw trace open failed\n");
+      return;
+   }
+   setvbuf(out, NULL, _IOFBF, 131072);
+   raw_block(out, "PANVK4", serial, sideband, getpid(), field_count, binary_count, NULL, 0);
+   // Newest first for crash-time I/O. seq joins records to the text log.
+   for (uint64_t n = 0; n < root_count && n < YDC_ROOTS; ++n) {
+      const struct ydc_root_record *r = &roots[(root_count - 1 - n) % YDC_ROOTS];
+      unsigned count = r->count < YDC_OPS ? r->count : YDC_OPS;
+      raw_block(out, "root", r->serial, r->gpu, r->queue, r->subqueue, r->count,
+                r->words, 8ull * count);
+   }
+   for (unsigned bank = 0; bank < 2; ++bank) {
+      uint64_t count = snapshot_count[bank];
+      for (uint64_t n = 0; n < count && n < YDC_SNAPSHOTS; ++n) {
+         const struct ydc_snapshot *s = &snapshots[bank][(count - 1 - n) % YDC_SNAPSHOTS];
+         const struct ydc_row *r = &s->row;
+         raw_block(out, r->kind, r->seq, r->base, r->object, r->x, r->y, s->raw, r->size);
+      }
+   }
+   for (uint64_t n = 0; n < field_count && n < YDC_FIELDS; ++n) {
+      const struct ydc_field *f = &fields[(field_count - 1 - n) % YDC_FIELDS];
+      raw_block(out, f->tag == 16 ? "table" : "desc", f->seq, f->slot, f->owner,
+                f->address, f->tag, f->raw, f->tag == 16 ? 16 : 32);
+   }
+   uint64_t missing = 0;
+   for (uint64_t n = 0; n < binary_count && n < YDC_BINARIES; ++n) {
+      unsigned i = (binary_count - 1 - n) % YDC_BINARIES;
+      const struct ydc_row *r = &binaries[i];
+      if (code_offsets[i] == UINT64_MAX || code_head - code_offsets[i] > YDC_CODE_BYTES) {
+         missing++;
+         continue;
+      }
+      raw_block(out, "shader", r->seq, r->base, r->object, r->x, r->y,
+                code_store + code_offsets[i] % YDC_CODE_BYTES, r->size);
+   }
+   raw_block(out, "END", serial, missing, code_skipped, snapshot_count[0] + snapshot_count[1], root_count, NULL, 0);
+   bool failed = ferror(out) != 0;
+   if (fclose(out) || failed)
+      fprintf(stderr, "YDC raw trace write failed\n");
 }

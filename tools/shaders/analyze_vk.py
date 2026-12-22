@@ -350,7 +350,7 @@ def analyze_csf(text, pid, subqueue):
         return {"error": "csf_pid_or_subqueue_mismatch"}
     markers = {"0": "not_observed", "2": "enter", "4": "before_tiling_wait",
                "8": "after_tiling_wait", "16": "before_run", "32": "after_run",
-               "64": "after_finish"}
+               "64": "after_finish", "128": "before_finish", "256": "sync_issued"}
     ring = [fields(line)["gpu"] for line in lines if line.startswith("RING gpu=")]
     root = next((fields(line) for line in lines if line.startswith("ROOT job=")), {})
     ops = [line.split()[-1] for line in lines if line.startswith("OP index=")]

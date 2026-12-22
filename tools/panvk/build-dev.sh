@@ -73,7 +73,7 @@ ninja -C android -j4 src/panfrost/vulkan/libvulkan_panfrost.so
 llvm-strip -o libvulkan_panfrost.so android/src/panfrost/vulkan/libvulkan_panfrost.so
 readelf -d libvulkan_panfrost.so | grep NEEDED
 readelf -Ws libvulkan_panfrost.so | grep -w vk_icdGetInstanceProcAddr
-strings libvulkan_panfrost.so | grep 'YDC PanVK trace v3'
+strings libvulkan_panfrost.so | grep 'YDC PanVK trace v4'
 cp /ydc/meta.json .
 zip /out/PanVK-YDC-dev.zip meta.json libvulkan_panfrost.so
 cp /zen/NOTICE.md /zen/sources.lock /out/
