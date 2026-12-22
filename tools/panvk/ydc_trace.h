@@ -7,6 +7,13 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+enum ydc_mode {
+   YDC_INPUTS = 1, YDC_LIVE = 2, YDC_SYNC = 4, YDC_HOLD = 8, YDC_QUARANTINE = 16,
+};
+bool ydc_option(unsigned flag);
+uint64_t ydc_start(void);
+void ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu);
+void ydc_inputs(const void *dev, const void *cmd, uint64_t start);
 void ydc_root(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu,
               unsigned count, unsigned capacity);
 typedef const char *(*ydc_opcode_name)(unsigned);

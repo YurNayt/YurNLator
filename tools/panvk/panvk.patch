@@ -1,5 +1,5 @@
 diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
-index aad56a3..2669c3f 100644
+index aad56a3..3b08e2e 100644
 --- a/src/panfrost/lib/kmod/kbase_kmod.c
 +++ b/src/panfrost/lib/kmod/kbase_kmod.c
 @@ -34,6 +34,7 @@
@@ -10,7 +10,18 @@ index aad56a3..2669c3f 100644
  #include <errno.h>
  #include <inttypes.h>
  #include <math.h>
-@@ -1123,6 +1124,7 @@ kbase_log_csf_notification(struct pan_kmod_dev *dev,
+@@ -254,6 +255,10 @@ struct kbase_kmod_dev {
+
+    /* v9 JM: CPU-mapped dma-buf imports the kernel did not make coherent
+     * (kbase_kmod_jm_clean_imports()). */
++   /* Only native SAME_VA mappings. No BO or VM references survive cleanup. */
++   struct { void *ptr; size_t size; } ydc_held[32];
++   unsigned ydc_first, ydc_count;
++   size_t ydc_bytes;
+    simple_mtx_t nc_lock;
+    struct list_head nc_bos;
+ };
+@@ -1123,6 +1128,7 @@ kbase_log_csf_notification(struct pan_kmod_dev *dev,
     case BASE_GPU_QUEUE_GROUP_ERROR_FATAL: {
        const struct base_gpu_queue_group_error_fatal_payload *payload =
           &error->payload.fatal_group;
@@ -18,7 +29,7 @@ index aad56a3..2669c3f 100644
        mesa_loge("kbase: CSF group %u fatal error: status 0x%08x "
                  "(exception 0x%02x), sideband 0x%016" PRIx64,
                  group_handle, payload->status, payload->status & 0xff,
-@@ -1133,6 +1135,8 @@ kbase_log_csf_notification(struct pan_kmod_dev *dev,
+@@ -1133,6 +1139,8 @@ kbase_log_csf_notification(struct pan_kmod_dev *dev,
     case BASE_GPU_QUEUE_GROUP_QUEUE_ERROR_FATAL: {
        const struct base_gpu_queue_error_fatal_payload *payload =
           &error->payload.fatal_queue;
@@ -27,7 +38,7 @@ index aad56a3..2669c3f 100644
        kbase_log_csf_queue_error(
           "fatal error", group_handle, payload->csi_index, payload->status,
           payload->sideband, payload->has_extra, payload->trace_id0,
-@@ -1141,11 +1145,13 @@ kbase_log_csf_notification(struct pan_kmod_dev *dev,
+@@ -1141,11 +1149,13 @@ kbase_log_csf_notification(struct pan_kmod_dev *dev,
     }
 
     case BASE_GPU_QUEUE_GROUP_ERROR_TIMEOUT:
@@ -41,7 +52,7 @@ index aad56a3..2669c3f 100644
        mesa_loge("kbase: CSF group %u tiler heap OOM notification",
                  group_handle);
        break;
-@@ -1153,6 +1159,7 @@ kbase_log_csf_notification(struct pan_kmod_dev *dev,
+@@ -1153,6 +1163,7 @@ kbase_log_csf_notification(struct pan_kmod_dev *dev,
     case BASE_GPU_QUEUE_GROUP_QUEUE_ERROR_FAULT: {
        const struct base_gpu_queue_error_fault_payload *payload =
           &error->payload.fault_queue;
@@ -49,7 +60,7 @@ index aad56a3..2669c3f 100644
        kbase_log_csf_queue_error(
           "recoverable fault", group_handle, payload->csi_index,
           payload->status, payload->sideband, payload->has_extra,
-@@ -1307,6 +1314,15 @@ kbase_wait_stats_add(struct pan_kmod_dev *dev, uint64_t t0, int64_t timeout_ns,
+@@ -1307,6 +1318,15 @@ kbase_wait_stats_add(struct pan_kmod_dev *dev, uint64_t t0, int64_t timeout_ns,
     simple_mtx_unlock(&kbase_wait_stats.lock);
  }
 
@@ -65,7 +76,53 @@ index aad56a3..2669c3f 100644
  int
  kbase_kmod_csf_wait_event(struct pan_kmod_dev *dev, int64_t timeout_ns)
  {
-@@ -2525,6 +2541,10 @@ kbase_kmod_bo_import_host(struct pan_kmod_dev *dev, void *host_ptr,
+@@ -1799,6 +1819,8 @@ kbase_kmod_bo_set_evictable(struct pan_kmod_bo *bo, bool evictable)
+        (bo->flags & PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT))
+       return -EINVAL;
+
++   if (evictable)
++      ydc_mapping(bo->dev, kbase_bo, 0, 0, NULL);
+    struct kbase_ioctl_mem_flags_change req = {
+       .gpu_va = kbase_bo->gpu_va,
+       .flags = evictable ? BASE_MEM_DONT_NEED : 0,
+@@ -2187,6 +2209,7 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
+    kbase_dev->kcpu.fence_fd = -1;
+    simple_mtx_init(&kbase_dev->kcpu.lock, mtx_plain);
+    simple_mtx_init(&kbase_dev->kcpu_export.lock, mtx_plain);
++   kbase_dev->ydc_first = kbase_dev->ydc_count = kbase_dev->ydc_bytes = 0;
+    simple_mtx_init(&kbase_dev->nc_lock, mtx_plain);
+    list_inithead(&kbase_dev->nc_bos);
+    if (!is_csf) {
+@@ -2342,6 +2365,19 @@ err_unmap_tracking:
+    return NULL;
+ }
+
++static void
++ydc_release_oldest(struct kbase_kmod_dev *kd)
++{
++   unsigned i = kd->ydc_first;
++   size_t size = kd->ydc_held[i].size;
++   void *ptr = kd->ydc_held[i].ptr;
++   int ret = munmap(ptr, size);
++   kd->ydc_bytes -= size;
++   kd->ydc_count--;
++   kd->ydc_first = (i + 1) % 32;
++   ydc_event("release_bo", kd, (uintptr_t)ptr, size, kd->ydc_count, ret);
++}
++
+ static void
+ kbase_kmod_dev_destroy(struct pan_kmod_dev *dev)
+ {
+@@ -2367,6 +2403,8 @@ kbase_kmod_dev_destroy(struct pan_kmod_dev *dev)
+       ioctl(dev->fd, KBASE_IOCTL_KCPU_QUEUE_DELETE, &delete);
+    }
+    simple_mtx_destroy(&kbase_dev->kcpu_export.lock);
++   while (kbase_dev->ydc_count)
++      ydc_release_oldest(kbase_dev);
+    simple_mtx_destroy(&kbase_dev->nc_lock);
+
+    if (!kbase_dev->is_csf) {
+@@ -2525,6 +2563,10 @@ kbase_kmod_bo_import_host(struct pan_kmod_dev *dev, void *host_ptr,
     uint32_t handle = p_atomic_inc_return(&kbase_dev->next_handle);
     pan_kmod_bo_init(&kbase_bo->base, dev, NULL, bo_size,
                      PAN_KMOD_BO_FLAG_IMPORTED, handle);
@@ -76,7 +133,7 @@ index aad56a3..2669c3f 100644
     return &kbase_bo->base;
  }
 
-@@ -2719,6 +2739,10 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
+@@ -2719,6 +2761,12 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
               (unsigned long long)req.out.gpu_va,
               (unsigned long long)req.out.va_pages,
               (unsigned long long)req.out.flags);
@@ -84,10 +141,12 @@ index aad56a3..2669c3f 100644
 +             pan_kmod_bo_size(&kbase_bo->base), kbase_bo->base.flags |
 +             ((unsigned)kbase_bo->cpu_gpu_coherent << 31) |
 +             ((unsigned)kbase_bo->nc_listed << 30), true);
++   if (!external_import && kbase_bo->cpu_ptr)
++      ydc_mapping(dev, kbase_bo, kbase_bo->gpu_va, bo_size, kbase_bo->cpu_ptr);
     return &kbase_bo->base;
 
  err_unmap_gpu:
-@@ -3122,6 +3146,10 @@ retry_alloc:;
+@@ -3122,6 +3170,12 @@ retry_alloc:;
                      want_coherent ? kmod_flags | PAN_KMOD_BO_FLAG_IO_COHERENT
                                    : kmod_flags,
                      handle);
@@ -95,19 +154,47 @@ index aad56a3..2669c3f 100644
 +             pan_kmod_bo_size(&kbase_bo->base), kbase_bo->base.flags |
 +             ((unsigned)kbase_bo->cpu_gpu_coherent << 31) |
 +             ((unsigned)kbase_bo->nc_listed << 30), true);
++   if (commit_pages == va_pages && !(kmod_flags & PAN_KMOD_BO_FLAG_NO_MMAP))
++      ydc_mapping(dev, kbase_bo, kbase_bo->gpu_va, va_pages * page_size, cpu_ptr);
     return &kbase_bo->base;
 
  err_alloc:
-@@ -3151,6 +3179,9 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
+@@ -3151,6 +3205,10 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
        simple_mtx_unlock(&kbase_dev->nc_lock);
     }
 
++   ydc_mapping(bo->dev, kbase_bo, 0, 0, NULL);
 +   ydc_range("BO", bo->dev, kbase_bo, kbase_bo->gpu_va, pan_kmod_bo_size(bo),
 +             bo->flags | ((unsigned)kbase_bo->cpu_gpu_coherent << 31) |
 +             ((unsigned)kbase_bo->nc_listed << 30), false);
     pan_kmod_bo_cleanup(bo);
 
     /* For SAME_VA regions, munmap() alone tears the whole region down
+@@ -3161,8 +3219,23 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
+        kbase_bo->cpu_ptr != kbase_bo->gpu_mapping)
+       munmap(kbase_bo->cpu_ptr, bo->size);
+
+-   if (kbase_bo->gpu_mapping)
++   if (kbase_bo->gpu_mapping && kbase_bo->same_va && kbase_bo->dmabuf_fd < 0 &&
++       kbase_bo->gpu_mapping == kbase_bo->cpu_ptr && kbase_bo->owns_cpu_mapping &&
++       bo->size <= 16 * 1024 * 1024 && ydc_option(YDC_HOLD)) {
++      simple_mtx_lock(&kbase_dev->nc_lock);
++      while (kbase_dev->ydc_count >= 32 ||
++             kbase_dev->ydc_bytes + bo->size > 32 * 1024 * 1024)
++         ydc_release_oldest(kbase_dev);
++      unsigned slot = (kbase_dev->ydc_first + kbase_dev->ydc_count++) % 32;
++      kbase_dev->ydc_held[slot].ptr = kbase_bo->gpu_mapping;
++      kbase_dev->ydc_held[slot].size = bo->size;
++      kbase_dev->ydc_bytes += bo->size;
++      ydc_event("hold_bo", kbase_dev, kbase_bo->gpu_va, bo->size,
++                kbase_dev->ydc_count, kbase_dev->ydc_bytes);
++      simple_mtx_unlock(&kbase_dev->nc_lock);
++   } else if (kbase_bo->gpu_mapping) {
+       munmap(kbase_bo->gpu_mapping, bo->size);
++   }
+
+    if (!kbase_bo->same_va) {
+       struct kbase_ioctl_mem_free req = { .gpu_addr = kbase_bo->gpu_va };
 diff --git a/src/panfrost/lib/kmod/kbase_kmod.h b/src/panfrost/lib/kmod/kbase_kmod.h
 index 223a2cf..dca5990 100644
 --- a/src/panfrost/lib/kmod/kbase_kmod.h
@@ -137,7 +224,7 @@ index a80de4e..6cebb28 100644
 
  libpankmod_lib = static_library(
 diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
-index f72b819..af8da89 100644
+index f72b819..1f7bf50 100644
 --- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
 +++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
 @@ -91,6 +91,8 @@ enum panvk_kbase_progress_marker {
@@ -149,8 +236,16 @@ index f72b819..af8da89 100644
 
     PANVK_KBASE_PROGRESS_COMPUTE_ENTER = 1<<1,
     PANVK_KBASE_PROGRESS_COMPUTE_BEFORE_ITER = 1<<2,
+@@ -605,6 +607,7 @@ struct panvk_cs_chunk {
+
+ struct panvk_cmd_buffer {
+    struct vk_command_buffer vk;
++   uint64_t ydc_field_start;
+    VkCommandBufferUsageFlags flags;
+    struct panvk_pool cs_pool;
+    /* struct panvk_cs_chunk, in allocation order (PANVK_CS_FLUSH_USED). */
 diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
-index ace715b..ce8c8f3 100644
+index ace715b..985bfdd 100644
 --- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
 +++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
 @@ -10,6 +10,7 @@
@@ -186,10 +281,38 @@ index ace715b..ce8c8f3 100644
     }
 
     assert(!cmdbuf->state.tls.info.wls.size);
-@@ -1635,6 +1645,7 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+@@ -1248,6 +1258,26 @@ panvk_per_arch(CmdPipelineBarrier2)(VkCommandBuffer commandBuffer,
+    VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
+    struct panvk_cs_deps deps = {0};
+
++   const VkDependencyInfo *di = pDependencyInfo;
++   ydc_event("barrier", cmdbuf, di->dependencyFlags, di->memoryBarrierCount,
++             di->bufferMemoryBarrierCount, di->imageMemoryBarrierCount);
++   for (uint32_t i = 0; i < di->memoryBarrierCount; i++) {
++      const VkMemoryBarrier2 *m = &di->pMemoryBarriers[i];
++      ydc_event("memory_masks", cmdbuf, m->srcStageMask, m->dstStageMask,
++                m->srcAccessMask, m->dstAccessMask);
++   }
++   for (uint32_t i = 0; i < di->bufferMemoryBarrierCount; i++) {
++      const VkBufferMemoryBarrier2 *m = &di->pBufferMemoryBarriers[i];
++      ydc_event("buffer_masks", cmdbuf, m->srcStageMask, m->dstStageMask,
++                m->srcAccessMask, m->dstAccessMask);
++      ydc_event("buffer_range", cmdbuf, m->offset, m->size, (uintptr_t)m->buffer, i);
++   }
++   for (uint32_t i = 0; i < di->imageMemoryBarrierCount; i++) {
++      const VkImageMemoryBarrier2 *m = &di->pImageMemoryBarriers[i];
++      ydc_event("image_masks", cmdbuf, m->srcStageMask, m->dstStageMask,
++                m->srcAccessMask, m->dstAccessMask);
++      ydc_event("layout", cmdbuf, (uintptr_t)m->image, i, m->oldLayout, m->newLayout);
++   }
+    panvk_per_arch(add_cs_deps)(cmdbuf, pDependencyInfo, &deps, false);
+
+    if (deps.needs_fb_barrier)
+@@ -1635,6 +1665,8 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
  {
     VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
 
++   cmdbuf->ydc_field_start = ydc_start();
 +   ydc_event("begin", cmdbuf, 0, 0, pBeginInfo->flags, 0);
     vk_command_buffer_begin(&cmdbuf->vk, pBeginInfo);
     cmdbuf->flags = pBeginInfo->flags;
@@ -409,7 +532,7 @@ index f6039b6..2d8446e 100644
     ++cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT].relative_sync_point;
 
 diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
-index a960824..f05af6c 100644
+index a960824..acc8641 100644
 --- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
 +++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
 @@ -4,6 +4,7 @@
@@ -586,7 +709,7 @@ index a960824..f05af6c 100644
           return vk_queue_set_lost(&queue->vk,
                                    "kbase: timeout on subqueue %u", subqueue);
        }
-@@ -1044,26 +1078,32 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -1044,26 +1078,39 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
                         : -1;
 
        if (cqs_ret < 0) {
@@ -597,6 +720,13 @@ index a960824..f05af6c 100644
 +                   *mark_pre_call, *mark_post_call);
 +         ydc_event("scoreboard", queue, seqno_addr, cell->seqno,
 +                   *mark_post_wait, *ls_copy);
++         if (PANVK_DEBUG(KBASE_DIAG)) {
++            uint32_t status = *(volatile uint32_t *)(output_page + 0x80);
++            uint32_t low = *(volatile uint32_t *)(output_page + 0x88);
++            uint32_t high = *(volatile uint32_t *)(output_page + 0x8c);
++            ydc_event("cs_regs", queue, ((uint64_t)high << 32) | low,
++                      status, subqueue, target_seqno);
++         }
           int error_type = kbase_kmod_csf_wait_event(dev->kmod.dev, remaining);
 
 -         if (dev->debug.decode_ctx && insert > extract && error_type) {
@@ -636,7 +766,7 @@ index a960824..f05af6c 100644
        }
     }
 
-@@ -2700,6 +2740,7 @@ kbase_renew_tiler_heap(struct panvk_gpu_queue *queue)
+@@ -2700,6 +2747,7 @@ kbase_renew_tiler_heap(struct panvk_gpu_queue *queue)
     }
     kbase_clean_priv_mem(tiler_heap->desc, slot_offset, pan_size(TILER_HEAP));
     queue->kbase_heap_slot = slot;
@@ -644,7 +774,24 @@ index a960824..f05af6c 100644
 
     uint32_t r = queue->kbase_retired_heap_count++;
     queue->kbase_retired_heaps[r].ctx = old_ctx;
-@@ -3034,6 +3075,12 @@ panvk_queue_submit_init_cmdbufs(struct panvk_queue_submit *submit,
+@@ -2772,7 +2820,7 @@ panvk_queue_submit_init(struct panvk_queue_submit *submit,
+       submit->process_utrace = false;
+ #endif
+
+-   submit->force_sync = PANVK_DEBUG(TRACE) || PANVK_DEBUG(SYNC);
++   submit->force_sync = PANVK_DEBUG(TRACE) || PANVK_DEBUG(SYNC) || ydc_option(YDC_SYNC);
+ }
+
+ static void
+@@ -3018,6 +3066,7 @@ panvk_queue_submit_init_cmdbufs(struct panvk_queue_submit *submit,
+       struct panvk_cmd_buffer *cmdbuf = container_of(
+          vk_submit->command_buffers[i], struct panvk_cmd_buffer, vk);
+
++      ydc_inputs(dev->kmod.dev, cmdbuf, cmdbuf->ydc_field_start);
+       uint32_t flush_id = panvk_get_flush_id(dev);
+
+       for (uint32_t j = 0; j < ARRAY_SIZE(cmdbuf->state.cs); j++) {
+@@ -3034,6 +3083,12 @@ panvk_queue_submit_init_cmdbufs(struct panvk_queue_submit *submit,
           // Use csf decoding instead
  #endif
 
@@ -657,7 +804,7 @@ index a960824..f05af6c 100644
           submit->qsubmits[submit->qsubmit_count++] =
              (struct drm_panthor_queue_submit){
                 .queue_index = j,
-@@ -3279,6 +3326,8 @@ panvk_queue_submit_ioctl_kbase(struct panvk_queue_submit *submit,
+@@ -3279,6 +3334,8 @@ panvk_queue_submit_ioctl_kbase(struct panvk_queue_submit *submit,
        if (!qsubmit->stream_size)
           continue;
 
@@ -666,6 +813,27 @@ index a960824..f05af6c 100644
        result = kbase_subqueue_emit_job(queue, qsubmit->queue_index,
                                         qsubmit->stream_addr,
                                         qsubmit->stream_size,
+@@ -3301,6 +3358,7 @@ panvk_queue_submit_ioctl_kbase(struct panvk_queue_submit *submit,
+       submit->kbase_target_seqnos[i] = queue->subqueues[i].kbase.emitted_jobs;
+
+    if (submit->force_sync) {
++      ydc_event("sync_wait", queue, 0, touched, submit->qsubmit_count, 0);
+       result = kbase_wait_sync_targets(queue, submit->kbase_target_seqnos,
+                                        UINT64_MAX);
+       if (result != VK_SUCCESS)
+diff --git a/src/panfrost/vulkan/panvk_descriptor_set.h b/src/panfrost/vulkan/panvk_descriptor_set.h
+index 778a0c0..852a9cd 100644
+--- a/src/panfrost/vulkan/panvk_descriptor_set.h
++++ b/src/panfrost/vulkan/panvk_descriptor_set.h
+@@ -69,6 +69,8 @@ struct panvk_descriptor_pool {
+    /* Set if the pool was created with VK_DESCRIPTOR_POOL_CREATE_HOST_ONLY_BIT_EXT. */
+    uintptr_t host_only_mem;
+    struct util_vma_heap desc_heap;
++   struct { uint64_t va, bytes; } ydc_slots[32];
++   unsigned ydc_count, ydc_first;
+
+    /* Initialize to ones */
+    BITSET_WORD *free_sets;
 diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
 index 0801fa8..edf9ba7 100644
 --- a/src/panfrost/vulkan/panvk_device.h
@@ -739,8 +907,44 @@ index 6963e7e..183a800 100644
        res_table += res_count;
     }
 
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_meta.c b/src/panfrost/vulkan/panvk_vX_cmd_meta.c
+index 0255f17..31c72f0 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_meta.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_meta.c
+@@ -4,6 +4,7 @@
+  * SPDX-License-Identifier: MIT
+  */
+
++#include "../lib/kmod/ydc_trace.h"
+ #include "panvk_buffer.h"
+ #include "panvk_cmd_meta.h"
+ #include "panvk_entrypoints.h"
+@@ -1046,6 +1047,7 @@ bc_decode_region(struct panvk_cmd_buffer *cmdbuf, struct panvk_image *img,
+                         z0 * dst_z_B +
+                         y0 * ds->tiled_or_linear.row_stride_B + x0 * texel_B;
+
++   ydc_event("bc_decode", img, src, img->vk.format, dst, ((uint64_t)w << 32) | h);
+    const struct panvk_bc_decode_push push = {
+       .src = {(uint32_t)src, (uint32_t)(src >> 32)},
+       .dst = {(uint32_t)dst, (uint32_t)(dst >> 32)},
+@@ -1472,6 +1474,7 @@ bc_xcode_region_raw(struct panvk_cmd_buffer *cmdbuf, struct panvk_image *img,
+    const struct pan_image_slice_layout *ds = &dl->slices[level];
+    const uint64_t dst = img->bc_decoded.plane.base + ds->offset_B +
+                         subres->baseArrayLayer * dl->array_stride_B;
++   ydc_event("bc_level", img, dst, img->vk.format, level, ((uint64_t)w << 32) | h);
+    const uint32_t bw = DIV_ROUND_UP(w, 4), bh = DIV_ROUND_UP(h, 4);
+    uint64_t lut = 0;
+    if (img->bc_lowmem == 1) {
+@@ -1635,6 +1638,7 @@ bc_xcode_batch(struct panvk_cmd_buffer *cmdbuf, struct panvk_image *img,
+       const uint32_t bw = DIV_ROUND_UP(mip.width, 4);
+       const uint64_t src = srcs[idx[k]].addr;
+
++      ydc_event("bc_batch", img, src, img->vk.format, dst, subres->mipLevel);
+       tab->first[k] = total;
+       tab->lvl[k].src[0] = (uint32_t)src;
+       tab->lvl[k].src[1] = (uint32_t)(src >> 32);
 diff --git a/src/panfrost/vulkan/panvk_vX_descriptor_set.c b/src/panfrost/vulkan/panvk_vX_descriptor_set.c
-index ab9eefb..499420a 100644
+index ab9eefb..651d304 100644
 --- a/src/panfrost/vulkan/panvk_vX_descriptor_set.c
 +++ b/src/panfrost/vulkan/panvk_vX_descriptor_set.c
 @@ -5,6 +5,7 @@
@@ -764,7 +968,25 @@ index ab9eefb..499420a 100644
     memcpy((char *)set->descs.host + offset_B, desc_data, desc_size);
 
     set->descs.dirty_min = MIN2(set->descs.dirty_min, offset_B);
-@@ -387,6 +394,8 @@ panvk_desc_pool_free_set(struct panvk_descriptor_pool *pool,
+@@ -379,6 +386,17 @@ write_iub(struct panvk_descriptor_set *set, uint32_t binding,
+    write_desc_data(set, binding, 1, NO_SUBDESC, dst_offset, data, count);
+ }
+
++static void
++ydc_reclaim_set(struct panvk_descriptor_pool *pool)
++{
++   unsigned i = pool->ydc_first;
++   util_vma_heap_free(&pool->desc_heap, pool->ydc_slots[i].va, pool->ydc_slots[i].bytes);
++   pool->ydc_first = (i + 1) % 32;
++   pool->ydc_count--;
++   ydc_event("reuse_set", pool, pool->ydc_slots[i].va, pool->ydc_slots[i].bytes,
++             pool->ydc_count, 0);
++}
++
+ static void
+ panvk_desc_pool_free_set(struct panvk_descriptor_pool *pool,
+                          struct panvk_descriptor_set *set)
+@@ -387,13 +405,23 @@ panvk_desc_pool_free_set(struct panvk_descriptor_pool *pool,
     assert(set_idx < pool->max_sets);
 
     if (!BITSET_TEST(pool->free_sets, set_idx)) {
@@ -773,7 +995,61 @@ index ab9eefb..499420a 100644
        if (set->desc_count && pool->desc_bo)
           panvk_address_binding_report(
              to_panvk_device(pool->base.device), &set->base, set->descs.dev,
-@@ -700,6 +709,8 @@ panvk_desc_pool_allocate_set(struct panvk_descriptor_pool *pool,
+             set->desc_count * PANVK_DESCRIPTOR_SIZE,
+             VK_DEVICE_ADDRESS_BINDING_TYPE_UNBIND_EXT);
+
+-      if (set->desc_count)
++      if (set->desc_count && pool->desc_bo && ydc_option(YDC_QUARANTINE)) {
++         if (pool->ydc_count == 32)
++            ydc_reclaim_set(pool);
++         unsigned i = (pool->ydc_first + pool->ydc_count++) % 32;
++         pool->ydc_slots[i].va = set->descs.dev;
++         pool->ydc_slots[i].bytes = set->desc_count * PANVK_DESCRIPTOR_SIZE;
++         ydc_event("hold_set", pool, set->descs.dev, pool->ydc_slots[i].bytes,
++                   pool->ydc_count, 0);
++      } else if (set->desc_count)
+          util_vma_heap_free(
+             &pool->desc_heap,
+             pool->host_only_mem ? (uintptr_t)set->descs.host : set->descs.dev,
+@@ -422,6 +450,8 @@ panvk_destroy_descriptor_pool(struct panvk_device *device,
+       panvk_desc_pool_free_set(pool, &pool->sets[i]);
+
+    if (pool->desc_bo) {
++      while (pool->ydc_count)
++         ydc_reclaim_set(pool);
+       util_vma_heap_finish(&pool->desc_heap);
+       panvk_priv_bo_unref(pool->desc_bo);
+    } else if (pool->host_only_mem) {
+@@ -503,6 +533,7 @@ panvk_per_arch(CreateDescriptorPool)(
+    BITSET_SET_COUNT(free_sets, 0, pCreateInfo->maxSets);
+    pool->free_sets = free_sets;
+    pool->sets = sets;
++   pool->ydc_count = pool->ydc_first = 0;
+    pool->max_sets = pCreateInfo->maxSets;
+
+    if (desc_count) {
+@@ -657,6 +688,8 @@ panvk_desc_pool_allocate_set(struct panvk_descriptor_pool *pool,
+                    BITSET_WORDS(pool->max_sets) - hint);
+    if (first_free_set)
+       first_free_set += hint * BITSET_WORDBITS;
++   while (pool->ydc_count && pool->desc_heap.free_size < descs_size)
++      ydc_reclaim_set(pool);
+    if (first_free_set == 0 || pool->desc_heap.free_size < descs_size)
+       return panvk_error(pool, VK_ERROR_OUT_OF_POOL_MEMORY);
+    pool->free_sets_hint = (first_free_set - 1) / BITSET_WORDBITS;
+@@ -665,6 +698,11 @@ panvk_desc_pool_allocate_set(struct panvk_descriptor_pool *pool,
+    if (num_descs) {
+       descs_dev_addr = util_vma_heap_alloc(&pool->desc_heap, descs_size,
+                                            PANVK_DESCRIPTOR_SIZE);
++      while (!descs_dev_addr && pool->ydc_count) {
++         ydc_reclaim_set(pool);
++         descs_dev_addr = util_vma_heap_alloc(&pool->desc_heap, descs_size,
++                                               PANVK_DESCRIPTOR_SIZE);
++      }
+       if (!descs_dev_addr)
+          return panvk_error(pool, VK_ERROR_FRAGMENTED_POOL);
+    }
+@@ -700,6 +738,8 @@ panvk_desc_pool_allocate_set(struct panvk_descriptor_pool *pool,
           panvk_init_iub(set, b, variable_count);
     }
 
@@ -782,7 +1058,7 @@ index ab9eefb..499420a 100644
     *out = set;
     return VK_SUCCESS;
  }
-@@ -772,6 +783,7 @@ panvk_per_arch(ResetDescriptorPool)(VkDevice _device, VkDescriptorPool _pool,
+@@ -772,6 +812,7 @@ panvk_per_arch(ResetDescriptorPool)(VkDevice _device, VkDescriptorPool _pool,
                                      VkDescriptorPoolResetFlags flags)
  {
     VK_FROM_HANDLE(panvk_descriptor_pool, pool, _pool);
@@ -790,7 +1066,7 @@ index ab9eefb..499420a 100644
 
     if (PANVK_PERF(DESC_POOL_HINT)) {
        /* Visit the allocated sets (the 0 bits of free_sets) a word at a time
-@@ -1093,6 +1105,8 @@ void panvk_per_arch(descriptor_set_flush)(struct panvk_descriptor_set *set)
+@@ -1093,6 +1134,8 @@ void panvk_per_arch(descriptor_set_flush)(struct panvk_descriptor_set *set)
        size_t offset = set_offset + set->descs.dirty_min;
        size_t range = set->descs.dirty_max - set->descs.dirty_min;
 
@@ -800,7 +1076,7 @@ index ab9eefb..499420a 100644
     }
 
 diff --git a/src/panfrost/vulkan/panvk_vX_image_view.c b/src/panfrost/vulkan/panvk_vX_image_view.c
-index 2073cc2..a920fd7 100644
+index 2073cc2..b9c7b3e 100644
 --- a/src/panfrost/vulkan/panvk_vX_image_view.c
 +++ b/src/panfrost/vulkan/panvk_vX_image_view.c
 @@ -11,6 +11,7 @@
@@ -811,10 +1087,12 @@ index 2073cc2..a920fd7 100644
  #include "vk_format.h"
  #include "vk_log.h"
  #include "vk_ycbcr_conversion.h"
-@@ -190,6 +191,8 @@ prepare_tex_descs(struct panvk_image_view *view)
+@@ -190,6 +191,10 @@ prepare_tex_descs(struct panvk_image_view *view)
           }
  #endif
        }
++      ydc_event("view_format", view, panvk_priv_mem_dev_addr(view->mem),
++                alloc_info.size, view->vk.view_format, view->pview.format);
 +      ydc_snapshot("surface", view, panvk_priv_mem_dev_addr(view->mem),
 +                   cpu_ptr, alloc_info.size, view->vk.view_format);
     }

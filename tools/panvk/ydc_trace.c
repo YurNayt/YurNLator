@@ -29,6 +29,16 @@ static pthread_mutex_t trace_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_once_t trace_once = PTHREAD_ONCE_INIT;
 static char trace_path[4096];
 static bool frozen;
+static unsigned modes;
+static int journal = -1;
+static uint64_t checkpoint;
+
+static bool
+option(const char *key, bool fallback)
+{
+   const char *s = getenv(key);
+   return s ? !strcmp(s, "1") : fallback;
+}
 
 static void
 ydc_init(void)
@@ -42,8 +52,28 @@ ydc_init(void)
    int n = snprintf(trace_path, sizeof(trace_path), "%s-%d.log.panvk", prefix, getpid());
    if (n < 0 || (size_t)n >= sizeof(trace_path))
       trace_path[0] = 0;
-   else
-      fprintf(stderr, "YDC PanVK trace v4 enabled pid=%d\n", getpid());
+   else {
+      modes = (option("YDC_INPUTS", true) ? YDC_INPUTS : 0) |
+              (option("YDC_LIVE", true) ? YDC_LIVE : 0) |
+              (option("YDC_SYNC", false) ? YDC_SYNC : 0) |
+              (option("YDC_HOLD", false) ? YDC_HOLD : 0) |
+              (option("YDC_QUARANTINE", false) ? YDC_QUARANTINE : 0);
+      if (modes & YDC_LIVE) {
+         char path[sizeof(trace_path) + 8];
+         snprintf(path, sizeof(path), "%s.live", trace_path);
+         journal = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+         if (journal < 0)
+            modes &= ~YDC_LIVE;
+      }
+      fprintf(stderr, "YDC PanVK trace v5 enabled pid=%d modes=%u\n", getpid(), modes);
+   }
+}
+
+bool
+ydc_option(unsigned flag)
+{
+   pthread_once(&trace_once, ydc_init);
+   return (modes & flag) != 0;
 }
 
 static bool
@@ -141,8 +171,140 @@ struct ydc_snapshot {
    struct ydc_row row;
    uint8_t raw[512];
 };
-static struct ydc_snapshot snapshots[2][YDC_SNAPSHOTS];
-static uint64_t snapshot_count[2];
+static struct ydc_snapshot snapshots[3][YDC_SNAPSHOTS];
+static uint64_t snapshot_count[3];
+
+// Only driver-owned, CPU-readable, committed mappings are registered. A BO
+// is removed before eviction/unmap under the same lock used by the sampler.
+#define YDC_MAPS 16384
+struct ydc_map {
+   const void *dev, *bo;
+   const uint8_t *cpu;
+   uint64_t va, size, generation;
+};
+static struct ydc_map maps[YDC_MAPS];
+static unsigned map_count;
+static uint64_t generation;
+static struct ydc_map dropped[512];
+static unsigned drop_index;
+
+void
+ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu)
+{
+   if (!ydc_option(YDC_INPUTS) || !ydc_begin())
+      return;
+   if (cpu && size && map_count < YDC_MAPS) {
+      maps[map_count++] = (struct ydc_map){dev, bo, cpu, va, size, ++generation};
+      history[event_count++ % YDC_EVENTS] = ydc_record("map_add", bo, va, size, generation, 0);
+   } else if (cpu) {
+      missed++;
+   } else {
+      for (unsigned i = 0; i < map_count; ++i) {
+         if (maps[i].bo == bo && maps[i].dev == dev) {
+            history[event_count++ % YDC_EVENTS] =
+               ydc_record("map_drop", bo, maps[i].va, maps[i].size, maps[i].generation, 0);
+            dropped[drop_index % 512] = maps[i];
+            dropped[drop_index++ % 512].cpu = NULL;
+            maps[i] = maps[--map_count];
+            break;
+         }
+      }
+   }
+   pthread_mutex_unlock(&trace_lock);
+}
+
+static const struct ydc_map *
+lookup_map(const void *dev, uint64_t va)
+{
+   for (unsigned i = map_count; i; --i) {
+      const struct ydc_map *m = &maps[i-1];
+      if (m->dev == dev && va >= m->va && va - m->va < m->size)
+         return m;
+   }
+   return NULL;
+}
+
+uint64_t
+ydc_start(void)
+{
+   if (!ydc_begin())
+      return 0;
+   uint64_t start = field_count;
+   pthread_mutex_unlock(&trace_lock);
+   return start;
+}
+
+static const uint8_t *
+sample(const void *dev, const void *cmd, const char *kind, uint64_t va,
+       uint64_t size, uint64_t slot, uint64_t *available)
+{
+   const struct ydc_map *m = lookup_map(dev, va);
+   if (!m || size > m->size - (va - m->va)) {
+      if (!m) {
+         for (unsigned i = 0; i < 512; ++i) {
+            const struct ydc_map *old = &dropped[(drop_index - 1 - i) % 512];
+            if (old->dev == dev && va >= old->va && va - old->va < old->size) {
+               history[event_count++ % YDC_EVENTS] =
+                  ydc_record("past_map", cmd, va, size, slot, old->generation);
+               return NULL;
+            }
+         }
+      }
+      history[event_count++ % YDC_EVENTS] =
+         ydc_record(m ? "short_map" : "unknown_map", cmd, va, size, slot, m ? m->generation : 0);
+      return NULL;
+   }
+   const uint8_t *p = m->cpu + (va - m->va);
+   struct ydc_snapshot *s = &snapshots[2][snapshot_count[2]++ % YDC_SNAPSHOTS];
+   size_t n = size < sizeof(s->raw) ? size : sizeof(s->raw);
+   s->row = ydc_record(kind, cmd, va, n, slot, m->generation);
+   memcpy(s->raw, p, n);
+   *available = size;
+   return p;
+}
+
+// Re-read the current descriptor bytes, including updates after recording.
+// Do not chase arbitrary GPU pointers, sparse allocations or external imports.
+void
+ydc_inputs(const void *dev, const void *cmd, uint64_t start)
+{
+   if (!ydc_option(YDC_INPUTS) || !ydc_begin())
+      return;
+   unsigned budget = 2048, sets = 0;
+   uint64_t scanned = 0;
+   for (; scanned < YDC_FIELDS && scanned < field_count && field_count - scanned > start; scanned++) {
+      const struct ydc_field *f = &fields[(field_count - 1 - scanned) % YDC_FIELDS];
+      if (f->owner != (uintptr_t)cmd || f->tag != 16 || !f->length || !f->address)
+         continue;
+      if (!budget || sets == 128)
+         break;
+      sets++;
+      uint64_t size = 0;
+      const uint8_t *p = sample(dev, cmd, "set_bytes", f->address, f->length, f->slot, &size);
+      if (!p || !f->type)
+         continue;
+      for (uint64_t off = 0; off + 32 <= size && budget; off += 32) {
+         budget--;
+         uint32_t len;
+         uint64_t addr, unused_size;
+         unsigned tag = p[off] & 15;
+         if (tag != 9 && tag != 2)
+            continue;
+         memcpy(&addr, p + off + (tag == 9 ? 8 : 16), 8);
+         memcpy(&len, p + off + 4, 4);
+         if (tag == 2)
+            len = 32;
+         if (addr && len)
+            sample(dev, cmd, tag == 9 ? "buffer" : "texture", addr, len,
+                   f->address + off, &unused_size);
+      }
+   }
+   history[event_count++ % YDC_EVENTS] =
+      ydc_record("input_scan", cmd, 0, sets, 2048 - budget,
+                 !budget || field_count - scanned > start);
+   pthread_mutex_unlock(&trace_lock);
+}
+
 
 void
 ydc_snapshot(const char *kind, const void *owner, uint64_t gpu,
@@ -196,7 +358,27 @@ ydc_event(const char *kind, const void *obj, uint64_t base,
 {
    if (!ydc_begin())
       return;
-   history[event_count++ % YDC_EVENTS] = ydc_record(kind, obj, base, size, x, y);
+   struct ydc_row r = ydc_record(kind, obj, base, size, x, y);
+   history[event_count++ % YDC_EVENTS] = r;
+   if (journal >= 0 && ((!strcmp(kind, "emit") && x == 1) ||
+                        !strcmp(kind, "fragment_stage") || !strcmp(kind, "cs_regs") ||
+                        !strcmp(kind, "hold_bo") || !strcmp(kind, "release_bo"))) {
+      char line[192] = {0};
+      int len = snprintf(line, sizeof(line), "%llu %llu %s %llx %llx %llu %llx %llx %u",
+                         (unsigned long long)r.seq, (unsigned long long)r.ns, kind,
+                         (unsigned long long)r.object, (unsigned long long)base,
+                         (unsigned long long)size, (unsigned long long)x, (unsigned long long)y, modes);
+      if (len > 0 && (size_t)len < sizeof(line)) {
+         memset(line + len, ' ', sizeof(line) - len);
+         line[sizeof(line)-1] = '\n';
+         if (pwrite(journal, line, sizeof(line), (checkpoint++ % 4096) * sizeof(line)) !=
+             (ssize_t)sizeof(line)) {
+            close(journal);
+            journal = -1;
+            fprintf(stderr, "YDC checkpoint write failed\n");
+         }
+      }
+   }
    pthread_mutex_unlock(&trace_lock);
 }
 
@@ -285,9 +467,9 @@ ydc_fault(const char *reason, const void *dev, unsigned group,
            missed, unmatched, (unsigned long long)event_count, (unsigned long long)old_count);
    for (uint64_t i = event_count > YDC_EVENTS ? event_count - YDC_EVENTS : 0; i < event_count; i++)
       ydc_print(out, "EVENT", &history[i % YDC_EVENTS]);
-   fprintf(out, "TRACE fields=%llu binaries=%llu retained_fields=%u retained_binaries=%u\n",
+   fprintf(out, "TRACE fields=%llu binaries=%llu retained_fields=%u retained_binaries=%u modes=%u checkpoints=%llu journal=%d\n",
            (unsigned long long)field_count, (unsigned long long)binary_count,
-           YDC_FIELDS, YDC_BINARIES);
+           YDC_FIELDS, YDC_BINARIES, modes, (unsigned long long)checkpoint, journal >= 0);
    for (uint64_t i = binary_count > YDC_BINARIES ? binary_count - YDC_BINARIES : 0; i < binary_count; i++)
       ydc_print(out, "BINARY", &binaries[i % YDC_BINARIES]);
    for (uint64_t i = field_count > YDC_FIELDS ? field_count - YDC_FIELDS : 0; i < field_count; i++) {
@@ -462,7 +644,7 @@ ydc_dump_raw(uint64_t sideband)
       raw_block(out, "root", r->serial, r->gpu, r->queue, r->subqueue, r->count,
                 r->words, 8ull * count);
    }
-   for (unsigned bank = 0; bank < 2; ++bank) {
+   for (unsigned bank = 0; bank < 3; ++bank) {
       uint64_t count = snapshot_count[bank];
       for (uint64_t n = 0; n < count && n < YDC_SNAPSHOTS; ++n) {
          const struct ydc_snapshot *s = &snapshots[bank][(count - 1 - n) % YDC_SNAPSHOTS];
@@ -486,7 +668,7 @@ ydc_dump_raw(uint64_t sideband)
       raw_block(out, "shader", r->seq, r->base, r->object, r->x, r->y,
                 code_store + code_offsets[i] % YDC_CODE_BYTES, r->size);
    }
-   raw_block(out, "END", serial, missing, code_skipped, snapshot_count[0] + snapshot_count[1], root_count, NULL, 0);
+   raw_block(out, "END", serial, missing, code_skipped, snapshot_count[0] + snapshot_count[1] + snapshot_count[2], root_count, NULL, 0);
    bool failed = ferror(out) != 0;
    if (fclose(out) || failed)
       fprintf(stderr, "YDC raw trace write failed\n");
