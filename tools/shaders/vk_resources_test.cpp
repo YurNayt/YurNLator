@@ -71,11 +71,34 @@ int main() {
     ca.commandBufferCount = 1;
     assert(CALL(vkAllocateCommandBuffers)(device, &ca, &cb) == VK_SUCCESS);
     CALL(vkCmdBindDescriptorSets)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, nullptr, 0, 1, &set, 0, nullptr);
+    d.vkCreateBuffer = [](VkDevice, const VkBufferCreateInfo *, const VkAllocationCallbacks *, VkBuffer *out) {
+        *out = (VkBuffer)0x777;
+        return VK_SUCCESS;
+    };
+    d.vkBindBufferMemory = [](VkDevice, VkBuffer, VkDeviceMemory, VkDeviceSize) { return VK_SUCCESS; };
+    d.vkCmdBindVertexBuffers = [](VkCommandBuffer, uint32_t, uint32_t, const VkBuffer *, const VkDeviceSize *) {};
+    d.vkCmdBindIndexBuffer = [](VkCommandBuffer, VkBuffer, VkDeviceSize, VkIndexType) {};
+    d.vkCmdDrawIndexedIndirect = [](VkCommandBuffer, VkBuffer, VkDeviceSize, uint32_t, uint32_t) {};
+    d.vkCmdDispatch = [](VkCommandBuffer, uint32_t, uint32_t, uint32_t) {};
+    d.vkBeginCommandBuffer = [](VkCommandBuffer, const VkCommandBufferBeginInfo *) { return VK_SUCCESS; };
+    VkBufferCreateInfo bi{};
+    bi.size = 4096;
+    VkBuffer buffer{};
+    assert(CALL(vkCreateBuffer)(device, &bi, nullptr, &buffer) == VK_SUCCESS);
+    assert(CALL(vkBindBufferMemory)(device, buffer, (VkDeviceMemory)0x888, 128) == VK_SUCCESS);
+    VkDeviceSize offset = 32;
+    CALL(vkCmdBindVertexBuffers)(cb, 0, 1, &buffer, &offset);
+    CALL(vkCmdBindIndexBuffer)(cb, buffer, 64, VK_INDEX_TYPE_UINT32);
+    CALL(vkCmdDispatch)(cb, 1, 2, 3);
+    CALL(vkCmdDrawIndexedIndirect)(cb, buffer, 128, 2, 20);
     VkSubmitInfo submit{};
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &cb;
     VkFence fence = (VkFence)0x444;
     assert(CALL(vkQueueSubmit)(queue, 1, &submit, fence) == VK_SUCCESS);
+    // Re-recording must not mutate the snapshot already stored for the first fence.
+    assert(CALL(vkBeginCommandBuffer)(cb, nullptr) == VK_SUCCESS);
+    CALL(vkCmdBindDescriptorSets)(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, nullptr, 0, 1, &set, 0, nullptr);
     VkCommandBufferSubmitInfo command{};
     command.commandBuffer = cb;
     VkSubmitInfo2 submit2{};
@@ -90,7 +113,9 @@ int main() {
     waitResult = VK_ERROR_DEVICE_LOST;
     assert(CALL(vkWaitForFences)(device, 1, &fence, VK_TRUE, 1) == waitResult);
     auto lost = readLog().substr(first.size());
-    assert(lost.find("fence=0x444 submit_seq=10") != std::string::npos);
+    assert(lost.find("fence=0x444 submit_seq=16") != std::string::npos);
+    assert(lost.find("draws=1 indexed=1 indirectDraws=1 dispatches=1 last_work_seq=15") != std::string::npos);
+    assert(lost.find("ib=0x777 vb0=0x777") != std::string::npos);
     assert(lost.find("bind_seq=9 set=0x222 pool=0x111 pool_epoch=5 alloc_seq=6 submit_update_seq=7 update_seq=7") != std::string::npos);
     assert(lost.find("pool_fail_seq=4 failed_pool=0x111 failed_epoch=1 failed_live=1 failed_requested=1 next_alloc_seq=6") != std::string::npos);
     assert(CALL(vkResetFences)(device, 1, &fence) == VK_SUCCESS);
@@ -100,7 +125,8 @@ int main() {
     const VkFence both[] = { fence, other };
     assert(CALL(vkWaitForFences)(device, 2, both, VK_FALSE, 1) == waitResult);
     auto last = readLog().substr(first.size() + lost.size());
-    assert(last.find("fence=0x444 submit_seq=0 fence=0x555 submit_seq=11") != std::string::npos);
+    assert(last.find("fence=0x444 submit_seq=0 fence=0x555 submit_seq=19") != std::string::npos);
+    assert(last.find("draws=0 indexed=0 indirectDraws=0 dispatches=0") != std::string::npos);
     assert(last.find("unresolved=1") != std::string::npos);
     assert(last.find("vkDestroyDescriptorPool void") != std::string::npos);
 }

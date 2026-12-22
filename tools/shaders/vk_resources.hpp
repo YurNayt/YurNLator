@@ -18,10 +18,11 @@ struct Details {
     std::vector<Field> fields;
     bool truncated = false;
     bool isVoid = false;
+    bool indexedIndirect = false;
 
     void clear() {
         fields.clear();
-        truncated = isVoid = false;
+        truncated = isVoid = indexedIndirect = false;
     }
     void add(const char *name, Id value, bool hex = false) {
         if (fields.size() < 640) fields.push_back({name, value, hex});
@@ -41,7 +42,42 @@ class Resources {
     struct Pool { Id epoch, limit, live; };
     struct Set { Id pool, epoch, allocation, update; };
     struct Binding { Id command, set, bind, pool, epoch, allocation, update = 0; };
+    struct Buffer {
+        Id created, size, memory, base;
+    };
+    std::unordered_map<Id, Buffer> buffers;
+    struct Work {
+        Id draws = 0, indexed = 0, indirect = 0, dispatches = 0;
+        Id last = 0, source = 0, pipeline = 0, indexBuffer = 0, vertexBuffer = 0;
+        void append(const Work &other) {
+            draws += other.draws;
+            indexed += other.indexed;
+            indirect += other.indirect;
+            dispatches += other.dispatches;
+            if (other.last) {
+                last = other.last;
+                source = other.source;
+                pipeline = other.pipeline;
+                indexBuffer = other.indexBuffer;
+                vertexBuffer = other.vertexBuffer;
+            }
+        }
+        void print(Details &d) const {
+            d.add("draws", draws);
+            d.add("indexed", indexed);
+            d.add("indirectDraws", indirect);
+            d.add("dispatches", dispatches);
+            if (!last) return;
+            d.add("last_work_seq", last);
+            d.handle("work_cb", source);
+            d.handle("pipeline", pipeline);
+            if (indexBuffer) d.handle("ib", indexBuffer);
+            if (vertexBuffer) d.handle("vb0", vertexBuffer);
+        }
+    };
     struct Command {
+        Work work;
+        Id graphics = 0, compute = 0, ib = 0, vb0 = 0;
         Id pool = 0;
         std::vector<Binding> bindings;
         size_t cursor = 0;
@@ -54,11 +90,18 @@ class Resources {
                 wrapped = true;
             }
         }
-        void reset() { bindings.clear(); cursor = 0; wrapped = false; }
+        void reset() {
+            bindings.clear();
+            cursor = 0;
+            wrapped = false;
+            work = {};
+            graphics = compute = ib = vb0 = 0;
+        }
     };
     struct Submission {
         Id seq, queue;
         std::vector<Id> buffers;
+        std::vector<Work> work;
         std::vector<Binding> bindings;
         bool truncated = false;
     };
@@ -131,8 +174,14 @@ class Resources {
         if (batch.buffers.size() < 32) batch.buffers.push_back(cb);
         else batch.truncated = true;
         auto it = commands.find(cb);
-        if (it == commands.end()) { batch.truncated = true; return; }
+        if (it == commands.end()) {
+            batch.truncated = true;
+            if (batch.work.size() < 32) batch.work.emplace_back();
+            return;
+        }
         auto &cmd = it->second;
+        cmd.work.print(d);
+        if (batch.work.size() < 32) batch.work.push_back(cmd.work);
         batch.truncated |= cmd.wrapped;
         for (size_t i = 0; i < cmd.bindings.size(); ++i) {
             auto &b = cmd.bindings[(cmd.cursor + i) % cmd.bindings.size()];
@@ -178,7 +227,10 @@ class Resources {
         d.add("submit_seq", batch.seq);
         d.handle("queue", batch.queue);
         if (r >= 0) return;
-        for (Id cb : batch.buffers) d.handle("cb", cb);
+        for (size_t i = 0; i < batch.buffers.size(); ++i) {
+            d.handle("cb", batch.buffers[i]);
+            batch.work[i].print(d);
+        }
         d.truncated |= batch.truncated;
         for (auto &b : batch.bindings) {
             d.handle("bind_cb", b.command);
@@ -282,13 +334,180 @@ public:
             }
         }
     }
+    void describe(Details &d, VkBuffer buffer, VkDeviceSize offset) const {
+        d.handle("buffer", id(buffer));
+        d.add("offset", offset);
+        auto it = buffers.find(id(buffer));
+        if (it == buffers.end()) return;
+        const auto &b = it->second;
+        d.add("buffer_seq", b.created);
+        d.add("bytes", b.size);
+        if (b.memory) {
+            d.handle("memory", b.memory);
+            d.add("memoryOffset", b.base);
+        }
+    }
+    void track(Details &d, VkResult r, Id seq, VkDevice, const VkBufferCreateInfo *info,
+               const VkAllocationCallbacks *, VkBuffer *out) {
+        d.add("bytes", info->size);
+        d.add("usage", info->usage);
+        if (r != VK_SUCCESS) return;
+        room(buffers, 65536, d);
+        buffers[id(*out)] = {seq, info->size, 0, 0};
+        d.handle("buffer", id(*out));
+    }
+    void track(Details &d, VkResult, Id, VkDevice, VkBuffer buffer, const VkAllocationCallbacks *) {
+        d.handle("buffer", id(buffer));
+        buffers.erase(id(buffer));
+    }
+    void track(Details &d, VkResult r, Id, VkDevice, VkBuffer buffer, VkDeviceMemory memory, VkDeviceSize base) {
+        auto it = buffers.find(id(buffer));
+        if (r == VK_SUCCESS && it != buffers.end()) {
+            it->second.memory = id(memory);
+            it->second.base = base;
+        }
+        describe(d, buffer, 0);
+    }
+    void track(Details &d, VkResult r, Id seq, VkDevice device, uint32_t n, const VkBindBufferMemoryInfo *infos) {
+        for (uint32_t i = 0; i < n; ++i)
+            track(d, r, seq, device, infos[i].buffer, infos[i].memory, infos[i].memoryOffset);
+    }
+    void track(Details &d, VkResult, Id, VkCommandBuffer cb, VkPipelineBindPoint point, VkPipeline pipeline) {
+        d.handle("cb", id(cb));
+        d.add("bindPoint", point);
+        d.handle("pipeline", id(pipeline));
+        auto it = commands.find(id(cb));
+        if (it == commands.end()) return;
+        if (point == VK_PIPELINE_BIND_POINT_GRAPHICS) it->second.graphics = id(pipeline);
+        if (point == VK_PIPELINE_BIND_POINT_COMPUTE) it->second.compute = id(pipeline);
+    }
+    void track(Details &d, VkResult, Id, VkCommandBuffer cb, uint32_t first, uint32_t count,
+               const VkBuffer *list, const VkDeviceSize *offsets, const VkDeviceSize *sizes = nullptr,
+               const VkDeviceSize *strides = nullptr) {
+        d.handle("cb", id(cb));
+        auto it = commands.find(id(cb));
+        if (!first && count && it != commands.end()) it->second.vb0 = id(list[0]);
+        for (uint32_t i = 0; i < count && !d.truncated; ++i) {
+            d.add("slot", first + i);
+            describe(d, list[i], offsets[i]);
+            if (sizes) d.add("range", sizes[i]);
+            if (strides) d.add("stride", strides[i]);
+        }
+    }
+    void track(Details &d, VkResult, Id, VkCommandBuffer cb, VkBuffer buffer, VkDeviceSize offset,
+               VkDeviceSize size, VkIndexType type) {
+        d.handle("cb", id(cb));
+        describe(d, buffer, offset);
+        d.add("range", size);
+        d.add("indexType", type);
+        auto it = commands.find(id(cb));
+        if (it != commands.end()) it->second.ib = id(buffer);
+    }
+    void track(Details &d, VkResult r, Id seq, VkCommandBuffer cb, VkBuffer buffer, VkDeviceSize offset,
+               VkIndexType type) {
+        track(d, r, seq, cb, buffer, offset, VkDeviceSize(VK_WHOLE_SIZE), type);
+    }
+    void work(Details &d, Id seq, VkCommandBuffer cb, bool compute, bool indexed = false, bool indirect = false) {
+        d.handle("cb", id(cb));
+        auto it = commands.find(id(cb));
+        if (it == commands.end()) return;
+        auto &cmd = it->second;
+        auto &w = cmd.work;
+        if (compute) ++w.dispatches;
+        else {
+            ++w.draws;
+            if (indexed) ++w.indexed;
+            if (indirect) ++w.indirect;
+        }
+        w.last = seq;
+        w.source = id(cb);
+        w.pipeline = compute ? cmd.compute : cmd.graphics;
+        w.indexBuffer = indexed ? cmd.ib : 0;
+        w.vertexBuffer = compute ? 0 : cmd.vb0;
+        d.handle("pipeline", w.pipeline);
+        if (indexed) d.handle("ib", w.indexBuffer);
+        if (!compute) d.handle("vb0", w.vertexBuffer);
+    }
+    void track(Details &d, VkResult, Id seq, VkCommandBuffer cb, uint32_t vertices, uint32_t instances,
+               uint32_t first, uint32_t base) {
+        work(d, seq, cb, false);
+        d.add("vertices", vertices);
+        d.add("instances", instances);
+        d.add("firstVertex", first);
+        d.add("firstInstance", base);
+    }
+    void track(Details &d, VkResult, Id seq, VkCommandBuffer cb, uint32_t indices, uint32_t instances,
+               uint32_t first, int32_t vertexOffset, uint32_t base) {
+        work(d, seq, cb, false, true);
+        d.add("indices", indices);
+        d.add("instances", instances);
+        d.add("firstIndex", first);
+        d.add("vertexOffsetBits", uint32_t(vertexOffset), true);
+        d.add("firstInstance", base);
+    }
+    void track(Details &d, VkResult, Id seq, VkCommandBuffer cb, VkBuffer buffer, VkDeviceSize offset,
+               uint32_t count, uint32_t stride) {
+        work(d, seq, cb, false, d.indexedIndirect, true);
+        describe(d, buffer, offset);
+        d.add("drawCount", count);
+        d.add("stride", stride);
+    }
+    void track(Details &d, VkResult, Id seq, VkCommandBuffer cb, VkBuffer buffer, VkDeviceSize offset,
+               VkBuffer countBuffer, VkDeviceSize countOffset, uint32_t limit, uint32_t stride) {
+        work(d, seq, cb, false, d.indexedIndirect, true);
+        describe(d, buffer, offset);
+        d.add("maxDrawCount", limit);
+        d.add("stride", stride);
+        describe(d, countBuffer, countOffset);
+    }
+    void track(Details &d, VkResult, Id seq, VkCommandBuffer cb, uint32_t x, uint32_t y, uint32_t z) {
+        work(d, seq, cb, true);
+        d.add("x", x);
+        d.add("y", y);
+        d.add("z", z);
+    }
+    void track(Details &d, VkResult r, Id seq, VkCommandBuffer cb, uint32_t bx, uint32_t by, uint32_t bz,
+               uint32_t x, uint32_t y, uint32_t z) {
+        track(d, r, seq, cb, x, y, z);
+        d.add("baseX", bx);
+        d.add("baseY", by);
+        d.add("baseZ", bz);
+    }
+    void track(Details &d, VkResult, Id seq, VkCommandBuffer cb, VkBuffer buffer, VkDeviceSize offset) {
+        work(d, seq, cb, true);
+        describe(d, buffer, offset);
+    }
+
     void track(Details &d, VkResult, Id seq, VkDevice, uint32_t n,
                const VkWriteDescriptorSet *w, uint32_t copies, const VkCopyDescriptorSet *c) {
         d.add("writes", n);
         d.add("copies", copies);
         for (uint32_t i = 0; i < n; ++i) {
             update(d, seq, id(w[i].dstSet), w[i].dstBinding, w[i].descriptorCount);
-            d.add("type", w[i].descriptorType);
+            const auto &write = w[i];
+            d.add("type", write.descriptorType);
+            d.add("arrayElement", write.dstArrayElement);
+            for (uint32_t j = 0; j < write.descriptorCount && !d.truncated; ++j) {
+                switch (write.descriptorType) {
+                case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+                case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
+                case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
+                case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC: {
+                    const auto &b = write.pBufferInfo[j];
+                    describe(d, b.buffer, b.offset);
+                    d.add("range", b.range);
+                    break;
+                }
+                case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
+                case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
+                case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+                case VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT:
+                    d.handle("imageView", id(write.pImageInfo[j].imageView));
+                    d.add("imageLayout", write.pImageInfo[j].imageLayout);
+                    break;
+                default: break;
+                }
+            }
         }
         for (uint32_t i = 0; i < copies; ++i) {
             d.handle("srcSet", id(c[i].srcSet));
@@ -335,12 +554,15 @@ public:
     }
     void track(Details &d, VkResult, Id seq, VkCommandBuffer cb, VkPipelineBindPoint point,
                VkPipelineLayout layout, uint32_t first, uint32_t count, const VkDescriptorSet *list,
-               uint32_t, const uint32_t *) {
+               uint32_t n, const uint32_t *offsets) {
+        for (uint32_t i = 0; i < n && !d.truncated; ++i) d.add("dynamicOffset", offsets[i]);
         d.add("bindPoint", point);
         bind(d, seq, cb, layout, first, count, list);
     }
     void track(Details &d, VkResult, Id seq, VkCommandBuffer cb, const VkBindDescriptorSetsInfo *info) {
         d.add("stages", info->stageFlags);
+        for (uint32_t i = 0; i < info->dynamicOffsetCount && !d.truncated; ++i)
+            d.add("dynamicOffset", info->pDynamicOffsets[i]);
         bind(d, seq, cb, info->layout, info->firstSet, info->descriptorSetCount, info->pDescriptorSets);
     }
     void track(Details &d, VkResult, Id, VkCommandBuffer cb, uint32_t n, const VkCommandBuffer *children) {
@@ -350,6 +572,9 @@ public:
             d.handle("secondary", id(children[i]));
             auto child = commands.find(id(children[i]));
             if (child == commands.end() || parent == commands.end() || child == parent) continue;
+            auto &primary = parent->second;
+            primary.work.append(child->second.work);
+            primary.graphics = primary.compute = primary.ib = primary.vb0 = 0;
             for (auto &binding : child->second.bindings) parent->second.bind(binding);
             parent->second.wrapped |= child->second.wrapped;
         }

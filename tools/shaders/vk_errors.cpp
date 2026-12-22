@@ -28,6 +28,30 @@ using namespace yurn_errors;
     X(vkDestroyDescriptorPool) \
     X(vkFreeDescriptorSets) \
     X(vkUpdateDescriptorSets) \
+    X(vkCreateBuffer) \
+    X(vkDestroyBuffer) \
+    X(vkBindBufferMemory) \
+    X(vkBindBufferMemory2) \
+    X(vkBindBufferMemory2KHR) \
+    X(vkCmdBindPipeline) \
+    X(vkCmdBindVertexBuffers) \
+    X(vkCmdBindVertexBuffers2) \
+    X(vkCmdBindVertexBuffers2EXT) \
+    X(vkCmdBindIndexBuffer) \
+    X(vkCmdBindIndexBuffer2) \
+    X(vkCmdBindIndexBuffer2KHR) \
+    X(vkCmdDraw) \
+    X(vkCmdDrawIndexed) \
+    X(vkCmdDrawIndirect) \
+    X(vkCmdDrawIndexedIndirect) \
+    X(vkCmdDrawIndirectCount) \
+    X(vkCmdDrawIndirectCountKHR) \
+    X(vkCmdDrawIndexedIndirectCount) \
+    X(vkCmdDrawIndexedIndirectCountKHR) \
+    X(vkCmdDispatch) \
+    X(vkCmdDispatchBase) \
+    X(vkCmdDispatchBaseKHR) \
+    X(vkCmdDispatchIndirect) \
     X(vkCmdBindDescriptorSets) \
     X(vkCmdBindDescriptorSets2) \
     X(vkCmdBindDescriptorSets2KHR) \
@@ -191,6 +215,12 @@ struct Hook<Result (VKAPI_PTR *)(Handle, Args...), member> {
         try {
             recorder.record(name, start, end, result, present, [&](Details &details, Ns seq) {
                 details.isVoid = std::is_void_v<Result>;
+                // Indexed and non-indexed indirect commands share Vulkan signatures.
+                if constexpr (std::is_same_v<decltype(fn), PFN_vkCmdDrawIndirect>)
+                    details.indexedIndirect = member == &Device::vkCmdDrawIndexedIndirect;
+                if constexpr (std::is_same_v<decltype(fn), PFN_vkCmdDrawIndirectCount>)
+                    details.indexedIndirect = member == &Device::vkCmdDrawIndexedIndirectCount ||
+                                              member == &Device::vkCmdDrawIndexedIndirectCountKHR;
                 resources->track(details, result, seq, handle, args...);
                 if (result == VK_ERROR_DEVICE_LOST) resources->recentFailures(details);
             });
