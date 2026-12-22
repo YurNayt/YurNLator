@@ -34,7 +34,9 @@ def compare(trace, decoded, subqueue=1):
                 roots.setdefault(row["gpu"], []).append(row)
             if kind == "shader" and row["verified"]:
                 code.setdefault(row["gpu"], []).append(row)
-            if kind in ("buffer", "texture", "set_bytes", "fs_uniform", "vs_uniform", "fs_spd"):
+            if kind in ("buffer", "texture", "set_bytes", "fs_uniform", "vs_uniform", "fs_spd",
+                        "vs_layout", "fs_layout", "full_set", "full_buffer", "image_bytes",
+                        "index_bytes", "vertex_bytes", "indirect_bytes"):
                 inputs[row["obj"]].append(row)
 
     def previous(rows, seq):
@@ -67,7 +69,7 @@ def compare(trace, decoded, subqueue=1):
         samples = collections.defaultdict(list)
         for r in sorted(inputs[cmd], key=lambda r: r["seq"]):
             if start < r["seq"] < finish:
-                samples[r["kind"]].append(hashlib.sha256(bytes.fromhex(r["hex"])).hexdigest())
+                samples[r["kind"]].append(r.get("sha256") or hashlib.sha256(bytes.fromhex(r["hex"])).hexdigest())
         jobs[job] = (words, stages, samples)
 
     if target not in jobs:

@@ -320,7 +320,8 @@ def analyze_driver(text, pid, commands=()):
                 counts[row["kind"]] += 1
                 events.append(row)
                 # Queue counters and fault notifications are not address uses.
-                if row["kind"] in ("scoreboard", "markers", "recoverable", "fatal_queue"):
+                if row["kind"] in ("scoreboard", "markers", "recoverable", "fatal_queue",
+                                    "all_queues", "idvs", "idvs_offsets", "cs_regs"):
                     continue
                 if hit or (candidate and (candidate == base or
                         (row["kind"] in ("vs", "fs", "descriptor") and candidate == x))):

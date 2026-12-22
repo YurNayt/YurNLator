@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 enum ydc_mode {
-   YDC_INPUTS = 1, YDC_LIVE = 2, YDC_SYNC = 4, YDC_HOLD = 8, YDC_QUARANTINE = 16,
+   YDC_INPUTS = 1, YDC_LIVE = 2, YDC_SYNC = 4, YDC_HOLD = 8, YDC_QUARANTINE = 16, YDC_MAX = 32,
 };
 bool ydc_option(unsigned flag);
 uint64_t ydc_start(void);

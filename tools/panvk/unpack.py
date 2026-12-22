@@ -1,11 +1,14 @@
 """Extract PanVK dev4 machine code and snapshots, retaining the valid prefix after a crash."""
 import argparse
+import hashlib
 import collections
 import json
 from pathlib import Path
 import struct
 import sys
 
+EXTENDED = {"full_buffer", "image_bytes", "vertex_bytes", "index_bytes", "indirect_bytes",
+            "full_set", "full_snapshot", "full_root"}
 HEADER = struct.Struct("<16s6Q")
 
 
@@ -49,7 +52,13 @@ def extract(path, out):
                 row["verified"] = fnv(data) == x
                 if not row["verified"]:
                     info["bad_code"].append(seq)
-            if kind in ("shader", "root"):
+            if kind in EXTENDED:
+                row["sha256"] = hashlib.sha256(data).hexdigest()
+                row["clipped"] = size < x
+                if row["clipped"]:
+                    info["clipped_retained"] = info.get("clipped_retained", 0) + 1
+                info["extra_bytes"] = info.get("extra_bytes", 0) + size
+            if kind in EXTENDED or kind in ("shader", "root"):
                 row["file"] = f"{kind}-{seq}-{gpu:x}.bin"
                 (out / row["file"]).write_bytes(data)
             else:
