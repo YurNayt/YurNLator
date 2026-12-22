@@ -163,7 +163,7 @@ public class EnvVarsView extends FrameLayout {
             GetValueCallback getValueCallback = (GetValueCallback) child.getTag();
             String name = ((TextView) child.findViewById(R.id.TextView)).getText().toString();
             String value = getValueCallback.call().trim().replace(" ", "");
-            if (!value.isEmpty()) envVars.put(name, value);
+            envVars.put(name, value);
         }
         return envVars.toString();
     }

@@ -1,5 +1,10 @@
 package com.winlator.cmod.ui.settings
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
 import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.L10nDict
@@ -144,11 +149,32 @@ val knownEnvironmentVariables = listOf(
 
 internal fun environmentVariableSpec(row: EditableEnvVariable): EnvVariableSpec =
     knownEnvironmentVariables.firstOrNull { it.name == row.name }
-        ?: when (row.value.lowercase()) {
-            "0", "1" -> EnvVariableSpec(row.name, EnvValueKind.CHECKBOX, listOf("0", "1"))
-            "true", "false" -> EnvVariableSpec(row.name, EnvValueKind.CHECKBOX, listOf("false", "true"))
-            else -> EnvVariableSpec(row.name, EnvValueKind.TEXT)
+        // A partial edit such as 10 -> 1 -> "" must never replace the text field.
+        // Keep the quick toggle for custom boolean values alongside the editor.
+        ?: EnvVariableSpec(row.name, EnvValueKind.TEXT, when (row.value.lowercase()) {
+            "0", "1" -> listOf("0", "1")
+            "true", "false" -> listOf("false", "true")
+            else -> emptyList()
+        })
+
+internal val EnvVariableSpec.hasToggle: Boolean
+    get() = kind == EnvValueKind.CHECKBOX || (kind == EnvValueKind.TEXT && options.size == 2)
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.revealEnvironmentField(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    if (focused) {
+        val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+        LaunchedEffect(imeBottom) {
+            // Wait for the scroll viewport to reflect this frame's keyboard insets.
+            withFrameNanos { }
+            requester.bringIntoView()
         }
+    }
+    return bringIntoViewRequester(requester).onFocusChanged { focused = it.isFocused }
+}
 
 internal fun fexDiskCacheDefault(context: Context, version: String?, preset: String, inherited: String = ""): String? {
     if (!FexDiskCache.supports(version)) return null
@@ -289,7 +315,7 @@ private fun EnvironmentVariableRow(
                     )
                 }
             }
-            if (spec.kind == EnvValueKind.CHECKBOX)
+            if (spec.hasToggle)
                 EnvironmentVariableSwitch(row.name, row.value, spec.options, onValue)
         }
         if (spec.kind == EnvValueKind.NUMBER || spec.kind == EnvValueKind.TEXT) {
@@ -297,7 +323,8 @@ private fun EnvironmentVariableRow(
                 value = row.value,
                 onValueChange = { onValue(if (spec.kind == EnvValueKind.NUMBER) it.filter(Char::isDigit) else it) },
                 label = { Text(uiStr(R.string.l_lbl_value)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 3.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 3.dp)
+                    .revealEnvironmentField(),
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium
             )
@@ -452,7 +479,7 @@ internal fun AddEnvironmentVariableDialog(
                 }
             },
             shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().revealEnvironmentField()
         )
         AnimatedVisibility(
             visible = suggestionsOpen && suggestions.isNotEmpty(),
@@ -537,7 +564,7 @@ internal fun AddEnvironmentVariableDialog(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().revealEnvironmentField()
                 )
             }
         }
@@ -567,7 +594,7 @@ internal fun AddEnvironmentVariableDialog(
             dismissButton = cancel
         ) {
             PinDialogToTop()
-            form()
+            SequentialScrollColumn(Modifier.fillMaxWidth()) { form() }
         }
     }
 }
@@ -576,7 +603,8 @@ internal fun AddEnvironmentVariableDialog(
 @Composable
 private fun PinDialogToTop() {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window ?: return
-    val top = (LocalView.current.resources.displayMetrics.heightPixels * 0.12f).toInt()
+    val top = if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) 0
+        else (LocalView.current.resources.displayMetrics.heightPixels * 0.12f).toInt()
     SideEffect {
         window.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         val lp = window.attributes

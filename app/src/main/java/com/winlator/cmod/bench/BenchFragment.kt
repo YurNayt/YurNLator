@@ -1,5 +1,6 @@
 package com.winlator.cmod.bench
 
+import androidx.compose.foundation.layout.imePadding
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
 import android.content.Intent
@@ -377,7 +378,7 @@ private fun BenchScreen(
     Column(Modifier.fillMaxSize()) {
     if (landscape) com.winlator.cmod.ui.LandscapeMainNavigation(mainActivity, com.winlator.cmod.R.id.main_menu_bench, uiStr(R.string.l_nav_benchmark))
     LazyColumn(
-        Modifier.fillMaxWidth().weight(1f),
+        Modifier.fillMaxWidth().weight(1f).imePadding(),
         // Portrait: no top bar (as on Stores), this title stands in its place.
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (landscape) 16.dp else 22.dp, bottom = 16.dp + bottomNavigationContentInset()), verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {

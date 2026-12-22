@@ -2,6 +2,8 @@
 
 package com.winlator.cmod.ui.container
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import com.winlator.cmod.ui.theme.defaultActionShape
 import androidx.compose.material3.TopAppBarDefaults
 import com.winlator.cmod.ui.theme.AppearanceAlertDialog
@@ -895,7 +897,7 @@ internal fun ContainerEditorV2(
     ) { padding ->
         if (landscape) {
             Row(
-                Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp),
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Surface(
@@ -940,7 +942,7 @@ internal fun ContainerEditorV2(
                 }
             }
         } else {
-            Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
                 LazyRow(
                     Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),

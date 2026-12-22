@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import androidx.compose.foundation.layout.imePadding
 import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -129,7 +130,7 @@ private fun ContainerOverviewScreen(model: ContainerOverviewModel, callbacks: Co
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = padding.calculateBottomPadding() + 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {

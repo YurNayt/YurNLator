@@ -12,12 +12,20 @@ enum ydc_mode {
 };
 enum ydc7_mode {
    Y7_CAPTURE = 64, Y7_MARKS = 128, Y7_BEFORE = 256, Y7_AFTER = 512, Y7_BO = 1024,
-   Y7_GPU = Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
+   Y8_HEAP = 2048,
+   Y7_GPU = Y8_HEAP | Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
 };
 enum ydc7_point {
    Y7_IDVS, Y7_VT_DONE, Y7_FRAGMENT, Y7_FINISH, Y7_QUERIES,
    Y7_TS_VT, Y7_TS_FS, Y7_TS_C, Y7_A, Y7_B, Y7_POINTS
 };
+// The first and last pages remain reserved for descriptors and padding.
+#define Y8_GEOM_SIZE (64u * 1024u)
+#define Y8_GEOM_STRIDE (Y8_GEOM_SIZE + 4096u)
+static inline uint64_t ydc_geometry(uint64_t base, unsigned slot)
+{
+   return (base + 4096 + (uint64_t)slot * Y8_GEOM_STRIDE) | (Y8_GEOM_SIZE >> 12);
+}
 #define Y7_PASSES 8
 #define Y7_BASE 192
 void ydc7_queue(const void *dev, const void *queue, const void *page, unsigned visibility);

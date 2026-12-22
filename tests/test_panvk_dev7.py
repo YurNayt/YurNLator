@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.panvk.report7 import decode, fault_vas, lookup, markers, report
+from tools.panvk.report7 import decode, fault_vas, geometry, lookup, markers, report
 
 SRC = Path(__file__).resolve().parents[1] / "tools/panvk"
 
@@ -21,6 +21,20 @@ class DevSeven(unittest.TestCase):
         self.assertEqual(m["passes"], {10: ["A", "B"]})
         self.assertEqual(m["visibility"], "not_guaranteed")
         self.assertEqual(markers(q, [r], 19+2**32, "WAIT_BEFORE")["state"], "no_marker")
+
+    def test_geometry_at_wait(self):
+        with tempfile.TemporaryDirectory() as d:
+            trace = Path(d) / "run.panvk"
+            trace.write_text("EVENT kind=geom_use obj=0xa gpu=0x40000 bytes=4096 x=0x8000 y=0x2a\n"
+                             "EVENT kind=cs_regs obj=0xb gpu=0x8010 bytes=0x30e58 x=1 y=42\n"
+                             "EVENT kind=cs_regs obj=0xa gpu=0x8010 bytes=0x30e58 x=1 y=41\n"
+                             "EVENT kind=cs_regs obj=0xa gpu=0x8040 bytes=0x30e58 x=1 y=42\n"
+                             "EVENT kind=cs_regs obj=0xa gpu=0x9000 bytes=0x30e58 x=1 y=42\n"
+                             "EVENT kind=cs_regs obj=0xa gpu=0x40000 bytes=0x30e58 x=1 y=42\n")
+            hits = geometry(trace, {"queue": "0xa"}, 42)["observations"]
+            self.assertEqual([r["in_first_chunk"] for r in hits], [True, False, False])
+            self.assertEqual([r["in_geometry"] for r in hits], [False, False, True])
+            self.assertEqual(hits[0]["data"], "0x30e")
 
     def test_fault_source(self):
         for status in (0x7002c1, 0x067002c1, 0x207002c1):
@@ -91,6 +105,17 @@ int main(void) {
    int dev=0, queue=0, bo=0;
    uint64_t page[512]={0};
    if (!ydc_option(Y7_ANY)) return 0;
+   if (ydc_option(Y8_HEAP)) {
+      assert(ydc_option(Y7_GPU) && !ydc_option(Y7_BEFORE | Y7_AFTER));
+      uint64_t base = 0x5fff1de000ull, last = base;
+      for (unsigned slot = 0; slot < 4; slot++) {
+         uint64_t packed = ydc_geometry(base, slot);
+         assert((packed & 4095) == 16);
+         assert((packed & ~4095ull) == last + 4096);
+         last = (packed & ~4095ull) + 65536;
+      }
+      assert(last + 4096 == base + 4096 + 4 * Y8_GEOM_STRIDE);
+   }
    ydc7_queue(&dev, &queue, page, 2);
    ydc_event("emit",&queue,0,0,1,77);
    ydc_range("BO",&dev,&bo,0x1000,64,1,true);
@@ -115,7 +140,7 @@ int main(void) {
 }
 """, text=True, check=True)
             for mode in ("", "CAPTURE", "WAIT_BEFORE", "WAIT_AFTER", "MARKS",
-                         "BO_QUARANTINE", "WAIT_AFTER,WAIT_BEFORE"):
+                         "BO_QUARANTINE", "HEAP_ISOLATE", "WAIT_AFTER,WAIT_BEFORE"):
                 env = dict(os.environ, YURN_VK_ERROR_PREFIX=str(root/"vk-errors-7"),
                            YDC_VK_ERRORS="1", YDC_VK_DEEP="1", YDC_MODE=mode,
                            YDC_BO_MIB="1", YDC_BO_SECONDS="1", YDC_LIVE="0")

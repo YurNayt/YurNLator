@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.components
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import com.winlator.cmod.ui.theme.windowWallpaper
 import com.winlator.cmod.ui.theme.windowFill
 import com.winlator.cmod.ui.theme.windowShape
@@ -81,6 +83,7 @@ fun MotionDialog(
         var topPx by remember { mutableIntStateOf(-1) }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val screenPx = constraints.maxHeight
+            val imeVisible = WindowInsets.ime.getBottom(density) > 0
             val growthPx = with(density) { growth.roundToPx() }
             Box(
                 Modifier.fillMaxSize()
@@ -92,7 +95,7 @@ fun MotionDialog(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .onSizeChanged { if (topPx < 0) topPx = ((screenPx - it.height - growthPx) / 2).coerceAtLeast(with(density) { 16.dp.roundToPx() }) }
-                    .offset { IntOffset(0, topPx.coerceAtLeast(0)) }
+                    .offset { IntOffset(0, if (imeVisible) 0 else topPx.coerceAtLeast(0)) }
                     .padding(start = 24.dp, end = 24.dp)
                     .imePadding()
                     .widthIn(min = 280.dp, max = 560.dp)
@@ -108,7 +111,7 @@ fun MotionDialog(
                 Column(Modifier.windowWallpaper().padding(24.dp)) {
                     Text(title, style = MaterialTheme.typography.headlineSmall, color = AlertDialogDefaults.titleContentColor)
                     Spacer(Modifier.height(16.dp))
-                    Column(content = content)
+                    Column(Modifier.weight(1f, fill = false), content = content)
                     Spacer(Modifier.height(24.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         dismissButton(); confirmButton()

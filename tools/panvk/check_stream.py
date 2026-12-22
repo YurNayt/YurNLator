@@ -28,7 +28,7 @@ def calls(s):
     for m in reversed(list(re.finditer(r'\bif\s*\(', s))):
         i = end(s, m.end()-1)
         cond = ' '.join(s[m.end():i-1].split())
-        if (cond in ('ydc_option(YDC_MAX)', 'panvk_per_arch(ydc7_enabled)(cmd)',
+        if (cond in ('PAN_ARCH == 12 && ydc_option(Y8_HEAP)', 'ydc_option(YDC_MAX)', 'panvk_per_arch(ydc7_enabled)(cmd)',
                      'probe && ydc_option(Y7_BEFORE)', 'probe && ydc_option(Y7_AFTER)',
                      'PAN_ARCH == 12 && ydc_option(Y7_GPU) && !PANVK_DEBUG(KBASE_DIAG)')
                 or cond.startswith('ydc_option(YDC_MAX) && subqueue ==')):

@@ -65,7 +65,7 @@ static FILE *v7;
 static unsigned seconds, mib_limit;
 static const struct { const char *name; unsigned bit; } selections[] = {
    {"CAPTURE", Y7_CAPTURE}, {"MARKS", Y7_MARKS}, {"WAIT_BEFORE", Y7_BEFORE},
-   {"WAIT_AFTER", Y7_AFTER}, {"BO_QUARANTINE", Y7_BO},
+   {"WAIT_AFTER", Y7_AFTER}, {"BO_QUARANTINE", Y7_BO}, {"HEAP_ISOLATE", Y8_HEAP},
 };
 
 static unsigned
@@ -108,7 +108,7 @@ start7(const char *mode)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
    fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0\n", seconds, mib_limit);
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v7 enabled pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v8 enabled pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
@@ -161,7 +161,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v7 enabled pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v8 enabled pid=%d modes=%u\n", getpid(), modes);
    }
 }
 

@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import androidx.compose.foundation.layout.imePadding
 import com.winlator.cmod.ui.theme.defaultActionShape
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
@@ -143,7 +144,7 @@ private fun LandscapeContainerOverview(model: ContainerOverviewModel, callbacks:
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .58f))
                     LazyColumn(
-                        Modifier.fillMaxSize().onGloballyPositioned { settingsPaneBounds = it.boundsInWindow() },
+                        Modifier.fillMaxSize().imePadding().onGloballyPositioned { settingsPaneBounds = it.boundsInWindow() },
                         contentPadding = PaddingValues(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {

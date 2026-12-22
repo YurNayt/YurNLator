@@ -1,4 +1,4 @@
-"""Read one dev7 journal and its sibling driver dump and root capture offline."""
+"""Read one dev7/dev8 journal and its sibling driver dump and root capture offline."""
 import argparse
 import collections
 import json
@@ -106,8 +106,37 @@ def lookup(va, dev, history, driver):
     return sorted(hits, key=lambda x: -x["seq"])
 
 
+def geometry(path, queue, job):
+    """Match the observed wait, without equating a wait target with a faulting draw."""
+    if not path.is_file() or not queue or not job:
+        return None
+    result = None
+    with path.open(errors="replace") as src:
+        for line in src:
+            if not line.startswith(("EVENT kind=geom_use ", "EVENT kind=cs_regs ")):
+                continue
+            row = fields(line)
+            try:
+                if row["obj"] != queue["queue"] or int(row["y"], 0) != job:
+                    continue
+                addr, x, size = (int(row[k], 0) for k in ("gpu", "x", "bytes"))
+            except (KeyError, ValueError):
+                continue
+            if row["kind"] == "geom_use":
+                result = dict(job=job, geometry=hex(addr), first_chunk=hex(x),
+                              chunk_size=size, observations=[])
+            elif result and x == 1 and size & 255 == 0x58:
+                offset = addr - int(result["first_chunk"], 0)
+                hit = dict(info=hex(addr), data=hex(size >> 8),
+                           in_first_chunk=0 <= offset < result["chunk_size"],
+                           in_geometry=0 <= addr - int(result["geometry"], 0) < 65536)
+                if hit not in result["observations"]:
+                    result["observations"].append(hit)
+    return result
+
+
 def markers(queue, rows, job, mode):
-    if mode not in ("MARKS", "WAIT_BEFORE", "WAIT_AFTER"):
+    if mode not in ("MARKS", "WAIT_BEFORE", "WAIT_AFTER", "HEAP_ISOLATE"):
         return dict(state="disabled")
     if not queue:
         return dict(state="no_snapshot")
@@ -153,6 +182,8 @@ def report(path, dmesg=None):
     if q:
         result["completed_vt_fs_c"] = [int(q[f"done{i}"]) for i in range(3)]
         result["pre_call"] = [int(q[f"pre{i}"]) for i in range(3)]
+    if header["mode"] == "HEAP_ISOLATE":
+        result["geometry_at_wait"] = geometry(base, q, job)
     result["wait_target"] = job
     result["queues"] = qs
     rows = [fields(l) for l in part if l.startswith("MARK ") and " job=" in l and l.split("=")[-1].isdigit()]

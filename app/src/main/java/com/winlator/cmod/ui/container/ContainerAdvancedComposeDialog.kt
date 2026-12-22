@@ -1,5 +1,8 @@
 package com.winlator.cmod.ui.container
 
+import androidx.compose.foundation.layout.imePadding
+import com.winlator.cmod.ui.settings.hasToggle
+import com.winlator.cmod.ui.settings.revealEnvironmentField
 import com.winlator.cmod.ui.settings.SettingSelection
 import com.winlator.cmod.ui.theme.windowWallpaper
 import com.winlator.cmod.ui.theme.windowFill
@@ -112,6 +115,7 @@ object ContainerAdvancedComposeDialog {
         dialog.setContentView(composeView)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes = attributes.apply { dimAmount = 0.76f }
         }
@@ -158,7 +162,7 @@ private fun AdvancedContainerScreen(containerId: Int, onCancel: () -> Unit, onSa
             color = windowFill(MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Column(Modifier.fillMaxSize().windowWallpaper().padding(16.dp)) {
+            Column(Modifier.fillMaxSize().windowWallpaper().imePadding().padding(16.dp)) {
                 Text(L10nDict.t("Advanced"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     "Environment, Windows components, startup, game controller and processor affinity",
@@ -302,7 +306,7 @@ private fun AdvancedEnvRow(item: AdvancedEnvEntry, onValue: (String) -> Unit, on
                 overflow = TextOverflow.Ellipsis
             )
             IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, "Remove") }
-            if (spec.kind == EnvValueKind.CHECKBOX) {
+            if (spec.hasToggle) {
                 val off = spec.options.getOrElse(0) { "0" }
                 val on = spec.options.getOrElse(1) { "1" }
                 Switch(checked = item.value == on, onCheckedChange = { onValue(if (it) on else off) })
@@ -316,11 +320,11 @@ private fun AdvancedEnvRow(item: AdvancedEnvEntry, onValue: (String) -> Unit, on
                 EnvValueKind.NUMBER -> OutlinedTextField(
                     value = item.value,
                     onValueChange = { onValue(it.filter(Char::isDigit)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().revealEnvironmentField(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
-                else -> OutlinedTextField(item.value, onValue, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                else -> OutlinedTextField(item.value, onValue, modifier = Modifier.fillMaxWidth().revealEnvironmentField(), singleLine = true)
             }
         }
     }
