@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797693713,
+ "updated": 1797969387,
  "presets": [
+  {
+   "id": "6adedc43b37e",
+   "game": "Wreckfest.2-InsaneRamZes",
+   "game_key": "wreckfest2insaneramzes",
+   "exe": "wreckfest2.exe",
+   "title": "25+ Низкая графика",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1797969372,
+   "app_version": "1.1.4-dev.709",
+   "issue": 30,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1797969387
+  },
   {
    "id": "f4b23da1ccee",
    "game": "DRAGON BALL Sparking! ZERO",
