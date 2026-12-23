@@ -84,6 +84,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.children
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.AppWindowMode
 import com.winlator.cmod.ui.Motion
 import com.winlator.cmod.ui.MotionKind
 import com.winlator.cmod.ui.uiStr
@@ -164,10 +165,14 @@ fun MotionSheet(
     val sideBounds = paneBounds?.let { bounds ->
         val location = IntArray(2)
         root.getLocationInWindow(location)
-        val left = if (rtl) 0 else (bounds.left.roundToInt() - location[0]).coerceIn(0, root.width)
-        val right = if (rtl) (bounds.right.roundToInt() - location[0]).coerceIn(0, root.width) else root.width
-        val top = (bounds.top.roundToInt() - location[1]).coerceIn(0, root.height)
-        val bottom = (bounds.bottom.roundToInt() - location[1]).coerceIn(top, root.height)
+        location[0] += root.paddingLeft
+        location[1] += root.paddingTop
+        val width = (root.width - root.paddingLeft - root.paddingRight).coerceAtLeast(0)
+        val height = (root.height - root.paddingTop - root.paddingBottom).coerceAtLeast(0)
+        val left = if (rtl) 0 else (bounds.left.roundToInt() - location[0]).coerceIn(0, width)
+        val right = if (rtl) (bounds.right.roundToInt() - location[0]).coerceIn(0, width) else width
+        val top = (bounds.top.roundToInt() - location[1]).coerceIn(0, height)
+        val bottom = (bounds.bottom.roundToInt() - location[1]).coerceIn(top, height)
         IntRect(left, top, right, bottom).takeIf { it.width > 0 && it.height > 0 }
     }
     InWindowOverlay(root, bounds = sideBounds) {
@@ -229,12 +234,10 @@ internal fun MotionSheetContent(
 fun rememberOverlayRoot(): ViewGroup? {
     val host = LocalView.current
     return remember(host) {
-        // Full-screen fragment editors can sit beside MainWindowContent, above all of its children.
-        // Put the sheet in the containing root so it stays above the editor that opened it.
-        (host.rootView.findViewById<ViewGroup>(R.id.MainWindowContent)?.takeIf { content ->
-            generateSequence(host) { it.parent as? View }.any { it === content }
-        }
-            ?: host.rootView.findViewById<ViewGroup>(android.R.id.content) ?: host.rootView as? ViewGroup)
+        // Attach inside the same padded frame as the editor, including dialog windows.
+        generateSequence(host) { it.parent as? View }
+            .filterIsInstance<ViewGroup>().firstOrNull { AppWindowMode.isInsetRoot(it) }
+            ?: (host.rootView.findViewById<ViewGroup>(android.R.id.content) ?: host.rootView as? ViewGroup)
             ?.takeIf { it.width >= host.resources.displayMetrics.widthPixels * 0.9f }
     }
 }

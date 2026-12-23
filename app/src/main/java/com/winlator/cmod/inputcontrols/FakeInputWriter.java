@@ -12,7 +12,7 @@ import java.nio.channels.FileChannel;
 public class FakeInputWriter {
     private static final String TAG = "FakeInputWriter";
     private static final int EVENT_SIZE = 24;
-    private static final int MAX_EVENTS_PER_UPDATE = 20; // Buttons + axes + sync
+    private static final int MAX_EVENTS_PER_UPDATE = 2 * 10 + 8 + 1; // MSC + KEY per button, axes, SYN
     private static final int BUFFER_SIZE = EVENT_SIZE * MAX_EVENTS_PER_UPDATE;
 
     // Event types
@@ -173,7 +173,9 @@ public class FakeInputWriter {
             writeEvent(EV_SYN, SYN_REPORT, 0);
             buffer.flip();
             try {
-                channel.write(buffer);
+                while (buffer.hasRemaining()) {
+                    if (channel.write(buffer) <= 0) throw new IOException("Incomplete gamepad frame");
+                }
             } catch (IOException e) {
                 Log.e(TAG, "Reset write error: " + e.getMessage());
             }
@@ -223,7 +225,7 @@ public class FakeInputWriter {
         writeEvent(EV_ABS, code, value);
     }
 
-    public void writeGamepadState(GamepadState state) {
+    public synchronized void writeGamepadState(GamepadState state) {
         if (!isOpen && !open())
             return;
 
@@ -287,7 +289,9 @@ public class FakeInputWriter {
             writeEvent(EV_SYN, SYN_REPORT, 0);
             buffer.flip();
             try {
-                channel.write(buffer);
+                while (buffer.hasRemaining()) {
+                    if (channel.write(buffer) <= 0) throw new IOException("Incomplete gamepad frame");
+                }
             } catch (IOException e) {
                 Log.e(TAG, "Write error: " + e.getMessage());
             }

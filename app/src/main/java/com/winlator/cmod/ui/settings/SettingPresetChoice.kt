@@ -85,6 +85,14 @@ enum class PresetKind(val prefix: String, val defaultId: String) {
 
 private data class PresetInfo(val id: String, val name: String, val custom: Boolean)
 
+private fun presetGroup(name: String): Int = when {
+    listOf("TSO", "BARRIER", "STRONGMEM", "ATOMICS", "MMAP", "SPLIT_LOCK", "SMC", "VOLATILE").any { name.contains(it) } -> 1
+    listOf("X87", "SIMD", "NAN", "ROUND", "FLAGS", "APFLG", "PARITY", "PRECISE").any { name.contains(it) } -> 2
+    listOf("CACHE", "BLOCK", "DYNAREC", "MAXINST", "ENTRY_BUDGET", "FUSE_MEMORY").any { name.contains(it) } -> 3
+    name.endsWith("_STATS") -> 4
+    else -> 0
+}
+
 private data class PresetVar(
     val name: String,
     val choices: List<String>,
@@ -294,6 +302,13 @@ private fun PresetSheet(
         onChanged()
     }
 
+    val ru = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ru"
+    val titles = if (ru) listOf("Процессор и совместимость", "Память и синхронизация", "Точность вычислений", "Трансляция и кеш", "Диагностика")
+        else listOf("CPU and compatibility", "Memory and synchronization", "Arithmetic precision", "Translation and cache", "Diagnostics")
+    val grouped = remember(variables, crossRevision) {
+        variables.filterNot { crossRevision != "c250de87" && it.name == "CROSS86_USE_HARDWARE_APFLG" }
+            .groupBy { presetGroup(it.name) }.toSortedMap()
+    }
     MotionSheet(onDismissRequest = onDismiss, header = {
         Text(L10nDict.t(title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 18.dp))
@@ -375,10 +390,11 @@ private fun PresetSheet(
                     }
                 }
             }
-            val visibleVariables = if (crossRevision == "c250de87") variables
-                else variables.filterNot { it.name == "CROSS86_USE_HARDWARE_APFLG" }
-            items(visibleVariables, key = { it.name }) { v ->
-                VariableCard(v, values[v.name] ?: v.default, onHelp = { help = v.help }) { change(v.name, it) }
+            grouped.forEach { (group, entries) ->
+                item("category/$group") { DriverSection(titles[group]) }
+                items(entries, key = { it.name }) { v ->
+                    VariableCard(v, values[v.name] ?: v.default, onHelp = { help = v.help }) { change(v.name, it) }
+                }
             }
         }
     }

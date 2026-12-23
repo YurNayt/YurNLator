@@ -30,6 +30,12 @@ public final class AppWindowMode {
     public static final String FULLSCREEN = "app_fullscreen";
     private static final Set<View> pendingStatusBarHides = Collections.newSetFromMap(new WeakHashMap<>());
 
+    private static final Set<View> insetRoots = Collections.newSetFromMap(new WeakHashMap<>());
+
+    public static boolean isInsetRoot(View view) {
+        return insetRoots.contains(view);
+    }
+
     private AppWindowMode() {}
 
     public static boolean isFullscreen(Context context) {
@@ -131,6 +137,7 @@ public final class AppWindowMode {
     public static void installContentInsets(View content, boolean extendIntoLandscapeCutout, boolean handleIme,
                                              Predicate<WindowInsetsCompat> passImeToContent,
                                              IntConsumer onAppliedSystemBottom) {
+        insetRoots.add(content);
         ViewCompat.setOnApplyWindowInsetsListener(content, new OnApplyWindowInsetsListener() {
             private Insets lastImeInsets = Insets.NONE;
 
@@ -142,7 +149,7 @@ public final class AppWindowMode {
                 Insets bars = fullscreen ? Insets.NONE
                         : insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars());
                 Insets cutout = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout());
-                if (extendIntoLandscapeCutout
+                if (fullscreen && extendIntoLandscapeCutout
                         && view.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE) {
                     cutout = Insets.of(0, cutout.top, 0, cutout.bottom);
                 }

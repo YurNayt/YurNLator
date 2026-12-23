@@ -102,7 +102,7 @@ class ContainerCreateComposeFragment : Fragment() {
         val context = requireContext()
         val editId = arguments?.getInt(ARG_EDIT_CONTAINER_ID, -1)?.takeIf { it > 0 }
         val copyFromId = arguments?.getInt(ARG_COPY_FROM_CONTAINER_ID, -1)?.takeIf { it > 0 }
-        return ComposeView(context).apply {
+        val editor = ComposeView(context).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         // Shown as a full-screen layer above the tabs: don't let touches reach the list below.
         isClickable = true
@@ -284,6 +284,13 @@ class ContainerCreateComposeFragment : Fragment() {
                 }
             }
         }
+        }
+        // The main activity adds the editor beside its inset-aware content.
+        // ContainersSettingsActivity already supplies a padded parent.
+        if (container?.id != android.R.id.content) return editor
+        return android.widget.FrameLayout(context).apply {
+            com.winlator.cmod.ui.AppWindowMode.installContentInsets(this, true, false)
+            addView(editor, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
     }
 }

@@ -130,6 +130,7 @@ import com.winlator.cmod.ui.settings.GameFolderDllPreference
 import com.winlator.cmod.ui.settings.GpuNameSetting
 import com.winlator.cmod.ui.settings.SettingChoice
 import com.winlator.cmod.ui.settings.VideoMemoryLimitSetting
+import com.winlator.cmod.ui.settings.DriverSection
 import com.winlator.cmod.ui.settings.DriverAndWrapperSettings
 import com.winlator.cmod.ui.settings.fristOneRrGraphicsConfig
 import com.winlator.cmod.ui.settings.SettingInstallChoice
@@ -1278,10 +1279,8 @@ private fun ContainerCategoryV2(
         }
 
         "Compatibility" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            DriverSection("Драйвер и обёртка Vulkan", "Vulkan driver and wrapper")
             SettingsCard {
-                val shownWrapper = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
-                SettingChoice("DX Wrapper", shownWrapper, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it) }
-                SettingsDivider()
                 DriverAndWrapperSettings(
                     driver = s.driverVersion,
                     wrapper = readConfig(s.graphicsConfig, "wrapper", ';'),
@@ -1293,6 +1292,11 @@ private fun ContainerCategoryV2(
                     onWrapperSelected = { s.graphics("wrapper", it) },
                     onPairSelected = { s.selectVulkanDriver(it.driver, catalog?.rendererDrivers?.keys.orEmpty(), it.wrapper) },
                 )
+            }
+            DriverSection("DirectX и DirectDraw", "DirectX and DirectDraw")
+            SettingsCard {
+                val shownWrapper = wrapperEntries.firstOrNull { StringUtils.parseIdentifier(it).equals(s.wrapper, true) } ?: s.wrapper
+                SettingChoice("DX Wrapper", shownWrapper, wrapperEntries) { s.wrapper = StringUtils.parseIdentifier(it) }
                 if (s.wrapper.contains("dxvk", true)) {
                     SettingsDivider()
                     DxvkConfigurationSetting(
@@ -1307,6 +1311,7 @@ private fun ContainerCategoryV2(
                     WineD3dAdvancedSettings(s.wrapperConfig, s::wrapperValue)
                 }
             }
+            DriverSection("Эмулятор и профиль процессора", "CPU emulator and preset")
             SettingsCard {
                 val translator = arm64TranslatorChoiceId(s.emulator, s.runtime)
                 if (arm64) {

@@ -497,7 +497,7 @@ EXPORT ssize_t read(int fd, void *buf, size_t count) {
         int flags = fcntl(fd, F_GETFL);
         bool isNonBlock = flags & O_NONBLOCK;
         bytes_read = syscall(SYS_read, fd, buf, count);
-        while(bytes_read == 0) {
+        while (count != 0 && bytes_read == 0) {
             struct stat statbuf;
             if (!my_fstat) *(void **)&my_fstat = dlsym(RTLD_NEXT, "fstat");
             if (my_fstat && my_fstat(fd, &statbuf) == 0 && statbuf.st_nlink == 0) {
@@ -505,7 +505,10 @@ EXPORT ssize_t read(int fd, void *buf, size_t count) {
                 return -1;
             }
             if (isNonBlock) {
-                break;
+                // The backing file can be temporarily empty. EOF would tell
+                // evdev consumers that the controller has disconnected.
+                errno = EAGAIN;
+                return -1;
             }
             setup_signal_handler();
             if (stop_flag) {

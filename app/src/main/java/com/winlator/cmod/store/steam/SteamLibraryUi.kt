@@ -135,11 +135,13 @@ private fun SignIn(auth: SteamSession.Auth) {
             SelectionFilterChip(selected = mode == 0, onClick = { SteamSession.cancelAuth(); mode = 0 }, label = { Text(uiStr(R.string.l_sts_qr)) })
             SelectionFilterChip(selected = mode == 1, onClick = { SteamSession.cancelAuth(); mode = 1 }, label = { Text(uiStr(R.string.l_sts_password)) })
         }
+        androidx.compose.runtime.LaunchedEffect(mode) { code = "" }
         when (auth) {
             is SteamSession.Auth.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp))
-                Text(uiStr(R.string.l_sts_connecting))
+                Text(uiStr(R.string.l_sts_connecting), modifier = Modifier.weight(1f))
+                TextButton(onClick = { SteamSession.cancelAuth() }) { Text(uiStr(R.string.l_sts_cancel)) }
             }
             is SteamSession.Auth.Qr -> {
                 val bmp = remember(auth.url) { qr(auth.url) }

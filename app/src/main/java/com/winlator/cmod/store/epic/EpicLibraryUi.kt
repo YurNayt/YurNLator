@@ -109,6 +109,8 @@ private fun LoginDialog(onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         KeepDialogFullscreen()
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -117,38 +119,58 @@ private fun LoginDialog(onClose: () -> Unit) {
                 Text(uiStr(R.string.l_ste_sign_in_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             }
-            AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
-                WebView(ctx).apply {
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.userAgentString = EpicAccount.USER_AGENT
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView, url: String?) {
-                            if (busy || url == null || !url.startsWith(EpicAccount.REDIRECT)) return
-                            busy = true
-                            // The redirect page is JSON: {"authorizationCode": "...", ...}
-                            view.evaluateJavascript("(function(){return document.body.innerText;})()") { raw ->
-                                val text = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull() ?: raw ?: ""
-                                val code = runCatching { JSONObject(text).optString("authorizationCode") }.getOrNull().orEmpty()
-                                if (code.isEmpty()) { busy = false; view.loadUrl(EpicAccount.LOGIN_URL); return@evaluateJavascript }
-                                scope.launch {
-                                    val ok = withContext(Dispatchers.IO) { EpicAccount.signIn(context, code) }
-                                    busy = false
-                                    if (ok) {
-                                        onClose()
-                                        launch(Dispatchers.IO) { EpicLibrary.refresh(context) }
-                                    } else {
-                                        Toast.makeText(context, uiStr(R.string.l_ste_failed), Toast.LENGTH_LONG).show()
-                                        view.loadUrl(EpicAccount.LOGIN_URL)
+            if (failed) {
+                Text(uiStr(R.string.l_ste_failed), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                StoreButton(onClick = { attempt++; failed = false }, modifier = Modifier.fillMaxWidth(), positive = true) {
+                    Text(uiStr(R.string.l_ste_sign_in))
+                }
+            } else androidx.compose.runtime.key(attempt) {
+                AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+                    WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        // Keep the browser user agent for interactive login. The launcher UA belongs to the token API.
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        webViewClient = object : WebViewClient() {
+                            override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest,
+                                                         error: android.webkit.WebResourceError) {
+                                if (request.isForMainFrame && !busy) failed = true
+                            }
+
+                            override fun onPageFinished(view: WebView, url: String?) {
+                                if (busy || failed || !view.isAttachedToWindow || url != view.url ||
+                                    url?.substringBefore('?')?.substringBefore('#') != EpicAccount.REDIRECT) return
+                                busy = true
+                                view.evaluateJavascript("document.body.innerText") { raw ->
+                                    if (!view.isAttachedToWindow || view.url != url) {
+                                        busy = false
+                                        return@evaluateJavascript
+                                    }
+                                    val code = runCatching {
+                                        val text = org.json.JSONTokener(raw).nextValue() as String
+                                        JSONObject(text).getString("authorizationCode").trim()
+                                    }.getOrNull()
+                                    if (code.isNullOrBlank() || code == "null") {
+                                        busy = false
+                                        failed = true
+                                        return@evaluateJavascript
+                                    }
+                                    scope.launch {
+                                        val ok = withContext(Dispatchers.IO) { EpicAccount.signIn(context, code) }
+                                        busy = false
+                                        if (ok) onClose() else failed = true
                                     }
                                 }
                             }
                         }
+                        loadUrl(EpicAccount.LOGIN_URL)
                     }
-                    loadUrl(EpicAccount.LOGIN_URL)
-                }
-            })
+                }, onRelease = { view ->
+                    view.webViewClient = WebViewClient()
+                    view.stopLoading()
+                    view.destroy()
+                })
+            }
         }
     }
 }

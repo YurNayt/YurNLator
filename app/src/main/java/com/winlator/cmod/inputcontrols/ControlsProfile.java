@@ -267,15 +267,13 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 if (elementJSONObject.has("turbo")) element.setTurbo(elementJSONObject.getBoolean("turbo"));
                 if (elementJSONObject.has("customIconPath")) element.setCustomIconPath(elementJSONObject.getString("customIconPath"));
 
-                boolean hasGamepadBinding = true;
                 JSONArray bindingsJSONArray = elementJSONObject.getJSONArray("bindings");
                 for (int j = 0; j < bindingsJSONArray.length(); j++) {
                     Binding binding = Binding.fromString(bindingsJSONArray.getString(j));
-                    element.setBindingAt(j, Binding.fromString(bindingsJSONArray.getString(j)));
-                    if (!binding.isGamepad()) hasGamepadBinding = false;
+                    element.setBindingAt(j, binding);
+                    if (binding.isGamepad()) virtualGamepad = true;
                 }
 
-                if (!virtualGamepad && hasGamepadBinding) virtualGamepad = true;
                 elements.add(element);
             }
             elementsLoaded = true;

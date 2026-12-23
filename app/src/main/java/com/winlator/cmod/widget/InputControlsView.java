@@ -279,7 +279,14 @@ public class InputControlsView extends View {
         }
 
         if (profile != null && showTouchscreenControls && !isFocusedOnStick()) {
-            if (!profile.isElementsLoaded()) profile.loadElements(this);
+            if (!profile.isElementsLoaded()) {
+                // Binding detection requires the measured layout. Advertise the pad
+                // immediately afterwards, even if the player has not touched it yet.
+                profile.loadElements(this);
+                if (!editMode && profile.isElementsLoaded() && onLayoutChanged != null) {
+                    post(onLayoutChanged);
+                }
+            }
             for (ControlElement element : profile.getElements()) {
                 element.draw(canvas);
             }

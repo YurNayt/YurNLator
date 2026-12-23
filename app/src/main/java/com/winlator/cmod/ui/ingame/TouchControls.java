@@ -61,6 +61,7 @@ public final class TouchControls {
         InputControlsView c = controls.get();
         if (c == null || c.getProfile() == null || !c.isShowTouchscreenControls()) return false;
         handler.removeCallbacks(hideRunnable);
+        c.cancelLayoutTouches();
         c.setShowTouchscreenControls(false);
         c.animate().cancel();
         c.setVisibility(View.GONE);
@@ -175,7 +176,10 @@ public final class TouchControls {
         InputControlsView c = controls.get();
         if (c == null) return;
         hiddenForGamepad = false;
+        if (!on) c.cancelLayoutTouches();
         c.setShowTouchscreenControls(on);
+        WinHandler w = winHandler.get();
+        if (w != null) w.sendGamepadState();
         prefs.edit().putBoolean("show_touchscreen_controls_enabled", on).apply();
         if (on) showIfProfile(c);
         else { handler.removeCallbacks(hideRunnable); c.setVisibility(View.GONE); }

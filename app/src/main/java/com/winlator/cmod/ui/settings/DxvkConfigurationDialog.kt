@@ -426,20 +426,25 @@ private fun InlineVersionPicker(
 @Composable
 private fun DxvkOptions(draft: DxvkConfigDraft, useVersionRules: Boolean, showMaliTweaks: Boolean, border: BorderStroke?) {
     val asyncMode = dxvkAsyncMode(draft.dxvkVersion)
-    SettingsCard(border = border) {
-        if (!useVersionRules || asyncMode != DxvkAsyncMode.NONE) {
+    if (!useVersionRules || asyncMode != DxvkAsyncMode.NONE) {
+        DriverSection("Компиляция шейдеров", "Shader compilation")
+        SettingsCard(border = border) {
             SettingToggle("Async", draft["async"] == "1") { draft["async"] = if (it) "1" else "0" }
-            SettingsDivider()
+            if (!useVersionRules || asyncMode == DxvkAsyncMode.GPL_ASYNC) {
+                SettingsDivider()
+                SettingToggle("Async Cache", draft["asyncCache"] == "1") { draft["asyncCache"] = if (it) "1" else "0" }
+            }
         }
-        if (!useVersionRules || asyncMode == DxvkAsyncMode.GPL_ASYNC) {
-            SettingToggle("Async Cache", draft["asyncCache"] == "1") { draft["asyncCache"] = if (it) "1" else "0" }
-            SettingsDivider()
-        }
+    }
+    DriverSection("Частота кадров и задержка", "Frame rate and latency")
+    SettingsCard(border = border) {
         SettingText("Frame Rate", draft.frameRate) { draft["framerate"] = it.filter(Char::isDigit).take(4) }
         SettingsDivider()
         SettingToggle("Max Frame Latency", draft["maxFrameLatency"] == "1") { draft["maxFrameLatency"] = if (it) "1" else "0" }
-        if (showMaliTweaks) {
-            SettingsDivider()
+    }
+    if (showMaliTweaks) {
+        DriverSection("Совместимость Mali", "Mali compatibility")
+        SettingsCard(border = border) {
             SettingToggle("Mali barrier tweaks", draft["maliTweaks"] != "0") { draft["maliTweaks"] = if (it) "1" else "0" }
         }
     }
@@ -447,6 +452,7 @@ private fun DxvkOptions(draft: DxvkConfigDraft, useVersionRules: Boolean, showMa
 
 @Composable
 private fun Vkd3dOptions(draft: DxvkConfigDraft, useVersionRules: Boolean, border: BorderStroke?) {
+    DriverSection("Возможности Direct3D 12", "Direct3D 12 features")
     val level = draft["vkd3dLevel"].ifBlank { "12_1" }
     SettingsCard(border = border) {
         SettingChoice("VKD3D Feature Level", level, if (useVersionRules) vkd3dLevels else vkd3dLevels.take(3)) {

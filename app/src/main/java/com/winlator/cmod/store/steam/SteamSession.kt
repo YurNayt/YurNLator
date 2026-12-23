@@ -86,7 +86,36 @@ object SteamSession {
     private val _networkChanges = MutableStateFlow(0)
     val networkChanges: StateFlow<Int> = _networkChanges
     @Volatile private var pendingCode: CompletableFuture<String>? = null
-    @Volatile private var authCancelled = false
+    @Volatile private var authGeneration = 0L
+    private var authRequest: CompletableFuture<*>? = null
+
+    @Synchronized
+    private fun beginLogin(): Long {
+        cancelAuth()
+        _auth.value = Auth.Working
+        return authGeneration
+    }
+
+    private fun <T> awaitLogin(id: Long, request: CompletableFuture<T>, seconds: Long): T {
+        synchronized(this) {
+            if (id != authGeneration) {
+                request.cancel(true)
+                throw InterruptedException()
+            }
+            authRequest = request
+        }
+        try {
+            return request.get(seconds, java.util.concurrent.TimeUnit.SECONDS)
+        } finally {
+            synchronized(this) { if (authRequest === request) authRequest = null }
+            if (!request.isDone) request.cancel(true)
+        }
+    }
+
+    @Synchronized
+    private fun publish(id: Long, state: Auth) {
+        if (id == authGeneration) _auth.value = state
+    }
 
     private fun prefs() = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -113,7 +142,7 @@ object SteamSession {
         wanted = true
         if (client == null) {
             val config = SteamConfiguration.create(Sub<ISteamConfigurationBuilder> { b ->
-                b.withProtocolTypes(EnumSet.of(ProtocolTypes.TCP))
+                b.withProtocolTypes(EnumSet.of(ProtocolTypes.TCP, ProtocolTypes.WEB_SOCKET))
                 b.withConnectionTimeout(30_000L)
                 b.withDirectoryFetch(true)
             })
@@ -257,7 +286,10 @@ object SteamSession {
         val name = cb.result.name
         Log.w(TAG, "logon failed: $name")
         val rejected = listOf("Password", "Expired", "Denied", "Revoked", "Invalid").any { name.contains(it) }
-        if (rejected) prefs().edit().remove("refresh_token").apply()
+        if (rejected) {
+            prefs().edit().remove("refresh_token").apply()
+            _auth.value = Auth.Failed(name)
+        }
         _status.value = Status(State.CONNECTED, name)
     }
 
@@ -284,9 +316,10 @@ object SteamSession {
         return false
     }
 
-    private fun awaitConnected(timeoutMs: Long = 30_000L): Boolean {
+    private fun awaitConnected(id: Long, timeoutMs: Long = 30_000L): Boolean {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
+            if (id != authGeneration) return false
             val s = _status.value.state
             if (s == State.CONNECTED || s == State.ONLINE) return true
             Thread.sleep(200L)
@@ -303,21 +336,20 @@ object SteamSession {
     /** Sign-in by QR code: [auth] becomes [Auth.Qr] (the code changes now and then), then Idle when done. */
     fun startQr(context: Context) {
         start(context)
-        authCancelled = false
-        _auth.value = Auth.Working
+        val id = beginLogin()
         Thread({
             try {
-                if (!awaitConnected()) throw IllegalStateException("no connection to Steam")
-                val session: QrAuthSession = SteamAuthentication(client!!).beginAuthSessionViaQR(details()).get()
-                _auth.value = Auth.Qr(session.challengeUrl)
+                if (!awaitConnected(id)) throw IllegalStateException("no connection to Steam")
+                val session: QrAuthSession = awaitLogin(id, SteamAuthentication(client!!).beginAuthSessionViaQR(details()), 60)
+                publish(id, Auth.Qr(session.challengeUrl))
                 session.challengeUrlChanged = object : IChallengeUrlChanged {
                     override fun onChanged(qrAuthSession: QrAuthSession?) {
-                        if (!authCancelled && qrAuthSession != null) _auth.value = Auth.Qr(qrAuthSession.challengeUrl)
+                        if (qrAuthSession != null) publish(id, Auth.Qr(qrAuthSession.challengeUrl))
                     }
                 }
-                finish(session.pollingWaitForResult().get(), "")
+                finish(id, awaitLogin(id, session.pollingWaitForResult(), 300), "")
             } catch (t: Throwable) {
-                fail(t)
+                fail(id, t)
             }
         }, "SteamQr").start()
     }
@@ -325,56 +357,65 @@ object SteamSession {
     /** Sign-in by account name and password; Steam Guard asks via [Auth.Code] / [Auth.Confirm]. */
     fun startPassword(context: Context, username: String, password: String) {
         start(context)
-        authCancelled = false
-        _auth.value = Auth.Working
+        val id = beginLogin()
         Thread({
             try {
-                if (!awaitConnected()) throw IllegalStateException("no connection to Steam")
+                if (!awaitConnected(id)) throw IllegalStateException("no connection to Steam")
                 val d = details().apply {
                     this.username = username
                     this.password = password
                     authenticator = object : IAuthenticator {
                         override fun getDeviceCode(previousCodeWasIncorrect: Boolean): CompletableFuture<String> =
-                            askCode(null, previousCodeWasIncorrect)
+                            askCode(id, null, previousCodeWasIncorrect)
 
                         override fun getEmailCode(email: String?, previousCodeWasIncorrect: Boolean): CompletableFuture<String> =
-                            askCode(email ?: "", previousCodeWasIncorrect)
+                            askCode(id, email ?: "", previousCodeWasIncorrect)
 
                         override fun acceptDeviceConfirmation(): CompletableFuture<Boolean> {
-                            _auth.value = Auth.Confirm
+                            publish(id, Auth.Confirm)
                             return CompletableFuture.completedFuture(true)
                         }
                     }
                 }
-                val session = SteamAuthentication(client!!).beginAuthSessionViaCredentials(d).get()
-                finish(session.pollingWaitForResult().get(), username)
+                val session = awaitLogin(id, SteamAuthentication(client!!).beginAuthSessionViaCredentials(d), 180)
+                finish(id, awaitLogin(id, session.pollingWaitForResult(), 300), username)
             } catch (t: Throwable) {
-                fail(t)
+                fail(id, t)
             }
         }, "SteamLogin").start()
     }
 
-    private fun askCode(email: String?, wrong: Boolean): CompletableFuture<String> {
+    @Synchronized
+    private fun askCode(id: Long, email: String?, wrong: Boolean): CompletableFuture<String> {
         val f = CompletableFuture<String>()
+        if (id != authGeneration) return f.apply { cancel(true) }
         pendingCode = f
         _auth.value = Auth.Code(email, wrong)
         return f
     }
 
+    @Synchronized
     fun submitCode(code: String) {
+        val pending = pendingCode ?: return
+        pendingCode = null
         _auth.value = Auth.Working
-        pendingCode?.complete(code.trim())
+        pending.complete(code.trim().uppercase())
     }
 
+    @Synchronized
     fun cancelAuth() {
-        authCancelled = true
+        authGeneration++
+        authRequest?.cancel(true)
+        authRequest = null
         pendingCode?.completeExceptionally(InterruptedException("cancelled"))
         pendingCode = null
         _auth.value = Auth.Idle
     }
 
-    private fun finish(r: AuthPollResult, typed: String) {
-        if (authCancelled) return
+    @Synchronized
+    private fun finish(id: Long, r: AuthPollResult, typed: String) {
+        if (id != authGeneration) return
+        authGeneration++
         val name = r.accountName?.takeIf { it.isNotBlank() } ?: typed
         prefs().edit().putString("account", name).putString("refresh_token", r.refreshToken).apply()
         pendingCode = null
@@ -382,8 +423,10 @@ object SteamSession {
         if (_status.value.state == State.CONNECTED) logOn() else start(app)
     }
 
-    private fun fail(t: Throwable) {
-        if (authCancelled) return
+    @Synchronized
+    private fun fail(id: Long, t: Throwable) {
+        if (id != authGeneration) return
+        authGeneration++
         val cause = if (t is ExecutionException && t.cause != null) t.cause!! else t
         Log.w(TAG, "sign-in failed", cause)
         pendingCode = null
@@ -393,6 +436,7 @@ object SteamSession {
     /** Signs out and forgets the token (installed games stay). */
     fun signOut() {
         if (!::app.isInitialized) return
+        cancelAuth()
         prefs().edit().remove("refresh_token").remove("steam_id").apply()
         _licenses.value = emptyList()
         io.execute {

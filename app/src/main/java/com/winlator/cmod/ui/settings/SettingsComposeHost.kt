@@ -3,7 +3,6 @@ package com.winlator.cmod.ui.settings
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.winlator.cmod.ui.components.TabHeading
-import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.ui.AppWindowMode
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -435,6 +433,14 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
 }
 
 @Composable
+internal fun DriverSection(ru: String, en: String = ru) {
+    Text(if (LocalConfiguration.current.locales[0].language == "ru") ru else en,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
 private fun SectionTitle(text: String) {
     Text(
         text.uppercase(),
@@ -679,87 +685,95 @@ private fun WineDebugChannelsDialog(
         val extra = allOptions - catalog.channels.toSet()
         if (extra.isEmpty()) known else known + ((if (ru) "Другие каналы" else "Other channels") to extra)
     }
-    var expanded by remember { mutableStateOf(setOf(groups.keys.first())) }
+    var expanded by remember { mutableStateOf(setOfNotNull(groups.keys.firstOrNull())) }
     val filtered = remember(groups, query) {
         groups.mapValues { (title, names) ->
             if (title.contains(query.trim(), true)) names else names.filter { it.contains(query.trim(), true) }
         }.filterValues { it.isNotEmpty() }
     }
 
-    AppearanceAlertDialog(
+    val listState = rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(query) { listState.scrollToItem(0) }
+    com.winlator.cmod.ui.components.StableInputSheet(
         onDismissRequest = onDismiss,
-        title = { Text(uiStr(R.string.l_set_wine_debug_channels)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text(uiStr(R.string.l_set_search_channels)) },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                val channel = query.trim()
-                if (channel.matches(Regex("[a-zA-Z_][a-zA-Z0-9_]{0,63}")) && channel !in allOptions) {
-                    TextButton(onClick = {
-                        allOptions = listOf(channel) + allOptions
-                        selected = selected + channel
-                        query = ""
-                    }) { Text(uiStr(R.string.l_log_add_channel, channel)) }
+        landscape = false,
+        minimumHeight = 240.dp,
+        showCloseButton = false,
+        swipeDismissAtTop = { !listState.canScrollBackward },
+        header = {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(uiStr(R.string.l_set_wine_debug_channels), modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = onDismiss) { Text(uiStr(R.string.l_qm_cancel)) }
+                TextButton(onClick = { onApply(allOptions.filter { it in selected }.joinToString(",")) }) {
+                    Text(uiStr(R.string.l_qm_apply))
                 }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                    filtered.forEach { (title, names) ->
-                        val open = query.isNotBlank() || title in expanded
-                        item("group/$title") {
-                            Row(Modifier.fillMaxWidth().clickable {
-                                expanded = if (open) expanded - title else expanded + title
-                            }, verticalAlignment = Alignment.CenterVertically) {
-                                val count = names.count { it in selected }
-                                if (title != groups.keys.first()) {
-                                    Checkbox(count == names.size, { checked ->
-                                        selected = if (checked) selected + names else selected - names.toSet()
-                                    })
-                                }
-                                Text(title, Modifier.weight(1f).padding(vertical = 12.dp))
-                                Text("$count / ${names.size}  " + if (open) "▴" else "▾")
+            }
+        }
+    ) { _ ->
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(uiStr(R.string.l_set_search_channels)) },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            val channel = query.trim()
+            if (channel.matches(Regex("[a-zA-Z_][a-zA-Z0-9_]{0,63}")) && channel !in allOptions) {
+                TextButton(onClick = {
+                    allOptions = listOf(channel) + allOptions
+                    selected = selected + channel
+                    query = ""
+                }) { Text(uiStr(R.string.l_log_add_channel, channel)) }
+            }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
+                filtered.forEach { (title, names) ->
+                    val open = query.isNotBlank() || title in expanded
+                    item("group/$title") {
+                        Row(Modifier.fillMaxWidth().clickable {
+                            expanded = if (open) expanded - title else expanded + title
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            val count = names.count { it in selected }
+                            if (title != groups.keys.first()) {
+                                Checkbox(count == names.size, { checked ->
+                                    selected = if (checked) selected + names else selected - names.toSet()
+                                })
                             }
+                            Text(title, Modifier.weight(1f).padding(vertical = 12.dp))
+                            Text("$count / ${names.size}  " + if (open) "▴" else "▾")
                         }
-                        if (open) items(names, key = { it }) { channel ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selected = selected.toMutableSet().apply {
-                                            if (!add(channel)) remove(channel)
-                                        }
+                    }
+                    if (open) items(names, key = { "$title/$it" }) { channel ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selected = selected.toMutableSet().apply {
+                                        if (!add(channel)) remove(channel)
                                     }
-                                    .padding(vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = channel in selected,
-                                    onCheckedChange = { checked ->
-                                        selected = selected.toMutableSet().apply {
-                                            if (checked) add(channel) else remove(channel)
-                                        }
+                                }
+                                .padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = channel in selected,
+                                onCheckedChange = { checked ->
+                                    selected = selected.toMutableSet().apply {
+                                        if (checked) add(channel) else remove(channel)
                                     }
-                                )
-                                val heavy = channel in listOf("all", "trace", "relay", "snoop")
-                                Text(channel + if (!heavy) "" else if (ru) " · большой лог" else " · large log",
-                                    modifier = Modifier.weight(1f))
-                            }
+                                }
+                            )
+                            val heavy = channel in listOf("all", "trace", "relay", "snoop")
+                            Text(channel + if (!heavy) "" else if (ru) " · большой лог" else " · large log",
+                                modifier = Modifier.weight(1f))
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onApply(allOptions.filter { it in selected }.joinToString(",")) }) {
-                Text(uiStr(R.string.l_qm_apply))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.l_qm_cancel)) } }
-    )
+        }
+    }
 }
 
 @Composable

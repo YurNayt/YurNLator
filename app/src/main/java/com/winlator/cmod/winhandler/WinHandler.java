@@ -110,7 +110,7 @@ public class WinHandler {
     }
 
     /** Re-sends the gamepad with the new gyro stick values. */
-    public void resendForGyro() {
+    public synchronized void resendForGyro() {
         if (lastController != null) {
             sendGamepadState(lastController);
             return;
@@ -627,12 +627,15 @@ public class WinHandler {
         });
     }
 
-    public void sendGamepadState() {
+    public synchronized void sendGamepadState() {
         final ControlsProfile profile = activity.getInputControlsView().getProfile();
         if (profile == null) {
             releaseSlot(OSC_DEVICE_ID);
             return;
         }
+        // The first draw loads the bindings and notifies us again. Keep the
+        // existing event node alive while switching between virtual layouts.
+        if (!profile.isElementsLoaded() && activity.getInputControlsView().isShowTouchscreenControls()) return;
         final GamepadState gamepadState = profile.getGamepadState();
         final boolean useVirtualGamepad = profile.isVirtualGamepad()
                 && activity.getInputControlsView().isShowTouchscreenControls();
@@ -646,7 +649,7 @@ public class WinHandler {
         }
     }
 
-    public void sendGamepadState(ExternalController controller) {
+    public synchronized void sendGamepadState(ExternalController controller) {
         if (controller == null) return;
         ControlsProfile profile = activity.getInputControlsView().getProfile();
         if (profile != null) {
@@ -665,18 +668,23 @@ public class WinHandler {
         }
     }
 
-    private int assignSlot(int deviceId) {
+    private void ensureWriter(int slot) {
+        if (fakeInputBasePath == null || writers[slot] != null) return;
+        FakeInputWriter writer = new FakeInputWriter(fakeInputBasePath, slot);
+        if (writer.open()) writers[slot] = writer;
+    }
+
+    private synchronized int assignSlot(int deviceId) {
         Integer existing = deviceToSlot.get(deviceId);
-        if (existing != null) return existing;
+        if (existing != null) {
+            ensureWriter(existing);
+            return existing;
+        }
         for (int slot = 0; slot < MAX_CONTROLLERS; slot++) {
             if (!usedSlots.contains(slot)) {
                 usedSlots.add(slot);
                 deviceToSlot.put(deviceId, slot);
-                if (fakeInputBasePath != null && writers[slot] == null) {
-                    writers[slot] = new FakeInputWriter(fakeInputBasePath, slot);
-                    writers[slot].open();
-                    Log.d("WinHandler", "Assigned device " + deviceId + " to slot " + slot);
-                }
+                ensureWriter(slot);
                 return slot;
             }
         }
@@ -684,7 +692,7 @@ public class WinHandler {
         return -1;
     }
 
-    private void releaseSlot(int deviceId) {
+    private synchronized void releaseSlot(int deviceId) {
         Integer slot = deviceToSlot.remove(deviceId);
         if (slot != null) {
             if (fallbackSlot == slot) fallbackSlot = -1;
@@ -699,7 +707,7 @@ public class WinHandler {
     }
 
     /** Unplugs every pad; each comes back with its next input, so the game finds it anew. */
-    public void reconnectGamepads() {
+    public synchronized void reconnectGamepads() {
         for (Integer deviceId : new java.util.ArrayList<>(deviceToSlot.keySet())) releaseSlot(deviceId);
     }
 
@@ -708,15 +716,16 @@ public class WinHandler {
         this.xinputDisabledInitialized = true;
     }
 
-    public void setFakeInputPath(String fakeInputPath) {
+    public synchronized void setFakeInputPath(String fakeInputPath) {
         if (fakeInputPath != null && !fakeInputPath.isEmpty()) {
             this.fakeInputBasePath = fakeInputPath;
+            for (int slot : usedSlots) ensureWriter(slot);
             Log.d("WinHandler", "FakeInputWriter base path set: " + fakeInputPath);
             startVibrationListener();
         }
     }
 
-    public void closeFakeInputWriter() {
+    public synchronized void closeFakeInputWriter() {
         connectHandler.removeCallbacksAndMessages(null);
         if (inputManager != null && inputDeviceListener != null) {
             inputManager.unregisterInputDeviceListener(inputDeviceListener);
