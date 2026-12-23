@@ -7,6 +7,30 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+/* dev10: one recording, one compute subqueue. A slot stays busy until
+ * the caller emits an unconditional wait covering all compute iterators. */
+struct ydc_wls_slot {
+   uint64_t address, capacity;
+   bool busy;
+};
+struct ydc_wls {
+   struct ydc_wls_slot slots[2];
+};
+
+static inline unsigned
+ydc_wls_pick(const struct ydc_wls *state, uint64_t bytes)
+{
+   const struct ydc_wls_slot *a = &state->slots[0], *b = &state->slots[1];
+   if (a->capacity < bytes && b->capacity < bytes)
+      return a->capacity <= b->capacity ? 0 : 1;
+   if (a->capacity < bytes) return 1;
+   if (b->capacity < bytes) return 0;
+   if (a->busy != b->busy) return a->busy ? 1 : 0;
+   return a->capacity <= b->capacity ? 0 : 1;
+}
+
+bool ydc_wls_enabled(void);
+size_t ydc_tls_idle_limit(void);
 enum ydc_mode {
    YDC_INPUTS = 1, YDC_LIVE = 2, YDC_SYNC = 4, YDC_HOLD = 8, YDC_QUARANTINE = 16, YDC_MAX = 32,
 };

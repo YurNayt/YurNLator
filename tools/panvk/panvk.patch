@@ -299,10 +299,18 @@ index a80de4e..6cebb28 100644
 
  libpankmod_lib = static_library(
 diff --git a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
-index f72b819..8f832de 100644
+index f72b819..c5395f0 100644
 --- a/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
 +++ b/src/panfrost/vulkan/csf/panvk_cmd_buffer.h
-@@ -91,6 +91,8 @@ enum panvk_kbase_progress_marker {
+@@ -12,6 +12,7 @@
+ #endif
+
+ #include <stdint.h>
++#include "../../lib/kmod/ydc_trace.h"
+
+ #include "genxml/cs_builder.h"
+
+@@ -91,6 +92,8 @@ enum panvk_kbase_progress_marker {
     PANVK_KBASE_PROGRESS_FRAG_BEFORE_RUN = 1<<4,
     PANVK_KBASE_PROGRESS_FRAG_AFTER_RUN = 1<<5,
     PANVK_KBASE_PROGRESS_FRAG_AFTER_FINISH = 1<<6,
@@ -311,16 +319,17 @@ index f72b819..8f832de 100644
 
     PANVK_KBASE_PROGRESS_COMPUTE_ENTER = 1<<1,
     PANVK_KBASE_PROGRESS_COMPUTE_BEFORE_ITER = 1<<2,
-@@ -605,6 +607,8 @@ struct panvk_cs_chunk {
+@@ -605,6 +608,9 @@ struct panvk_cs_chunk {
 
  struct panvk_cmd_buffer {
     struct vk_command_buffer vk;
 +   uint64_t ydc_field_start;
 +   uint32_t ydc_pass;
++   struct ydc_wls ydc_wls;
     VkCommandBufferUsageFlags flags;
     struct panvk_pool cs_pool;
     /* struct panvk_cs_chunk, in allocation order (PANVK_CS_FLUSH_USED). */
-@@ -1104,6 +1108,9 @@ vk_stages_to_subqueue_mask(VkPipelineStageFlags2 vk_stages,
+@@ -1104,6 +1110,9 @@ vk_stages_to_subqueue_mask(VkPipelineStageFlags2 vk_stages,
  void panvk_per_arch(emit_barrier)(struct panvk_cmd_buffer *cmdbuf,
                                    struct panvk_cs_deps deps);
 
@@ -343,7 +352,7 @@ index d1b4e0b..e3726ff 100644
      * entries emitted before a renewal keep using the retired heap (their
      * HEAP_SET and TILER_HEAP descriptor slot), so it is only destroyed once
 diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
-index ace715b..f6df2b5 100644
+index ace715b..4c83230 100644
 --- a/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
 +++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_buffer.c
 @@ -10,6 +10,7 @@
@@ -444,7 +453,57 @@ index ace715b..f6df2b5 100644
     panvk_per_arch(add_cs_deps)(cmdbuf, pDependencyInfo, &deps, false);
 
     if (deps.needs_fb_barrier)
-@@ -1635,6 +1696,9 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
+@@ -1484,6 +1545,33 @@ panvk_per_arch(cmd_cut_vmr_segment)(struct panvk_cmd_buffer *cmdbuf)
+    gfx_state_set_all_dirty(cmdbuf);
+ }
+
++/* Only returned big BOs. Never trim command buffer lists or device TLS. */
++static void
++ydc_trim_tls(struct panvk_cmd_pool *pool)
++{
++   if (PAN_ARCH != 12)
++      return;
++   size_t limit = ydc_tls_idle_limit();
++   if (limit == SIZE_MAX)
++      return;
++   uint64_t kept = 0, dropped = 0;
++   unsigned count = 0;
++   list_for_each_entry_safe(struct panvk_priv_bo, bo,
++                            &pool->tls_big_bo_pool.free_bos, node) {
++      uint64_t size = pan_kmod_bo_size(bo->bo);
++      if (size <= limit - kept) {
++         kept += size;
++         continue;
++      }
++      list_del(&bo->node);
++      panvk_priv_bo_unref(bo);
++      dropped += size;
++      count++;
++   }
++   if (count)
++      ydc_event("wls_trim", pool, 0, dropped, count, kept);
++}
++
+ static void
+ panvk_reset_cmdbuf(struct vk_command_buffer *vk_cmdbuf,
+                    VkCommandBufferResetFlags flags)
+@@ -1503,6 +1591,7 @@ panvk_reset_cmdbuf(struct vk_command_buffer *vk_cmdbuf,
+    panvk_pool_reset(&cmdbuf->cs_pool);
+    panvk_pool_reset(&cmdbuf->desc_pool);
+    panvk_pool_reset(&cmdbuf->tls_pool);
++   ydc_trim_tls(pool);
+    list_splicetail(&cmdbuf->push_sets, &pool->push_sets);
+    list_inithead(&cmdbuf->push_sets);
+
+@@ -1546,6 +1635,7 @@ panvk_destroy_cmdbuf(struct vk_command_buffer *vk_cmdbuf)
+    panvk_pool_cleanup(&cmdbuf->cs_pool);
+    panvk_pool_cleanup(&cmdbuf->desc_pool);
+    panvk_pool_cleanup(&cmdbuf->tls_pool);
++   ydc_trim_tls(pool);
+    list_splicetail(&cmdbuf->push_sets, &pool->push_sets);
+    vk_command_buffer_finish(&cmdbuf->vk);
+    vk_free(&dev->vk.alloc, cmdbuf);
+@@ -1635,7 +1725,11 @@ panvk_per_arch(BeginCommandBuffer)(VkCommandBuffer commandBuffer,
  {
     VK_FROM_HANDLE(panvk_cmd_buffer, cmdbuf, commandBuffer);
 
@@ -452,10 +511,12 @@ index ace715b..f6df2b5 100644
 +   cmdbuf->ydc_field_start = ydc_start();
 +   ydc_event("begin", cmdbuf, 0, 0, pBeginInfo->flags, 0);
     vk_command_buffer_begin(&cmdbuf->vk, pBeginInfo);
++   cmdbuf->ydc_wls = (struct ydc_wls){0};
     cmdbuf->flags = pBeginInfo->flags;
 
+    if (PANVK_DEBUG(FORCE_SIMULTANEOUS)) {
 diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_dispatch.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_dispatch.c
-index 0a912fb..728160a 100644
+index 0a912fb..bed56ad 100644
 --- a/src/panfrost/vulkan/csf/panvk_vX_cmd_dispatch.c
 +++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_dispatch.c
 @@ -10,6 +10,7 @@
@@ -466,7 +527,7 @@ index 0a912fb..728160a 100644
  #include "genxml/gen_macros.h"
 
  #include "panvk_buffer.h"
-@@ -129,6 +130,8 @@ prepare_driver_set(struct panvk_cmd_buffer *cmdbuf)
+@@ -129,16 +130,65 @@ prepare_driver_set(struct panvk_cmd_buffer *cmdbuf)
     panvk_per_arch(cmd_fill_dyn_bufs)(desc_state, cs_desc_info,
                                       (struct mali_buffer_packed *)(&descs[1]));
 
@@ -475,7 +536,97 @@ index 0a912fb..728160a 100644
     cs_desc_state->driver_set.dev_addr = driver_set.gpu;
     cs_desc_state->driver_set.size = desc_count * PANVK_DESCRIPTOR_SIZE;
     compute_state_set_dirty(cmdbuf, DESC_STATE);
-@@ -194,6 +197,12 @@ panvk_per_arch(cmd_dispatch_shader)(
+    return VK_SUCCESS;
+ }
+
+-uint64_t
+-panvk_per_arch(cmd_dispatch_prepare_tls)(
++static uint64_t
++ydc_alloc_wls(struct panvk_cmd_buffer *cmdbuf, unsigned bytes, bool ordinary)
++{
++   if (!bytes)
++      return 0;
++
++   const bool reuse = PAN_ARCH == 12 && ordinary &&
++      cmdbuf->vk.level == VK_COMMAND_BUFFER_LEVEL_PRIMARY &&
++      !(cmdbuf->flags & VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT) &&
++      ydc_wls_enabled();
++   if (!reuse) {
++      uint64_t va = panvk_cmd_alloc_tls_mem(cmdbuf, bytes);
++      ydc_event("wls_private", cmdbuf, va, bytes, ordinary, cmdbuf->flags);
++      return va;
++   }
++
++   struct ydc_wls *state = &cmdbuf->ydc_wls;
++   unsigned index = ydc_wls_pick(state, bytes);
++   struct ydc_wls_slot *slot = &state->slots[index];
++   bool fresh = slot->capacity < bytes;
++   /* For the second dispatch allow overlap rather than immediately stalling. */
++   if (!fresh && slot->busy && !state->slots[index ^ 1].address) {
++      index ^= 1;
++      slot = &state->slots[index];
++      fresh = true;
++   }
++   if (fresh) {
++      /* Old addresses stay owned by tls_pool through completion. */
++      uint64_t va = panvk_cmd_alloc_tls_mem(cmdbuf, bytes);
++      ydc_event("wls_new", cmdbuf, va, bytes, index, slot->capacity);
++      if (!va)
++         return 0;
++      *slot = (struct ydc_wls_slot){ va, bytes, true };
++   } else {
++      const bool wait = slot->busy;
++      if (wait) {
++         struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++         struct cs_builder *b = panvk_get_cs_builder(cmdbuf, PANVK_SUBQUEUE_COMPUTE);
++         cs_wait_slots(b, dev->csf.sb.all_iters_mask);
++         state->slots[0].busy = state->slots[1].busy = false;
++      }
++      slot->busy = true;
++      ydc_event("wls_reuse", cmdbuf, slot->address, bytes, index, wait);
++   }
++   return slot->address;
++}
++
++static uint64_t
++prepare_tls_internal(
+    struct panvk_cmd_buffer *cmdbuf, const struct panvk_shader_variant *cs,
+-   const struct pan_compute_dim *dim, bool indirect)
++   const struct pan_compute_dim *dim, bool indirect, bool ordinary)
+ {
+    struct panvk_physical_device *phys_dev =
+       to_panvk_physical_device(cmdbuf->vk.base.device->physical);
+@@ -162,12 +212,7 @@ panvk_per_arch(cmd_dispatch_prepare_tls)(
+       unsigned wls_total_size = pan_calc_total_wls_size(
+          tlsinfo.wls.size, tlsinfo.wls.instances, core_id_range);
+
+-      /* TODO: Reuse WLS allocation for all dispatch commands in the command
+-       * buffer, similar to what we do for TLS in draw. As WLS size (and
+-       * instance count) might differ significantly between dispatch commands,
+-       * rather than track a single maximum size, we might want to consider
+-       * multiple allocations for different size buckets. */
+-      tlsinfo.wls.ptr = panvk_cmd_alloc_tls_mem(cmdbuf, wls_total_size);
++      tlsinfo.wls.ptr = ydc_alloc_wls(cmdbuf, wls_total_size, ordinary);
+       if (!tlsinfo.wls.ptr)
+          return 0;
+    }
+@@ -186,6 +231,15 @@ panvk_per_arch(cmd_dispatch_prepare_tls)(
+    return tsd.gpu;
+ }
+
++/* Draw emulation and precompiled kernels can use other execution scopes. */
++uint64_t
++panvk_per_arch(cmd_dispatch_prepare_tls)(
++   struct panvk_cmd_buffer *cmdbuf, const struct panvk_shader_variant *cs,
++   const struct pan_compute_dim *dim, bool indirect)
++{
++   return prepare_tls_internal(cmdbuf, cs, dim, indirect, false);
++}
++
+ void
+ panvk_per_arch(cmd_dispatch_shader)(
+    struct panvk_cmd_buffer *cmdbuf,
+@@ -194,6 +248,12 @@ panvk_per_arch(cmd_dispatch_shader)(
     uint64_t push_uniforms, uint64_t tsd,
     const struct panvk_dispatch_info *info)
  {
@@ -488,8 +639,17 @@ index 0a912fb..728160a 100644
     struct panvk_physical_device *phys_dev =
        to_panvk_physical_device(cmdbuf->vk.base.device->physical);
     const struct cs_tracing_ctx *tracing_ctx =
+@@ -374,7 +434,7 @@ cmd_dispatch(struct panvk_cmd_buffer *cmdbuf, struct panvk_dispatch_info *info)
+    bool indirect = info->indirect.buffer_dev_addr != 0;
+
+    uint64_t tsd =
+-      panvk_per_arch(cmd_dispatch_prepare_tls)(cmdbuf, cs, &dim, indirect);
++      prepare_tls_internal(cmdbuf, cs, &dim, indirect, true);
+    if (!tsd)
+       return;
+
 diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
-index f6039b6..19f38e3 100644
+index f6039b6..d88a891 100644
 --- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
 +++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
 @@ -11,6 +11,7 @@
@@ -681,7 +841,7 @@ index f6039b6..19f38e3 100644
     panvk_per_arch(cmd_track_frag_writes)(cmdbuf);
     if (inherits_render_ctx(cmdbuf))
        cmdbuf->state.gfx.frag_written.overflow = true;
-@@ -7442,8 +7526,17 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7442,8 +7526,22 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
                              length_reg);
 
     /* Wait for the tiling to be done before submitting the fragment job. */
@@ -689,17 +849,23 @@ index f6039b6..19f38e3 100644
 +      panvk_per_arch(kbase_mark_progress)(
 +         cmdbuf, PANVK_SUBQUEUE_FRAGMENT, PANVK_KBASE_PROGRESS_FRAG_BEFORE_TILING_WAIT);
     wait_finish_tiling(cmdbuf);
+-
 +   ++cmdbuf->ydc_pass;
++   /* CPU recording context, not evidence that RUN_FRAGMENT completed. */
++   ydc_event("fs_fbd_plan", cmdbuf, cmdbuf->state.gfx.render.fbds.gpu,
++             fbd_sz, cmdbuf->ydc_pass, cmdbuf->state.gfx.render.tiler);
++   ydc_event("fs_oom_plan", cmdbuf, handler_addr, dev->tiler_oom.handler_stride,
++             cmdbuf->ydc_pass, handler_idx);
 +   panvk_per_arch(ydc7_mark)(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, Y7_VT_DONE,
 +                             cmdbuf->ydc_pass);
-
++
 +   if (ydc_option(YDC_MAX))
 +      panvk_per_arch(kbase_mark_progress)(
 +         cmdbuf, PANVK_SUBQUEUE_FRAGMENT, PANVK_KBASE_PROGRESS_FRAG_AFTER_TILING_WAIT);
     /* Disable the oom handler once the vertex/tiler work has finished.
      * We need to disable the handler at this point as the vertex/tiler subqueue
      * might continue on to the next renderpass and hit an out-of-memory
-@@ -7470,6 +7563,9 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7470,6 +7568,9 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
        cs_wait_slot(b, SB_ID(IMM_FLUSH));
     }
 
@@ -709,7 +875,7 @@ index f6039b6..19f38e3 100644
     struct cs_index fbd_pointer = cs_sr_reg64(b, FRAGMENT, FBD_POINTER);
 
     if (cmdbuf->state.gfx.render.layer_count <= 1) {
-@@ -7505,11 +7601,36 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7505,11 +7606,36 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
        }
     }
 
@@ -746,7 +912,7 @@ index f6039b6..19f38e3 100644
     struct cs_index sync_addr = cs_scratch_reg64(b, 0);
     struct cs_index sb_update_scratch_regs = cs_scratch_reg_tuple(b, 2, 2);
     struct cs_index add_val = cs_scratch_reg64(b, 4);
-@@ -7568,6 +7689,10 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7568,6 +7694,10 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
         * frees nothing and the tiler OOMs forever (firmware hang, X6 Pro
         * with 8 max chunks).  PANVK_KBASE_TILER_IR=0: old behaviour. */
        const bool heap_stats = !cmdbuf_skips_gpu_heap_ops(cmdbuf);
@@ -757,7 +923,7 @@ index f6039b6..19f38e3 100644
 
        if (!heap_stats && !debug_get_option_kbase_tiler_ir()) {
           /* Heap chunks are reclaimed by the queue's heap renewal. */
-@@ -7575,6 +7700,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7575,6 +7705,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
           cs_finish_fragment(b, heap_stats, completed_top, completed_bottom,
                              async);
@@ -771,7 +937,7 @@ index f6039b6..19f38e3 100644
        } else if (td_count > 1) {
           cs_while(b, MALI_CS_CONDITION_GREATER, tiler_count) {
              cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
-@@ -7586,6 +7718,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7586,6 +7723,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           }
           if (heap_stats)
              cs_frag_end(b, async);
@@ -780,7 +946,7 @@ index f6039b6..19f38e3 100644
        }
 
  #if PAN_ARCH >= 11
-@@ -7646,12 +7780,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7646,12 +7785,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
                               MALI_CS_SYNC_SCOPE_CSG, add_val, sync_addr, async);
     }
 
@@ -799,7 +965,7 @@ index f6039b6..19f38e3 100644
     /* Update the frag seqno. */
     ++cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT].relative_sync_point;
 
-@@ -7711,6 +7851,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
+@@ -7711,6 +7856,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
           offsetof(struct panvk_cs_subqueue_context, render.ts_chain.head));
        cs_flush_stores(b);
     }

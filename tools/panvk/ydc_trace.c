@@ -111,13 +111,40 @@ start7(const char *mode)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
    fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0\n", seconds, mib_limit);
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev10 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
+}
+
+// dev10 keeps the v9 wire format and existing capture tools.
+static bool wls_enabled;
+static size_t tls_idle_limit;
+static struct {
+   uint64_t requests, allocations, failures, hits, waits, private_count;
+   uint64_t requested, allocated, avoided, trimmed, dropped, largest, last_ns;
+} wls;
+
+bool
+ydc_wls_enabled(void)
+{
+   ydc_option(0);
+   return wls_enabled;
+}
+
+size_t
+ydc_tls_idle_limit(void)
+{
+   ydc_option(0);
+   return tls_idle_limit;
 }
 
 static void
 ydc_init(void)
 {
+   wls_enabled = option("PANVK_YDC_WLS", true);
+   const char *cap = getenv("PANVK_YDC_TLS_CACHE_MB");
+   tls_idle_limit = cap && !strcmp(cap, "off") ? SIZE_MAX :
+      cap && !strcmp(cap, "0") ? 0 :
+      (size_t)bounded("PANVK_YDC_TLS_CACHE_MB", 8, 256) * 1024 * 1024;
    const char *prefix = getenv("YURN_VK_ERROR_PREFIX");
    const char *enable = getenv("YDC_VK_ERRORS");
    const char *deep = getenv("YDC_VK_DEEP");
@@ -164,7 +191,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev10 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -425,6 +452,55 @@ record_bo(const void *dev, const char *action, const void *obj,
    }
 }
 
+/* Counts CPU recording requests, not completed GPU jobs or resident bytes.
+ * All updates and snapshots are serialized by trace_lock. */
+static void
+wls_summary(FILE *out, uint64_t ns)
+{
+   fprintf(out, "WLS dev=10 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
+           " requests=%" PRIu64 " allocations=%" PRIu64 " failed=%" PRIu64
+           " private=%" PRIu64 " reuse=%" PRIu64 " waits=%" PRIu64
+           " requested_B=%" PRIu64 " allocated_B=%" PRIu64 " avoided_B=%" PRIu64
+           " max_B=%" PRIu64 " trim_bos=%" PRIu64 " trim_B=%" PRIu64 "\n",
+           ns, (unsigned)wls_enabled, tls_idle_limit, wls.requests, wls.allocations,
+           wls.failures, wls.private_count, wls.hits, wls.waits, wls.requested,
+           wls.allocated, wls.avoided, wls.largest, wls.dropped, wls.trimmed);
+}
+
+static void
+wls_record(const struct ydc_row *r)
+{
+   if (!strcmp(r->kind, "wls_trim")) {
+      wls.trimmed += r->size;
+      wls.dropped += r->x;
+   } else {
+      ++wls.requests;
+      wls.requested += r->size;
+      if (r->size > wls.largest)
+         wls.largest = r->size;
+      if (!r->base) {
+         ++wls.failures;
+      } else if (!strcmp(r->kind, "wls_reuse")) {
+         ++wls.hits;
+         wls.waits += !!r->y;
+         wls.avoided += r->size;
+      } else {
+         ++wls.allocations;
+         wls.allocated += r->size;
+         wls.private_count += !strcmp(r->kind, "wls_private");
+      }
+   }
+   if (!wls.last_ns || r->ns - wls.last_ns >= 10000000000ull) {
+      wls.last_ns = r->ns;
+      if (v7) {
+         wls_summary(v7, r->ns);
+         fflush(v7);
+      } else {
+         wls_summary(stderr, r->ns);
+      }
+   }
+}
+
 static void
 dump7(const char *reason, const void *dev, unsigned status, uint64_t sideband)
 {
@@ -440,6 +516,7 @@ dump7(const char *reason, const void *dev, unsigned status, uint64_t sideband)
       for (unsigned i = 0; i < sizeof(page[k])/8; i++)
          page[k][i] = q->page[i];
    }
+   wls_summary(v7, ydc_ns(CLOCK_MONOTONIC));
    bool fault = strcmp(reason, "close") != 0;
    fprintf(v7, "%s reason=%s mono_ns=%" PRIu64 " real_ns=%" PRIu64
            " dev=%p status=0x%x sideband=0x%" PRIx64 " emitted=%" PRIu64
@@ -998,6 +1075,8 @@ ydc_event(const char *kind, const void *obj, uint64_t base,
    if (!ydc_begin())
       return;
    struct ydc_row r = ydc_record(kind, obj, base, size, x, y);
+   if (!strncmp(kind, "wls_", 4))
+      wls_record(&r);
    history[event_count++ % YDC_EVENTS] = r;
    if (modes & Y8_HEAP)
       observe9(r);
@@ -1143,6 +1222,16 @@ ydc_fault(const char *reason, const void *dev, unsigned group,
    for (unsigned i = 0; i < NCOUNTERS; i++)
       fprintf(out, " total_%s=%llu last_%s=%llu", counters[i],
               (unsigned long long)totals[i], counters[i], (unsigned long long)last_seen[i]);
+   /* Keep v2 readers compatible by extending the existing TRACE record. */
+   fprintf(out, " wls_requests=%" PRIu64 " wls_allocations=%" PRIu64
+           " wls_failed=%" PRIu64 " wls_private=%" PRIu64
+           " wls_reuse=%" PRIu64 " wls_waits=%" PRIu64
+           " wls_requested_B=%" PRIu64 " wls_allocated_B=%" PRIu64
+           " wls_avoided_B=%" PRIu64 " wls_max_B=%" PRIu64
+           " wls_trim_bos=%" PRIu64 " wls_trim_B=%" PRIu64,
+           wls.requests, wls.allocations, wls.failures, wls.private_count,
+           wls.hits, wls.waits, wls.requested, wls.allocated, wls.avoided,
+           wls.largest, wls.dropped, wls.trimmed);
    fprintf(out, " max_capacity=%llu records=%llu clipped=%llu omitted=%llu unmapped=%llu map_add=%llu map_drop=%llu\n",
            (unsigned long long)capacity, (unsigned long long)captured,
            (unsigned long long)clipped, (unsigned long long)omitted,
