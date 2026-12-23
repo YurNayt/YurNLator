@@ -116,6 +116,16 @@ Java_com_winlator_cmod_widget_VulkanXServerView_nativeUpdateWindowContent(
         r->updateWindowContent(id, px, w, h, stride, x, y);
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_winlator_cmod_widget_VulkanXServerView_nativeTracksDirectFrames(JNIEnv*, jobject, jlong handle) {
+    return reinterpret_cast<VulkanRendererContext*>(handle)->tracksDirectFrames();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_winlator_cmod_widget_VulkanXServerView_nativeDirectFrameIdle(JNIEnv*, jobject, jlong handle, jlong buffer) {
+    return reinterpret_cast<VulkanRendererContext*>(handle)->directFrameIdle(static_cast<uintptr_t>(buffer));
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_cmod_widget_VulkanXServerView_nativeUpdateWindowContentAHB(
     JNIEnv*, jobject, jlong handle, jlong id, jlong ahbPtr,

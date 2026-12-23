@@ -30,6 +30,12 @@ heap_failed 6 24 124 0xa 0x3 0 1 0
             self.assertFalse(list(matches(h, info, 9)))
 
     def test_watcher(self):
+        self.watch(False)
+
+    def test_mtk_watcher(self):
+        self.watch(True)
+
+    def watch(self, mtk):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             for name, value in (("id", "echo 0"), ("logcat", "echo android"),
@@ -52,10 +58,20 @@ heap_failed 6 24 124 0xa 0x3 0 1 0
                     time.sleep(.35)
                     self.assertFalse(out.exists())
                     with sample.open("a") as f:
-                        f.write("[2.1] pid=0 DATA_INVALID_FAULT\n"
-                                f"[2.2] pid={pid} CS_FAULT.EXCEPTION_TYPE: 0x58\n"
-                                "[2.2] CS_FAULT_INFO: 0x60000CE500\n"
-                                f"[2.3] pid={pid} DATA_INVALID_FAULT\n")
+                        if mtk:
+                            f.write("[2.0] mali: Ctx 0_99 Group 0 CSG 1 CSI: 1\n"
+                                    "CS_FAULT.EXCEPTION_TYPE: 0x58 (DATA_INVALID_FAULT)\n"
+                                    f"[2.1] mali: Ctx {pid}_99 Group 0 CSG 1 CSI: 2\n"
+                                    "CS_FAULT.EXCEPTION_TYPE: 0x61 (NE_DATA_INVALID_FAULT)\n"
+                                    f"[2.2] mali: Ctx {pid}_99 Group 0 CSG 2 CSI: 1\n"
+                                    "CS_FAULT.EXCEPTION_TYPE: 0x58 (DATA_INVALID_FAULT)\n"
+                                    "CS_FAULT.EXCEPTION_DATA: 0x30e\n"
+                                    "CS_FAULT_INFO.EXCEPTION_DATA: 0x60000CE500\n")
+                        else:
+                            f.write("[2.1] pid=0 DATA_INVALID_FAULT\n"
+                                    f"[2.2] pid={pid} CS_FAULT.EXCEPTION_TYPE: 0x58\n"
+                                    "[2.2] CS_FAULT_INFO: 0x60000CE500\n"
+                                    f"[2.3] pid={pid} DATA_INVALID_FAULT\n")
                     for _ in range(50):
                         if (out/"dmesg.txt").exists():
                             break

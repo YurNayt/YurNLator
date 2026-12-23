@@ -1,6 +1,7 @@
 #pragma once
 #include <vulkan/vulkan.h>
 #include <list>
+#include "DirectFrameReads.h"
 #include <cstddef>
 #include <vulkan/vulkan_android.h>
 
@@ -180,6 +181,8 @@ public:
                           void* adrenotoolsHandle = nullptr);
     ~VulkanRendererContext();
     bool startRenderThread();
+    bool tracksDirectFrames() const { return trackDirectFrames; }
+    bool directFrameIdle(uintptr_t buffer);
     bool hasLostDevice() const { return deviceLost.load(); }
 
     void onSurfaceResized(int width, int height);
@@ -328,6 +331,8 @@ public:
 
     std::vector<RetiredTex> deleteQueue;
     std::atomic<bool> retirePending{false};
+    bool trackDirectFrames = false;
+    DirectFrameReads<MAX_FRAMES_IN_FLIGHT> directReads;
     uint64_t submittedSerial = 0;
     uint64_t completedSerial = 0;
     uint64_t pendingFrameSerial = 0;

@@ -69,20 +69,26 @@ def matches(history, info, ns, clock=0):
 def kernel(folder):
     line = (folder / "trigger.txt").read_text(errors="replace").strip()
     print("dmesg", line)
-    pid = re.search(r"\bpid[ :=]+(\d+)", line, re.I)
+    pid = re.search(r"\b(?:pid[ :=]+|Ctx )(\d+)", line, re.I)
     if not pid:
         print("PID не подтверждён")
     stamp = re.search(r"\[\s*(\d+)\.(\d+)\]", line)
     ns = int(stamp[1] + stamp[2][:9].ljust(9, "0")) if stamp else None
-    info = re.compile(r"\bCS_FAULT_INFO\s*[:= ]+\s*(?:0x)?([0-9a-f]+)\b", re.I)
+    info = re.compile(r"\bCS_FAULT_INFO(?:\.EXCEPTION_DATA)?\s*[:= ]+\s*(?:0x)?([0-9a-f]+)\b", re.I)
     hit = info.search(line)
     dump = folder / "dmesg.txt"
     if not hit and dump.exists():
         lines = dump.read_text(errors="replace").splitlines()
-        if line in lines:
-            i = lines.index(line)
+        # capture9 joins the MTK Ctx and exception type lines for filtering.
+        header, sep, kind = line.partition(" CS_FAULT.EXCEPTION_TYPE")
+        if line in lines or (sep and header in lines):
+            i = lines.index(line) if line in lines else lines.index(header)
+            if lines[i] != line:
+                i += 1
+                if i >= len(lines) or lines[i].strip() != "CS_FAULT.EXCEPTION_TYPE" + kind:
+                    return ns, None
             for other in lines[i+1:i+6]:
-                if re.search("DATA_INVALID_FAULT|EXCEPTION_TYPE", other, re.I):
+                if re.search("DATA_INVALID_FAULT|EXCEPTION_TYPE|Ctx [0-9]+_", other, re.I):
                     break
                 other_pid = re.search(r"\bpid[ :=]+(\d+)", other, re.I)
                 if pid and other_pid and pid[1] != other_pid[1]:

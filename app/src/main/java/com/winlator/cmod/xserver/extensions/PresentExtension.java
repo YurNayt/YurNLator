@@ -49,18 +49,23 @@ public class PresentExtension implements Extension,
     private static class PendingIdle {
         Window window; Pixmap pixmap; int serial; int idleFence;
         long targetNs;
-        int  vsyncSkips;
-        PendingIdle(Window w, Pixmap p, int s, int f, long t, int sk) {
-            window = w; pixmap = p; serial = s; idleFence = f; targetNs = t; vsyncSkips = sk;
+        VulkanXServerView reader;
+        long buffer;
+        long queuedAt;
+        Drawable forwardedBy;
+
+        boolean waitingForReader() {
+            if (reader == null || !reader.tracksDirectFrames()) return false;
+            // An offscreen Present can still be forwarded by CopyArea.
+            if (forwardedBy != null && window.getContent() == forwardedBy
+                    && forwardedBy.directSource == pixmap.drawable) return true;
+            return !reader.directFrameIdle(buffer);
+        }
+
+        PendingIdle(Window w, Pixmap p, int s, int f, long t) {
+            window = w; pixmap = p; serial = s; idleFence = f; targetNs = t;
         }
     }
-
-    private final java.util.concurrent.ConcurrentHashMap<Integer, PendingIdle> pendingIdles =
-        new java.util.concurrent.ConcurrentHashMap<>();
-
-    private volatile android.view.Choreographer choreographer = null;
-    private volatile boolean choreographerChecked = false;
-    private final Object choreographerLock = new Object();
 
     private Thread cpuPacerThread = null;
     private final java.util.concurrent.PriorityBlockingQueue<PendingIdle> cpuQueue =
@@ -75,33 +80,46 @@ public class PresentExtension implements Extension,
      * landed one vsync late now and then: ~55 FPS) and kept only one pending release per window,
      * dropping the others, so the game sometimes waited for a buffer that was never released.
      */
-    private android.view.Choreographer tryGetChoreographer(XServerRendererView renderer) {
-        if (!choreographerChecked) {
-            synchronized (choreographerLock) {
-                if (!choreographerChecked) { choreographerChecked = true; startCpuPacer(); }
-            }
-        }
-        return null;
-    }
-
     private void startCpuPacer() {
         if (cpuPacerThread != null) return;
         cpuPacerThread = new Thread(() -> {
             while (!Thread.interrupted()) {
                 PendingIdle p = cpuQueue.peek();
                 if (p == null) {
-                    java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+                    synchronized (cpuQueue) {
+                        if (cpuQueue.isEmpty()) {
+                            try { cpuQueue.wait(1000L); }
+                            catch (InterruptedException stopped) { cpuPacerThread = null; return; }
+                            if (cpuQueue.isEmpty()) {
+                                cpuPacerThread = null;
+                                return;
+                            }
+                        }
+                    }
                     continue;
                 }
                 long now = System.nanoTime();
                 if (now >= p.targetNs) {
-                    cpuQueue.poll();
-
-                    pendingIdles.remove(p.window.id, p);
+                    boolean busy = p.waitingForReader();
+                    synchronized (cpuQueue) {
+                        // An earlier item can arrive or the window can disappear
+                        // during the JNI call. Never remove a different Present.
+                        if (!cpuQueue.remove(p)) continue;
+                        if (busy) {
+                            // Do not spin on the last displayed image while paused.
+                            long t = System.nanoTime();
+                            p.targetNs = t + (t - p.queuedAt < 50_000_000L ? 1_000_000L : 8_000_000L);
+                            cpuQueue.offer(p);
+                            continue;
+                        }
+                    }
+                    if (p.reader != null) traceRelease(p);
                     sendIdleNotify(p.window, p.pixmap, p.serial, p.idleFence);
                 } else {
                     long diff = p.targetNs - now;
-                    if (diff > 2_000_000L)
+                    if (p.reader != null)
+                        java.util.concurrent.locks.LockSupport.parkNanos(Math.min(diff, 1_000_000L));
+                    else if (diff > 2_000_000L)
                         java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
                     else
                         Thread.yield();
@@ -113,66 +131,58 @@ public class PresentExtension implements Extension,
         cpuPacerThread.start();
     }
 
-    private boolean choreographerPosted = false;
-    private final android.view.Choreographer.FrameCallback vsyncCallback = frameTimeNs -> {
-        choreographerPosted = false;
-        boolean anyRemaining = false;
-        for (java.util.Iterator<java.util.Map.Entry<Integer, PendingIdle>> it =
-                pendingIdles.entrySet().iterator(); it.hasNext(); ) {
-            PendingIdle p = it.next().getValue();
-            if (frameTimeNs >= p.targetNs) {
-                if (p.vsyncSkips > 0) {
-
-                    p.vsyncSkips--;
-                    anyRemaining = true;
-                } else {
-                    it.remove();
-                    sendIdleNotify(p.window, p.pixmap, p.serial, p.idleFence);
-                }
-            } else {
-                anyRemaining = true;
-            }
-        }
-        if (anyRemaining) postChoreographerCallback();
-    };
-
-    private void postChoreographerCallback() {
-        if (choreographer == null || choreographerPosted) return;
-        choreographerPosted = true;
-        choreographer.postFrameCallback(vsyncCallback);
-    }
-
     private static class WindowTiming { long nextIdleNs = 0; }
     private final java.util.concurrent.ConcurrentHashMap<Integer, WindowTiming> windowTimings =
         new java.util.concurrent.ConcurrentHashMap<>();
 
+    private long releaseCount;
+    private long maxHoldNs;
+
+    private void traceRelease(PendingIdle p) {
+        long held = System.nanoTime() - p.queuedAt;
+        maxHoldNs = Math.max(maxHoldNs, held);
+        if ((releaseCount++ & 255) == 0) {
+            android.util.Log.i("YDC-Present", "Mali idle count=" + releaseCount
+                    + " pixmap=" + p.pixmap.id + " serial=" + p.serial
+                    + " maxHoldUs=" + maxHoldNs / 1000 + " pending=" + cpuQueue.size());
+            maxHoldNs = 0;
+        }
+    }
+
     private void scheduleIdleNotify(Window window, Pixmap pixmap, int serial,
-                                     int idleFence, int targetFps, XServerRendererView renderer) {
-        if (targetFps <= 0) {
+                                     int idleFence, int targetFps, XServerRendererView renderer,
+                                     Drawable forwardedBy) {
+        VulkanXServerView reader = renderer instanceof VulkanXServerView
+                && ((VulkanXServerView) renderer).tracksDirectFrames()
+                && pixmap.drawable.isDirectScanout() && pixmap.drawable.backingAHB != 0
+                ? (VulkanXServerView) renderer : null;
+        if (targetFps <= 0 && reader == null) {
             sendIdleNotify(window, pixmap, serial, idleFence);
             return;
         }
 
-        final long frameNs = 1_000_000_000L / targetFps;
         long now = System.nanoTime();
-
-        WindowTiming wt = windowTimings.computeIfAbsent(window.id, k -> new WindowTiming());
-        if (wt.nextIdleNs <= now - frameNs) {
-            wt.nextIdleNs = now + frameNs;
-        } else {
-            wt.nextIdleNs += frameNs;
+        long fireTime = now;
+        if (targetFps > 0) {
+            final long frameNs = 1_000_000_000L / targetFps;
+            WindowTiming wt = windowTimings.computeIfAbsent(window.id, k -> new WindowTiming());
+            if (wt.nextIdleNs <= now - frameNs) {
+                wt.nextIdleNs = now + frameNs;
+            } else {
+                wt.nextIdleNs += frameNs;
+            }
+            fireTime = wt.nextIdleNs - FIRE_EARLY_NS;
         }
-        long fireTime = wt.nextIdleNs - FIRE_EARLY_NS;
 
-        android.view.Choreographer ch = tryGetChoreographer(renderer);
-        if (ch != null) {
-
-            pendingIdles.put(window.id,
-                new PendingIdle(window, pixmap, serial, idleFence, fireTime, 0));
-            postChoreographerCallback();
-        } else {
-
-            cpuQueue.offer(new PendingIdle(window, pixmap, serial, idleFence, fireTime, 0));
+        PendingIdle p = new PendingIdle(window, pixmap, serial, idleFence, fireTime);
+        p.reader = reader;
+        p.forwardedBy = forwardedBy;
+        p.buffer = pixmap.drawable.backingAHB;
+        p.queuedAt = now;
+        synchronized (cpuQueue) {
+            cpuQueue.offer(p);
+            startCpuPacer();
+            cpuQueue.notifyAll();
         }
     }
 
@@ -310,7 +320,7 @@ public class PresentExtension implements Extension,
                 sendCompleteNotify(window, serial, Kind.PIXMAP, Mode.FLIP, ust, msc);
                 flushClientOutput(client);
                 renderer.onUpdateWindowContentDirect(window, pixmap.drawable, xOff, yOff);
-                scheduleIdleNotify(window, pixmap, serial, idleFence, targetFps, renderer);
+                scheduleIdleNotify(window, pixmap, serial, idleFence, targetFps, renderer, null);
             } else if (supportsDirectScanout && pixmap.drawable.isDirectScanout()) {
                 // Offscreen: no CPU copy. Wine copies this window onto the visible one next
                 // (CopyArea), which then shows the frame directly (DrawRequests.copyArea).
@@ -320,7 +330,7 @@ public class PresentExtension implements Extension,
                 content.directSource = pixmap.drawable;
                 sendCompleteNotify(window, serial, Kind.PIXMAP, Mode.COPY, ust, msc);
                 flushClientOutput(client);
-                scheduleIdleNotify(window, pixmap, serial, idleFence, targetFps, renderer);
+                scheduleIdleNotify(window, pixmap, serial, idleFence, targetFps, renderer, content);
             } else {
                 if (!onScreen) com.winlator.cmod.xserver.OffscreenStats.presentsCpuCopy.incrementAndGet();
                 content.directSource = null;
@@ -328,7 +338,7 @@ public class PresentExtension implements Extension,
                     pixmap.drawable.width, pixmap.drawable.height, pixmap.drawable);
                 sendCompleteNotify(window, serial, Kind.PIXMAP, Mode.COPY, ust, msc);
                 flushClientOutput(client);
-                scheduleIdleNotify(window, pixmap, serial, idleFence, targetFps, renderer);
+                scheduleIdleNotify(window, pixmap, serial, idleFence, targetFps, renderer, null);
             }
         }
     }
@@ -385,9 +395,7 @@ public class PresentExtension implements Extension,
             }
         }
 
-        PendingIdle pending = pendingIdles.remove(window.id);
-        if (pending != null) cpuQueue.remove(pending);
-        cpuQueue.removeIf(item -> item.window == window);
+        synchronized (cpuQueue) { cpuQueue.removeIf(item -> item.window == window); }
         windowTimings.remove(window.id);
     }
 
@@ -403,7 +411,10 @@ public class PresentExtension implements Extension,
                 queryVersion(client, in, out);
                 break;
             case ClientOpcodes.PRESENT_PIXMAP:
-                try (XLock lock = client.xServer.lock(XServer.Lockable.WINDOW_MANAGER)) {
+                // Serialize replacement of directSource with CopyArea/GetImage
+                // so no forwarding of an old pixmap can start after idle.
+                try (XLock lock = client.xServer.lock(XServer.Lockable.WINDOW_MANAGER,
+                        XServer.Lockable.DRAWABLE_MANAGER)) {
                     presentPixmap(client, in, out);
                 }
                 break;

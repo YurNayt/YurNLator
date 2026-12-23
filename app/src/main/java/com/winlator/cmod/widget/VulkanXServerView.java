@@ -38,6 +38,17 @@ public class VulkanXServerView extends XServerRendererView implements ScreenEffe
         WindowManager.OnWindowModificationListener, Pointer.OnPointerMotionListener {
 
     private long nativeHandle = 0;
+    private volatile boolean trackDirectFrames;
+    private native boolean nativeTracksDirectFrames(long handle);
+    private native boolean nativeDirectFrameIdle(long handle, long buffer);
+
+    public boolean tracksDirectFrames() { return trackDirectFrames; }
+
+    public boolean directFrameIdle(long buffer) {
+        synchronized (lock) {
+            return nativeHandle == 0 || nativeDirectFrameIdle(nativeHandle, buffer);
+        }
+    }
     private final Object lock = new Object();
     private final ExecutorService eventExecutor = Executors.newSingleThreadExecutor();
 
@@ -223,6 +234,7 @@ public class VulkanXServerView extends XServerRendererView implements ScreenEffe
                     if (!ok) {
                         nativeDestroy(nativeHandle);
                         nativeHandle = 0;
+                        trackDirectFrames = false;
                     } else {
 
                         nativeSetPresentMode(nativeHandle, pendingPresentMode);
@@ -247,6 +259,7 @@ public class VulkanXServerView extends XServerRendererView implements ScreenEffe
                     surface,
                     xServer.screenInfo.width, xServer.screenInfo.height,
                     driverPath, driverLibraryName, nativeLibDir);
+                trackDirectFrames = nativeHandle != 0 && nativeTracksDirectFrames(nativeHandle);
 
                 if (nativeHandle != 0) {
                     nativeSetPresentMode(nativeHandle, pendingPresentMode);
@@ -318,6 +331,7 @@ public class VulkanXServerView extends XServerRendererView implements ScreenEffe
             if (nativeHandle != 0) {
                 nativeDestroy(nativeHandle);
                 nativeHandle = 0;
+                trackDirectFrames = false;
             }
         }
     }

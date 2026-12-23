@@ -323,6 +323,7 @@ void VulkanRendererContext::createLogicalDevice() {
 
     VkPhysicalDeviceProperties props{};
     vk_.GetPhysicalDeviceProperties(physicalDevice, &props);
+    trackDirectFrames = props.vendorID == 0x13b5;
     maxAnisotropy = props.limits.maxSamplerAnisotropy;
 }
 
@@ -1153,12 +1154,16 @@ void VulkanRendererContext::renderLoop() {
         try { renderFrame(); }
         catch (const std::exception& e) {
             if (!swapchainRetryPending.exchange(true)) RLOG_E("renderFrame failed: %s",e.what());
-            { std::lock_guard<std::mutex> lk(renderMutex); pendingFrameSerial=0; }
+            { std::lock_guard<std::mutex> lk(renderMutex);
+              directReads.cancel(currentFrame);
+              pendingFrameSerial=0; }
             fbResized.store(true);
         }
         catch (...) {
             if (!swapchainRetryPending.exchange(true)) RLOG_E("renderFrame failed: unknown exception");
-            { std::lock_guard<std::mutex> lk(renderMutex); pendingFrameSerial=0; }
+            { std::lock_guard<std::mutex> lk(renderMutex);
+              directReads.cancel(currentFrame);
+              pendingFrameSerial=0; }
             fbResized.store(true);
         }
         if (swapchainRetryPending.load()) {
@@ -1296,6 +1301,7 @@ void VulkanRendererContext::renderFrame() {
         // be drawing them on the GPU. Now this frame gets a serial: a texture removed while it is
         // recorded waits for it (pendingFrameSerial), and goes when its fence has signaled.
         pendingFrameSerial=++submittedSerial;
+        if (trackDirectFrames) directReads.begin(currentFrame);
 
         ox=sceneOffsetX; oy=sceneOffsetY; sx=sceneScaleX; sy=sceneScaleY;
         cw=(float)containerWidth; ch=(float)containerHeight;
@@ -1316,6 +1322,8 @@ void VulkanRendererContext::renderFrame() {
             DrawEntry de{wt.img,wt.ds,VK_NULL_HANDLE,re.x,re.y,wt.w,wt.h};
             de.isAHB=wt.isAHB;
             de.directFrame=wt.directFrame;
+            if (trackDirectFrames && wt.isAHB)
+                directReads.sample(currentFrame, reinterpret_cast<uintptr_t>(wt.ahb));
             if (wt.isAHB) {
                 auto cit=ahbImportCache.find(wt.ahb);
                 if (cit!=ahbImportCache.end() && cit->second.img==wt.img &&
@@ -1381,6 +1389,7 @@ void VulkanRendererContext::renderFrame() {
     if (res != VK_SUCCESS) {
         { std::lock_guard<std::mutex> lk(renderMutex);
           pendingFrameSerial=0;
+          directReads.cancel(currentFrame);
           if (hasCurUpload) isCursorImageDirty.store(true);
         }
         vk_.DestroyFence(device,inFlightFences[currentFrame],nullptr);
@@ -1394,6 +1403,7 @@ void VulkanRendererContext::renderFrame() {
     {
         std::lock_guard<std::mutex> lk(renderMutex);
         slotSerial[currentFrame]=pendingFrameSerial;
+        if (trackDirectFrames) directReads.submit(currentFrame);
         pendingFrameSerial=0;
         for (const auto& p:pendingAHB) {
             auto it=ahbImportCache.find(p.ahb);
@@ -1532,6 +1542,26 @@ void VulkanRendererContext::updateWindowContent(int64_t id, void* px, short w, s
     needsRender.store(true); dirtyCV.notify_one();
 }
 
+// Called by the X Present pacer, never by the X request thread. The view
+// protects the context lifetime. Do not wait on a GPU fence under renderMutex.
+bool VulkanRendererContext::directFrameIdle(uintptr_t buffer) {
+    if (!trackDirectFrames || hasLostDevice()) return true;
+    std::unique_lock<std::mutex> lock(renderMutex, std::try_to_lock);
+    if (!lock.owns_lock()) return false;
+    // Cursor/HUD redraws can sample the current source again. Wait until it
+    // has been replaced in every window, including forwarded CopyArea frames.
+    for (const auto& entry : texMap) {
+        const auto& wt = entry.second;
+        if (wt.isAHB && reinterpret_cast<uintptr_t>(wt.ahb) == buffer)
+            return false;
+    }
+    return directReads.idle(buffer, [this](size_t i) {
+        if (!vk_.GetFenceStatus) return false; // begin() also retires a completed slot
+        VkResult result = vk_.GetFenceStatus(device, inFlightFences[i]);
+        return result == VK_SUCCESS || checkDeviceLost(result);
+    });
+}
+
 void VulkanRendererContext::updateWindowContentAHB(int64_t id, AHardwareBuffer* ahb, short, short, int, int, bool directFrame) {
     noteContentFrame();
     if (!ahb) return;
@@ -1544,6 +1574,15 @@ void VulkanRendererContext::updateWindowContentAHB(int64_t id, AHardwareBuffer* 
             return;
         }
         AHardwareBuffer_acquire(ahb);
+        if (trackDirectFrames && directFrame) {
+            using GetId = int (*)(const AHardwareBuffer*, uint64_t*);
+            static auto getId = reinterpret_cast<GetId>(dlsym(RTLD_DEFAULT, "AHardwareBuffer_getId"));
+            uint64_t idAHB = 0;
+            if (getId) getId(ahb, &idAHB);
+            __android_log_print(ANDROID_LOG_INFO, "YDC-Present",
+                "Mali import AHB=%" PRIu64 " size=%dx%d window=%" PRId64,
+                idAHB, tmp.w, tmp.h, id);
+        }
         ahbImportCache[ahb] = tmp;
         windowAhbs[id].push_back(ahb);
         cit = ahbImportCache.find(ahb);

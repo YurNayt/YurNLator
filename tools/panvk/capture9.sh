@@ -12,7 +12,15 @@ trap 'exit 1' INT TERM
 # Android toybox dmesg does not always have a follow option. Match only
 # timestamped exceptions and keep the original line for offline attribution.
 faults() {
-    grep -iE 'DATA_INVALID_FAULT|((exception|fault|type)[^[:xdigit:]]{0,16}0x0*58([^[:xdigit:]]|$))|cs_fault[^=]*[=: ]+0x0*30e58([^[:xdigit:]]|$)' |
+    # MTK prints the timestamp and process only on the Ctx line, then
+    # writes EXCEPTION_TYPE on its own line. Never borrow an older context.
+    sed -E '/Ctx [0-9]+_[0-9]+ Group [0-9]+ CSG [0-9]+ CSI: *[0-9]+/ {
+        N
+        s/[[:space:]]+CS_FAULT[.]EXCEPTION_TYPE/ CS_FAULT.EXCEPTION_TYPE/
+        P
+        D
+    }' |
+    grep -iE '(^|[^[:alnum:]_])DATA_INVALID_FAULT([^[:alnum:]_]|$)|((exception|fault|type)[^[:xdigit:]]{0,16}0x0*58([^[:xdigit:]]|$))|cs_fault[^=]*[=: ]+0x0*30e58([^[:xdigit:]]|$)' |
         grep -E '\[[[:space:]]*[0-9]+\.[0-9]+\]' || :
 }
 dmesg >/dev/null || { echo "dmesg unavailable" >&2; exit 1; }
@@ -21,18 +29,14 @@ echo "PanVK dev9 armed in $dir"
 while :; do
     # No root command or filename is ever derived from kernel message text.
     pending=0
+    crash=
     for f in vk-errors-*-*.log.panvk.v7; do
         [ -f "$f" ] && [ ! -L "$f" ] && [ "$f" -nt "$stamp" ] || continue
         case "$f" in *[!a-zA-Z0-9.-]*) continue ;; esac
         base=${f%.v7}
         [ -d "$base.first58" ] || pending=1
         if grep -q '^FAULT ' "$f"; then
-            out="$base.crash"
-            mkdir "$out" || continue
-            dmesg >"$out/dmesg.txt" 2>"$out/dmesg.err" || echo "dmesg unavailable" >&2
-            logcat -b all -d -v threadtime >"$out/logcat.txt" 2>"$out/logcat.err" || :
-            echo "$dir/$out"
-            exit 0
+            crash=$base
         fi
     done
     if [ "$pending" = 1 ]; then
@@ -47,7 +51,11 @@ while :; do
                     if [ "$first" = "$last" ]; then seen=1; fi
                     continue
                 fi
-                pid=$(printf '%s\n' "$first" | sed -nE 's/.*[^[:alpha:]][Pp][Ii][Dd][ :=]+([0-9]+).*/\1/p')
+                pid=$(printf '%s\n' "$first" | sed -nE '
+                    s/.*Ctx ([0-9]+)_[0-9]+ .*/\1/p
+                    t end
+                    s/.*[^[:alpha:]][Pp][Ii][Dd][ :=]+([0-9]+).*/\1/p
+                    :end')
                 for f in vk-errors-*-*.log.panvk.v7; do
                     [ -f "$f" ] && [ ! -L "$f" ] && [ "$f" -nt "$stamp" ] || continue
                     case "$f" in *[!a-zA-Z0-9.-]*) continue ;; esac
@@ -69,6 +77,15 @@ $lines
 LINES
             last=$current
         fi
+    fi
+    if [ -n "$crash" ]; then
+        base=$crash
+        out="$base.crash"
+        mkdir "$out" || exit 1
+        dmesg >"$out/dmesg.txt" 2>"$out/dmesg.err" || echo "dmesg unavailable" >&2
+        logcat -b all -d -v threadtime >"$out/logcat.txt" 2>"$out/logcat.err" || :
+        echo "$dir/$out"
+        exit 0
     fi
     sleep 0.15
 done
