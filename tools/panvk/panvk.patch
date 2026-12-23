@@ -1,5 +1,5 @@
 diff --git a/src/panfrost/lib/kmod/kbase_kmod.c b/src/panfrost/lib/kmod/kbase_kmod.c
-index aad56a3..21f6e3e 100644
+index aad56a3..657bf0b 100644
 --- a/src/panfrost/lib/kmod/kbase_kmod.c
 +++ b/src/panfrost/lib/kmod/kbase_kmod.c
 @@ -34,6 +34,7 @@
@@ -85,7 +85,36 @@ index aad56a3..21f6e3e 100644
  int
  kbase_kmod_csf_wait_event(struct pan_kmod_dev *dev, int64_t timeout_ns)
  {
-@@ -1799,6 +1821,8 @@ kbase_kmod_bo_set_evictable(struct pan_kmod_bo *bo, bool evictable)
+@@ -1677,6 +1699,8 @@ kbase_kmod_csf_tiler_heap_create(struct pan_kmod_dev *dev,
+             mesa_logi("kbase: tiler_heap_init layout=%u bytes", layouts[i]);
+          *heap_ctx_va = req.out.gpu_heap_va;
+          *first_chunk_va = req.out.first_chunk_va;
++         if (ydc_option(Y8_HEAP))
++            ydc_event("heap_new", dev, *first_chunk_va, chunk_size, *heap_ctx_va, initial_chunks);
+          return 0;
+       }
+
+@@ -1701,9 +1725,16 @@ kbase_kmod_csf_tiler_heap_destroy(struct pan_kmod_dev *dev,
+       .gpu_heap_va = heap_ctx_va,
+    };
+
+-   if (ioctl(dev->fd, KBASE_IOCTL_CS_TILER_HEAP_TERM, &req))
+-      mesa_loge("kbase: KBASE_IOCTL_CS_TILER_HEAP_TERM failed: %s",
+-                strerror(errno));
++   if (ydc_option(Y8_HEAP))
++      ydc_event("heap_term", dev, heap_ctx_va, 0, 0, 0);
++   if (ioctl(dev->fd, KBASE_IOCTL_CS_TILER_HEAP_TERM, &req)) {
++      int err = errno;
++      mesa_loge("kbase: KBASE_IOCTL_CS_TILER_HEAP_TERM failed: %s", strerror(err));
++      if (ydc_option(Y8_HEAP))
++         ydc_event("heap_failed", dev, heap_ctx_va, 0, err, 0);
++   } else if (ydc_option(Y8_HEAP)) {
++      ydc_event("heap_gone", dev, heap_ctx_va, 0, 0, 0);
++   }
+ }
+
+ uint64_t
+@@ -1799,6 +1830,8 @@ kbase_kmod_bo_set_evictable(struct pan_kmod_bo *bo, bool evictable)
         (bo->flags & PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT))
        return -EINVAL;
 
@@ -94,7 +123,7 @@ index aad56a3..21f6e3e 100644
     struct kbase_ioctl_mem_flags_change req = {
        .gpu_va = kbase_bo->gpu_va,
        .flags = evictable ? BASE_MEM_DONT_NEED : 0,
-@@ -2187,6 +2211,7 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
+@@ -2187,6 +2220,7 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
     kbase_dev->kcpu.fence_fd = -1;
     simple_mtx_init(&kbase_dev->kcpu.lock, mtx_plain);
     simple_mtx_init(&kbase_dev->kcpu_export.lock, mtx_plain);
@@ -102,7 +131,7 @@ index aad56a3..21f6e3e 100644
     simple_mtx_init(&kbase_dev->nc_lock, mtx_plain);
     list_inithead(&kbase_dev->nc_bos);
     if (!is_csf) {
-@@ -2335,6 +2360,7 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
+@@ -2335,6 +2369,7 @@ kbase_kmod_dev_create(int fd, uint32_t flags,
        }
     }
 
@@ -110,7 +139,7 @@ index aad56a3..21f6e3e 100644
     return &kbase_dev->base;
 
  err_unmap_tracking:
-@@ -2342,6 +2368,26 @@ err_unmap_tracking:
+@@ -2342,6 +2377,26 @@ err_unmap_tracking:
     return NULL;
  }
 
@@ -137,7 +166,7 @@ index aad56a3..21f6e3e 100644
  static void
  kbase_kmod_dev_destroy(struct pan_kmod_dev *dev)
  {
-@@ -2367,6 +2413,9 @@ kbase_kmod_dev_destroy(struct pan_kmod_dev *dev)
+@@ -2367,6 +2422,9 @@ kbase_kmod_dev_destroy(struct pan_kmod_dev *dev)
        ioctl(dev->fd, KBASE_IOCTL_KCPU_QUEUE_DELETE, &delete);
     }
     simple_mtx_destroy(&kbase_dev->kcpu_export.lock);
@@ -147,7 +176,7 @@ index aad56a3..21f6e3e 100644
     simple_mtx_destroy(&kbase_dev->nc_lock);
 
     if (!kbase_dev->is_csf) {
-@@ -2525,6 +2574,10 @@ kbase_kmod_bo_import_host(struct pan_kmod_dev *dev, void *host_ptr,
+@@ -2525,6 +2583,10 @@ kbase_kmod_bo_import_host(struct pan_kmod_dev *dev, void *host_ptr,
     uint32_t handle = p_atomic_inc_return(&kbase_dev->next_handle);
     pan_kmod_bo_init(&kbase_bo->base, dev, NULL, bo_size,
                      PAN_KMOD_BO_FLAG_IMPORTED, handle);
@@ -158,7 +187,7 @@ index aad56a3..21f6e3e 100644
     return &kbase_bo->base;
  }
 
-@@ -2719,6 +2772,12 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
+@@ -2719,6 +2781,12 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
               (unsigned long long)req.out.gpu_va,
               (unsigned long long)req.out.va_pages,
               (unsigned long long)req.out.flags);
@@ -171,7 +200,7 @@ index aad56a3..21f6e3e 100644
     return &kbase_bo->base;
 
  err_unmap_gpu:
-@@ -3068,6 +3127,7 @@ retry_alloc:;
+@@ -3068,6 +3136,7 @@ retry_alloc:;
                       alloc_flags);
     }
 
@@ -179,7 +208,7 @@ index aad56a3..21f6e3e 100644
     kbase_bo->same_va = (alloc_flags & BASE_MEM_SAME_VA) != 0;
     kbase_bo->cpu_gpu_coherent =
        (alloc_flags & BASE_MEM_COHERENT_SYSTEM) != 0;
-@@ -3122,6 +3182,12 @@ retry_alloc:;
+@@ -3122,6 +3191,12 @@ retry_alloc:;
                      want_coherent ? kmod_flags | PAN_KMOD_BO_FLAG_IO_COHERENT
                                    : kmod_flags,
                      handle);
@@ -192,7 +221,7 @@ index aad56a3..21f6e3e 100644
     return &kbase_bo->base;
 
  err_alloc:
-@@ -3151,6 +3217,10 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
+@@ -3151,6 +3226,10 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
        simple_mtx_unlock(&kbase_dev->nc_lock);
     }
 
@@ -203,7 +232,7 @@ index aad56a3..21f6e3e 100644
     pan_kmod_bo_cleanup(bo);
 
     /* For SAME_VA regions, munmap() alone tears the whole region down
-@@ -3161,8 +3231,28 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
+@@ -3161,8 +3240,28 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
         kbase_bo->cpu_ptr != kbase_bo->gpu_mapping)
        munmap(kbase_bo->cpu_ptr, bo->size);
 
@@ -460,7 +489,7 @@ index 0a912fb..728160a 100644
        to_panvk_physical_device(cmdbuf->vk.base.device->physical);
     const struct cs_tracing_ctx *tracing_ctx =
 diff --git a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
-index f6039b6..c52b34a 100644
+index f6039b6..19f38e3 100644
 --- a/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
 +++ b/src/panfrost/vulkan/csf/panvk_vX_cmd_draw.c
 @@ -11,6 +11,7 @@
@@ -514,15 +543,22 @@ index f6039b6..c52b34a 100644
        /* Make sure all FBDs have the same flags. */
        assert(i == 0 || new_fbd_flags == fbd_flags);
        fbd_flags = new_fbd_flags;
-@@ -2388,6 +2397,7 @@ prepare_vs(struct panvk_cmd_buffer *cmdbuf,
+@@ -2388,6 +2397,14 @@ prepare_vs(struct panvk_cmd_buffer *cmdbuf,
              cmdbuf->state.gfx.idvs.prim == MESA_PRIM_POINTS
              ? panvk_priv_mem_dev_addr(vs->spds.all_points)
              : panvk_priv_mem_dev_addr(vs->spds.all_triangles);
++         if (ydc_option(Y8_HEAP)) {
++            const void *spd = cmdbuf->state.gfx.idvs.prim == MESA_PRIM_POINTS
++               ? panvk_priv_mem_host_addr(vs->spds.all_points)
++               : panvk_priv_mem_host_addr(vs->spds.all_triangles);
++            ydc_snapshot("vt_spd", cmdbuf, spd_addr, spd,
++                         pan_size(SHADER_PROGRAM), (uintptr_t)vs);
++         }
 +         ydc_event("vs_spd", cmdbuf, spd_addr, 0, (uintptr_t)vs, 0);
           cs_move64_to(b, cs_sr_reg64(b, IDVS, VERTEX_SPD), spd_addr);
        }
  #else
-@@ -2453,6 +2463,9 @@ prepare_push_uniforms(struct panvk_cmd_buffer *cmdbuf,
+@@ -2453,6 +2470,9 @@ prepare_push_uniforms(struct panvk_cmd_buffer *cmdbuf,
        if (result != VK_SUCCESS)
           return result;
        cmdbuf->state.gfx.vs.push_uniforms = push_uniforms.gpu;
@@ -532,7 +568,7 @@ index f6039b6..c52b34a 100644
 
        cs_update_vt_ctx(b) {
           cs_move64_to(b, cs_sr_reg64(b, IDVS, VERTEX_FAU),
-@@ -2471,6 +2484,9 @@ prepare_push_uniforms(struct panvk_cmd_buffer *cmdbuf,
+@@ -2471,6 +2491,9 @@ prepare_push_uniforms(struct panvk_cmd_buffer *cmdbuf,
           if (result != VK_SUCCESS)
              return result;
           cmdbuf->state.gfx.fs.push_uniforms = push_uniforms.gpu;
@@ -542,7 +578,7 @@ index f6039b6..c52b34a 100644
 
           fau_ptr = cmdbuf->state.gfx.fs.push_uniforms |
                     ((uint64_t)fs->fau.total_count << 56);
-@@ -3179,6 +3195,56 @@ prepare_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3179,6 +3202,56 @@ prepare_draw(struct panvk_cmd_buffer *cmdbuf,
     if (result != VK_SUCCESS)
        return result;
 
@@ -599,7 +635,7 @@ index f6039b6..c52b34a 100644
     prepare_vs(cmdbuf, vs);
     prepare_fs(cmdbuf, fs);
 
-@@ -3422,6 +3488,8 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3422,6 +3495,8 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
              cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
                                 flags_override.opaque[0], true, draw_id,
                                 MALI_IDVS_SHADING_MODE_EARLY);
@@ -608,7 +644,7 @@ index f6039b6..c52b34a 100644
  #else
              cs_trace_run_idvs(b, tracing_ctx, tracing_scratch_regs,
                                flags_override.opaque[0], true,
-@@ -3448,6 +3516,8 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3448,6 +3523,8 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
           cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
                              flags_override.opaque[0], true, draw_id,
                              MALI_IDVS_SHADING_MODE_EARLY);
@@ -617,7 +653,7 @@ index f6039b6..c52b34a 100644
  #else
           cs_trace_run_idvs(b, tracing_ctx, tracing_scratch_regs,
                             flags_override.opaque[0], true,
-@@ -3667,6 +3737,8 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3667,6 +3744,8 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
              cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
                                 flags_override.opaque[0], true, draw_id,
                                 MALI_IDVS_SHADING_MODE_EARLY);
@@ -626,7 +662,7 @@ index f6039b6..c52b34a 100644
  #else
              cs_trace_run_idvs(
                 b, tracing_ctx, tracing_scratch_regs, flags_override.opaque[0],
-@@ -3693,6 +3765,8 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3693,6 +3772,8 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
           cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
                              flags_override.opaque[0], true, draw_id,
                              MALI_IDVS_SHADING_MODE_EARLY);
@@ -635,7 +671,7 @@ index f6039b6..c52b34a 100644
  #else
           cs_trace_run_idvs(
              b, tracing_ctx, tracing_scratch_regs, flags_override.opaque[0],
-@@ -7384,6 +7458,9 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7384,6 +7465,9 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
      * passes. A secondary that continues the primary's pass does not know
      * the attachments.
      */
@@ -645,7 +681,7 @@ index f6039b6..c52b34a 100644
     panvk_per_arch(cmd_track_frag_writes)(cmdbuf);
     if (inherits_render_ctx(cmdbuf))
        cmdbuf->state.gfx.frag_written.overflow = true;
-@@ -7442,8 +7519,17 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7442,8 +7526,17 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
                              length_reg);
 
     /* Wait for the tiling to be done before submitting the fragment job. */
@@ -663,7 +699,7 @@ index f6039b6..c52b34a 100644
     /* Disable the oom handler once the vertex/tiler work has finished.
      * We need to disable the handler at this point as the vertex/tiler subqueue
      * might continue on to the next renderpass and hit an out-of-memory
-@@ -7470,6 +7556,9 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7470,6 +7563,9 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
        cs_wait_slot(b, SB_ID(IMM_FLUSH));
     }
 
@@ -673,7 +709,7 @@ index f6039b6..c52b34a 100644
     struct cs_index fbd_pointer = cs_sr_reg64(b, FRAGMENT, FBD_POINTER);
 
     if (cmdbuf->state.gfx.render.layer_count <= 1) {
-@@ -7505,11 +7594,36 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7505,11 +7601,36 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
        }
     }
 
@@ -710,7 +746,18 @@ index f6039b6..c52b34a 100644
     struct cs_index sync_addr = cs_scratch_reg64(b, 0);
     struct cs_index sb_update_scratch_regs = cs_scratch_reg_tuple(b, 2, 2);
     struct cs_index add_val = cs_scratch_reg64(b, 4);
-@@ -7575,6 +7689,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7568,6 +7689,10 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+        * frees nothing and the tiler OOMs forever (firmware hang, X6 Pro
+        * with 8 max chunks).  PANVK_KBASE_TILER_IR=0: old behaviour. */
+       const bool heap_stats = !cmdbuf_skips_gpu_heap_ops(cmdbuf);
++      if (ydc_option(Y8_HEAP))
++         ydc_event("finish_plan", cmdbuf, cmdbuf->state.gfx.render.tiler, td_count,
++                   cmdbuf->ydc_pass, (heap_stats ? 1 : 0) |
++                   (debug_get_option_kbase_tiler_ir() ? 2 : 0));
+
+       if (!heap_stats && !debug_get_option_kbase_tiler_ir()) {
+          /* Heap chunks are reclaimed by the queue's heap renewal. */
+@@ -7575,6 +7700,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
           cs_finish_fragment(b, heap_stats, completed_top, completed_bottom,
                              async);
@@ -724,7 +771,7 @@ index f6039b6..c52b34a 100644
        } else if (td_count > 1) {
           cs_while(b, MALI_CS_CONDITION_GREATER, tiler_count) {
              cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
-@@ -7586,6 +7707,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7586,6 +7718,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           }
           if (heap_stats)
              cs_frag_end(b, async);
@@ -733,7 +780,7 @@ index f6039b6..c52b34a 100644
        }
 
  #if PAN_ARCH >= 11
-@@ -7646,12 +7769,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7646,12 +7780,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
                               MALI_CS_SYNC_SCOPE_CSG, add_val, sync_addr, async);
     }
 
@@ -752,7 +799,7 @@ index f6039b6..c52b34a 100644
     /* Update the frag seqno. */
     ++cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT].relative_sync_point;
 
-@@ -7711,6 +7840,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
+@@ -7711,6 +7851,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
           offsetof(struct panvk_cs_subqueue_context, render.ts_chain.head));
        cs_flush_stores(b);
     }
@@ -785,7 +832,7 @@ index 15d15b3..56f20fc 100644
 
     /* Make sure C waits for all copies to be done. */
 diff --git a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
-index a960824..5308758 100644
+index a960824..c622b8c 100644
 --- a/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
 +++ b/src/panfrost/vulkan/csf/panvk_vX_gpu_queue.c
 @@ -4,6 +4,7 @@
@@ -888,7 +935,7 @@ index a960824..5308758 100644
        cs_wait_slot(&b, SB_ID(LS));
     }
 
-@@ -777,6 +824,24 @@ kbase_subqueue_emit_job(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -777,6 +824,40 @@ kbase_subqueue_emit_job(struct panvk_gpu_queue *queue, uint32_t subqueue,
     kbase_cache_clean_range((uint8_t *)subq->kbase.ringbuf_cpu + offset,
                             padded_size);
 
@@ -905,6 +952,22 @@ index a960824..5308758 100644
 +      ydc_event("geom_use", queue, geom & ~UINT64_C(4095), queue->tiler_heap.chunk_size,
 +                queue->ydc_first_chunk, target_seqno);
 +   }
++   /* Only CPU mappings owned by this queue. No new GPU commands or cache
++    * maintenance. These values can still reflect the previous submission. */
++   if (PAN_ARCH == 12 && ydc_option(Y8_HEAP) && subqueue != PANVK_SUBQUEUE_COMPUTE) {
++      const uint8_t *ctx = panvk_priv_mem_host_addr(subq->context);
++      const uint8_t *desc = panvk_priv_mem_host_addr(queue->tiler_heap.desc);
++      const size_t off = offsetof(struct panvk_cs_subqueue_context, render.tiler_heap);
++      if (ctx)
++         ydc_snapshot(subqueue == PANVK_SUBQUEUE_FRAGMENT ? "fs_ctx" : "vt_ctx",
++                      queue, panvk_priv_mem_dev_addr(subq->context) + off,
++                      ctx + off, 16, target_seqno);
++      if (desc && queue->kbase_heap_slot < PANVK_KBASE_HEAP_SLOTS)
++         ydc_snapshot(subqueue == PANVK_SUBQUEUE_FRAGMENT ? "fs_heap" : "vt_heap",
++                      queue, kbase_heap_desc_addr(queue),
++                      desc + queue->kbase_heap_slot * KBASE_HEAP_DESC_SLOT_STRIDE,
++                      pan_size(TILER_HEAP), target_seqno);
++   }
 +   ydc_snapshot("ring", queue, subq->kbase.ringbuf_dev + offset,
 +                (uint8_t *)subq->kbase.ringbuf_cpu + offset, padded_size, target_seqno);
 +   ydc_event("emit", queue, stream_addr, stream_size, subqueue, target_seqno);
@@ -913,7 +976,7 @@ index a960824..5308758 100644
     subq->kbase.insert += padded_size;
     subq->kbase.emitted_jobs++;
 
-@@ -862,14 +927,16 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -862,14 +943,16 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
                              KBASE_SEQNO_STREAM_PROGRESS_OFFSET);
     const uint8_t *input_page = (uint8_t *)subq->kbase.user_io + kbase_kmod_page_size();
     const uint8_t *output_page = (uint8_t *)subq->kbase.user_io + 2 * kbase_kmod_page_size();
@@ -932,7 +995,7 @@ index a960824..5308758 100644
     // mesa_logd("kbase: starting subqueue %u job %" PRIu64
     //           ": seqno %" PRIu64 ", ls_copy %" PRIu64
     //           ", stream progress 0x%x",
-@@ -880,9 +947,10 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -880,9 +963,10 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
      * asynchronous GPU jobs issued by those commands may still be running.
      * Only accept the completion writes emitted after the all-scoreboard wait.
      */
@@ -944,7 +1007,7 @@ index a960824..5308758 100644
     while (true) {
        uint64_t insert = *(volatile uint64_t *)(input_page +
                                                  CS_USER_IO_INPUT_CS_INSERT);
-@@ -896,10 +964,19 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -896,10 +980,19 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
           prev_seqno = cell->seqno;
        }
        kbase_cache_invalidate_range((const void *)cell, kbase_seqno_stride());
@@ -965,7 +1028,7 @@ index a960824..5308758 100644
 
        if (cell->error) {
           /* CS output block mirrors the CS registers. cell->error is only
-@@ -913,6 +990,16 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -913,6 +1006,16 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
           uint32_t exc = cs_fault & 0xffu;
           if (exc == 0 && cs_fault_lo == 0 && cs_fault_hi == 0)
              goto kbase_wait_continue;
@@ -982,7 +1045,7 @@ index a960824..5308758 100644
           mesa_loge("kbase: CS error 0x%x on subqueue %u"
                     " fault 0x%x info 0x%08x%08x",
                     cell->error, subqueue, cs_fault, cs_fault_hi, cs_fault_lo);
-@@ -941,7 +1028,17 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -941,7 +1044,17 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
           if (deadline < watchdog)
              return VK_TIMEOUT;
 
@@ -1001,7 +1064,7 @@ index a960824..5308758 100644
           uint64_t extract_line = extract & ~(uint64_t)63;
           uint64_t last_off = subq->kbase.last_job_offset;
 
-@@ -959,7 +1056,9 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -959,7 +1072,9 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
                     subqueue, (uint64_t)cell->seqno, *ls_copy,
                     target_seqno, *mark_pre_call, *mark_post_call,
                     *mark_post_wait, *stream_progress, target_insert, extract,
@@ -1012,7 +1075,7 @@ index a960824..5308758 100644
           mesa_loge("kbase: last job on subqueue %u: ring offset %u, entry "
                     "%u/%u bytes, stream 0x%" PRIx64 "/%u, flush %u, "
                     "extract offset %" PRIu64,
-@@ -1005,24 +1104,6 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -1005,24 +1120,6 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
           for (uint32_t i = 0; i < PANVK_SUBQUEUE_COUNT; i++)
              kbase_log_subqueue_state(queue, i, "timeout snapshot");
 
@@ -1037,7 +1100,7 @@ index a960824..5308758 100644
           return vk_queue_set_lost(&queue->vk,
                                    "kbase: timeout on subqueue %u", subqueue);
        }
-@@ -1044,26 +1125,67 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
+@@ -1044,26 +1141,67 @@ kbase_subqueue_wait_seqno(struct panvk_gpu_queue *queue, uint32_t subqueue,
                         : -1;
 
        if (cqs_ret < 0) {
@@ -1123,7 +1186,7 @@ index a960824..5308758 100644
        }
     }
 
-@@ -1777,7 +1899,8 @@ init_subqueue(struct panvk_gpu_queue *queue, enum panvk_subqueue_id subqueue)
+@@ -1777,7 +1915,8 @@ init_subqueue(struct panvk_gpu_queue *queue, enum panvk_subqueue_id subqueue)
        };
 
  #ifdef HAVE_PAN_KMOD_KBASE
@@ -1133,7 +1196,7 @@ index a960824..5308758 100644
           cs_ctx->debug.kbase_progress_addr =
              kbase_subqueue_seqno_dev_addr(queue, subqueue) +
              KBASE_SEQNO_STREAM_PROGRESS_OFFSET;
-@@ -1981,6 +2104,8 @@ cleanup_queue(struct panvk_gpu_queue *queue)
+@@ -1981,6 +2120,8 @@ cleanup_queue(struct panvk_gpu_queue *queue)
 
     panvk_pool_free_mem(&queue->syncobjs);
  #ifdef HAVE_PAN_KMOD_KBASE
@@ -1142,7 +1205,7 @@ index a960824..5308758 100644
     pan_kmod_bo_put(queue->kbase_seqnos.bo);
     queue->kbase_seqnos.bo = NULL;
  #endif
-@@ -2469,6 +2594,10 @@ init_tiler(struct panvk_gpu_queue *queue)
+@@ -2469,6 +2610,10 @@ init_tiler(struct panvk_gpu_queue *queue)
        .alignment = 4096,
     };
 
@@ -1153,7 +1216,7 @@ index a960824..5308758 100644
     tiler_heap->desc = panvk_pool_alloc_mem(&dev->mempools.rw, alloc_info);
     if (!panvk_priv_mem_check_alloc(tiler_heap->desc)) {
        result = panvk_errorf(dev, VK_ERROR_OUT_OF_DEVICE_MEMORY,
-@@ -2553,6 +2682,14 @@ init_tiler(struct panvk_gpu_queue *queue)
+@@ -2553,6 +2698,14 @@ init_tiler(struct panvk_gpu_queue *queue)
  #ifdef HAVE_PAN_KMOD_KBASE
     if (gpu_queue_uses_kbase(dev)) {
        kbase_clean_priv_mem(tiler_heap->desc, 0, pan_size(TILER_HEAP));
@@ -1168,7 +1231,7 @@ index a960824..5308758 100644
        mesa_logd("kbase: tiler heap desc 0x%" PRIx64
                  ": base 0x%" PRIx64 ", bottom 0x%" PRIx64
                  ", top 0x%" PRIx64 ", geom 0x%" PRIx64
-@@ -2699,7 +2836,16 @@ kbase_renew_tiler_heap(struct panvk_gpu_queue *queue)
+@@ -2699,7 +2852,16 @@ kbase_renew_tiler_heap(struct panvk_gpu_queue *queue)
        cfg.top = cfg.base + cfg.size;
     }
     kbase_clean_priv_mem(tiler_heap->desc, slot_offset, pan_size(TILER_HEAP));
@@ -1185,7 +1248,17 @@ index a960824..5308758 100644
 
     uint32_t r = queue->kbase_retired_heap_count++;
     queue->kbase_retired_heaps[r].ctx = old_ctx;
-@@ -2772,7 +2918,7 @@ panvk_queue_submit_init(struct panvk_queue_submit *submit,
+@@ -2707,6 +2869,9 @@ kbase_renew_tiler_heap(struct panvk_gpu_queue *queue)
+       queue->subqueues[PANVK_SUBQUEUE_VERTEX_TILER].kbase.emitted_jobs;
+    queue->kbase_retired_heaps[r].frag_jobs =
+       queue->subqueues[PANVK_SUBQUEUE_FRAGMENT].kbase.emitted_jobs;
++   if (ydc_option(Y8_HEAP))
++      ydc_event("heap_retire", queue, old_ctx, slot,
++                queue->kbase_retired_heaps[r].vt_jobs, queue->kbase_retired_heaps[r].frag_jobs);
+    p_atomic_inc(&panvk_mem_stats.heap_renewals);
+    return VK_SUCCESS;
+ }
+@@ -2772,7 +2937,7 @@ panvk_queue_submit_init(struct panvk_queue_submit *submit,
        submit->process_utrace = false;
  #endif
 
@@ -1194,7 +1267,7 @@ index a960824..5308758 100644
  }
 
  static void
-@@ -3018,6 +3164,7 @@ panvk_queue_submit_init_cmdbufs(struct panvk_queue_submit *submit,
+@@ -3018,6 +3183,7 @@ panvk_queue_submit_init_cmdbufs(struct panvk_queue_submit *submit,
        struct panvk_cmd_buffer *cmdbuf = container_of(
           vk_submit->command_buffers[i], struct panvk_cmd_buffer, vk);
 
@@ -1202,11 +1275,11 @@ index a960824..5308758 100644
        uint32_t flush_id = panvk_get_flush_id(dev);
 
        for (uint32_t j = 0; j < ARRAY_SIZE(cmdbuf->state.cs); j++) {
-@@ -3034,6 +3181,12 @@ panvk_queue_submit_init_cmdbufs(struct panvk_queue_submit *submit,
+@@ -3034,6 +3200,12 @@ panvk_queue_submit_init_cmdbufs(struct panvk_queue_submit *submit,
           // Use csf decoding instead
  #endif
 
-+         if (PANVK_DEBUG(KBASE_DIAG))
++         if (PANVK_DEBUG(KBASE_DIAG) || ydc_option(Y8_HEAP))
 +            ydc_root(submit->queue, j, cs_root_chunk_gpu_addr(b),
 +                     b->root_chunk.buffer.cpu, b->root_chunk.size,
 +                     b->root_chunk.buffer.capacity);
@@ -1215,7 +1288,7 @@ index a960824..5308758 100644
           submit->qsubmits[submit->qsubmit_count++] =
              (struct drm_panthor_queue_submit){
                 .queue_index = j,
-@@ -3279,6 +3432,8 @@ panvk_queue_submit_ioctl_kbase(struct panvk_queue_submit *submit,
+@@ -3279,6 +3451,8 @@ panvk_queue_submit_ioctl_kbase(struct panvk_queue_submit *submit,
        if (!qsubmit->stream_size)
           continue;
 
@@ -1224,7 +1297,7 @@ index a960824..5308758 100644
        result = kbase_subqueue_emit_job(queue, qsubmit->queue_index,
                                         qsubmit->stream_addr,
                                         qsubmit->stream_size,
-@@ -3301,6 +3456,7 @@ panvk_queue_submit_ioctl_kbase(struct panvk_queue_submit *submit,
+@@ -3301,6 +3475,7 @@ panvk_queue_submit_ioctl_kbase(struct panvk_queue_submit *submit,
        submit->kbase_target_seqnos[i] = queue->subqueues[i].kbase.emitted_jobs;
 
     if (submit->force_sync) {

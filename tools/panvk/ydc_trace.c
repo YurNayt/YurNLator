@@ -61,6 +61,7 @@ option(const char *key, bool fallback)
 }
 
 
+static void init9(void);
 static FILE *v7;
 static unsigned seconds, mib_limit;
 static const struct { const char *name; unsigned bit; } selections[] = {
@@ -103,12 +104,14 @@ start7(const char *mode)
          }
       }
    }
+   if (modes & Y8_HEAP)
+      init9();
    fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
    for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
    fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0\n", seconds, mib_limit);
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v8 enabled pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
@@ -161,7 +164,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v8 enabled pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -217,6 +220,190 @@ static struct queue7 queues[Y7_QUEUES];
 static struct { struct ydc_row r; struct job7 context; } bo_log[BO_RING];
 static uint64_t bo_count, emitted, skipped_queues, skipped_waits;
 static _Thread_local struct job7 waiting;
+
+// dev9: CPU-only flight recorder. All operations run under trace_lock.
+// Pre-trigger data stays in RAM. Drop whole records on wrap, keep a bounded
+// tail after the first notification even when the final fault is minutes later.
+#define FLIGHT_BYTES (8u * 1024u * 1024u)
+#define FLIGHT_INDEX 65536u
+struct flight_header {
+   char tag[16];
+   uint64_t seq, ns, object, gpu, size, x, y, payload;
+};
+_Static_assert(sizeof(struct flight_header) == 80, "flight format");
+static uint8_t *flight;
+static uint64_t positions[FLIGHT_INDEX], first9, next9, cursor9;
+static uint64_t poll9, post_bytes;
+static unsigned post_jobs;
+static int heap9 = -1;
+static FILE *out9;
+static bool triggered9, finished9;
+static char signal9[sizeof(trace_path) + 16];
+
+static void
+init9(void)
+{
+   snprintf(signal9, sizeof(signal9), "%s.first58", trace_path);
+   char path[sizeof(trace_path)+16];
+   snprintf(path, sizeof(path), "%s.heap", trace_path);
+   heap9 = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+   flight = malloc(FLIGHT_BYTES);
+   if (!flight || heap9 < 0)
+      fprintf(stderr, "YDC dev9 recorder incomplete heap=%d flight=%d\n", heap9 >= 0, !!flight);
+}
+
+static void
+lifetime9(const struct ydc_row *r)
+{
+   if (heap9 < 0)
+      return;
+   char line[320];
+   int n = snprintf(line, sizeof(line), "%s %" PRIu64 " %" PRIu64 " %" PRIu64
+                    " 0x%" PRIxPTR " 0x%" PRIx64 " %" PRIu64 " 0x%" PRIx64 " 0x%" PRIx64 "\n",
+                    r->kind, r->seq, r->ns, ydc_ns(CLOCK_BOOTTIME), r->object,
+                    r->base, r->size, r->x, r->y);
+   if (n <= 0 || (size_t)n >= sizeof(line) || write(heap9, line, n) != n) {
+      close(heap9);
+      heap9 = -1;
+      fprintf(stderr, "YDC heap history write failed\n");
+   }
+}
+
+static void
+ring_write9(const void *data, size_t size)
+{
+   size_t pos = cursor9 % FLIGHT_BYTES;
+   size_t n = size < FLIGHT_BYTES - pos ? size : FLIGHT_BYTES - pos;
+   memcpy(flight + pos, data, n);
+   if (size > n)
+      memcpy(flight, (const uint8_t *)data + n, size - n);
+   cursor9 += size;
+}
+
+static void
+packet9(struct ydc_row r, const void *data, size_t size)
+{
+   if (!flight || finished9 || size > 32768)
+      return;
+   struct flight_header h = {{0}, r.seq, r.ns, r.object, r.base, r.size, r.x, r.y, size};
+   snprintf(h.tag, sizeof(h.tag), "%s", r.kind);
+   if (out9) {
+      if (post_bytes + sizeof(h) + size > FLIGHT_BYTES &&
+          strcmp(r.kind, "fatal_end") && strcmp(r.kind, "window_end")) {
+         post_bytes = FLIGHT_BYTES;
+         return;
+      }
+      fwrite(&h, 1, sizeof(h), out9);
+      if (size)
+         fwrite(data, 1, size, out9);
+      post_bytes += sizeof(h) + size;
+      return;
+   }
+   while (first9 < next9 && (next9 - first9 >= FLIGHT_INDEX ||
+          cursor9 + sizeof(h) + size - positions[first9 % FLIGHT_INDEX] > FLIGHT_BYTES))
+      first9++;
+   positions[next9++ % FLIGHT_INDEX] = cursor9;
+   ring_write9(&h, sizeof(h));
+   if (size)
+      ring_write9(data, size);
+}
+
+// The completion page is owned by the registered queue until ydc7_queue(NULL).
+// These are best-effort CPU observations, not assertions of GPU completion.
+static void
+pages9(void)
+{
+   for (unsigned i = 0; i < Y7_QUEUES; ++i) {
+      const struct queue7 *q = &queues[i];
+      if (!q->page)
+         continue;
+      uint64_t buf[Y7_BASE/8 + Y7_POINTS * Y7_PASSES];
+      for (unsigned j = 0; j < sizeof(buf)/8; ++j)
+         buf[j] = q->page[j];
+      packet9(ydc_record("marks9", q->queue, 0, sizeof(buf), q->visibility,
+                         q->emitted[1]), buf, sizeof(buf));
+   }
+}
+
+static void
+trigger9(const char *reason)
+{
+   if (!flight || triggered9)
+      return;
+   triggered9 = true;
+   struct ydc_row stamp = ydc_record(reason, NULL, 0, getpid(), first9, ydc_ns(CLOCK_BOOTTIME));
+   lifetime9(&stamp);
+   packet9(stamp, NULL, 0);
+   pages9();
+   char path[sizeof(trace_path)+16];
+   snprintf(path, sizeof(path), "%s.flight", trace_path);
+   int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+   out9 = fd >= 0 ? fdopen(fd, "wb") : NULL;
+   if (!out9) {
+      if (fd >= 0)
+         close(fd);
+      finished9 = true;
+      fprintf(stderr, "YDC flight open failed\n");
+      return;
+   }
+   setvbuf(out9, NULL, _IOFBF, 65536);
+   uint64_t start = positions[first9 % FLIGHT_INDEX];
+   size_t bytes = cursor9 - start, pos = start % FLIGHT_BYTES;
+   size_t n = bytes < FLIGHT_BYTES - pos ? bytes : FLIGHT_BYTES - pos;
+   fwrite(flight + pos, 1, n, out9);
+   if (bytes > n)
+      fwrite(flight, 1, bytes - n, out9);
+   if (fflush(out9) || ferror(out9))
+      fprintf(stderr, "YDC flight prefix incomplete\n");
+}
+
+static void
+finish9(const char *reason)
+{
+   if (!out9)
+      return;
+   packet9(ydc_record(reason, NULL, 0, post_jobs, post_bytes, 0), NULL, 0);
+   bool failed = ferror(out9);
+   if (fclose(out9) || failed)
+      fprintf(stderr, "YDC flight tail incomplete\n");
+   out9 = NULL;
+   finished9 = true;
+}
+
+static void
+observe9(struct ydc_row r)
+{
+   if (!strcmp(r.kind, "heap_new") || !strcmp(r.kind, "heap_retire") ||
+       !strcmp(r.kind, "heap_term") || !strcmp(r.kind, "heap_gone") ||
+       !strcmp(r.kind, "heap_failed") || !strcmp(r.kind, "heap_renew") ||
+       !strcmp(r.kind, "geom_slot") || !strcmp(r.kind, "geom_switch"))
+      lifetime9(&r);
+   if (finished9 || !flight)
+      return;
+   bool emit = !strcmp(r.kind, "emit") && r.x == 1;
+   bool regs = !strcmp(r.kind, "cs_regs");
+   bool hit = (regs && (r.size & 255) == 0x58) ||
+              (!strcmp(r.kind, "recoverable") && (r.y & 255) == 0x58);
+   packet9(r, NULL, 0);
+   if (emit || regs || hit || !strcmp(r.kind, "done")) {
+      if (emit || regs)
+         pages9();
+      if (hit)
+         trigger9("driver58");
+      else if (!triggered9 && r.ns >= poll9) {
+         poll9 = r.ns + 10000000;
+         if (access(signal9, F_OK) == 0)
+            trigger9("kernel_signal");
+      } else if (emit && out9) {
+         post_jobs++;
+         if (!(post_jobs % 8))
+            fflush(out9);
+      }
+   }
+   if (out9 && (post_jobs >= 128 || post_bytes >= FLIGHT_BYTES))
+      finish9("window_end");
+}
+
 
 static void
 record_bo(const void *dev, const char *action, const void *obj,
@@ -303,8 +490,15 @@ ydc7_queue(const void *dev, const void *queue, const void *page, unsigned visibi
       return;
    for (unsigned i = 0; i < Y7_QUEUES; i++) {
       if (page ? !queues[i].page : queues[i].queue == queue) {
-         if (!page)
+         if (!page) {
+            if (flight && !triggered9 && access(signal9, F_OK) == 0)
+               trigger9("kernel_signal");
             dump7("close", dev, 0, 0);
+            if (out9) {
+               pages9();
+               fflush(out9);
+            }
+         }
          queues[i] = page ? (struct queue7){dev,queue,page,visibility,{0},0}
                           : (struct queue7){0};
          pthread_mutex_unlock(&trace_lock);
@@ -481,6 +675,9 @@ ydc_descriptors(const void *owner, uint64_t slot, const void *data, unsigned cou
 {
    if (!data || !count || !ydc_begin())
       return;
+   if (flight)
+      packet9(ydc_record("descriptors", owner, slot, 32ull * count, binding, type),
+              data, 32ull * (count > 64 ? 64 : count));
    for (unsigned i = 0; i < count; i++) {
       const uint8_t *p = (const uint8_t *)data + 32ull * i;
       uint32_t tag;
@@ -508,6 +705,9 @@ ydc_table(const void *cmd, uint64_t gpu, const void *data, unsigned count)
 {
    if (!data || !ydc_begin())
       return;
+   if (flight && count)
+      packet9(ydc_record("table", cmd, gpu, 16ull * count, count, 0),
+              data, 16ull * (count > 64 ? 64 : count));
    for (unsigned i = 0; i < count; i++) {
       uint64_t resource[2];
       memcpy(resource, (const uint8_t *)data + 16ull * i, sizeof(resource));
@@ -753,6 +953,8 @@ ydc_snapshot(const char *kind, const void *owner, uint64_t gpu,
    size_t n = size > sizeof(s->raw) ? sizeof(s->raw) : size;
    s->row = ydc_record(kind, owner, gpu, n, size, aux);
    memcpy(s->raw, data, n);
+   if (flight)
+      packet9(s->row, s->raw, n);
    if (arena && size > n)
       capture("full_snapshot", owner, gpu, data, size, MAX_SAMPLE, s->row.seq);
    pthread_mutex_unlock(&trace_lock);
@@ -797,6 +999,8 @@ ydc_event(const char *kind, const void *obj, uint64_t base,
       return;
    struct ydc_row r = ydc_record(kind, obj, base, size, x, y);
    history[event_count++ % YDC_EVENTS] = r;
+   if (modes & Y8_HEAP)
+      observe9(r);
    if (modes & Y7_ANY) {
       if (!strcmp(kind, "wait_skip"))
          skipped_waits++;
@@ -908,8 +1112,14 @@ ydc_fault(const char *reason, const void *dev, unsigned group,
 {
    if (!ydc_begin())
       return;
-   // Freeze before I/O. No driver thread waits on a file writer under trace_lock.
+   // Freeze before I/O. dev9 serializes the bounded trigger dump here.
    frozen = true;
+   if (flight) {
+      if (!triggered9)
+         trigger9(access(signal9, F_OK) == 0 ? "kernel_signal" : "fatal_only");
+      pages9();
+      finish9("fatal_end");
+   }
    dump7(reason, dev, status, sideband);
    pthread_mutex_unlock(&trace_lock);
    uint64_t mono = ydc_ns(CLOCK_MONOTONIC), wall = ydc_ns(CLOCK_REALTIME);
@@ -983,6 +1193,9 @@ ydc_root(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu
    r->subqueue = subqueue;
    r->serial = ++serial;
    r->count = count;
+   if (flight)
+      packet9(ydc_record("root", queue, gpu, 8ull * count, subqueue, r->serial),
+              cpu, 8ull * (count > YDC_OPS ? YDC_OPS : count));
    if (arena && count > YDC_OPS)
       capture("full_root", queue, gpu, cpu, 8ull * count, MAX_SAMPLE, r->serial);
    for (unsigned i = 0; i < count && i < YDC_OPS; i++)

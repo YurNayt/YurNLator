@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "name": "Mesa-PanVK-26.3.1-YDC-dev8",
-  "description": "KBase geometry isolation and shader trace for YurNLator. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
+  "name": "Mesa-PanVK-26.3.1-YDC-dev9",
+  "description": "Early KBase fault and tiler generation trace for YurNLator. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
   "author": "Mesa, panvk-kbase-android, YurNLator",
   "packageVersion": "26.3.1",
   "vendor": "Mesa",
-  "driverVersion": "Mesa 26.3.0-devel YDC dev8",
+  "driverVersion": "Mesa 26.3.0-devel YDC dev9",
   "minApi": 29,
   "libraryName": "libvulkan_panfrost.so"
 }
