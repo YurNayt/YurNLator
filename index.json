@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1797971376,
+ "updated": 1798142934,
  "presets": [
+  {
+   "id": "45907b936b40",
+   "game": "DiRT3",
+   "game_key": "dirt3",
+   "exe": "dirt3_game.exe",
+   "title": "90+ Высокая графика 1080р",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1798142920,
+   "app_version": "1.1.4-dev.715",
+   "issue": 34,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1798142934
+  },
   {
    "id": "f79d74aa9aa7",
    "game": "game",
