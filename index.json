@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1798317204,
+ "updated": 1798317336,
  "presets": [
+  {
+   "id": "2cb43d4db601",
+   "game": "Dead Space™ 2",
+   "game_key": "deadspace2",
+   "exe": "deadspace2.exe",
+   "title": "30+ 2k Высокая графика",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1798317323,
+   "app_version": "1.1.4-dev.715",
+   "issue": 38,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1798317336
+  },
   {
    "id": "5b5e45b84773",
    "game": "Dead Space™ 2",
