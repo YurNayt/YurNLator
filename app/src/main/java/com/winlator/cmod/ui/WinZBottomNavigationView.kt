@@ -55,7 +55,7 @@ class MainWindowLayout(context: Context, attrs: AttributeSet) : FrameLayout(cont
     private val destination = android.graphics.RectF()
     private var wallpaperRotation = 0
 
-    // The main area reserves a margin for the rail. Crop once across both siblings.
+    // Crop once across the tabs and rail, even when their content insets differ.
     internal fun setLandscapeWallpaper(image: android.graphics.Bitmap?, opacity: Int, rotation: Int) {
         val alpha = opacity.coerceIn(0, 100) * 255 / 100
         if (wallpaper === image && wallpaperPaint.alpha == alpha && wallpaperRotation == rotation) return

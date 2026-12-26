@@ -170,6 +170,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         bottomNavigation = findViewById(R.id.BottomNavigation);
         com.winlator.cmod.ui.LandscapeNavRail.setBenchVisible(isBenchmarkTabVisible());
         getSupportFragmentManager().addOnBackStackChangedListener(this::updateNavRail);
+        getSupportFragmentManager().registerFragmentLifecycleCallbacks(new FragmentManager.FragmentLifecycleCallbacks() {
+            @Override
+            public void onFragmentViewCreated(@NonNull FragmentManager manager, @NonNull Fragment fragment,
+                                              @NonNull View view, @Nullable Bundle state) {
+                if (fragment.getId() == R.id.FLFragmentContainer) updateNavRail();
+            }
+        }, false);
         updateNavRail();
         TabSwipeLayout tabArea = findViewById(R.id.FLFragmentContainer);
         tabArea.setOnSwipe(this::swipeTab);
@@ -178,12 +185,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (syncingBottomNavigation) return true;
             int target = tabDestination(item);
             if (target == 0) return false;
-            // Keep the live library (covers, filter, scroll and selection) on a second tap.
-            // Tapping Library from an editor or game overlay must still close that screen.
-            FragmentManager fm = getSupportFragmentManager();
-            if (target == R.id.main_menu_shortcuts && currentTop == target && subScreenParent == 0
-                    && fm.getBackStackEntryCount() == 0 && fm.findFragmentById(R.id.FLOverlayContainer) == null
-                    && fm.findFragmentById(R.id.FLFragmentContainer) instanceof ShortcutsFragment) return true;
             MenuItem destination = navigationView.getMenu().findItem(target);
             navigationView.setCheckedItem(target);
             return onNavigationItemSelected(destination);
@@ -411,9 +412,19 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
-        setDetailMode(false);
         int id = item.getItemId();
-        Fragment current = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
+        FragmentManager fragmentManager = getSupportFragmentManager();
+        Fragment current = fragmentManager.findFragmentById(R.id.FLFragmentContainer);
+        // Keep the live list on re-selection, but let a tab tap dismiss a detail or editor.
+        if (id == currentTop && subScreenParent == 0
+                && ((id == R.id.main_menu_shortcuts && current instanceof ShortcutsFragment)
+                    || (id == R.id.main_menu_containers && current instanceof ContainersFragment))
+                && fragmentManager.getBackStackEntryCount() == 0
+                && fragmentManager.findFragmentById(R.id.FLOverlayContainer) == null) {
+            drawerLayout.closeDrawer(GravityCompat.START);
+            return true;
+        }
+        setDetailMode(false);
         if (current instanceof com.winlator.cmod.bench.BenchFragment && id != R.id.main_menu_about) {
             if (id == R.id.main_menu_bench) return true;
             ((com.winlator.cmod.bench.BenchFragment) current).leaveBenchmark();
@@ -429,7 +440,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             subScreenParent = 0;
         }
         selectBottomDestination(subScreen && subScreenParent != 0 ? subScreenParent : id);
-        FragmentManager fragmentManager = getSupportFragmentManager();
         if (fragmentManager.getBackStackEntryCount() > 0) {
             fragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
         }
@@ -580,9 +590,10 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             libraryHandlesIme = passIme;
             ViewCompat.requestApplyInsets(findViewById(R.id.MainWindowContent));
         }
-        boolean onArtwork = landscape && ((current instanceof GameDetailFragment && current.isAdded())
-                || (overlay instanceof GameDetailFragment && overlay.isAdded())
-                || (libraryArtworkBehindRail && current instanceof ShortcutsFragment && overlay == null));
+        boolean tabArtwork = (current instanceof GameDetailFragment && current.isAdded())
+                || (libraryArtworkBehindRail && current instanceof ShortcutsFragment);
+        boolean onArtwork = landscape && (overlay == null ? tabArtwork
+                : overlay instanceof GameDetailFragment && overlay.isAdded());
         com.winlator.cmod.ui.LandscapeNavRail.setOnArtwork(onArtwork);
         if (landscape) setBottomNavigationVisible(false);
         // Composed the first time it's needed: nothing of it runs in portrait.
@@ -591,12 +602,17 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             com.winlator.cmod.ui.LandscapeNavRail.install(this, (androidx.compose.ui.platform.ComposeView) rail);
         }
         rail.setVisibility(landscape ? View.VISIBLE : View.GONE);
-        View mainArea = findViewById(R.id.FLMainArea);
-        if (mainArea != null && mainArea.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
-            android.view.ViewGroup.MarginLayoutParams lp = (android.view.ViewGroup.MarginLayoutParams) mainArea.getLayoutParams();
-            int end = landscape && !onArtwork
+        // The slides travel 100% of the parent. Keep it full-width so the outgoing artwork
+        // clears the entire screen, and reserve rail space only on the incoming tab itself.
+        View tab = current != null ? current.getView() : null;
+        if (tab != null && tab.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams) {
+            android.view.ViewGroup.MarginLayoutParams lp = (android.view.ViewGroup.MarginLayoutParams) tab.getLayoutParams();
+            int end = landscape && !tabArtwork
                     ? getResources().getDimensionPixelSize(R.dimen.landscape_navigation_width) : 0;
-            if (lp.getMarginEnd() != end) { lp.setMarginEnd(end); mainArea.setLayoutParams(lp); }
+            if (lp.getMarginEnd() != end) {
+                lp.setMarginEnd(end);
+                tab.setLayoutParams(lp);
+            }
         }
     }
 
@@ -789,7 +805,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                     fromLeft ? R.anim.tab_exit_right : R.anim.tab_exit_left);
         }
         transaction.replace(R.id.FLFragmentContainer, fragment).commitNow();
-        updateNavRail();
         drawerLayout.closeDrawer(GravityCompat.START);
     }
 
