@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1798317336,
+ "updated": 1798317395,
  "presets": [
+  {
+   "id": "9690faf92a91",
+   "game": "Door Kickers 2",
+   "game_key": "doorkickers2",
+   "exe": "doorkickers2.exe",
+   "title": "100+ 2k высокая графика",
+   "author": "@Winlator_Test_Games",
+   "device": "OnePlus PKX110",
+   "soc": "SM8750",
+   "gpu": "Adreno 830",
+   "created": 1798317384,
+   "app_version": "1.1.4-dev.715",
+   "issue": 39,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1798317395
+  },
   {
    "id": "2cb43d4db601",
    "game": "Dead Space™ 2",
