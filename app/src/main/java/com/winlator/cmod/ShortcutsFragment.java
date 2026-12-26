@@ -548,7 +548,13 @@ public class ShortcutsFragment extends Fragment {
             artworkRequests.remove(requestKey);
             if (!isAdded()) return;
             if (file != null) {
-                publishLibraryItems();
+                Shortcut current = findShortcut(shortcut.file.getPath());
+                if (libraryController != null && current != null
+                        && current.getLibraryUiId().equals(shortcut.getLibraryUiId())
+                        && java.util.Objects.equals(current.path, shortcut.path)) {
+                    File ready = ShortcutArtwork.cached(requireContext(), current, type);
+                    if (ready != null) libraryController.setArtwork(current.getLibraryUiId(), type, ready.getPath());
+                }
             } else if (type == ShortcutArtwork.Kind.COVER) {
                 File exe = com.winlator.cmod.core.GameFiles.executable(shortcut);
                 File icon = ShortcutAssets.file(shortcut, ShortcutAssets.AUTO_ICON);

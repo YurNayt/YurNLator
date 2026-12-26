@@ -1,11 +1,6 @@
 package com.winlator.cmod.ui.library
 
 import android.content.Context
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.platform.LocalContext
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.contents.ContentsManager
@@ -16,8 +11,6 @@ import com.winlator.cmod.core.DriverNames
 import com.winlator.cmod.session.FrameGenSession
 import com.winlator.cmod.session.WaylandSupport
 import com.winlator.cmod.ui.settings.readConfig
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private fun environmentDetails(
     context: Context, contents: ContentsManager, item: LibraryItem, shortcut: Shortcut
@@ -35,11 +28,13 @@ private fun environmentDetails(
     }
     val emulator = Cross86Runtime.launchEmulator(shortcut.getExtra("emulator", container.emulator),
         shortcut.wineVersion, info)
+    val box = shortcut.getExtra("box64Version").ifBlank { container.getBox64Version().orEmpty() }
+    val fex = shortcut.getExtra("fexcoreVersion").ifBlank { container.getFEXCoreVersion().orEmpty() }
     val translator = when {
-        !info.isArm64EC() -> "Box64"
-        Cross86Runtime.selected(emulator) -> "Cross86"
-        emulator.equals("FEXCore", true) -> "FEXCore"
-        else -> "WOWBox64"
+        !info.isArm64EC() -> "Box64 ${box.ifBlank { DefaultVersion.BOX64 }}"
+        Cross86Runtime.selected(emulator) -> "Cross86 ${Cross86Runtime.revision(emulator)}"
+        emulator.equals("FEXCore", true) -> "FEXCore ${fex.ifBlank { DefaultVersion.FEXCORE }}"
+        else -> "WOWBox64 ${box.ifBlank { DefaultVersion.WOWBOX64 }}"
     }
     val resolution = shortcut.getExtra("screenSize", container.screenSize)
     val driver = readConfig(shortcut.getExtra("graphicsDriverConfig", container.graphicsDriverConfig), "version", ';')
@@ -58,7 +53,7 @@ private fun environmentDetails(
         if (frameGen.on()) add("FG ×${frameGen.multiplier()}")
     }
     item.copy(
-        containerName = "$runtime · $renderer",
+        containerName = "$runtime · $translator · $renderer",
         listDetails = listOf(
             listOf(container.name, resolution).filter { it.isNotBlank() }.joinToString(" · "),
             "$runtime · $translator",
@@ -75,17 +70,3 @@ internal fun resolveLibraryEnvironmentLabels(context: Context, items: List<Libra
         shortcuts[item.shortcutPath]?.let { environmentDetails(context, contents, item, it) } ?: item
     }
 }.getOrDefault(items)
-
-internal fun resolveLibraryEnvironmentLabel(context: Context, item: LibraryItem): String =
-    resolveLibraryEnvironmentLabels(context, listOf(item)).firstOrNull()?.containerName ?: item.containerName
-
-@Composable
-internal fun libraryEnvironmentLabel(item: LibraryItem): String {
-    val context = LocalContext.current
-    val label by key(item.id) {
-        produceState(item.containerName, item.shortcutPath, item.containerName) {
-            value = withContext(Dispatchers.IO) { resolveLibraryEnvironmentLabel(context, item) }
-        }
-    }
-    return label
-}

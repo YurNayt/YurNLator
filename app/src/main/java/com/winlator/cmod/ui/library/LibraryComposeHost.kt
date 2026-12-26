@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.store.GameMetadata.DisplayName
+import com.winlator.cmod.store.ShortcutArtwork
 import com.winlator.cmod.ui.LibraryToolbarActions
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.theme.WinZTheme
@@ -95,9 +96,26 @@ class LibraryComposeController internal constructor(
         Thread {
             val resolved = resolveLibraryEnvironmentLabels(context, snapshot)
             mainHandler.post {
-                if (metadataGeneration.get() == generation) items.value = resolved
+                // A download can finish while labels are being resolved. Keep the newer artwork.
+                if (metadataGeneration.get() == generation) {
+                    items.value = items.value.mapIndexed { index, item ->
+                        val label = resolved[index]
+                        item.copy(containerName = label.containerName, listDetails = label.listDetails)
+                    }
+                }
             }
         }.start()
+    }
+
+    fun setArtwork(id: String, kind: ShortcutArtwork.Kind, path: String) {
+        items.value = items.value.map { item ->
+            if (item.id != id) item else when (kind) {
+                ShortcutArtwork.Kind.COVER -> item.copy(coverPath = path)
+                ShortcutArtwork.Kind.BANNER -> item.copy(bannerPath = path)
+                ShortcutArtwork.Kind.DETAIL_BANNER -> item.copy(detailBannerPath = path)
+                ShortcutArtwork.Kind.DETAIL_CAPSULE -> item.copy(detailCapsulePath = path)
+            }
+        }
     }
 
     fun setGridView(value: Boolean) { grid.value = value }

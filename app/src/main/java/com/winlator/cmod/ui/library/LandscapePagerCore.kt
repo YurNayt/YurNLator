@@ -66,7 +66,6 @@ internal fun LandscapePagerCore(
     val selectedPage = selectedItemId?.let(visibleIds::indexOf) ?: -1
     val pager = rememberPagerState(initialPage = selectedPage.coerceAtLeast(0), pageCount = { items.size })
     val item = items[pager.currentPage.coerceIn(items.indices)]
-    val environmentLabel = libraryEnvironmentLabel(item)
     val activity = LocalContext.current as? MainActivity
 
     KeepLandscapeChromeHidden(activity)
@@ -163,7 +162,7 @@ internal fun LandscapePagerCore(
                 Spacer(Modifier.width(26.dp))
                 Column(Modifier.weight(.9f)) {
                     ShortcutTitle.Lines(item.displayName, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, outlined = true)
-                    Text(environmentLabel, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodyMedium)
+                    Text(item.containerName, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.size(13.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Surface(

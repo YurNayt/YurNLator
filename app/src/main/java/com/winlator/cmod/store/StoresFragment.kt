@@ -33,10 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -118,17 +114,9 @@ private fun StoresScreen(store: Store?, select: (Store?) -> Unit) {
             StorePicker { select(it) }
         } else {
             StoreTheme(selected) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { select(null) }) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_lib_back))
-                        }
-                        Text(selected.title, style = MaterialTheme.typography.titleMedium)
-                    }
-                    when (selected) {
-                        Store.STEAM -> SteamLibraryScreen(Modifier.weight(1f))
-                        Store.EPIC -> EpicLibraryScreen(Modifier.weight(1f))
-                    }
+                when (selected) {
+                    Store.STEAM -> SteamLibraryScreen()
+                    Store.EPIC -> EpicLibraryScreen()
                 }
             }
         }

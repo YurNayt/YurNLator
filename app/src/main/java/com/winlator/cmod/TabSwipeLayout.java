@@ -10,16 +10,14 @@ import java.util.function.IntFunction;
 
 /** Let scrollable children (including the Compose cover pager) claim their gestures first. */
 public final class TabSwipeLayout extends FrameLayout {
-    private final int slop;
-    private final float threshold;
-    private float startX, startY;
-    private boolean tracking;
+    private final TabSwipeGesture gesture;
+    private boolean switched;
     private IntFunction<Runnable> listener;
 
     public TabSwipeLayout(Context context, AttributeSet attrs) {
         super(context, attrs);
-        slop = ViewConfiguration.get(context).getScaledTouchSlop();
-        threshold = 64f * getResources().getDisplayMetrics().density;
+        gesture = new TabSwipeGesture(ViewConfiguration.get(context).getScaledTouchSlop(),
+                getResources().getDisplayMetrics().density);
     }
 
     public void setOnSwipe(IntFunction<Runnable> listener) {
@@ -28,7 +26,7 @@ public final class TabSwipeLayout extends FrameLayout {
 
     @Override
     public void requestDisallowInterceptTouchEvent(boolean disallow) {
-        if (disallow) tracking = false;
+        if (disallow) gesture.cancel();
         super.requestDisallowInterceptTouchEvent(disallow);
     }
 
@@ -42,28 +40,32 @@ public final class TabSwipeLayout extends FrameLayout {
     public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
-            startX = event.getX();
-            startY = event.getY();
-            tracking = startX > slop * 2 && startX < getWidth() - slop * 2;
-        } else if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) {
-            tracking = false;
-        }
-        float dx = event.getX() - startX;
-        float dy = event.getY() - startY;
-        if (tracking && Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) tracking = false;
-        if (tracking && action == MotionEvent.ACTION_UP && listener != null
-                && Math.abs(dx) >= threshold && Math.abs(dx) > 2 * Math.abs(dy)) {
-            tracking = false;
-            int direction = dx < 0 ? 1 : -1;
-            Runnable navigate = listener.apply(getLayoutDirection() == LAYOUT_DIRECTION_RTL ? -direction : direction);
-            if (navigate == null) return super.dispatchTouchEvent(event);
-            MotionEvent cancel = MotionEvent.obtain(event);
-            cancel.setAction(MotionEvent.ACTION_CANCEL);
-            super.dispatchTouchEvent(cancel);
-            cancel.recycle();
-            navigate.run();
+            switched = false;
+            gesture.begin(event.getX(), event.getY(), event.getEventTime(), getWidth());
+        } else if (switched) {
+            // The new tab must not receive the tail of the previous tab's gesture.
             return true;
         }
-        return super.dispatchTouchEvent(event);
+        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) gesture.cancel();
+        boolean released = action == MotionEvent.ACTION_UP;
+        if (!released && action != MotionEvent.ACTION_MOVE) return super.dispatchTouchEvent(event);
+
+        // A pager, slider or scrolling list can claim this very MOVE via requestDisallowIntercept.
+        boolean handled = !released && super.dispatchTouchEvent(event);
+        int direction = gesture.direction(event.getX(), event.getY(), event.getEventTime(), released);
+        if (direction != 0 && listener != null) {
+            if (getLayoutDirection() == LAYOUT_DIRECTION_RTL) direction = -direction;
+            Runnable navigate = listener.apply(direction);
+            if (navigate != null) {
+                switched = true;
+                MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(cancel);
+                cancel.recycle();
+                navigate.run();
+                return true;
+            }
+        }
+        return released ? super.dispatchTouchEvent(event) : handled;
     }
 }

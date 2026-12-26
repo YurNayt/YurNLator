@@ -127,7 +127,7 @@ internal fun LibraryRoot(
     val filter = LibraryFilter.valueOf(filterName)
     // Every game's cover and background read ahead into memory: switching grid / list / the
     // landscape artwork view then shows them at once instead of each popping in a moment later.
-    LaunchedEffect(items) {
+    LaunchedEffect(items.map { it.id }) {
         withContext(Dispatchers.IO) {
             // Never fatal (a broken file, low memory): the cards load their own picture anyway.
             for (it in items) runCatching { ArtworkCache.load(it.coverPath); ArtworkCache.load(it.bannerPath) }

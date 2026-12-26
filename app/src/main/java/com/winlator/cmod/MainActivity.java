@@ -178,6 +178,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (syncingBottomNavigation) return true;
             int target = tabDestination(item);
             if (target == 0) return false;
+            // Keep the live library (covers, filter, scroll and selection) on a second tap.
+            // Tapping Library from an editor or game overlay must still close that screen.
+            FragmentManager fm = getSupportFragmentManager();
+            if (target == R.id.main_menu_shortcuts && currentTop == target && subScreenParent == 0
+                    && fm.getBackStackEntryCount() == 0 && fm.findFragmentById(R.id.FLOverlayContainer) == null
+                    && fm.findFragmentById(R.id.FLFragmentContainer) instanceof ShortcutsFragment) return true;
             MenuItem destination = navigationView.getMenu().findItem(target);
             navigationView.setCheckedItem(target);
             return onNavigationItemSelected(destination);

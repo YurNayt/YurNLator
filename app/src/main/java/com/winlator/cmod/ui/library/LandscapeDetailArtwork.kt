@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -82,8 +83,14 @@ internal fun landscapeDetailArtwork(shortcut: Shortcut?, viewportWidth: Int, vie
 @Composable
 internal fun landscapeArtworkFromPaths(paths: List<String>, viewportWidth: Int, viewportHeight: Int): String? {
     val candidates by key(paths) {
-        produceState(emptyList<LandscapeArtworkImage>()) {
-            value = paths.mapNotNull { File(it).readArtworkBounds() }
+        // Reuse a decoded background on the first frame when returning to the library.
+        val cached = remember(paths) {
+            paths.mapNotNull { path ->
+                ArtworkCache.get(path)?.let { LandscapeArtworkImage(path, it.width, it.height) }
+            }
+        }
+        produceState(cached) {
+            if (cached.size < paths.size) value = paths.mapNotNull { File(it).readArtworkBounds() }
         }
     }
     return LandscapeArtworkImage.best(candidates, viewportWidth, viewportHeight)?.path
