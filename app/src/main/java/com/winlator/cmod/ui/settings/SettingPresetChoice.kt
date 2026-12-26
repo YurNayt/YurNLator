@@ -35,7 +35,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -270,7 +269,6 @@ private fun PresetSheet(
         variables.associate { v -> v.name to (env?.takeIf { e -> e.has(v.name) }?.get(v.name) ?: v.default) }
     }
     var name by remember(preset?.id) { mutableStateOf(preset?.name.orEmpty()) }
-    var help by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val selectablePresets = if (hideAutoScopedCustom) presets.filterNot { it.name == slotName } else presets
 
@@ -393,15 +391,12 @@ private fun PresetSheet(
             grouped.forEach { (group, entries) ->
                 item("category/$group") { DriverSection(titles[group]) }
                 items(entries, key = { it.name }) { v ->
-                    VariableCard(v, values[v.name] ?: v.default, onHelp = { help = v.help }) { change(v.name, it) }
+                    VariableCard(v, values[v.name] ?: v.default) { change(v.name, it) }
                 }
             }
         }
     }
 
-    help?.let { text ->
-        AppearanceAlertDialog(onDismissRequest = { help = null }, confirmButton = { TextButton(onClick = { help = null }) { Text("OK") } }, text = { Text(text) })
-    }
     if (confirmDelete && preset != null) {
         PresetDeleteDialog(preset, slotName, onDismiss = { confirmDelete = false }) {
             store.remove(preset.id)
@@ -429,7 +424,7 @@ private fun PresetDeleteDialog(preset: PresetInfo, slotName: String, onDismiss: 
 
 /** One variable, compact: switch for on/off, value chips for a few choices, text for free input. */
 @Composable
-private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChange: (String) -> Unit) {
+private fun VariableCard(v: PresetVar, value: String, onChange: (String) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
@@ -447,11 +442,6 @@ private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChan
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!v.help.isNullOrBlank()) {
-                    IconButton(onClick = onHelp, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Outlined.HelpOutline, uiStr(R.string.l_pre_help), Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
-                    }
-                }
                 if (v.toggle) Switch(checked = value == "1", onCheckedChange = { onChange(if (it) "1" else "0") })
             }
             when {
@@ -496,6 +486,7 @@ private fun VariableCard(v: PresetVar, value: String, onHelp: () -> Unit, onChan
                     }
                 }
             }
+            PresetVariableDescription(v.help)
         }
     }
 }

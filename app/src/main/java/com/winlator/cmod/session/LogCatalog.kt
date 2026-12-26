@@ -22,11 +22,10 @@ class LogCatalog private constructor(data: JSONObject) {
     val channels = wine.flatMap { it.values }
 
     fun applyTo(env: EnvVars, logs: SessionLogs) {
-        if (!logs.enabled) return
+        if (!logs.enabled || !logs.componentsEnabled) return
         val selected = SessionLogs.componentValues(logs.components)
         for (entry in components) {
             if (entry.group == "Logcat" || entry.key == PanvkMemory.SETTING) continue
-            if (entry.group == "Box64" && !logs.box64) continue
             val value = selected[entry.key] ?: continue
             if (value in entry.values) env.put(entry.key, value)
         }

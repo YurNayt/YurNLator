@@ -143,70 +143,25 @@
         <i><b>VKD3D</b></i> переводит Direct3D 12 в Vulkan.<br /><br />
         <i><b>CNC DDraw</b></i> — реализация DirectDraw для лучшей совместимости с классическими играми.
     ]]></string>
-    <string name="box64_env_var_help__dynarec_safeflags"><![CDATA[
-        Обработка флагов в инструкциях CALL/RET<br /><br />
-        <b>0</b> : CALL/RET считаются не нуждающимися во флагах (быстрее, нестабильно)<br />
-        <b>1</b> : большинству RET флаги нужны, большинству CALL — нет<br />
-        <b>2</b> : флаги нужны всем CALL/RET (медленнее)
-    ]]></string>
-    <string name="box64_env_var_help__dynarec_fastnan">Генерация -NAN как на x86</string>
-    <string name="box64_env_var_help__dynarec_fastround">Точное округление как на x86</string>
-    <string name="box64_env_var_help__dynarec_x87double">Float/Double для эмуляции x87</string>
-    <string name="box64_env_var_help__dynarec_bigblock"><![CDATA[
-        Размер блоков Dynarec<br /><br />
-        <b>0</b> : не строить блоки максимального размера<br />
-        <b>1</b> : строить блоки как можно больше<br />
-        <b>2</b> : ещё больше (продолжать при перекрытии блоков, только для памяти ELF)<br />
-        <b>3</b> : ещё больше (продолжать при перекрытии блоков, для любой памяти)
-    ]]></string>
-    <string name="box64_env_var_help__dynarec_strongmem"><![CDATA[
-        Эмуляция строгой модели памяти<br /><br />
-        <b>0</b> : ничего особенного не делать<br />
-        <b>1</b> : барьеры памяти при некоторых записях (часть инструкций MOV)<br />
-        <b>2</b> : то же, что 1, плюс барьер при каждой записи через MOV<br />
-        <b>3</b> : то же, что 2, плюс барьеры при чтении и в некоторых инструкциях SSE/SSE2
-    ]]></string>
-    <string name="box64_env_var_help__dynarec_forward">Максимальный шаг вперёд при построении блока</string>
-    <string name="box64_env_var_help__dynarec_callret">Оптимизация инструкций CALL/RET</string>
-    <string name="box64_env_var_help__dynarec_wait">Ждать ли Dynarec готовности FillBlock</string>
-    <string name="box64_env_var_help__dynarec_weakbarrier"><![CDATA[
-        Ослабление барьеров памяти, чтобы эмуляция строгой памяти меньше тормозила<br /><br />
-        <b>0</b> : обычные безопасные барьеры<br />
-        <b>1</b> : слабые барьеры, небольшой прирост скорости<br />
-        <b>2</b> : слабые барьеры и без барьеров после последней записи]]></string>
-    <string name="box64_env_var_help__dynarec_aligned_atomics"><![CDATA[
-        Только выровненные атомарные операции (пока только Arm64).<br /><br />
-        <b>0</b> : генерировать код для невыровненных атомарных операций.<br />
-        <b>1</b> : только выровненные: быстрее и компактнее, но LOCK-инструкции по невыровненным адресам вызовут SIGBUS.]]></string>
-    <string name="box64_env_var_help__dynarec_df"><![CDATA[
-        Отложенные флаги.<br /><br />
-        <b>0</b> : не использовать отложенные флаги.<br />
-        <b>1</b> : использовать отложенные флаги.]]></string>
-    <string name="box64_env_var_help__dynarec_dirty"><![CDATA[
-        Продолжать выполнять блок, который снят с защиты и мог измениться.<br /><br />
-        <b>0</b> : не продолжать выполнять такой блок.<br />
-        <b>1</b> : продолжать выполнять блок, пишущий данные в ту же страницу, где код. Может ускорить загрузку некоторых игр, но возможны неожиданные вылеты.<br />
-        <b>2</b> : кроме того, «горячие» страницы помечаются NEVERCLEAN: они не защищаются от записи, а блоки из них всегда проверяются. Может быть быстрее (но часть случаев самоизменяющегося кода может не перехватываться).]]></string>
-    <string name="box64_env_var_help__dynarec_nativeflags"><![CDATA[
-        Нативные флаги процессора.<br /><br />
-        <b>0</b> : не использовать нативные флаги.<br />
-        <b>1</b> : использовать нативные флаги, где возможно.]]></string>
-    <string name="box64_env_var_help__dynarec_pause"><![CDATA[
-        Эмуляция x86-инструкции PAUSE, может ускорить спин-блокировки.<br /><br />
-        <b>0</b> : игнорировать PAUSE.<br />
-        <b>1</b> : эмулировать PAUSE через YIELD.<br />
-        <b>2</b> : эмулировать PAUSE через WFI.<br />
-        <b>3</b> : эмулировать PAUSE через SEVL+WFE.
-    ]]></string>
-    <string name="box64_env_var_help__avx"><![CDATA[
-        Поддержка AVX и AVX2, а также BMI1, BMI2, ADX, FMA, F16C и RDRAND.<br /><br />
-        <b>0</b> : выключить AVX<br />
-        <b>1</b> : включить AVX, BMI1, F16C и VAES.<br />
-        <b>2</b> : то же, что 1, плюс AVX2, BMI2, FMA, ADX, VPCLMULQDQ и RDRAND.<br />
-    ]]></string>
-    <string name="box64_env_var_help__maxcpu">Сколько процессоров Box64 показывает программам</string>
-    <string name="box64_env_var_help__unityplayer">Находить UnityPlayer.dll и включать для него strongmem</string>
-    <string name="box64_env_var_help__mmap32">Выделять всю память в 32-битном адресном пространстве</string>
+    <string name="box64_env_var_help__dynarec_safeflags">Сохраняет флаги при вызове функций и возврате из них. Уровень 2 даёт самую строгую проверку.</string>
+    <string name="box64_env_var_help__dynarec_fastnan">Ускоряет обработку NaN. При ошибках отрисовки попробуйте выключить.</string>
+    <string name="box64_env_var_help__dynarec_fastround">Задаёт баланс между скоростью округления и точностью вычислений x86.</string>
+    <string name="box64_env_var_help__dynarec_x87double">Задаёт точность вычислений x87. При снижении точности результат может измениться.</string>
+    <string name="box64_env_var_help__dynarec_bigblock">Чем выше уровень, тем крупнее блоки кода. Переходов меньше, но компиляция дольше.</string>
+    <string name="box64_env_var_help__dynarec_strongmem">Повышает строгость порядка доступа к памяти. Попробуйте увеличить при сбоях многопоточных игр.</string>
+    <string name="box64_env_var_help__dynarec_forward">Ограничивает дальность поиска инструкций впереди при построении блока.</string>
+    <string name="box64_env_var_help__dynarec_callret">Ускоряет вызовы функций и возврат из них. При вылетах попробуйте отключить.</string>
+    <string name="box64_env_var_help__dynarec_wait">Ждёт, пока другой поток закончит компиляцию блока.</string>
+    <string name="box64_env_var_help__dynarec_weakbarrier">Ослабляет барьеры памяти для ускорения STRONGMEM. Возможны сбои.</string>
+    <string name="box64_env_var_help__dynarec_aligned_atomics">Ускоряет выровненные атомарные операции. При невыровненном доступе возможен вылет.</string>
+    <string name="box64_env_var_help__dynarec_df">Откладывает вычисление флагов до инструкции, которая их использует.</string>
+    <string name="box64_env_var_help__dynarec_dirty">Повторно использует блоки на изменённых страницах памяти. Может ускорить загрузку, но возможны вылеты.</string>
+    <string name="box64_env_var_help__dynarec_nativeflags">Использует флаги процессора ARM напрямую, когда это возможно, чтобы ускорить эмуляцию.</string>
+    <string name="box64_env_var_help__dynarec_pause">Задаёт обработку PAUSE при ожидании. 0 пропускает команду, 1 использует YIELD, 2 — WFI, 3 — SEVL и WFE.</string>
+    <string name="box64_env_var_help__avx">Выбирает доступные игре инструкции. 0 скрывает AVX, 1 включает AVX, 2 добавляет AVX2.</string>
+    <string name="box64_env_var_help__maxcpu">Ограничивает число логических процессоров, видимых игре. 0 снимает ограничение.</string>
+    <string name="box64_env_var_help__unityplayer">Включает строгий порядок доступа к памяти при обнаружении UnityPlayer.dll.</string>
+    <string name="box64_env_var_help__mmap32">Ограничивает выделение памяти первыми 4 ГБ адресного пространства для совместимости.</string>
     <string name="fexcore_env_var_help__tsoenabled">Включает операции TSO (нужно многопоточным приложениям).</string>
     <string name="fexcore_env_var_help__vectortsoenabled">Делает векторные загрузки/записи атомарными при включённом TSO.</string>
     <string name="fexcore_env_var_help__halfbarriertsoenabled">Полубарьерные атомарные операции для невыровненных загрузок/записей при TSO.</string>
@@ -214,7 +169,7 @@
     <string name="fexcore_env_var_help__multiblock">Компиляция кода сразу несколькими блоками. Может удлинять JIT-компиляцию и давать фризы.</string>
     <string name="fexcore_env_var_help__hostfeatures">Принудительное включение/выключение функций процессора.</string>
     <string name="fexcore_env_var_help__smalltscscale">Масштабирует TSC на системах с низкой частотой таймера.</string>
-    <string name="fexcore_env_var_help__smc_checks">Проверки самоизменяющегося кода.</string>
+    <string name="fexcore_env_var_help__smcchecks">Проверяет изменения выполняемого кода. Режим full проверяет тщательнее, но работает медленнее.</string>
     <string name="fexcore_env_var_help__volatilemetadata">Использует метаданные volatile из PE-файлов для TSO, если они есть.</string>
     <string name="fexcore_env_var_help__monohacks">Особые хаки SMC и JIT-блоков для Mono.</string>
     <string name="fexcore_env_var_help__hidehypervisorbit">Скрывает бит гипервизора в CPUID (для приложений, которые с ним вылетают).</string>
@@ -429,4 +384,8 @@
     <string name="shortcut_name_already_exists">Ярлык с таким именем уже существует.</string>
     <string name="shortcut_name_invalid">Введите допустимое имя ярлыка.</string>
     <string name="shortcut_rename_failed">Не удалось переименовать ярлык. Исходный ярлык сохранён.</string>
+    <string name="l_log_components">Логи компонентов</string>
+    <string name="fexcore_env_var_help__maxinst">Ограничивает число инструкций в блоке. Меньшие блоки компилируются быстрее.</string>
+    <string name="fexcore_env_var_help__dynamicl1cacheincreasecountheuristic">Задаёт порог увеличения динамического кеша кода L1.</string>
+    <string name="fexcore_env_var_help__dynamicl1cachedecreasecountheuristic">Задаёт порог уменьшения динамического кеша кода L1.</string>
 </resources>

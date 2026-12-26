@@ -3,7 +3,6 @@ package com.winlator.cmod.ui.settings
 import com.winlator.cmod.ui.theme.windowWallpaper
 import com.winlator.cmod.ui.theme.windowFill
 import com.winlator.cmod.ui.theme.windowShape
-import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.components.MotionSheet
 
 import com.winlator.cmod.ui.uiStr
@@ -32,12 +31,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.HelpOutline
 import com.winlator.cmod.ui.theme.ThemedButton as Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -131,7 +128,6 @@ private fun PresetEditorScreen(
         }
     }
     var pickerIndex by remember { mutableStateOf<Int?>(null) }
-    var helpText by remember { mutableStateOf<String?>(null) }
 
     Box(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.12f)).padding(18.dp),
@@ -181,8 +177,7 @@ private fun PresetEditorScreen(
                                 value = values[variable.name] ?: variable.value,
                                 readOnly = readOnly,
                                 onValueChange = { values[variable.name] = it },
-                                onChoose = { pickerIndex = index },
-                                onHelp = { variable.help?.let { helpText = it } }
+                                onChoose = { pickerIndex = index }
                             )
                             if (index != variables.lastIndex) {
                                 HorizontalDivider(
@@ -249,15 +244,6 @@ private fun PresetEditorScreen(
         }
     }
 
-    helpText?.let { message ->
-        AppearanceAlertDialog(
-            onDismissRequest = { helpText = null },
-            confirmButton = {
-                TextButton(onClick = { helpText = null }) { Text("OK") }
-            },
-            text = { Text(message) }
-        )
-    }
 }
 
 @Composable
@@ -266,8 +252,7 @@ private fun PresetVariableRow(
     value: String,
     readOnly: Boolean,
     onValueChange: (String) -> Unit,
-    onChoose: () -> Unit,
-    onHelp: () -> Unit
+    onChoose: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -279,16 +264,6 @@ private fun PresetVariableRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (!variable.help.isNullOrBlank()) {
-                IconButton(onClick = onHelp, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        Icons.Outlined.HelpOutline,
-                        contentDescription = uiStr(R.string.l_pre_help),
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
             if (variable.toggle) {
                 Spacer(Modifier.width(8.dp))
                 Switch(
@@ -326,5 +301,17 @@ private fun PresetVariableRow(
                 }
             }
         }
+        PresetVariableDescription(variable.help)
     }
+}
+
+@Composable
+internal fun PresetVariableDescription(description: String?) {
+    if (description.isNullOrBlank()) return
+    Text(
+        description,
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }

@@ -85,6 +85,7 @@ import com.winlator.cmod.core.GpuProfileManager
 import com.winlator.cmod.midi.MidiManager
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
+import com.winlator.cmod.session.SessionLogs
 import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceCard
@@ -121,8 +122,6 @@ data class SettingsModel(
     val removeLoadingBar: Boolean,
     val wineDebug: Boolean,
     val wineDebugChannels: String,
-    val box64Logs: Boolean,
-    val systemLogs: Boolean,
     val customApiKeyEnabled: Boolean,
     val customApiKey: String,
     val contentsUrl: String,
@@ -198,7 +197,7 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
     val version = remember(context) { AppUpdater.installedVersion(context) }
     val logPrefs = remember(context) { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
     var logComponents by remember(logPrefs) {
-        mutableStateOf(logPrefs.getString(com.winlator.cmod.session.SessionLogs.COMPONENTS, "").orEmpty())
+        mutableStateOf(SessionLogs.global(logPrefs))
     }
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
@@ -246,7 +245,7 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
 
                     item("data-heading") { SettingsHomeSection(uiStr(R.string.settings_home_data)) }
                     pageCard(SettingsPage.Files)
-                    pageCard(SettingsPage.Diagnostics, "LOG".takeIf { model.wineDebug || model.box64Logs || model.systemLogs || com.winlator.cmod.session.SessionLogs.hasIndependentLogs(logComponents) })
+                    pageCard(SettingsPage.Diagnostics, "LOG".takeIf { model.wineDebug || logComponents.system || logComponents.componentsEnabled })
                     pageCard(SettingsPage.Advanced)
 
                     item("app-heading") { SettingsHomeSection(uiStr(R.string.settings_home_app)) }
@@ -397,14 +396,11 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                                 )
                             }
                             GroupDivider()
-                            ToggleRow(stringResource(R.string.enable_box64_logs), model.box64Logs) { callbacks.onBooleanChanged("enable_box64_logs", it) }
-                            GroupDivider()
-                            ToggleRow(uiStr(R.string.l_log_system), model.systemLogs) {
-                                callbacks.onBooleanChanged(com.winlator.cmod.session.SessionLogs.SYSTEM_PREF, it)
-                            }
-                            ComponentLogSettings(logComponents, model.box64Logs, model.systemLogs) {
+                            SystemAndComponentLogs(logComponents) {
                                 logComponents = it
-                                logPrefs.edit().putString(com.winlator.cmod.session.SessionLogs.COMPONENTS, it).apply()
+                                val editor = logPrefs.edit()
+                                it.saveSystemAndComponents(editor)
+                                editor.apply()
                             }
                         }
                     }
@@ -736,11 +732,9 @@ private fun WineDebugChannelsDialog(
                             expanded = if (open) expanded - title else expanded + title
                         }, verticalAlignment = Alignment.CenterVertically) {
                             val count = names.count { it in selected }
-                            if (title != groups.keys.first()) {
-                                Checkbox(count == names.size, { checked ->
-                                    selected = if (checked) selected + names else selected - names.toSet()
-                                })
-                            }
+                            Checkbox(count == names.size, { checked ->
+                                selected = if (checked) selected + names else selected - names.toSet()
+                            })
                             Text(title, Modifier.weight(1f).padding(vertical = 12.dp))
                             Text("$count / ${names.size}  " + if (open) "▴" else "▾")
                         }

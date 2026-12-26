@@ -789,22 +789,13 @@ internal fun ShortcutEditorV2(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Surface(
-                    Modifier.width(220.dp).fillMaxHeight().padding(vertical = 10.dp),
+                    Modifier.width(220.dp).fillMaxHeight(),
                     color = Color.Transparent
                 ) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        contentPadding = PaddingValues(horizontal = 10.dp)
                     ) {
-                        item {
-                            Text(
-                                uiStr(R.string.l_ed_shortcut_settings),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(8.dp)
-                            )
-                        }
                         items(categories) { item ->
                             EditorCategoryTile(item, category == item) { category = item }
                         }
