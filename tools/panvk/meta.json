@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "name": "Mesa-PanVK-26.3.1-YDC-dev11",
-  "description": "Experimental G720 fragment progress, heap reuse checks and optional lightweight tracing for YurNLator. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
+  "name": "Mesa-PanVK-26.3.1-YDC-dev12",
+  "description": "Experimental G720 fragment retirement and bounded buffer lifetime diagnostics for YurNLator. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
   "author": "Mesa, panvk-kbase-android, YurNLator",
   "packageVersion": "26.3.1",
   "vendor": "Mesa",
-  "driverVersion": "Mesa 26.3.0-devel YDC dev11",
+  "driverVersion": "Mesa 26.3.0-devel YDC dev12",
   "minApi": 29,
   "libraryName": "libvulkan_panfrost.so"
 }

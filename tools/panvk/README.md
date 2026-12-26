@@ -1,5 +1,7 @@
 # PanVK YDC dev
 
+[Диагностика завершения FS и освобождения буферов в dev12](DEV12.md).
+
 Подробности о [диагностике FS и Tiler Heap в dev11](DEV11.md).
 
 Ручной workflow PanVK dev собирает отдельный тестовый драйвер ARM64 из Mesa

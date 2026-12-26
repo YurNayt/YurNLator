@@ -108,18 +108,24 @@ start7(const char *mode)
       }
    }
    lite = (modes & Y8_HEAP) && option("PANVK_YDC_LITE", false);
-   if (modes & Y8_HEAP)
+   if (modes & Y8_HEAP) {
+      if (option("PANVK_YDC_PHASES", false))
+         modes |= Y12_PHASES;
+      if (option("PANVK_YDC_DEFER", false))
+         modes |= Y12_DEFER;
       init9();
+   }
    fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
    for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
-   fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0 lite=%u\n", seconds, mib_limit, lite);
+   fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0 lite=%u phases=%u defer=%u\n",
+           seconds, mib_limit, lite, !!(modes & Y12_PHASES), !!(modes & Y12_DEFER));
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev11 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev12 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
-// dev11 keeps the v9 wire format and existing capture tools.
+// dev12 keeps the v9 wire format and existing capture tools.
 static bool wls_enabled;
 static size_t tls_idle_limit;
 static struct {
@@ -195,7 +201,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev11 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev12 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -255,7 +261,11 @@ struct queue7 {
    uint64_t emitted[3], ordinal;
 };
 static struct queue7 queues[Y7_QUEUES];
-static struct { struct ydc_row r; struct job7 context; } bo_log[BO_RING];
+static struct {
+   struct ydc_row r;
+   struct job7 context;
+   uint64_t sent[3], done[3];
+} bo_log[BO_RING];
 static uint64_t bo_count, emitted, skipped_queues, skipped_waits;
 static _Thread_local struct job7 waiting;
 
@@ -470,13 +480,22 @@ record_bo(const void *dev, const char *action, const void *obj,
    unsigned i = bo_count++ % BO_RING;
    bo_log[i].r = ydc_record(action, obj, va, bytes, flags, (uintptr_t)dev);
    bo_log[i].context = (struct job7){0};
+   const struct queue7 *last = NULL;
    uint64_t latest = 0;
    for (unsigned k = 0; k < Y7_QUEUES; k++) {
       const struct queue7 *q = &queues[k];
       if (q->dev == dev && q->ordinal > latest) {
+         last = q;
          latest = q->ordinal;
          unsigned sq = (unsigned)(latest & 3);
          bo_log[i].context = (struct job7){q->queue, q->emitted[sq], sq};
+      }
+   }
+   // Context only. This queue may not be the consumer of this BO.
+   if (last && (modes & Y8_HEAP)) {
+      for (unsigned sq = 0; sq < 3; ++sq) {
+         bo_log[i].sent[sq] = last->emitted[sq];
+         bo_log[i].done[sq] = last->page[8*sq];
       }
    }
 }
@@ -486,7 +505,7 @@ record_bo(const void *dev, const char *action, const void *obj,
 static void
 wls_summary(FILE *out, uint64_t ns)
 {
-   fprintf(out, "WLS dev=11 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
+   fprintf(out, "WLS dev=12 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
            " requests=%" PRIu64 " allocations=%" PRIu64 " failed=%" PRIu64
            " private=%" PRIu64 " reuse=%" PRIu64 " waits=%" PRIu64
            " requested_B=%" PRIu64 " allocated_B=%" PRIu64 " avoided_B=%" PRIu64
@@ -565,6 +584,12 @@ dump7(const char *reason, const void *dev, unsigned status, uint64_t sideband)
          fprintf(v7, " emitted%u=%" PRIu64 " done%u=%" PRIu64 " pre%u=%" PRIu64,
                  i, q->emitted[i], i, page[k][8*i], i, page[k][8*i+3] & UINT64_C(0xfffffffffff));
       fprintf(v7, "\n");
+      if (modes & Y12_PHASES) {
+         const uint64_t mask = UINT64_C(0xfffffffffff);
+         fprintf(v7, "FS_PHASE queue=%p pre=%" PRIu64 " returned=%" PRIu64
+                 " retired=%" PRIu64 " done=%" PRIu64 "\n", q->queue,
+                 page[k][11] & mask, page[k][12] & mask, page[k][13] & mask, page[k][8]);
+      }
       if (modes & Y7_GPU) {
          for (unsigned i = 0; i < Y7_POINTS * Y7_PASSES; i++) {
             uint64_t m = page[k][Y7_BASE/8 + i];
@@ -583,6 +608,13 @@ dump7(const char *reason, const void *dev, unsigned status, uint64_t sideband)
                  " bytes=%" PRIu64 " flags=0x%" PRIx64 " queue=%p sq=%u job=%" PRIu64 "\n",
                  r->kind, r->seq, r->ns, r->y, r->object, r->base, r->size, r->x,
                  j->queue, j->sq, j->job);
+         if (j->queue && (modes & Y8_HEAP)) {
+            const uint64_t *sent = bo_log[n % BO_RING].sent;
+            const uint64_t *done = bo_log[n % BO_RING].done;
+            fprintf(v7, "BO_PROGRESS seq=%" PRIu64 " sent=%" PRIu64 ",%" PRIu64 ",%" PRIu64
+                    " done=%" PRIu64 ",%" PRIu64 ",%" PRIu64 "\n",
+                    r->seq, sent[0], sent[1], sent[2], done[0], done[1], done[2]);
+         }
       }
    }
    fprintf(v7, "END7\n");
@@ -679,7 +711,7 @@ expire7(void *arg)
 struct ydc7_hold *
 ydc7_create(const void *device)
 {
-   if (!ydc_option(Y7_BO))
+   if (!ydc_option(Y7_BO | Y12_DEFER))
       return NULL;
    struct ydc7_hold *h = calloc(1, sizeof(*h));
    if (!h)

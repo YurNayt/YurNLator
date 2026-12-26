@@ -36,7 +36,7 @@ enum ydc_mode {
 };
 enum ydc7_mode {
    Y7_CAPTURE = 64, Y7_MARKS = 128, Y7_BEFORE = 256, Y7_AFTER = 512, Y7_BO = 1024,
-   Y8_HEAP = 2048,
+   Y8_HEAP = 2048, Y12_PHASES = 4096, Y12_DEFER = 8192,
    Y7_GPU = Y8_HEAP | Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
 };
 enum ydc7_point {
