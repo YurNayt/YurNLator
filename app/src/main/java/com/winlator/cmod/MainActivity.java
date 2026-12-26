@@ -757,19 +757,18 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (mainArea == null || fragmentManager.findFragmentById(R.id.FLFragmentContainer) == null) {
             swap.run();
         } else {
-            // Tab switch, as in DroidDeck: the whole area above the bottom bar (top bar, its buttons
-            // and the screen, as one) fades out quickly, the new screen is put in, and it fades in
-            // while rising 10 dp, decelerating to a stop. The bottom bar stays where it is.
-            float rise = 10f * getResources().getDisplayMetrics().density;
+            // Move the toolbar with its screen. Cancel any pending swap on a rapid re-selection.
+            float density = getResources().getDisplayMetrics().density;
             mainArea.animate().cancel();
-            // Curves and lengths: ui/Motion (tunable in the motion editor).
-            mainArea.animate().alpha(0f).translationY(0f)
+            mainArea.animate().alpha(0f).translationY(-4f * density).scaleX(.99f).scaleY(.99f)
                     .setDuration(Motion.duration(MotionKind.TAB_OUT))
                     .setInterpolator(Motion.interpolator(MotionKind.TAB_OUT))
                     .withEndAction(() -> {
                         swap.run();
-                        mainArea.setTranslationY(rise);
-                        mainArea.animate().alpha(1f).translationY(0f)
+                        mainArea.setTranslationY(12f * density);
+                        mainArea.setScaleX(.985f);
+                        mainArea.setScaleY(.985f);
+                        mainArea.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
                                 .setDuration(Motion.duration(MotionKind.TAB_IN))
                                 .setInterpolator(Motion.interpolator(MotionKind.TAB_IN))
                                 .start();

@@ -24,8 +24,8 @@ data class MotionCurve(val x1: Float, val y1: Float, val x2: Float, val y2: Floa
 /** The kinds of motion, each with its curve and length. */
 enum class MotionKind(val key: String, val titleRes: Int, val default: MotionCurve) {
     /** The new tab's screen fading in and rising (the old one fades out in TAB_OUT). */
-    TAB_IN("tab_in", R.string.motion_tab_in, MotionCurve(0f, 0f, 0.58f, 1f, 200)),
-    TAB_OUT("tab_out", R.string.motion_tab_out, MotionCurve(0.42f, 0f, 1f, 1f, 70)),
+    TAB_IN("tab_in", R.string.motion_tab_in, MotionCurve(0.18f, 0.8f, 0.24f, 1f, 255)),
+    TAB_OUT("tab_out", R.string.motion_tab_out, MotionCurve(0.36f, 0f, 0.84f, 0.64f, 90)),
     /** Picker windows (drivers, Proton, DXVK…) sliding up and away. */
     SHEET("sheet", R.string.motion_sheet, MotionCurve(0.4f, 0f, 0.2f, 1f, 430)),
     /** Lists and groups opening and closing on a tap, and their arrows. */

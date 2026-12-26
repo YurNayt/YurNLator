@@ -1533,4 +1533,8 @@
     <string name="bench_more_count">%1$d overrides</string>
     <string name="wine_session">Wine session active</string>
     <string name="wine_session_busy">Another Wine session is running or still closing. Try again shortly.</string>
+    <string name="settings_manage_containers">Create and manage Windows environments</string>
+    <string name="store_create_account">Create an account</string>
+    <string name="store_show_password">Show password</string>
+    <string name="store_hide_password">Hide password</string>
 </resources>

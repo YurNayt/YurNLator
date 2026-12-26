@@ -1,9 +1,5 @@
 package com.winlator.cmod.store.epic
 
-import com.winlator.cmod.ui.theme.AppearanceAlertDialog
-import com.winlator.cmod.ui.bottomNavigationContentInset
-import com.winlator.cmod.ui.components.MotionSheet
-
 import android.annotation.SuppressLint
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -24,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -39,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,14 +51,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.winlator.cmod.R
+import com.winlator.cmod.store.CreateAccountLink
 import com.winlator.cmod.store.RemoteImage
+import com.winlator.cmod.store.Store
 import com.winlator.cmod.store.StoreButton
+import com.winlator.cmod.store.StoreGameRow
+import com.winlator.cmod.store.StoreIcon
 import com.winlator.cmod.store.StoreNet
 import com.winlator.cmod.store.StoreSecondaryButton
 import com.winlator.cmod.store.StoreShortcuts
@@ -70,12 +70,17 @@ import com.winlator.cmod.store.steam.JobLine
 import com.winlator.cmod.store.steam.SteamInstaller
 import com.winlator.cmod.store.steam.freeBytes
 import com.winlator.cmod.store.steam.size
-import okhttp3.Request
+import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
+import com.winlator.cmod.ui.components.MotionSheet
+import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
+import com.winlator.cmod.ui.theme.ThemedText as Text
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import org.json.JSONObject
 
 /** Epic's "Library" tab: sign-in on Epic's page, then the account's games. Installing comes next. */
@@ -95,10 +100,17 @@ fun EpicLibraryScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun SignIn() {
     var web by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(uiStr(R.string.l_ste_sign_in_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text(uiStr(R.string.l_ste_sign_in_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        StoreButton(onClick = { web = true }, modifier = Modifier.fillMaxWidth(), positive = true) { Text(uiStr(R.string.l_ste_sign_in)) }
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(20.dp).padding(bottom = bottomNavigationContentInset()), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 400.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            StoreIcon(Store.EPIC, 64.dp, MaterialTheme.colorScheme.primary)
+            Text(uiStr(R.string.l_ste_sign_in_title), style = MaterialTheme.typography.headlineSmall)
+            Text(uiStr(R.string.l_ste_sign_in_hint), style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            StoreButton(onClick = { web = true }, modifier = Modifier.fillMaxWidth(), positive = true) { Text(uiStr(R.string.l_ste_sign_in)) }
+            CreateAccountLink(Store.EPIC)
+        }
     }
     if (web) LoginDialog { web = false }
 }
@@ -188,8 +200,11 @@ private fun Library(name: String) {
     var open by remember { mutableStateOf<EpicGame?>(null) }
     var askSignOut by remember { mutableStateOf(false) }
     LaunchedEffect(name) { if (EpicLibrary.games.value.isNullOrEmpty()) withContext(Dispatchers.IO) { EpicLibrary.refresh(context) } }
-    val shown = games.orEmpty().filter { filter.isBlank() || it.title.contains(filter.trim(), true) }
-    val card = MaterialTheme.shapes.medium
+    var onlyInstalled by rememberSaveable { mutableStateOf(false) }
+    val shown = games.orEmpty().filter {
+        (filter.isBlank() || it.title.contains(filter.trim(), true)) &&
+            (!onlyInstalled || installed.containsKey(it.appName) || jobs.containsKey(it.appName))
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomNavigationContentInset()),
@@ -211,6 +226,9 @@ private fun Library(name: String) {
             OutlinedTextField(filter, { filter = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(uiStr(R.string.l_sts_filter)) }, leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = { if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Outlined.Close, null) } })
+            Spacer(Modifier.height(6.dp))
+            SelectionFilterChip(selected = onlyInstalled, onClick = { onlyInstalled = !onlyInstalled },
+                label = { Text(uiStr(R.string.l_sts_installed_only)) })
         }
         when {
             games == null && loading -> item { Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,19 +239,8 @@ private fun Library(name: String) {
             }
             games != null && shown.isEmpty() -> item { Text(uiStr(R.string.l_sts_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             else -> items(shown, key = { it.appName }) { g ->
-                Row(Modifier.fillMaxWidth().clip(card).clickable { open = g }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RemoteImage(g.wide ?: g.tall, Modifier.width(128.dp).aspectRatio(16f / 9f).clip(card))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(g.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        val j = jobs[g.appName]
-                        when {
-                            j != null && j.phase != SteamInstaller.Phase.DONE -> JobLine(j)
-                            installed.containsKey(g.appName) -> Text(uiStr(R.string.l_sts_installed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                            g.developer.isNotBlank() -> Text(g.developer, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
+                StoreGameRow(g.title, g.wide ?: g.tall, g.developer, installed.containsKey(g.appName),
+                    jobs[g.appName]) { open = g }
             }
         }
     }

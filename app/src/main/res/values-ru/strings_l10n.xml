@@ -1533,4 +1533,8 @@
     <string name="bench_more_count">Изменено параметров · %1$d</string>
     <string name="wine_session">Сеанс Wine активен</string>
     <string name="wine_session_busy">Другой сеанс Wine ещё работает или закрывается. Повторите запуск через несколько секунд.</string>
+    <string name="settings_manage_containers">Создание и управление окружениями Windows</string>
+    <string name="store_create_account">Создать аккаунт</string>
+    <string name="store_show_password">Показать пароль</string>
+    <string name="store_hide_password">Скрыть пароль</string>
 </resources>

@@ -1,9 +1,5 @@
 package com.winlator.cmod.store.steam
 
-import com.winlator.cmod.ui.theme.AppearanceAlertDialog
-import com.winlator.cmod.ui.bottomNavigationContentInset
-import com.winlator.cmod.ui.components.MotionSheet
-
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -17,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,19 +22,29 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -46,7 +53,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import com.winlator.cmod.ui.theme.ThemedText as Text
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,9 +71,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
@@ -75,18 +84,26 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.winlator.cmod.R
 import com.winlator.cmod.core.StringUtils
+import com.winlator.cmod.store.CreateAccountLink
 import com.winlator.cmod.store.RemoteImage
+import com.winlator.cmod.store.Store
 import com.winlator.cmod.store.StoreButton
-import com.winlator.cmod.store.StoreSecondaryButton
+import com.winlator.cmod.store.StoreGameRow
+import com.winlator.cmod.store.StoreIcon
 import com.winlator.cmod.store.StoreNet
+import com.winlator.cmod.store.StoreSecondaryButton
+import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
-import com.winlator.cmod.ui.uiStr
+import com.winlator.cmod.ui.components.MotionSheet
 import com.winlator.cmod.ui.components.SelectionFilterChip
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
+import com.winlator.cmod.ui.theme.ThemedText as Text
+import com.winlator.cmod.ui.uiStr
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
-import java.io.File
 
 internal fun size(b: Long) = StringUtils.formatBytes(b)
 
@@ -124,67 +141,124 @@ fun SteamLibraryScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun SignIn(auth: SteamSession.Auth) {
     val context = LocalContext.current
-    var mode by rememberSaveable { mutableStateOf(0) }
+    var mode by rememberSaveable { mutableStateOf(if (auth is SteamSession.Auth.Qr) 0 else 1) }
     var user by rememberSaveable { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(uiStr(R.string.l_sts_sign_in_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text(uiStr(R.string.l_sts_sign_in_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SelectionFilterChip(selected = mode == 0, onClick = { SteamSession.cancelAuth(); mode = 0 }, label = { Text(uiStr(R.string.l_sts_qr)) })
-            SelectionFilterChip(selected = mode == 1, onClick = { SteamSession.cancelAuth(); mode = 1 }, label = { Text(uiStr(R.string.l_sts_password)) })
+    var visible by remember { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
+        val wide = maxWidth >= 600.dp
+        val intro: @Composable () -> Unit = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                StoreIcon(Store.STEAM, if (wide) 52.dp else 64.dp, MaterialTheme.colorScheme.primary)
+                Text(uiStr(R.string.l_sts_sign_in_title), style = MaterialTheme.typography.headlineSmall)
+                Text(uiStr(R.string.l_sts_sign_in_hint), style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                CreateAccountLink(Store.STEAM)
+            }
         }
-        androidx.compose.runtime.LaunchedEffect(mode) { code = "" }
-        when (auth) {
-            is SteamSession.Auth.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(uiStr(R.string.l_sts_connecting), modifier = Modifier.weight(1f))
-                TextButton(onClick = { SteamSession.cancelAuth() }) { Text(uiStr(R.string.l_sts_cancel)) }
-            }
-            is SteamSession.Auth.Qr -> {
-                val bmp = remember(auth.url) { qr(auth.url) }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Image(bmp.asImageBitmap(), null, Modifier.size(240.dp).clip(MaterialTheme.shapes.medium).background(Color.White).padding(8.dp))
+        val form: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.shapes.large)
+                    .padding(4.dp)) {
+                    listOf(1, 0).forEach { method ->
+                        val active = mode == method
+                        Row(Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                            .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            .selectable(active, role = Role.Tab) {
+                                if (!active) {
+                                    pass = ""
+                                    code = ""
+                                    visible = false
+                                    mode = method
+                                    if (method == 0) SteamSession.startQr(context) else SteamSession.cancelAuth()
+                                }
+                            }.heightIn(min = 44.dp).padding(horizontal = 4.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            val tint = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            Icon(if (method == 0) Icons.Outlined.QrCodeScanner else Icons.Outlined.PersonOutline, null, Modifier.size(18.dp), tint)
+                            Spacer(Modifier.width(6.dp))
+                            Text(uiStr(if (method == 0) R.string.l_sts_qr else R.string.l_sts_password),
+                                color = tint, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
-                Text(uiStr(R.string.l_sts_qr_hint), style = MaterialTheme.typography.bodyMedium)
-                StoreSecondaryButton(onClick = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(auth.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }, modifier = Modifier.fillMaxWidth()) { Text(uiStr(R.string.l_sts_open_in_app)) }
-                TextButton(onClick = { SteamSession.cancelAuth() }) { Text(uiStr(R.string.l_sts_cancel)) }
-            }
-            is SteamSession.Auth.Code -> {
-                Text(if (auth.email != null) uiStr(R.string.l_sts_code_email, auth.email) else uiStr(R.string.l_sts_code_app),
-                    style = MaterialTheme.typography.bodyMedium)
-                if (auth.wrong) Text(uiStr(R.string.l_sts_code_wrong), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(code, { code = it.uppercase() }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StoreButton(onClick = { SteamSession.submitCode(code); code = "" }, enabled = code.length >= 4) { Text(uiStr(R.string.l_sts_send)) }
-                    TextButton(onClick = { SteamSession.cancelAuth() }) { Text(uiStr(R.string.l_sts_cancel)) }
+                when (auth) {
+                    is SteamSession.Auth.Working -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(uiStr(R.string.l_sts_connecting), modifier = Modifier.weight(1f))
+                        TextButton(onClick = { SteamSession.cancelAuth() }) { Text(uiStr(R.string.l_sts_cancel)) }
+                    }
+                    is SteamSession.Auth.Qr -> {
+                        val bmp = remember(auth.url) { qr(auth.url) }
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Image(bmp.asImageBitmap(), null, Modifier.size(if (wide) 160.dp else 240.dp).clip(MaterialTheme.shapes.medium).background(Color.White).padding(8.dp))
+                        }
+                        Text(uiStr(R.string.l_sts_qr_hint), style = MaterialTheme.typography.bodyMedium)
+                        StoreSecondaryButton(onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(auth.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(uiStr(R.string.l_sts_open_in_app)) }
+                        TextButton(onClick = { SteamSession.cancelAuth() }) { Text(uiStr(R.string.l_sts_cancel)) }
+                    }
+                    is SteamSession.Auth.Code -> {
+                        Text(if (auth.email != null) uiStr(R.string.l_sts_code_email, auth.email) else uiStr(R.string.l_sts_code_app),
+                            style = MaterialTheme.typography.bodyMedium)
+                        if (auth.wrong) Text(uiStr(R.string.l_sts_code_wrong), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(code, { code = it.uppercase() }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StoreButton(onClick = { SteamSession.submitCode(code); code = "" }, enabled = code.length >= 4) { Text(uiStr(R.string.l_sts_send)) }
+                            TextButton(onClick = { SteamSession.cancelAuth() }) { Text(uiStr(R.string.l_sts_cancel)) }
+                        }
+                    }
+                    is SteamSession.Auth.Confirm -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(uiStr(R.string.l_sts_confirm))
+                        }
+                        TextButton(onClick = { SteamSession.cancelAuth() }) { Text(uiStr(R.string.l_sts_cancel)) }
+                    }
+                    else -> {
+                        if (auth is SteamSession.Auth.Failed) Text(uiStr(R.string.l_sts_failed, auth.message), color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                        if (mode == 0) {
+                            StoreButton(onClick = { SteamSession.startQr(context) }, modifier = Modifier.fillMaxWidth(), positive = true) { Text(uiStr(R.string.l_sts_show_qr)) }
+                        } else {
+                            OutlinedTextField(user, { user = it.trim() }, leadingIcon = { Icon(Icons.Outlined.PersonOutline, null) }, label = { Text(uiStr(R.string.l_sts_account)) }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(pass, { pass = it }, label = { Text(uiStr(R.string.l_sts_password_field)) }, singleLine = true,
+                                leadingIcon = { Icon(Icons.Outlined.Lock, null) },
+                                trailingIcon = {
+                                    IconButton(onClick = { visible = !visible }) {
+                                        Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                            uiStr(if (visible) R.string.store_hide_password else R.string.store_show_password))
+                                    }
+                                },
+                                visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                modifier = Modifier.fillMaxWidth())
+                            StoreButton(onClick = { SteamSession.startPassword(context, user, pass); pass = ""; visible = false }, enabled = user.isNotBlank() && pass.isNotEmpty(), positive = true,
+                                modifier = Modifier.fillMaxWidth()) { Text(uiStr(R.string.l_sts_sign_in)) }
+                        }
+                    }
                 }
             }
-            is SteamSession.Auth.Confirm -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(uiStr(R.string.l_sts_confirm))
+        }
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 16.dp + bottomNavigationContentInset()),
+            contentAlignment = Alignment.Center) {
+            if (wide) {
+                Row(Modifier.widthIn(max = 860.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    Box(Modifier.weight(.85f)) { intro() }
+                    Box(Modifier.weight(1.15f)) { form() }
                 }
-                TextButton(onClick = { SteamSession.cancelAuth() }) { Text(uiStr(R.string.l_sts_cancel)) }
-            }
-            else -> {
-                if (auth is SteamSession.Auth.Failed) Text(uiStr(R.string.l_sts_failed, auth.message), color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall)
-                if (mode == 0) {
-                    StoreButton(onClick = { SteamSession.startQr(context) }, modifier = Modifier.fillMaxWidth(), positive = true) { Text(uiStr(R.string.l_sts_show_qr)) }
-                } else {
-                    OutlinedTextField(user, { user = it.trim() }, label = { Text(uiStr(R.string.l_sts_account)) }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(pass, { pass = it }, label = { Text(uiStr(R.string.l_sts_password_field)) }, singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth())
-                    StoreButton(onClick = { SteamSession.startPassword(context, user, pass); pass = "" }, enabled = user.isNotBlank() && pass.isNotEmpty(), positive = true,
-                        modifier = Modifier.fillMaxWidth()) { Text(uiStr(R.string.l_sts_sign_in)) }
+            } else {
+                Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    intro()
+                    form()
                 }
             }
         }
@@ -206,6 +280,7 @@ private fun Library(status: SteamSession.Status, onSignOut: () -> Unit) {
     val jobs by SteamInstaller.jobs.collectAsState()
     val installed by SteamInstaller.installed.collectAsState()
     var filter by rememberSaveable { mutableStateOf("") }
+    var syncSettings by rememberSaveable { mutableStateOf(false) }
     var onlyInstalled by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf<SteamApp?>(null) }
     var askSignOut by remember { mutableStateOf(false) }
@@ -271,19 +346,23 @@ private fun Library(status: SteamSession.Status, onSignOut: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SelectionFilterChip(selected = onlyInstalled, onClick = { onlyInstalled = !onlyInstalled }, label = { Text(uiStr(R.string.l_sts_installed_only)) })
                 Spacer(Modifier.weight(1f))
-                var push by remember { mutableStateOf(SteamSync.pushAchievements(context)) }
-                Text(uiStr(R.string.l_sts_push_ach), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(8.dp))
-                Switch(checked = push, onCheckedChange = { push = it; SteamSync.setPushAchievements(context, it) })
+                IconButton(onClick = { syncSettings = !syncSettings }) {
+                    Icon(Icons.Outlined.Settings, uiStr(R.string.l_set_settings))
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                var playing by remember { mutableStateOf(SteamSync.showPlaying(context)) }
-                Text(uiStr(R.string.l_sts_show_playing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(8.dp))
-                Switch(checked = playing, onCheckedChange = { playing = it; SteamSync.setShowPlaying(context, it) })
+            if (syncSettings) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    var push by remember { mutableStateOf(SteamSync.pushAchievements(context)) }
+                    Text(uiStr(R.string.l_sts_push_ach), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = push, onCheckedChange = { push = it; SteamSync.setPushAchievements(context, it) })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    var playing by remember { mutableStateOf(SteamSync.showPlaying(context)) }
+                    Text(uiStr(R.string.l_sts_show_playing), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = playing, onCheckedChange = { playing = it; SteamSync.setShowPlaying(context, it) })
+                }
+                Text(uiStr(R.string.l_sts_sync_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(uiStr(R.string.l_sts_sync_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         when {
             apps == null && loading -> item { Row(verticalAlignment = Alignment.CenterVertically) {
@@ -293,7 +372,10 @@ private fun Library(status: SteamSession.Status, onSignOut: () -> Unit) {
                 Text(uiStr(R.string.l_sts_load_failed, SteamLibrary.lastError ?: ""), color = MaterialTheme.colorScheme.error)
             }
             shown.isEmpty() && apps != null -> item { Text(uiStr(R.string.l_sts_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            else -> items(shown, key = { it.id }) { a -> GameRow(a, jobs[a.id], installed[a.id]) { open = a } }
+            else -> items(shown, key = { it.id }) { a ->
+                StoreGameRow(a.name, a.header, if (a.sizeBytes > 0) size(a.sizeBytes) else "",
+                    installed.containsKey(a.id), jobs[a.id]) { open = a }
+            }
         }
     }
     open?.let { a -> GameSheet(a, jobs[a.id], installed[a.id]) { open = null } }
@@ -332,24 +414,6 @@ internal fun JobLine(j: SteamInstaller.Job) {
             SteamInstaller.Phase.FAILED -> Text(uiStr(R.string.l_sts_failed_dl, j.error ?: ""), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error)
             SteamInstaller.Phase.DONE -> Text(uiStr(R.string.l_sts_installed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
-@Composable
-private fun GameRow(a: SteamApp, job: SteamInstaller.Job?, inst: SteamInstaller.Installed?, onClick: () -> Unit) {
-    val card = MaterialTheme.shapes.medium
-    Row(Modifier.fillMaxWidth().clip(card).clickable(onClick = onClick).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        RemoteImage(a.header, Modifier.width(128.dp).aspectRatio(460f / 215f).clip(card))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(a.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            when {
-                job != null && job.phase != SteamInstaller.Phase.DONE -> JobLine(job)
-                inst != null -> Text(uiStr(R.string.l_sts_installed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                a.sizeBytes > 0 -> Text(size(a.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
     }
 }

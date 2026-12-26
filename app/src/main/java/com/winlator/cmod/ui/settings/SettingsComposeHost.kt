@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -231,6 +232,13 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
 
                     item("main-heading") { SettingsHomeSection(uiStr(R.string.settings_home_main)) }
                     pageCard(SettingsPage.Interface)
+                    if (activity?.areContainersTabsVisible() == false) {
+                        item("containers") {
+                            SettingsHomeCard(Icons.Outlined.Dns, uiStr(R.string.containers), uiStr(R.string.settings_manage_containers)) {
+                                context.startActivity(android.content.Intent(context, ContainersSettingsActivity::class.java))
+                            }
+                        }
+                    }
                     item("input-controls") {
                         SettingsHomeCard(Icons.Outlined.SportsEsports, uiStr(R.string.l_set_input_controls),
                             uiStr(R.string.l_set_on_screen_controls_and_controller_profiles)) {
