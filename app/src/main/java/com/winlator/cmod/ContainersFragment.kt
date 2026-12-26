@@ -165,7 +165,8 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
             // The editor animates after its data is ready. Copy uses a separate dialog window.
             .setCustomAnimations(0, 0, 0, if (copy) 0 else R.anim.pop_exit)
             .addToBackStack(null)
-            .add(android.R.id.content, fragment)
+            // Cover both navigation bars inside the frame that already handles system insets.
+            .add(R.id.MainWindowContent, fragment)
             .commit()
     }
 
