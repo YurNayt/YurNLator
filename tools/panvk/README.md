@@ -1,5 +1,7 @@
 # PanVK YDC dev
 
+Подробности о [диагностике FS и Tiler Heap в dev11](DEV11.md).
+
 Ручной workflow PanVK dev собирает отдельный тестовый драйвер ARM64 из Mesa
 5a07217f и набора патчей Zenithblue 26.3.1 до 0175 включительно.
 Внутри артефакта находится PanVK-YDC-dev.zip для импорта в менеджер

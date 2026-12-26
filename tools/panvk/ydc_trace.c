@@ -80,6 +80,9 @@ bounded(const char *key, unsigned fallback, unsigned upper)
    return (*end || !n || n > upper) ? fallback : (unsigned)n;
 }
 
+static bool lite;
+static uint64_t next_page_ns;
+
 static void
 start7(const char *mode)
 {
@@ -104,18 +107,19 @@ start7(const char *mode)
          }
       }
    }
+   lite = (modes & Y8_HEAP) && option("PANVK_YDC_LITE", false);
    if (modes & Y8_HEAP)
       init9();
    fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
    for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
-   fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0\n", seconds, mib_limit);
+   fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0 lite=%u\n", seconds, mib_limit, lite);
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev10 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev11 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
-// dev10 keeps the v9 wire format and existing capture tools.
+// dev11 keeps the v9 wire format and existing capture tools.
 static bool wls_enabled;
 static size_t tls_idle_limit;
 static struct {
@@ -191,7 +195,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev10 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev11 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -200,6 +204,13 @@ ydc_option(unsigned flag)
 {
    pthread_once(&trace_once, ydc_init);
    return (modes & flag) != 0;
+}
+
+static bool
+lite11(void)
+{
+   pthread_once(&trace_once, ydc_init);
+   return lite;
 }
 
 static bool
@@ -405,6 +416,22 @@ observe9(struct ydc_row r)
        !strcmp(r.kind, "heap_failed") || !strcmp(r.kind, "heap_renew") ||
        !strcmp(r.kind, "geom_slot") || !strcmp(r.kind, "geom_switch"))
       lifetime9(&r);
+   // geom_slot follows the descriptor write, before the next submission.
+   // Preserve the previous generation's high water marks outside the ring.
+   if (!strcmp(r.kind, "geom_slot")) {
+      for (unsigned i = 0; i < Y7_QUEUES; ++i) {
+         const struct queue7 *q = &queues[i];
+         if (!q->page || (uintptr_t)q->queue != r.object)
+            continue;
+         struct ydc_row limit = ydc_record("slot_limit", q->queue, r.base, r.y,
+                                          q->emitted[0], q->emitted[1]);
+         struct ydc_row seen = ydc_record("slot_seen", q->queue, r.base, r.y,
+                                         q->page[0], q->page[8]);
+         lifetime9(&limit);
+         lifetime9(&seen);
+         break;
+      }
+   }
    if (finished9 || !flight)
       return;
    bool emit = !strcmp(r.kind, "emit") && r.x == 1;
@@ -413,8 +440,10 @@ observe9(struct ydc_row r)
               (!strcmp(r.kind, "recoverable") && (r.y & 255) == 0x58);
    packet9(r, NULL, 0);
    if (emit || regs || hit || !strcmp(r.kind, "done")) {
-      if (emit || regs)
+      if ((emit || regs) && (!lite || r.ns >= next_page_ns)) {
          pages9();
+         next_page_ns = r.ns + 10000000;
+      }
       if (hit)
          trigger9("driver58");
       else if (!triggered9 && r.ns >= poll9) {
@@ -457,7 +486,7 @@ record_bo(const void *dev, const char *action, const void *obj,
 static void
 wls_summary(FILE *out, uint64_t ns)
 {
-   fprintf(out, "WLS dev=10 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
+   fprintf(out, "WLS dev=11 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
            " requests=%" PRIu64 " allocations=%" PRIu64 " failed=%" PRIu64
            " private=%" PRIu64 " reuse=%" PRIu64 " waits=%" PRIu64
            " requested_B=%" PRIu64 " allocated_B=%" PRIu64 " avoided_B=%" PRIu64
@@ -575,6 +604,12 @@ ydc7_queue(const void *dev, const void *queue, const void *page, unsigned visibi
                pages9();
                fflush(out9);
             }
+         }
+         if (!page && heap9 >= 0) {
+            struct ydc_row close = ydc_record("queue_close", queue, 0, 0, 0, 0);
+            lifetime9(&close);
+            if (flight && !finished9)
+               packet9(close, NULL, 0);
          }
          queues[i] = page ? (struct queue7){dev,queue,page,visibility,{0},0}
                           : (struct queue7){0};
@@ -750,7 +785,7 @@ void
 ydc_descriptors(const void *owner, uint64_t slot, const void *data, unsigned count,
                 unsigned binding, unsigned element, unsigned type)
 {
-   if (!data || !count || !ydc_begin())
+   if (!data || !count || lite11() || !ydc_begin())
       return;
    if (flight)
       packet9(ydc_record("descriptors", owner, slot, 32ull * count, binding, type),
@@ -780,7 +815,7 @@ ydc_descriptors(const void *owner, uint64_t slot, const void *data, unsigned cou
 void
 ydc_table(const void *cmd, uint64_t gpu, const void *data, unsigned count)
 {
-   if (!data || !ydc_begin())
+   if (!data || lite11() || !ydc_begin())
       return;
    if (flight && count)
       packet9(ydc_record("table", cmd, gpu, 16ull * count, count, 0),
@@ -863,7 +898,7 @@ lookup_map(const void *dev, uint64_t va)
 uint64_t
 ydc_start(void)
 {
-   if (!ydc_begin())
+   if (lite11() || !ydc_begin())
       return 0;
    uint64_t start = field_count;
    pthread_mutex_unlock(&trace_lock);
@@ -1022,6 +1057,9 @@ void
 ydc_snapshot(const char *kind, const void *owner, uint64_t gpu,
              const void *data, size_t size, uint64_t aux)
 {
+   if (lite11() && strcmp(kind, "vt_ctx") && strcmp(kind, "fs_ctx") &&
+       strcmp(kind, "vt_heap") && strcmp(kind, "fs_heap") && strcmp(kind, "heap_init"))
+      return;
    if (!data || !size || !ydc_begin())
       return;
    // Long-lived texture tables must survive many frames of per-draw captures.
@@ -1040,7 +1078,7 @@ ydc_snapshot(const char *kind, const void *owner, uint64_t gpu,
 void
 ydc_binary(const void *variant, uint64_t gpu, const void *data, unsigned size, unsigned stage)
 {
-   if (!data || !size || !ydc_begin())
+   if (!data || !size || lite11() || !ydc_begin())
       return;
    pthread_mutex_unlock(&trace_lock);
    // Stable FNV-1a identifier for matching code to BINARY and verifying export.
@@ -1068,11 +1106,31 @@ ydc_binary(const void *variant, uint64_t gpu, const void *data, unsigned size, u
    pthread_mutex_unlock(&trace_lock);
 }
 
+// Keep queue, fragment and allocator diagnostics without serializing every
+// draw, shader or descriptor update on trace_lock.
+static bool
+lite_event(const char *kind)
+{
+   static const char *const keep[] = {
+      "emit", "dependency", "submit", "sync_wait", "wait", "wait_skip",
+      "progress", "completion", "done", "cs_error", "watchdog", "ring",
+      "fragment_stage", "markers", "scoreboard", "cs_regs", "all_queues",
+      "recoverable", "fs_fbd_plan", "fs_oom_plan", "frag_plan", "finish_plan",
+   };
+   if (!strncmp(kind, "heap_", 5) || !strncmp(kind, "geom_", 5) ||
+       !strncmp(kind, "wls_", 4))
+      return true;
+   for (unsigned i = 0; i < sizeof(keep)/sizeof(keep[0]); ++i)
+      if (kind[0] == keep[i][0] && !strcmp(kind, keep[i]))
+         return true;
+   return false;
+}
+
 void
 ydc_event(const char *kind, const void *obj, uint64_t base,
           uint64_t size, uint64_t x, uint64_t y)
 {
-   if (!ydc_begin())
+   if ((lite11() && !lite_event(kind)) || !ydc_begin())
       return;
    struct ydc_row r = ydc_record(kind, obj, base, size, x, y);
    if (!strncmp(kind, "wls_", 4))
@@ -1282,7 +1340,7 @@ ydc_root(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu
    r->subqueue = subqueue;
    r->serial = ++serial;
    r->count = count;
-   if (flight)
+   if (flight && !lite)
       packet9(ydc_record("root", queue, gpu, 8ull * count, subqueue, r->serial),
               cpu, 8ull * (count > YDC_OPS ? YDC_OPS : count));
    if (arena && count > YDC_OPS)
