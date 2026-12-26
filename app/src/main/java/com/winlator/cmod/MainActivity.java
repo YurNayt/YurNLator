@@ -44,8 +44,6 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
-import com.winlator.cmod.ui.Motion;
-import com.winlator.cmod.ui.MotionKind;
 import com.winlator.cmod.ui.AppWindowMode;
 import androidx.preference.PreferenceManager;
 
@@ -173,16 +171,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         com.winlator.cmod.ui.LandscapeNavRail.setBenchVisible(isBenchmarkTabVisible());
         getSupportFragmentManager().addOnBackStackChangedListener(this::updateNavRail);
         updateNavRail();
+        TabSwipeLayout tabArea = findViewById(R.id.FLFragmentContainer);
+        tabArea.setOnSwipe(this::swipeTab);
         bottomNavigation.setOnItemSelectedListener(item -> {
             bottomNavigation.postInvalidateOnAnimation();
             if (syncingBottomNavigation) return true;
-            int target;
-            if (item.getItemId() == R.id.bottom_nav_library) target = R.id.main_menu_shortcuts;
-            else if (item.getItemId() == R.id.bottom_nav_stores) target = R.id.main_menu_stores;
-            else if (item.getItemId() == R.id.bottom_nav_containers) target = R.id.main_menu_containers;
-            else if (item.getItemId() == R.id.bottom_nav_settings) target = R.id.main_menu_settings;
-            else if (item.getItemId() == R.id.bottom_nav_bench) target = R.id.main_menu_bench;
-            else return false;
+            int target = tabDestination(item);
+            if (target == 0) return false;
             MenuItem destination = navigationView.getMenu().findItem(target);
             navigationView.setCheckedItem(target);
             return onNavigationItemSelected(destination);
@@ -283,6 +278,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     public void onBackPressed() {
         FragmentManager fragmentManager = getSupportFragmentManager();
         Fragment current = fragmentManager.findFragmentById(R.id.FLFragmentContainer);
+        if (current instanceof com.winlator.cmod.store.StoresFragment && current.isVisible()
+                && ((com.winlator.cmod.store.StoresFragment) current).handleBack()) return;
         if (current instanceof ShortcutsFragment && current.isVisible()
                 && ((ShortcutsFragment) current).handleLibraryBack()) return;
         if (current instanceof SettingsFragment && current.isVisible()
@@ -293,16 +290,12 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             fragmentManager.popBackStack();
             return;
         }
-        List<Fragment> fragments = fragmentManager.getFragments();
-        for (Fragment fragment : fragments) {
-            if (fragment instanceof ContainersFragment && fragment.isVisible()) {
-                finish();
-                return;
-            }
-        }
-        // Input Controls / File Manager: back to the tab they were opened from.
         if (!editInputControls && subScreenParent != 0) {
             navigateToMainDestination(subScreenParent);
+            return;
+        }
+        if (current instanceof ContainersFragment && current.isVisible()) {
+            finish();
             return;
         }
         // Through the tab switch, so the bottom bar / top bar show Containers too.
@@ -419,7 +412,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (id == R.id.main_menu_bench) return true;
             ((com.winlator.cmod.bench.BenchFragment) current).leaveBenchmark();
         }
-        boolean subScreen = id == R.id.main_menu_input_controls || id == R.id.main_menu_file_manager;
+        boolean subScreen = id == R.id.main_menu_input_controls || id == R.id.main_menu_file_manager
+                || (id == R.id.main_menu_containers && !areContainersTabsVisible());
+        boolean reverse = !subScreen && (subScreenParent != 0 || tabIndex(id) < tabIndex(currentTop));
         if (subScreen) {
             // Opened from a tab: that tab stays the selected one (Settings when nothing else).
             if (!editInputControls) subScreenParent = currentTop != 0 ? currentTop : R.id.main_menu_settings;
@@ -430,31 +425,31 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         selectBottomDestination(subScreen && subScreenParent != 0 ? subScreenParent : id);
         FragmentManager fragmentManager = getSupportFragmentManager();
         if (fragmentManager.getBackStackEntryCount() > 0) {
-            fragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
+            fragmentManager.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE);
         }
 
 
         switch (item.getItemId()) {
             case R.id.main_menu_shortcuts:
-                show(new ShortcutsFragment(), false);
+                show(new ShortcutsFragment(), reverse);
                 break;
             case R.id.main_menu_containers:
-                show(new ContainersFragment(), false);
+                show(new ContainersFragment(), reverse);
                 break;
             case R.id.main_menu_input_controls:
-                show(InputControlsFragment.newInstance(selectedProfileId), false);
+                show(InputControlsFragment.newInstance(selectedProfileId), reverse);
                 break;
             case R.id.main_menu_file_manager:
-                show(new FileManagerFragment(), false);
+                show(new FileManagerFragment(), reverse);
                 break;
             case R.id.main_menu_settings:
-                show(new SettingsFragment(), false);
+                show(new SettingsFragment(), reverse);
                 break;
             case R.id.main_menu_bench:
-                show(new com.winlator.cmod.bench.BenchFragment(), false);
+                show(new com.winlator.cmod.bench.BenchFragment(), reverse);
                 break;
             case R.id.main_menu_stores:
-                show(new com.winlator.cmod.store.StoresFragment(), false);
+                show(new com.winlator.cmod.store.StoresFragment(), reverse);
                 break;
             case R.id.main_menu_about:
                 showAboutDialog();
@@ -463,6 +458,45 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return true;
     }
 
+
+    private static int tabDestination(MenuItem item) {
+        if (item.getItemId() == R.id.bottom_nav_library) return R.id.main_menu_shortcuts;
+        else if (item.getItemId() == R.id.bottom_nav_stores) return R.id.main_menu_stores;
+        else if (item.getItemId() == R.id.bottom_nav_containers) return R.id.main_menu_containers;
+        else if (item.getItemId() == R.id.bottom_nav_settings) return R.id.main_menu_settings;
+        else if (item.getItemId() == R.id.bottom_nav_bench) return R.id.main_menu_bench;
+        return 0;
+    }
+
+    private int tabIndex(int id) {
+        android.view.Menu menu = bottomNavigation.getMenu();
+        for (int i = 0; i < menu.size(); i++) {
+            if (tabDestination(menu.getItem(i)) == id) return i;
+        }
+        return -1;
+    }
+
+    private Runnable swipeTab(int direction) {
+        FragmentManager fm = getSupportFragmentManager();
+        if (editInputControls || subScreenParent != 0 || librarySearchActive || fm.isStateSaved()
+                || fm.getBackStackEntryCount() != 0 || fm.findFragmentById(R.id.FLOverlayContainer) != null) return null;
+        Fragment screen = fm.findFragmentById(R.id.FLFragmentContainer);
+        if (screen instanceof SettingsFragment && !SettingsComposeHost.isHome(screen.getView())) return null;
+        if (screen instanceof com.winlator.cmod.store.StoresFragment
+                && !((com.winlator.cmod.store.StoresFragment) screen).isPicker()) return null;
+        if (screen instanceof com.winlator.cmod.bench.BenchFragment
+                && !((com.winlator.cmod.bench.BenchFragment) screen).canSwipeAway()) return null;
+        android.view.Menu menu = bottomNavigation.getMenu();
+        int index = tabIndex(currentTop);
+        if (index < 0) return null;
+        for (int i = index + direction; i >= 0 && i < menu.size(); i += direction) {
+            MenuItem item = menu.getItem(i);
+            if (item.isVisible() && item.isEnabled()) {
+                return () -> navigateToMainDestination(tabDestination(item));
+            }
+        }
+        return null;
+    }
 
     private void selectBottomDestination(int menuItemId) {
         com.winlator.cmod.ui.LandscapeNavRail.select(menuItemId);
@@ -485,7 +519,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         return subScreenParent != 0 ? subScreenParent : currentTop;
     }
 
-    /** The bundle finder's tab (hidden developer option), rightmost in the bottom bar. */
     public boolean areContainersTabsVisible() {
         return sharedPreferences.getBoolean("show_containers_tab", true);
     }
@@ -738,43 +771,19 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     private void show(Fragment fragment, boolean reverse) {
         FragmentManager fragmentManager = getSupportFragmentManager();
-        View mainArea = findViewById(R.id.FLMainArea);
-        Runnable swap = () -> {
-            if (isFinishing() || fragmentManager.isStateSaved()) return;
-            // The top bar for the new tab, set while the area is faded out (no flash of the old
-            // title, no jump): back after an editor had hidden it, none on Stores. Portrait only;
-            // landscape screens hide it themselves.
-            if (mainToolbar != null && getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-                mainToolbar.setVisibility(hidesMainToolbar(fragment) ? View.GONE : View.VISIBLE);
-            }
-            fragmentManager.beginTransaction()
-                    .setReorderingAllowed(true)
-                    .replace(R.id.FLFragmentContainer, fragment)
-                    .commitNow();
-            updateNavRail();
-        };
-        // First screen of the app, or no main area: no transition.
-        if (mainArea == null || fragmentManager.findFragmentById(R.id.FLFragmentContainer) == null) {
-            swap.run();
-        } else {
-            // Move the toolbar with its screen. Cancel any pending swap on a rapid re-selection.
-            float density = getResources().getDisplayMetrics().density;
-            mainArea.animate().cancel();
-            mainArea.animate().alpha(0f).translationY(-4f * density).scaleX(.99f).scaleY(.99f)
-                    .setDuration(Motion.duration(MotionKind.TAB_OUT))
-                    .setInterpolator(Motion.interpolator(MotionKind.TAB_OUT))
-                    .withEndAction(() -> {
-                        swap.run();
-                        mainArea.setTranslationY(12f * density);
-                        mainArea.setScaleX(.985f);
-                        mainArea.setScaleY(.985f);
-                        mainArea.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                                .setDuration(Motion.duration(MotionKind.TAB_IN))
-                                .setInterpolator(Motion.interpolator(MotionKind.TAB_IN))
-                                .start();
-                    }).start();
+        if (isFinishing() || fragmentManager.isStateSaved()) return;
+        if (mainToolbar != null && getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            mainToolbar.setVisibility(hidesMainToolbar(fragment) ? View.GONE : View.VISIBLE);
         }
-
+        Fragment current = fragmentManager.findFragmentById(R.id.FLFragmentContainer);
+        androidx.fragment.app.FragmentTransaction transaction = fragmentManager.beginTransaction().setReorderingAllowed(true);
+        if (current != null && current.getClass() != fragment.getClass() && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            boolean fromLeft = reverse ^ (bottomNavigation.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+            transaction.setCustomAnimations(fromLeft ? R.anim.tab_enter_left : R.anim.tab_enter_right,
+                    fromLeft ? R.anim.tab_exit_right : R.anim.tab_exit_left);
+        }
+        transaction.replace(R.id.FLFragmentContainer, fragment).commitNow();
+        updateNavRail();
         drawerLayout.closeDrawer(GravityCompat.START);
     }
 

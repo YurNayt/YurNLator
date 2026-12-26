@@ -93,7 +93,7 @@ fun StoreTheme(store: Store, content: @Composable () -> Unit) {
     )
     val style = styleOf(store)
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
-        CompositionLocalProvider(LocalStoreStyle provides style) {
+        CompositionLocalProvider(LocalStoreStyle provides style, androidx.compose.material3.LocalContentColor provides scheme.onSurface) {
             val panel = Modifier.fillMaxSize()
             Box(if (LocalWallpaperVisible.current) panel else panel.background(style.background)) { content() }
         }

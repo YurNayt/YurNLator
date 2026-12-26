@@ -195,7 +195,10 @@ private fun SignIn(auth: SteamSession.Auth) {
                         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                             Image(bmp.asImageBitmap(), null, Modifier.size(if (wide) 160.dp else 240.dp).clip(MaterialTheme.shapes.medium).background(Color.White).padding(8.dp))
                         }
-                        Text(uiStr(R.string.l_sts_qr_hint), style = MaterialTheme.typography.bodyMedium)
+                        Text(uiStr(R.string.l_sts_qr_hint), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface,
+                                MaterialTheme.shapes.medium).padding(10.dp))
                         StoreSecondaryButton(onClick = {
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(auth.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         }, modifier = Modifier.fillMaxWidth()) { Text(uiStr(R.string.l_sts_open_in_app)) }

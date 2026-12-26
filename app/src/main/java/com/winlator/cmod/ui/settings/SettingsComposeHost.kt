@@ -180,6 +180,9 @@ object SettingsComposeHost {
     }
 
     @JvmStatic
+    fun isHome(view: View?): Boolean = (view?.tag as? SettingsState)?.page == null
+
+    @JvmStatic
     fun handleBack(view: View?): Boolean {
         val state = view?.tag as? SettingsState ?: return false
         if (state.page == null) return false
@@ -235,7 +238,7 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     if (activity?.areContainersTabsVisible() == false) {
                         item("containers") {
                             SettingsHomeCard(Icons.Outlined.Dns, uiStr(R.string.containers), uiStr(R.string.settings_manage_containers)) {
-                                context.startActivity(android.content.Intent(context, ContainersSettingsActivity::class.java))
+                                activity.navigateToMainDestination(R.id.main_menu_containers)
                             }
                         }
                     }

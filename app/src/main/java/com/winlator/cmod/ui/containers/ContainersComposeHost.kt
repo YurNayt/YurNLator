@@ -3,6 +3,7 @@ package com.winlator.cmod.ui.containers
 import com.winlator.cmod.ui.theme.ActionIconSurface
 import com.winlator.cmod.ui.theme.ThemedTextButton
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import com.winlator.cmod.ui.components.SettingsPageHeading
 import com.winlator.cmod.ui.components.TabHeading
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceBorder
@@ -118,7 +119,13 @@ private fun ContainersScreen(
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.padding(horizontal = 16.dp)) { TabHeading(uiStr(R.string.l_ctr_containers)) }
+        Box(Modifier.padding(horizontal = 16.dp)) {
+            val title = uiStr(R.string.l_ctr_containers)
+            if (activity != null && !activity.areContainersTabsVisible()) {
+                androidx.activity.compose.BackHandler { activity.leaveSubScreen() }
+                SettingsPageHeading(title) { activity.leaveSubScreen() }
+            } else TabHeading(title)
+        }
         if (containers.isEmpty()) {
             Box(
                 modifier = Modifier

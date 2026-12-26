@@ -187,6 +187,8 @@ class BenchFragment : Fragment() {
         state.value = Bench.load(ctx)
     }
 
+    fun canSwipeAway() = state.value == null
+
     fun leaveBenchmark() {
         reset()
     }

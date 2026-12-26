@@ -9,7 +9,11 @@ import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.animation.Crossfade
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,13 +26,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -37,8 +45,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,20 +56,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import com.winlator.cmod.R
-import com.winlator.cmod.store.epic.EpicAccount
 import com.winlator.cmod.store.epic.EpicLibraryScreen
 import com.winlator.cmod.store.steam.JobLine
 import com.winlator.cmod.store.steam.SteamInstaller
 import com.winlator.cmod.store.steam.SteamLibraryScreen
-import com.winlator.cmod.store.steam.SteamSession
 import com.winlator.cmod.ui.Motion
 import com.winlator.cmod.ui.MotionKind
+import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.theme.ThemedText as Text
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.appearanceBorder
@@ -74,8 +78,18 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 
 class StoresFragment : Fragment() {
+    private var selected by mutableStateOf<Store?>(null)
+
+    fun isPicker() = selected == null
+
+    fun handleBack(): Boolean {
+        if (selected == null) return false
+        selected = null
+        return true
+    }
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, saved: Bundle?): View =
-        ComposeView(requireContext()).apply { setContent { WinZTheme { StoresScreen() } } }
+        ComposeView(requireContext()).apply { setContent { WinZTheme { StoresScreen(selected) { selected = it } } } }
 
     override fun onResume() {
         super.onResume()
@@ -84,13 +98,9 @@ class StoresFragment : Fragment() {
 }
 
 @Composable
-private fun StoresScreen() {
+private fun StoresScreen(store: Store?, select: (Store?) -> Unit) {
     val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("store_ui", 0) }
-    var store by remember {
-        val epicOnly = EpicAccount.signedIn(context) && !SteamSession.signedIn(context)
-        mutableStateOf(if (prefs.getBoolean("epic", epicOnly)) Store.EPIC else Store.STEAM)
-    }
+    BackHandler(enabled = store != null) { select(null) }
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val landscape = config.screenWidthDp > config.screenHeightDp
     val activity = context as? com.winlator.cmod.MainActivity
@@ -99,35 +109,55 @@ private fun StoresScreen() {
         if (!landscape) activity?.setMainToolbarVisible(false)
         onDispose { if (!landscape) activity?.setMainToolbarVisible(true) }
     }
-    val pages = rememberSaveableStateHolder()
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.large).padding(4.dp)) {
-            Store.values().forEach { option ->
-                val selected = option == store
-                val colors = MaterialTheme.colorScheme
-                Row(Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
-                    .background(if (selected) colors.primaryContainer else Color.Transparent)
-                    .selectable(selected, role = Role.Tab) {
-                        store = option
-                        prefs.edit().putBoolean("epic", option == Store.EPIC).apply()
-                    }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center) {
-                    StoreIcon(option, 26.dp, colors.primary)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (option == Store.STEAM) "Steam" else "Epic Games", style = MaterialTheme.typography.titleSmall,
-                        color = if (selected) colors.onPrimaryContainer else colors.onSurface)
+    AnimatedContent(store, Modifier.fillMaxSize(), transitionSpec = {
+        val direction = if (targetState == null) -1 else 1
+        slideInHorizontally(Motion.tween(MotionKind.TAB_IN)) { it * direction } togetherWith
+            slideOutHorizontally(Motion.tween(MotionKind.TAB_OUT)) { -it * direction }
+    }, label = "Store") { selected ->
+        if (selected == null) {
+            StorePicker { select(it) }
+        } else {
+            StoreTheme(selected) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { select(null) }) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_lib_back))
+                        }
+                        Text(selected.title, style = MaterialTheme.typography.titleMedium)
+                    }
+                    when (selected) {
+                        Store.STEAM -> SteamLibraryScreen(Modifier.weight(1f))
+                        Store.EPIC -> EpicLibraryScreen(Modifier.weight(1f))
+                    }
                 }
             }
         }
-        Crossfade(store, Modifier.weight(1f), animationSpec = Motion.tween(MotionKind.TAB_IN), label = "Store") { selected ->
-            pages.SaveableStateProvider(selected.name) {
-                StoreTheme(selected) {
-                    when (selected) {
-                        Store.STEAM -> SteamLibraryScreen()
-                        Store.EPIC -> EpicLibraryScreen()
-                    }
-                }
+    }
+}
+
+@Composable
+private fun StorePicker(onPick: (Store) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 16.dp + bottomNavigationContentInset()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(uiStr(R.string.l_st_stores), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(uiStr(R.string.l_st_pick_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        StoreCard(Store.STEAM, "Steam", uiStr(R.string.l_st_steam_desc), Color(0xFF1B2838), Color(0xFF66C0F4)) { onPick(Store.STEAM) }
+        StoreCard(Store.EPIC, "Epic Games Store", uiStr(R.string.l_st_epic_desc), Color(0xFF121212), Color(0xFFF5F5F5)) { onPick(Store.EPIC) }
+    }
+}
+
+@Composable
+private fun StoreCard(store: Store, title: String, desc: String, bg: Color, accent: Color, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.medium, color = bg, modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium), border = appearanceBorder(null)) {
+        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            StoreIcon(store, 52.dp, accent)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(desc, color = Color.White.copy(alpha = .72f), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
