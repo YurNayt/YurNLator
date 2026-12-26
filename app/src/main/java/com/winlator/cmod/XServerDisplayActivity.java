@@ -89,6 +89,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     static final int DRAWER_SCRIM_ALPHA = 0x99;
     private ContainerManager containerManager;
     private boolean containerActivated;
+    private com.winlator.cmod.session.WineSessionLease sessionLease;
     private final Object preparationLifecycleLock = new Object();
     private Thread preparationThread;
     private boolean preparationInProgress;
@@ -239,6 +240,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         }
         setupWindow();
+        try {
+            sessionLease = com.winlator.cmod.session.WineSessionLease.acquire(getFilesDir());
+        } catch (java.io.IOException e) {
+            Log.e("XServerDisplayActivity", "Cannot lock the Wine session", e);
+        }
+        if (sessionLease == null) {
+            Toast.makeText(this, R.string.wine_session_busy, Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         setupScreenHelpers();
         setupDrawer();
         imageFs = ImageFs.find(this);
@@ -261,6 +272,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         launchConfig = com.winlator.cmod.session.LaunchConfig.resolve(container, shortcut);
         final com.winlator.cmod.session.LaunchConfig lc = launchConfig;
         if (!resolveWine(lc)) return;
+        com.winlator.cmod.session.WineSessionService.start(this);
 
         cpuAffinity = com.winlator.cmod.session.CpuAffinity.of(lc);
         // Performance controls (quick menu › Performance): big cores go into the affinity now,
@@ -293,6 +305,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
             Thread preparation = new Thread(() -> {
                 try (com.winlator.cmod.session.ContainerPreparationLocks.Lease ignored =
                              com.winlator.cmod.session.ContainerPreparationLocks.acquire(container.id)) {
+                    checkPreparationInterrupted();
+                    // Fresh launches only. Resuming a paused game never reaches this worker.
+                    if (!com.winlator.cmod.session.WineShutdown.sweep(imageFs.getRootDir(), 1500)) {
+                        throw new java.io.IOException("Previous Wine session is still running");
+                    }
                     checkPreparationInterrupted();
                     com.winlator.cmod.session.ShaderSession.beforeLaunch();
                     if (!reloadContainerStateForPreparation()) {
@@ -743,12 +760,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onResume() {
         super.onResume();
+        if (sessionLease == null) return;
         lifecycle.resume();
         gpuWatchdog.resume(true);
     }
 
     @Override
     public void onPause() {
+        if (sessionLease == null) { super.onPause(); return; }
         gpuWatchdog.resume(false);
         if (inputControlsView != null) inputControlsView.cancelLayoutTouches();
         if (layoutSwitcher != null) layoutSwitcher.dismiss();
@@ -780,6 +799,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (sessionLease == null) { super.onDestroy(); return; }
+        com.winlator.cmod.session.WineSessionService.stop(this);
         if (shaderSession != null) shaderSession.detachUi();
         gpuMonitoringEnded = true;
         gpuWatchdog.close();
@@ -789,12 +810,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             benchWatchdog = null;
         }
         synchronized (preparationLifecycleLock) {
-            if (preparationInProgress) {
-                deactivateAfterPreparation = true;
-                if (preparationThread != null) preparationThread.interrupt();
-            } else {
-                deactivateContainerSession();
-            }
+            if (preparationThread != null) preparationThread.interrupt();
         }
         com.winlator.cmod.store.steam.AchievementWatcher.stop();
         com.winlator.cmod.store.epic.EpicAchievements.stop();
@@ -812,6 +828,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (debugDialog != null) {
             ProcessHelper.removeDebugCallback(debugDialog);
             debugDialog.closeLog();
+        }
+        synchronized (preparationLifecycleLock) {
+            if (preparationInProgress) deactivateAfterPreparation = true;
+            else deactivateContainerSession();
         }
         super.onDestroy();
     }
@@ -832,6 +852,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             containerManager.deactivateContainer(container.id);
             containerActivated = false;
         }
+        lifecycle.releaseWhenStopped(sessionLease);
     }
 
     @Override
@@ -972,7 +993,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
         }
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(this::exit));
+        guestProgramLauncherComponent.setTerminationCallback(status -> {
+            String result = "[YurNLator] Wine exit code=" + status;
+            Log.i("GuestLauncher", result);
+            if (!gpuMonitoringEnded) log.accept(result);
+            runOnUiThread(this::exit);
+        });
 
         environment.addComponent(guestProgramLauncherComponent);
 
@@ -983,6 +1009,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     this, container, shortcut, wineInfo.path, imageFs.getRootDir(), log));
         }
         environment.startEnvironmentComponents();
+        if (Thread.currentThread().isInterrupted() || gpuMonitoringEnded) return;
         if (perf != null) perf.start();
 
         // The game closed (task manager, its own exit): end the session instead of leaving Wine's

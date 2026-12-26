@@ -51,6 +51,14 @@
         </service>
 
         <service
+            android:name="com.winlator.cmod.session.WineSessionService"
+            android:foregroundServiceType="specialUse"
+            android:exported="false">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keep the user-started Wine desktop or game session alive while switching apps" />
+        </service>
+
+        <service
             android:name="com.winlator.cmod.store.steam.SteamDownloadService"
             android:foregroundServiceType="specialUse"
             android:exported="false" />

@@ -7,6 +7,8 @@ import android.content.pm.ApplicationInfo;
 import android.net.ConnectivityManager;
 import android.os.Process;
 import android.util.Log;
+import com.winlator.cmod.session.WineShutdown;
+import com.winlator.cmod.session.WinePrefixUpdate;
 
 import androidx.preference.PreferenceManager;
 
@@ -53,6 +55,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     public static final String GTA_CLOCK_START_ENV = "YURN_GTA_TIME_START_EPOCH";
     private String guestExecutable;
     private static volatile int pid = -1;
+    private static GuestProgramLauncherComponent activeLauncher;
 
     /** The guest launcher process (performance controls raise its subtree's priority); -1 when none. */
     public static int getPid() { return pid; }
@@ -313,7 +316,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                     if (Thread.currentThread().isInterrupted()) throw new IOException("Launch interrupted");
                 }
                 pid = execGuestProgram(fexcoreVersion, emulator);
-                if (useCross86 && pid < 0) throw new IOException("Unable to start Cross86 guest process");
+                activeLauncher = pid > 0 ? this : null;
+                if (pid < 0 && (shaders == null || !shaders.getAbortLaunch())) throw new IOException("Unable to start Wine guest process");
             } catch (IOException | RuntimeException e) {
                 if (cross86Runtime != null && activeCross86Runtime == cross86Runtime) {
                     try {
@@ -380,7 +384,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     @Override
     public void stop() {
         synchronized (lock) {
-            if (pid != -1) {
+            if (activeLauncher == this && pid > 0) {
+                activeLauncher = null;
                 Process.killProcess(pid);
                 pid = -1;
             }
@@ -473,54 +478,40 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     public void setFEXCorePreset (String fexcorePreset) { this.fexcorePreset = fexcorePreset; }
     public void setCross86Preset(String preset) { cross86Preset = preset; }
 
-    /**
-     * Wayland (Bannerlator's fix): when the prefix is stale (new container, layer changed) Wine
-     * updates it inside the session's first process, blocking explorer for seconds while wineboot's
-     * dialog needs a desktop that doesn't exist yet; the desktop then came up wrong and the launch
-     * often failed until the second try. So the update runs first, on its own, with no display.
-     */
-    private void updatePrefixBeforeWaylandSession(EnvVars guestEnv, String wineLauncher, File rootDir, ImageFs imageFs) {
-        final String tag = "GuestProgramLauncherComponent";
+    // Bannerlator: update a new or repointed prefix before explorer. X11 is already up,
+    // while Wayland uses the null display until the real desktop starts.
+    private void updatePrefixBeforeSession(EnvVars guestEnv, String wineLauncher, File rootDir, ImageFs imageFs)
+            throws IOException {
+        File wineInf = new File(imageFs.getWinePath(), "share/wine/wine.inf");
+        File stamp = new File(rootDir, ImageFs.WINEPREFIX + "/.update-timestamp");
+        if (!wineInf.isFile() || !WinePrefixUpdate.needed(wineInf.lastModified() / 1000L,
+                stamp.isFile() ? FileUtils.readString(stamp) : "")) return;
+        EnvVars env = WinePrefixUpdate.environment(guestEnv, waylandRuntimeDir != null);
+        Log.i("GuestLauncher", "Updating prefix before " + (waylandRuntimeDir == null ? "X11" : "Wayland"));
+        ProcessBuilder pb = new ProcessBuilder(ProcessHelper.splitCommand(wineLauncher + " wineboot -h"))
+                .directory(rootDir).redirectErrorStream(true).redirectOutput(new File("/dev/null"));
+        pb.environment().clear();
+        for (String name : env) pb.environment().put(name, env.get(name));
+        java.lang.Process boot;
         try {
-            File wineInf = new File(imageFs.getWinePath(), "share/wine/wine.inf");
-            File stamp = new File(rootDir, ImageFs.WINEPREFIX + "/.update-timestamp");
-            if (!wineInf.isFile()) return;
-            long infMtime = wineInf.lastModified() / 1000L;
-            String current = stamp.isFile() ? FileUtils.readString(stamp) : "";
-            current = current == null ? "" : current.trim();
-            if (current.startsWith("disable")) return;
-            int i = 0;
-            while (i < current.length() && Character.isDigit(current.charAt(i))) i++;
-            long stamped = -1;
-            if (i > 0) try { stamped = Long.parseLong(current.substring(0, i)); } catch (NumberFormatException ignored) {}
-            if (stamped == infMtime) return;
-
-            EnvVars env = new EnvVars();
-            env.putAll(guestEnv);
-            env.remove("WAYLAND_DISPLAY");
-            env.remove("XDG_RUNTIME_DIR");
-            env.remove("DISPLAY");
-            String ov = env.get("WINEDLLOVERRIDES");
-            env.put("WINEDLLOVERRIDES", (ov == null || ov.isEmpty() ? "" : ov + ";") + "mscoree=d");
-            Log.i(tag, "wayland: updating the prefix before the session (wine.inf " + infMtime + ", stamp \"" + current + "\")");
-            String[] cmd = ProcessHelper.splitCommand(wineLauncher + " wineboot -h");
-            ProcessBuilder pb = new ProcessBuilder(cmd).directory(rootDir).redirectErrorStream(true)
-                    .redirectOutput(new File("/dev/null"));
-            pb.environment().clear();
-            for (String kv : env.toStringArray()) {
-                int eq = kv.indexOf('=');
-                if (eq > 0) pb.environment().put(kv.substring(0, eq), kv.substring(eq + 1));
+            boot = pb.start();
+        } catch (IOException e) {
+            Log.w("GuestLauncher", "Could not start wineboot, letting Wine update during launch", e);
+            return;
+        }
+        try {
+            if (boot.waitFor(180, java.util.concurrent.TimeUnit.SECONDS)) {
+                Log.i("GuestLauncher", "wineboot exit code=" + boot.exitValue());
+            } else {
+                Log.w("GuestLauncher", "wineboot timed out");
+                boot.destroyForcibly();
             }
-            java.lang.Process p = pb.start();
-            p.waitFor(180, java.util.concurrent.TimeUnit.SECONDS);
-            long deadline = System.currentTimeMillis() + 30_000;
-            while (!ProcessHelper.listRunningWineProcesses().isEmpty() && System.currentTimeMillis() < deadline) {
-                Thread.sleep(200);
-            }
-            if (!ProcessHelper.listRunningWineProcesses().isEmpty()) ProcessHelper.terminateAllWineProcesses();
-            Log.i(tag, "wayland: prefix update done");
-        } catch (Exception e) {
-            Log.w(tag, "wayland: prefix update failed", e);
+            if (!WineShutdown.waitForExit(rootDir, 30_000) && !WineShutdown.sweep(rootDir, 3000))
+                throw new IOException("Wine prefix updater is still active");
+        } catch (InterruptedException stopped) {
+            boot.destroyForcibly();
+            Thread.currentThread().interrupt();
+            throw new IOException("Wine prefix update interrupted", stopped);
         }
     }
 
@@ -528,7 +519,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private String waylandRuntimeDir = null;
     public void setWaylandRuntimeDir(String dir) { this.waylandRuntimeDir = dir; }
 
-    private int execGuestProgram(String fexcoreVersion, String emulator) {
+    private int execGuestProgram(String fexcoreVersion, String emulator) throws IOException {
         Context context = environment.getContext();
         ImageFs imageFs = environment.getImageFs();
         File rootDir = imageFs.getRootDir();
@@ -810,10 +801,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             FileUtils.chmod(box64File, 0755);
         }
 
-        if (waylandRuntimeDir != null) {
-            String wineLauncher = wineInfo.isArm64EC() ? winePath + "/wine" : imageFs.getBinDir() + "/box64 wine";
-            updatePrefixBeforeWaylandSession(execEnvVars, wineLauncher, rootDir, imageFs);
-        }
+        String wineLauncher = wineInfo.isArm64EC() ? winePath + "/wine" : imageFs.getBinDir() + "/box64 wine";
+        updatePrefixBeforeSession(execEnvVars, wineLauncher, rootDir, imageFs);
 
         if (!logs.getComponents().isEmpty())
             com.winlator.cmod.session.LogCatalog.get(context).applyTo(execEnvVars, logs);
@@ -826,6 +815,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         com.winlator.cmod.session.VulkanErrors.configure(context, execEnvVars);
         return ProcessHelper.exec(command, execEnvVars.toStringArray(), rootDir, (status) -> {
             synchronized (lock) {
+                // waitFor can complete after the next container has started.
+                if (activeLauncher != this) return;
+                activeLauncher = null;
                 pid = -1;
             }
 

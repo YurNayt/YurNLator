@@ -272,11 +272,13 @@ public abstract class ProcessHelper {
         for (int index = 0; index < allPids.length; index++){
             String data = "";
             try {
-                FileInputStream fr = new FileInputStream(proc + "/" + allPids[index] + "/stat");
-                BufferedReader br = new BufferedReader(new InputStreamReader(fr));
-                data = br.readLine();
-            }
-            catch (IOException e) {}
+                String dir = proc + "/" + allPids[index];
+                if (Integer.parseInt(allPids[index]) == Process.myPid()
+                        || android.system.Os.stat(dir).st_uid != Process.myUid()) continue;
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(dir + "/stat")))) {
+                    data = br.readLine();
+                }
+            } catch (IOException | android.system.ErrnoException | NumberFormatException gone) { continue; }
             if (data == null) data = "";
 
             String cmdline = readCmdline(proc, allPids[index]);

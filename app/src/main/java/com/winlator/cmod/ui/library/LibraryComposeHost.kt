@@ -27,7 +27,7 @@ import com.winlator.cmod.ui.theme.WinZTheme
 import java.util.concurrent.atomic.AtomicInteger
 
 @Immutable
-data class LibraryItem(
+data class LibraryItem @JvmOverloads constructor(
     val id: String,
     val recordId: String?,
     val shortcutPath: String,
@@ -42,7 +42,8 @@ data class LibraryItem(
     val fallbackIcon: Bitmap?,
     val favorite: Boolean,
     /** "steam", "epic" or "" (StoreOrigin). */
-    val store: String = ""
+    val store: String = "",
+    val listDetails: List<String> = emptyList()
 ) {
     val name: String get() = displayName.text
 }

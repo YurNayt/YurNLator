@@ -1,0 +1,27 @@
+package com.winlator.cmod.session;
+
+import java.util.Locale;
+
+/** Match the executable, not arbitrary arguments such as a log file containing ".exe". */
+final class WineProcessIdentity {
+    private WineProcessIdentity() {}
+
+    static boolean matches(String executable, String argv0, String argv1, String imageRoot) {
+        String name = executable.substring(executable.lastIndexOf('/') + 1);
+        if (executable.startsWith(imageRoot + "/") && wine(name)) return true;
+        // Wine changes argv[0] to the Windows executable. Some Android builds hide /proc/PID/exe.
+        if (!executable.isEmpty() && !executable.startsWith(imageRoot + "/")) return false;
+        String command = argv0.substring(Math.max(argv0.lastIndexOf('/'), argv0.lastIndexOf('\\')) + 1)
+                .toLowerCase(Locale.ROOT);
+        if (command.equals("box64")) {
+            String program = argv1.substring(argv1.lastIndexOf('/') + 1);
+            return wine(program) || program.toLowerCase(Locale.ROOT).endsWith(".exe");
+        }
+        return wine(command) || command.endsWith(".exe");
+    }
+
+    private static boolean wine(String name) {
+        return name.equals("wine") || name.equals("wine64") || name.equals("wineserver")
+                || name.equals("wineserver64") || name.equals("wine-preloader") || name.equals("wine64-preloader");
+    }
+}

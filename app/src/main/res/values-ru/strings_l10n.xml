@@ -1531,4 +1531,6 @@
     <string name="bench_more_hint">Изменения для этой серии. Сброс возвращает исходные параметры запуска.</string>
     <string name="bench_more_reset">Сбросить изменения</string>
     <string name="bench_more_count">Изменено параметров · %1$d</string>
+    <string name="wine_session">Сеанс Wine активен</string>
+    <string name="wine_session_busy">Другой сеанс Wine ещё работает или закрывается. Повторите запуск через несколько секунд.</string>
 </resources>

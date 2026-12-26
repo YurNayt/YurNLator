@@ -10,7 +10,11 @@ import androidx.core.view.GravityCompat;
 import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.core.ProcessHelper;
+import com.winlator.cmod.session.WineSessionLease;
+import com.winlator.cmod.session.WineShutdown;
 import com.winlator.cmod.xenvironment.components.GuestProgramLauncherComponent;
+
+import java.util.concurrent.CompletableFuture;
 
 /**
  * YurNLator base, part 14: the game screen's life: pause and resume (Wine's processes stop while
@@ -26,11 +30,12 @@ final class GameLifecycle {
         if (a.perf != null) a.perf.setGameplayVisible(true);
         if (a.environment != null) {
             a.xServerView.onResume();
-            a.environment.onResume();
+            if (GuestProgramLauncherComponent.getPid() > 0) a.environment.onResume();
         }
         if (a.playtime != null) a.playtime.resume();
         if (a.gyroInput != null) a.gyroInput.apply();
-        if (!a.isInPictureInPictureMode()) ProcessHelper.resumeAllWineProcesses();
+        if (a.environment != null && GuestProgramLauncherComponent.getPid() > 0 && !a.isInPictureInPictureMode())
+            ProcessHelper.resumeAllWineProcesses();
     }
 
     /** Before the system pause: what must stop while the screen is still ours. */
@@ -45,10 +50,10 @@ final class GameLifecycle {
         if (a.perf != null) a.perf.setGameplayVisible(a.isInPictureInPictureMode());
         if (!a.isInPictureInPictureMode()) {
             if (a.environment != null) {
-                a.environment.onPause();
+                if (GuestProgramLauncherComponent.getPid() > 0) a.environment.onPause();
                 a.xServerView.onPause();
             }
-            ProcessHelper.pauseAllWineProcesses();
+            if (a.environment != null && GuestProgramLauncherComponent.getPid() > 0) ProcessHelper.pauseAllWineProcesses();
         }
         if (a.playtime != null) a.playtime.pause();
     }
@@ -108,7 +113,8 @@ final class GameLifecycle {
     }
 
     /** Leaves the game: servers stopped, Wine ended, then the screen closes. */
-    private boolean exiting;
+    private volatile boolean exiting;
+    private final CompletableFuture<Void> stopped = new CompletableFuture<>();
 
     void exit() {
         // Exit and the game ending by itself can both arrive: the session stops once.
@@ -129,18 +135,7 @@ final class GameLifecycle {
         // X request kept the X server's thread busy and the wait froze the whole app (ANR on Exit).
         Thread stopper = new Thread(() -> {
             try {
-                if (a.midiHandler != null) a.midiHandler.stop();
-                if (a.environment != null) a.environment.stopEnvironmentComponents();
-                if (a.winHandler != null) a.winHandler.stop();
-                if (a.wineRequestHandler != null) a.wineRequestHandler.stop();
-            } catch (Throwable e) {
-                android.util.Log.w("GameLifecycle", "stopping the session", e);
-            }
-            com.winlator.cmod.session.WineShutdown.terminateAll(() -> {
-                if (a.environment != null) {
-                    GuestProgramLauncherComponent launcher = a.environment.getComponent(GuestProgramLauncherComponent.class);
-                    if (launcher != null) launcher.restoreCross86AfterShutdown();
-                }
+                stopGuest(false);
                 if (a.shaderSession != null) a.shaderSession.finish();
                 if (a.container != null)
                     com.winlator.cmod.components.ComponentExecInstaller.finish(a, a.container, a.getIntent());
@@ -156,12 +151,60 @@ final class GameLifecycle {
                 catch (Throwable t) { android.util.Log.w("SteamPlaying", "stop", t); }
                 try { com.winlator.cmod.store.steam.SteamSync.afterExitAsync(a, a.container, a.shortcut); }
                 catch (Throwable t) { android.util.Log.w("SteamSync", "after exit", t); }
-                a.preloaderDialog.closeOnUiThread();
-                a.runOnUiThread(a::finish);
-            });
+            } finally {
+                stopped.complete(null);
+                a.runOnUiThread(() -> {
+                    if (a.isDestroyed()) return;
+                    a.preloaderDialog.closeOnUiThread();
+                    a.finish();
+                });
+            }
         }, "GameExit");
         stopper.setDaemon(true);
         stopper.start();
+    }
+
+    // onDestroy can follow a swipe without exit(), or race an already running exit.
+    // Called after preparation unwinds. Keep the shared image locked through the last sweep.
+    void releaseWhenStopped(WineSessionLease lease) {
+        if (exiting) {
+            stopped.thenRun(lease::close);
+        } else if (a.environment == null) {
+            lease.close();
+        } else {
+            exiting = true;
+            new Thread(() -> {
+                try { stopGuest(true); }
+                finally { lease.close(); }
+            }, "WineTaskRemoved").start();
+        }
+    }
+
+    private void stopGuest(boolean removed) {
+        // A paused client may be blocking the X server, so drain it first after task removal.
+        if (removed) sweep();
+        try {
+            if (a.midiHandler != null) a.midiHandler.stop();
+            if (a.environment != null) a.environment.stopEnvironmentComponents();
+            if (a.winHandler != null) a.winHandler.stop();
+            if (a.wineRequestHandler != null) a.wineRequestHandler.stop();
+        } catch (Throwable e) {
+            android.util.Log.w("GameLifecycle", "stopping the session", e);
+        }
+        sweep();
+        if (a.environment != null) {
+            GuestProgramLauncherComponent launcher = a.environment.getComponent(GuestProgramLauncherComponent.class);
+            if (launcher != null) launcher.restoreCross86AfterShutdown();
+        }
+    }
+
+    private void sweep() {
+        try {
+            if (!WineShutdown.sweep(a.imageFs.getRootDir(), 1500))
+                android.util.Log.w("GameLifecycle", "Wine processes still present after shutdown");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** The screen is destroyed: sensors, performance changes, Wayland and the task manager stop. */

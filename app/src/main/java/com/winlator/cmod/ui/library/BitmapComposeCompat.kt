@@ -411,23 +411,32 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
                     )
                 )
             )
-            Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box {
-                    ArtworkCompat(
-                        item.coverPath ?: item.iconPath,
-                        item.fallbackIcon,
-                        Modifier.size(68.dp).clip(MaterialTheme.shapes.medium),
-                        ContentScale.Crop
-                    )
-                    com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.BottomEnd).padding(3.dp), 18.dp)
+            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        ArtworkCompat(
+                            item.coverPath ?: item.iconPath,
+                            item.fallbackIcon,
+                            Modifier.size(68.dp).clip(MaterialTheme.shapes.medium),
+                            ContentScale.Crop
+                        )
+                        com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.BottomEnd).padding(3.dp), 18.dp)
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        ShortcutTitle.Lines(item.displayName, fontWeight = FontWeight.SemiBold)
+                        Text(item.listDetails.firstOrNull() ?: item.containerName,
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    PlayCompat(item, cb)
+                    MenuButtonCompat(light = false) { onMenuOpen(item) }
                 }
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f)) {
-                    ShortcutTitle.Lines(item.displayName, fontWeight = FontWeight.SemiBold)
-                    Text(item.containerName, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                item.listDetails.drop(1).forEach { line ->
+                    Text(line, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                PlayCompat(item, cb)
-                MenuButtonCompat(light = false) { onMenuOpen(item) }
             }
         }
     }
