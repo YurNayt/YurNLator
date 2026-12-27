@@ -1,4 +1,4 @@
-"""Compare two submissions using dev14/dev15 FS metadata, without reading resource data."""
+"""Compare two submissions using dev14–dev16 FS metadata, without reading resource data."""
 import argparse
 from collections import Counter
 from pathlib import Path
@@ -86,7 +86,7 @@ def compare(rows, previous, live, flags):
         bo = next((seq for base, size, seq in live if base <= va < base + size), None)
         yield (f"buffer[{i}] va={va:#x} sampled={min(length,512)}/{length} "
                f"previous={frame} before_submit={stage} clean={op} flags={flags.get(bo,'?')} "
-               f"cpu={cpu_status(a)}")
+               f"cpu={cpu_status(a)} range={locate(live, va, length)}")
 
 
 def analyze(path):
@@ -115,17 +115,22 @@ def analyze(path):
             if kind == 19 and addr == gpu and size == len(code[seq][2]):
                 by_job[obj, job] = (seq, rows, y)
     emits = {}
-    flushes = 0
+    flushes = drains = 0
     for r in records(path.with_suffix(".flight")):
         if r.tag == "emit" and r.x == 1:
             emits[r.obj, r.y] = r
         elif r.tag == "fs_flush14":
             flushes += 1
+        elif r.tag == "fs_drain16":
+            drains += 1
     yield f"extra_flush={fields(lines[0]).get('extra_flush')} recorded_flushes={flushes}"
 
     config = fields(lines[0])
     if "fs_wait" in config:
         yield f"fs_wait={config['fs_wait']} cpu_sync={config.get('cpu_sync')}"
+
+    if "fs_drain" in config:
+        yield f"fs_drain={config['fs_drain']} recorded_drains={drains}"
 
     def match(key):
         if key not in by_job or key not in emits:

@@ -120,6 +120,8 @@ start7(const char *mode)
          modes |= Y14_SYNC;
       if ((modes & Y13_FS) && option("PANVK_YDC_FS_WAIT", false))
          modes |= Y15_WAIT;
+      if ((modes & Y15_WAIT) && option("PANVK_YDC_FS_DRAIN", false))
+         modes |= Y16_DRAIN;
       if ((modes & Y13_FS) && option("PANVK_YDC_CPU_SYNC", false))
          modes |= Y15_CPU;
       init9();
@@ -127,15 +129,16 @@ start7(const char *mode)
    fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
    for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
-   fprintf(v7, " seconds=%u mib=%u extra_flush=%u legacy=0 lite=%u phases=%u defer=%u fs13=%u fs_wait=%u cpu_sync=%u\n",
+   fprintf(v7, " seconds=%u mib=%u extra_flush=%u legacy=0 lite=%u phases=%u defer=%u fs13=%u fs_wait=%u cpu_sync=%u fs_drain=%u\n",
            seconds, mib_limit, !!(modes & Y14_SYNC), lite, !!(modes & Y12_PHASES),
-           !!(modes & Y12_DEFER), !!(modes & Y13_FS), !!(modes & Y15_WAIT), !!(modes & Y15_CPU));
+           !!(modes & Y12_DEFER), !!(modes & Y13_FS), !!(modes & Y15_WAIT), !!(modes & Y15_CPU),
+           !!(modes & Y16_DRAIN));
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev15 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev16 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
-// dev15 keeps the v9 wire format and existing capture tools.
+// dev16 keeps the v9 wire format and existing capture tools.
 static bool wls_enabled;
 static size_t tls_idle_limit;
 static struct {
@@ -211,7 +214,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev15 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev16 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -515,7 +518,7 @@ record_bo(const void *dev, const char *action, const void *obj,
 static void
 wls_summary(FILE *out, uint64_t ns)
 {
-   fprintf(out, "WLS dev=15 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
+   fprintf(out, "WLS dev=16 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
            " requests=%" PRIu64 " allocations=%" PRIu64 " failed=%" PRIu64
            " private=%" PRIu64 " reuse=%" PRIu64 " waits=%" PRIu64
            " requested_B=%" PRIu64 " allocated_B=%" PRIu64 " avoided_B=%" PRIu64
@@ -1195,7 +1198,7 @@ lite_event(const char *kind)
       "emit", "dependency", "submit", "sync_wait", "wait", "wait_skip",
       "progress", "completion", "done", "cs_error", "watchdog", "ring",
       "fragment_stage", "markers", "scoreboard", "cs_regs", "all_queues",
-      "recoverable", "fs_flush14", "fs_fbd_plan", "fs_oom_plan", "frag_plan", "finish_plan",
+      "recoverable", "fs_drain16", "fs_flush14", "fs_fbd_plan", "fs_oom_plan", "frag_plan", "finish_plan",
    };
    if (!strncmp(kind, "heap_", 5) || !strncmp(kind, "geom_", 5) ||
        !strncmp(kind, "wls_", 4))
@@ -1431,10 +1434,40 @@ struct frame13 {
    const void *dev;
    bool submitted;
    uint64_t words[FS15_WORDS];
-   struct item13 items[FS13_ITEMS];
+   struct item13 *items;
+   struct item13 base[FS13_ITEMS];
 };
 static struct frame13 frames13[FS13_ROOTS];
 static uint64_t frame_count13;
+
+// Most streams only use a few dozen records. Under trace_lock, lend large
+// captures one of 16 extra slots until their frame is reused. No allocation
+// on submit or fault. 4096 descriptors x 3 + tables, sets, moves and job.
+#define FS16_ITEMS 13312
+static struct {
+   struct frame13 *owner;
+   struct item13 items[FS16_ITEMS];
+} expanded16[16];
+
+static bool
+reserve16(struct frame13 *f, unsigned needed)
+{
+   if (needed <= FS13_ITEMS)
+      return true;
+   if (needed > FS16_ITEMS)
+      return false;
+   if (f->items != f->base)
+      return true;
+   for (unsigned i = 0; i < 16; ++i) {
+      if (!expanded16[i].owner) {
+         expanded16[i].owner = f;
+         f->items = expanded16[i].items;
+         memcpy(f->items, f->base, f->used * sizeof(*f->items));
+         return true;
+      }
+   }
+   return false;
+}
 
 static const uint8_t *
 read13(const void *dev, uint64_t va, uint64_t size)
@@ -1452,7 +1485,7 @@ item13(struct frame13 *f, uint64_t kind, uint64_t va, uint64_t size,
        uint64_t source, const void *bytes, unsigned n)
 {
    // Always reserve one record for the job number, even on a clipped capture.
-   if (f->used >= FS13_ITEMS - (f->submitted ? 0u : 1u)) {
+   if (!reserve16(f, f->used + (f->submitted ? 1u : 2u))) {
       f->clipped = 1;
       return false;
    }
@@ -1579,7 +1612,7 @@ submit14(const void *queue, uint64_t gpu, uint64_t bytes, uint64_t job)
       for (unsigned i = 0; i < used; ++i) {
          if (f->items[i].kind != 9)
             continue;
-         if (f->used == FS13_ITEMS) {
+         if (!reserve16(f, f->used + 1)) {
             f->clipped = 1;
             break;
          }
@@ -1600,6 +1633,12 @@ capture13(const void *dev, const void *cmd, uint64_t start,
         !((modes & Y14_SYNC) && (root->count == 197 || root->count == 200))))
       return;
    struct frame13 *f = &frames13[frame_count13++ % FS13_ROOTS];
+   if (f->items && f->items != f->base) {
+      for (unsigned i = 0; i < 16; ++i)
+         if (expanded16[i].owner == f)
+            expanded16[i].owner = NULL;
+   }
+   f->items = f->base;
    struct budget15 cpu = {0};
    f->dev = dev;
    f->submitted = false;

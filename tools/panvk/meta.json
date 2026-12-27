@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "name": "Mesa-PanVK-26.3.1-YDC-dev15",
-  "description": "Experimental G720 fragment iterator markers, extended descriptor capture and optional CPU cache diagnostics for YurNLator. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
+  "name": "Mesa-PanVK-26.3.1-YDC-dev16",
+  "description": "Experimental G720 optional pre-fragment iterator drain and expanded texture and buffer diagnostics for YurNLator. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
   "author": "Mesa, panvk-kbase-android, YurNLator",
   "packageVersion": "26.3.1",
   "vendor": "Mesa",
-  "driverVersion": "Mesa 26.3.0-devel YDC dev15",
+  "driverVersion": "Mesa 26.3.0-devel YDC dev16",
   "minApi": 29,
   "libraryName": "libvulkan_panfrost.so"
 }

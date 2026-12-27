@@ -933,10 +933,23 @@ index f6039b6..d88a891 100644
     /* Disable the oom handler once the vertex/tiler work has finished.
      * We need to disable the handler at this point as the vertex/tiler subqueue
      * might continue on to the next renderpass and hit an out-of-memory
-@@ -7464,12 +7562,35 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7464,12 +7562,41 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
      * v13+. We don't do that in panvk, but we provide a debug flag to help
      * identify those issues. */
 -   if (PANVK_DEBUG(IMPLICIT_OTHERS_INV)) {
++   /* Only the direct, single-TD path after wait_finish_tiling. The IR
++    * handler has been disarmed, VT no longer needs this pass to grow.
++    * The wait mask excludes LS, deferred sync and flush slots. */
++   const bool probe = panvk_per_arch(ydc7_enabled)(cmdbuf) && td_count == 1 &&
++                      !free_render_descs && !has_oq_chain &&
++                      !inherits_render_ctx(cmdbuf) && !tracing_ctx->enabled &&
++                      debug_get_option_kbase_tiler_ir();
++   /* Complete prior iterator work before flushing for the next pass.
++    * Do not wait on deferred completion or on the other subqueues. */
++   if (probe && ydc_option(Y16_DRAIN)) {
++      cs_wait_slots(b, dev->csf.sb.all_iters_mask);
++      ydc_event("fs_drain16", cmdbuf, 0, 0, cmdbuf->ydc_pass, 0);
++   }
 +   if (ydc_option(Y14_SYNC) && panvk_per_arch(ydc7_enabled)(cmdbuf)) {
 +      /* length_reg is zero after disabling the OOM handler. Use the same
 +       * immediate flush slot and wait before RUN_FRAGMENT. */
@@ -956,13 +969,6 @@ index f6039b6..d88a891 100644
 +   if (ydc_option(YDC_MAX))
 +      panvk_per_arch(kbase_mark_progress)(
 +         cmdbuf, PANVK_SUBQUEUE_FRAGMENT, PANVK_KBASE_PROGRESS_FRAG_BEFORE_RUN);
-+   /* Only the direct, single-TD path after wait_finish_tiling. The IR
-+    * handler has been disarmed, VT no longer needs this pass to grow.
-+    * The wait mask excludes LS, deferred sync and flush slots. */
-+   const bool probe = panvk_per_arch(ydc7_enabled)(cmdbuf) && td_count == 1 &&
-+                      !free_render_descs && !has_oq_chain &&
-+                      !inherits_render_ctx(cmdbuf) && !tracing_ctx->enabled &&
-+                      debug_get_option_kbase_tiler_ir();
 +   if (probe && ydc_option(Y15_WAIT)) {
 +      panvk_per_arch(ydc7_mark)(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, Y7_A, cmdbuf->ydc_pass);
 +      cs_wait_slot(b, SB_ID(LS));
@@ -970,7 +976,7 @@ index f6039b6..d88a891 100644
     struct cs_index fbd_pointer = cs_sr_reg64(b, FRAGMENT, FBD_POINTER);
 
     if (cmdbuf->state.gfx.render.layer_count <= 1) {
-@@ -7505,11 +7626,37 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7505,11 +7632,37 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
        }
     }
 
@@ -1008,7 +1014,7 @@ index f6039b6..d88a891 100644
     struct cs_index sync_addr = cs_scratch_reg64(b, 0);
     struct cs_index sb_update_scratch_regs = cs_scratch_reg_tuple(b, 2, 2);
     struct cs_index add_val = cs_scratch_reg64(b, 4);
-@@ -7568,6 +7715,10 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7568,6 +7721,10 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
         * frees nothing and the tiler OOMs forever (firmware hang, X6 Pro
         * with 8 max chunks).  PANVK_KBASE_TILER_IR=0: old behaviour. */
        const bool heap_stats = !cmdbuf_skips_gpu_heap_ops(cmdbuf);
@@ -1019,7 +1025,7 @@ index f6039b6..d88a891 100644
 
        if (!heap_stats && !debug_get_option_kbase_tiler_ir()) {
           /* Heap chunks are reclaimed by the queue's heap renewal. */
-@@ -7575,6 +7726,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7575,6 +7732,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
           cs_finish_fragment(b, heap_stats, completed_top, completed_bottom,
                              async);
@@ -1033,7 +1039,7 @@ index f6039b6..d88a891 100644
        } else if (td_count > 1) {
           cs_while(b, MALI_CS_CONDITION_GREATER, tiler_count) {
              cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
-@@ -7586,6 +7744,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7586,6 +7750,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           }
           if (heap_stats)
              cs_frag_end(b, async);
@@ -1042,7 +1048,7 @@ index f6039b6..d88a891 100644
        }
 
  #if PAN_ARCH >= 11
-@@ -7646,12 +7806,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7646,12 +7812,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
                               MALI_CS_SYNC_SCOPE_CSG, add_val, sync_addr, async);
     }
 
@@ -1061,7 +1067,7 @@ index f6039b6..d88a891 100644
     /* Update the frag seqno. */
     ++cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT].relative_sync_point;
 
-@@ -7711,6 +7877,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
+@@ -7711,6 +7883,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
           offsetof(struct panvk_cs_subqueue_context, render.ts_chain.head));
        cs_flush_stores(b);
     }
