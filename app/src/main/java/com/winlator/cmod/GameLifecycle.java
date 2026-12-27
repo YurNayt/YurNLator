@@ -9,7 +9,7 @@ import android.view.View;
 import androidx.core.view.GravityCompat;
 import androidx.preference.PreferenceManager;
 
-import com.winlator.cmod.core.ProcessHelper;
+import com.winlator.cmod.session.WineSessionService;
 import com.winlator.cmod.session.WineSessionLease;
 import com.winlator.cmod.session.WineShutdown;
 import com.winlator.cmod.xenvironment.components.GuestProgramLauncherComponent;
@@ -27,6 +27,7 @@ final class GameLifecycle {
     GameLifecycle(XServerDisplayActivity activity) { this.a = activity; }
 
     void resume() {
+        WineSessionService.stop(a);
         if (a.perf != null) a.perf.setGameplayVisible(true);
         if (a.environment != null) {
             a.xServerView.onResume();
@@ -35,11 +36,13 @@ final class GameLifecycle {
         if (a.playtime != null) a.playtime.resume();
         if (a.gyroInput != null) a.gyroInput.apply();
         if (a.environment != null && GuestProgramLauncherComponent.getPid() > 0 && !a.isInPictureInPictureMode())
-            ProcessHelper.resumeAllWineProcesses();
+            WineShutdown.setPaused(a.imageFs.getRootDir(), false);
     }
 
     /** Before the system pause: what must stop while the screen is still ours. */
     void beforePause() {
+        // Protect the guest while switching apps or entering PiP, before losing foreground access.
+        if (!exiting && !a.isFinishing() && a.wineInfo != null) WineSessionService.start(a);
         if (a.taskManagerSidebar != null) a.taskManagerSidebar.stop();
         if (a.gyroInput != null) a.gyroInput.stop();
         a.quickMenuBridge.stopTasks();
@@ -48,12 +51,12 @@ final class GameLifecycle {
     /** After the system pause: Wine sleeps unless the game stays visible in picture-in-picture. */
     void afterPause() {
         if (a.perf != null) a.perf.setGameplayVisible(a.isInPictureInPictureMode());
-        if (!a.isInPictureInPictureMode()) {
+        if (!exiting && !a.isFinishing() && !a.isInPictureInPictureMode()) {
             if (a.environment != null) {
                 if (GuestProgramLauncherComponent.getPid() > 0) a.environment.onPause();
                 a.xServerView.onPause();
             }
-            if (a.environment != null && GuestProgramLauncherComponent.getPid() > 0) ProcessHelper.pauseAllWineProcesses();
+            if (a.environment != null && GuestProgramLauncherComponent.getPid() > 0) WineShutdown.setPaused(a.imageFs.getRootDir(), true);
         }
         if (a.playtime != null) a.playtime.pause();
     }
@@ -182,7 +185,7 @@ final class GameLifecycle {
 
     private void stopGuest(boolean removed) {
         // A paused client may be blocking the X server, so drain it first after task removal.
-        if (removed) sweep();
+        if (removed || a.isPaused) sweep();
         try {
             if (a.midiHandler != null) a.midiHandler.stop();
             if (a.environment != null) a.environment.stopEnvironmentComponents();

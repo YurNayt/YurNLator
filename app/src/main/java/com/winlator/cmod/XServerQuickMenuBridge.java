@@ -848,8 +848,7 @@ final class XServerQuickMenuBridge implements QuickMenuBridge, OnGetProcessInfoL
 
     @Override public void setPaused(boolean paused) {
         if (paused == a.isPaused) return;
-        if (paused) ProcessHelper.pauseAllWineProcesses();
-        else ProcessHelper.resumeAllWineProcesses();
+        com.winlator.cmod.session.WineShutdown.setPaused(a.imageFs.getRootDir(), paused);
         a.isPaused = paused;
         View pause = a.findViewById(R.id.BTItemPause);
         if (pause instanceof ViewGroup && ((ViewGroup) pause).getChildAt(0) instanceof ImageView) {

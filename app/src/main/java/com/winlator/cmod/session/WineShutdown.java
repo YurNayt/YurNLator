@@ -27,6 +27,14 @@ public final class WineShutdown {
             String exe;
             try { exe = Os.readlink(dir + "/exe"); }
             catch (ErrnoException hidden) { exe = ""; }
+            if (WineProcessIdentity.matches(exe, "", "", root)) return true;
+            String comm = "";
+            try (FileInputStream name = new FileInputStream(dir + "/comm")) {
+                byte[] buf = new byte[64];
+                int count = name.read(buf);
+                if (count > 0) comm = new String(buf, 0, count, StandardCharsets.UTF_8).trim();
+            } catch (IOException | SecurityException ignored) {}
+            if (WineProcessIdentity.matches(exe, comm, "", root)) return true;
             try (FileInputStream in = new FileInputStream(dir + "/cmdline")) {
                 byte[] bytes = new byte[1024];
                 int n = in.read(bytes);
@@ -70,6 +78,14 @@ public final class WineShutdown {
         catch (IOException ignored) { return root.getAbsolutePath(); }
     }
 
+    /** Never freeze a process the exit sweep cannot identify and resume. */
+    public static void setPaused(File imageRoot, boolean paused) {
+        String root = rootPath(imageRoot);
+        List<Integer> pids = guests(root);
+        Log.i(TAG, (paused ? "Pausing " : "Resuming ") + pids);
+        signal(pids, root, paused ? OsConstants.SIGSTOP : OsConstants.SIGCONT);
+    }
+
     public static boolean waitForExit(File imageRoot, long timeoutMs) throws InterruptedException {
         String root = rootPath(imageRoot);
         long deadline = SystemClock.elapsedRealtime() + timeoutMs;
@@ -85,7 +101,7 @@ public final class WineShutdown {
         String root = rootPath(imageRoot);
         List<Integer> remaining = guests(root);
         if (remaining.isEmpty()) return true;
-        Log.i(TAG, "Stopping " + remaining.size() + " Wine processes");
+        Log.i(TAG, "Stopping " + remaining.size() + " Wine processes: " + remaining);
         signal(remaining, root, OsConstants.SIGTERM);
         signal(remaining, root, OsConstants.SIGCONT);
         if (waitForExit(imageRoot, graceMs)) return true;

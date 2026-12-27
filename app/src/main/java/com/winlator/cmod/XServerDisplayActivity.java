@@ -272,7 +272,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         launchConfig = com.winlator.cmod.session.LaunchConfig.resolve(container, shortcut);
         final com.winlator.cmod.session.LaunchConfig lc = launchConfig;
         if (!resolveWine(lc)) return;
-        com.winlator.cmod.session.WineSessionService.start(this);
 
         cpuAffinity = com.winlator.cmod.session.CpuAffinity.of(lc);
         // Performance controls (quick menu › Performance): big cores go into the affinity now,

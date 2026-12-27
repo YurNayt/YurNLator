@@ -24,7 +24,7 @@ import android.widget.ImageView;
 import android.widget.Switch;
 
 import com.winlator.cmod.core.AppUtils;
-import com.winlator.cmod.core.ProcessHelper;
+import com.winlator.cmod.session.WineShutdown;
 import com.winlator.cmod.math.Mathf;
 import com.winlator.cmod.widget.DisplayXServerView;
 import com.winlator.cmod.widget.MagnifierView;
@@ -70,10 +70,10 @@ final class XServerSidebar {
             ImageView pauseIcon = (ImageView) btItemPause.getChildAt(0);
             btItemPause.setOnClickListener(v -> {
                 if (a.isPaused) {
-                    ProcessHelper.resumeAllWineProcesses();
+                    WineShutdown.setPaused(a.imageFs.getRootDir(), false);
                     if (pauseIcon != null) pauseIcon.setImageResource(R.drawable.icon_pause);
                 } else {
-                    ProcessHelper.pauseAllWineProcesses();
+                    WineShutdown.setPaused(a.imageFs.getRootDir(), true);
                     if (pauseIcon != null) pauseIcon.setImageResource(R.drawable.icon_play);
                 }
                 a.isPaused = !a.isPaused;

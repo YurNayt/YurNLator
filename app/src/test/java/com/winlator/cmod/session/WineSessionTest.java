@@ -34,6 +34,16 @@ public class WineSessionTest {
         assertFalse(WineProcessIdentity.matches("", "org.example.wine", "wine", root));
     }
 
+    @Test public void recognizesAndroidWinePathsWithoutMatchingOtherUsersOrHelpers() {
+        String root = "/data/user/0/app/files/imagefs";
+        assertTrue(WineProcessIdentity.matches("/data/data/app/files/imagefs/opt/bin/wineserver", "", "", root));
+        assertTrue(WineProcessIdentity.matches("/apex/com.android.runtime/bin/linker64", "services.exe", "", root));
+        assertTrue(WineProcessIdentity.matches("/system/bin/linker64", "wineserver", "", root));
+        assertFalse(WineProcessIdentity.matches("/system/bin/linker64", "logger", "game.exe", root));
+        assertFalse(WineProcessIdentity.matches("/data/user/10/app/files/imagefs/bin/wine", "wine", "", root));
+        assertFalse(WineProcessIdentity.matches("/data/data/other/files/imagefs/bin/wine", "wine", "", root));
+    }
+
     @Test public void skipsMatchingOrDisabledWineStamps() {
         assertFalse(WinePrefixUpdate.needed(123, "123\n"));
         assertFalse(WinePrefixUpdate.needed(123, "disable\n"));
