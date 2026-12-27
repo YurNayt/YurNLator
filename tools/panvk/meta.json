@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "name": "Mesa-PanVK-26.3.1-YDC-dev17",
-  "description": "Experimental G720 optional horizontal tile order, framebuffer and fragment shader diagnostics for YurNLator. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
+  "name": "Mesa-PanVK-26.3.1-YDC-dev18",
+  "description": "G720 baseline, fragment SPIR-V listing, opt-in typed shader stubs and pass counters. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
   "author": "Mesa, panvk-kbase-android, YurNLator",
   "packageVersion": "26.3.1",
   "vendor": "Mesa",
-  "driverVersion": "Mesa 26.3.0-devel YDC dev17",
+  "driverVersion": "Mesa 26.3.0-devel YDC dev18",
   "minApi": 29,
   "libraryName": "libvulkan_panfrost.so"
 }

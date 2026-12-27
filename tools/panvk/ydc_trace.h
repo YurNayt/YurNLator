@@ -39,7 +39,8 @@ enum ydc7_mode {
    Y8_HEAP = 2048, Y12_PHASES = 4096, Y12_DEFER = 8192, Y13_FS = 16384,
    Y14_SYNC = 32768, Y15_WAIT = 65536, Y15_CPU = 131072, Y16_DRAIN = 262144,
    Y17_HORIZONTAL = 524288,
-   Y7_GPU = Y8_HEAP | Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
+   Y18_BASE = 1048576, Y18_FS = 2097152,
+   Y7_GPU = Y18_BASE | Y8_HEAP | Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
 };
 enum ydc7_point {
    Y7_IDVS, Y7_VT_DONE, Y7_FRAGMENT, Y7_FINISH, Y7_QUERIES,
@@ -64,6 +65,26 @@ bool ydc_option(unsigned flag);
 enum ydc_cache_op { Y14_USER = 1, Y14_IOCTL, Y14_IOCTL_ERROR };
 void ydc_cache14(const void *dev, const void *bo, uint64_t offset,
                  uint64_t size, enum ydc_cache_op op);
+// IDs are process-local. The journal maps each ID to the original SPIR-V.
+struct ydc18_pass {
+   uint64_t recording;
+   uint32_t draws, count, ids[32];
+};
+struct ydc18_info {
+   uint8_t hash[32];
+   bool discard, depth, stencil, writes, stub, unsupported;
+   uint32_t loops, dynamic, unknown;
+};
+bool ydc18_selected(const uint8_t hash[32]);
+uint32_t ydc18_shader(const struct ydc18_info *info, uint64_t address,
+                      uint64_t size, unsigned regs, unsigned tls);
+uint64_t ydc18_session(void);
+void ydc18_begin(struct ydc18_pass *state);
+void ydc18_draw(struct ydc18_pass *state, unsigned pass, uint32_t id);
+void ydc18_pass_end(struct ydc18_pass *state, unsigned pass, unsigned width,
+                    unsigned height, unsigned targets);
+void ydc18_bind(const void *queue, uint64_t gpu, uint64_t recording);
+void ydc18_publish(const void *queue, uint64_t last);
 uint64_t ydc_start(void);
 void ydc_draw17(const void *cmd, uint64_t table, uint32_t pass, uint64_t code,
                 uint64_t bytes, uint32_t regs, uint32_t tls);

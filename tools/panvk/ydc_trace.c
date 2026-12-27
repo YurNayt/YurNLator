@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -82,6 +83,28 @@ bounded(const char *key, unsigned fallback, unsigned upper)
 }
 
 static bool lite;
+static bool wls_enabled;
+static size_t tls_idle_limit;
+static bool list18;
+static const char *stub18;
+static uint64_t session18;
+
+static bool
+hashes18(const char *s)
+{
+   if (!s || !*s)
+      return false;
+   for (;;) {
+      if (strspn(s, "0123456789abcdefABCDEF") != 64)
+         return false;
+      s += 64;
+      if (!*s)
+         return true;
+      if (*s++ != ',')
+         return false;
+   }
+}
+
 static uint64_t next_page_ns;
 
 static void
@@ -109,6 +132,14 @@ start7(const char *mode)
       }
    }
    lite = (modes & Y8_HEAP) && option("PANVK_YDC_LITE", false);
+   if (!strcmp(mode, "BASELINE")) {
+      chosen = "BASELINE";
+      modes = Y18_BASE | Y18_FS | Y12_PHASES | Y13_FS;
+      wls_enabled = false;
+      tls_idle_limit = SIZE_MAX;
+      lite = true;
+      init9();
+   }
    if (modes & Y8_HEAP) {
       if (option("PANVK_YDC_PHASES", false))
          modes |= Y12_PHASES;
@@ -128,6 +159,8 @@ start7(const char *mode)
          modes |= Y15_CPU;
       init9();
    }
+   if ((modes & Y13_FS) && (list18 || stub18))
+      modes |= Y18_FS;
    fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
    for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
@@ -135,14 +168,37 @@ start7(const char *mode)
            seconds, mib_limit, !!(modes & Y14_SYNC), lite, !!(modes & Y12_PHASES),
            !!(modes & Y12_DEFER), !!(modes & Y13_FS), !!(modes & Y15_WAIT), !!(modes & Y15_CPU),
            !!(modes & Y16_DRAIN), !!(modes & Y17_HORIZONTAL));
+   if (modes & Y18_FS) {
+      const bool base = modes & Y18_BASE;
+      const char *debug = getenv("PANVK_DEBUG");
+      const char *renew = getenv("PANVK_KBASE_HEAP_RENEW_WORK");
+      char limit[32] = "off";
+      if (tls_idle_limit != SIZE_MAX)
+         snprintf(limit, sizeof(limit), "%zu", tls_idle_limit >> 20);
+      fprintf(v7, "CONFIG18 YDC_MODE=%s YDC_VK_ERRORS=1 YDC_VK_DEEP=1"
+              " PANVK_DEBUG=%s PANVK_KBASE_HEAP_RENEW_WORK=%s PANVK_KBASE_COHERENT_POOLS=%d"
+              " PANVK_YDC_WLS=%d PANVK_YDC_TLS_CACHE_MB=%s PANVK_YDC_LITE=%d"
+              " PANVK_YDC_PHASES=%d PANVK_YDC_DEFER=%d PANVK_YDC_FS=%d"
+              " PANVK_YDC_FS_SYNC=%d PANVK_YDC_FS_WAIT=%d PANVK_YDC_FS_DRAIN=%d"
+              " PANVK_YDC_CPU_SYNC=%d PANVK_YDC_FS_HORIZONTAL=%d"
+              " PANVK_YDC_FS_LIST=%d PANVK_YDC_FS_STUB=%s cache=session marks_ls_wait=1"
+              " heap_isolate=%d stub_invalid=%d\n",
+              chosen, base || !debug || !*debug ? "off" : debug,
+              base || !renew ? "65536" : renew,
+              !base && option("PANVK_KBASE_COHERENT_POOLS", false), wls_enabled,
+              limit,
+              lite, !!(modes & Y12_PHASES), !!(modes & Y12_DEFER), !!(modes & Y13_FS),
+              !!(modes & Y14_SYNC), !!(modes & Y15_WAIT), !!(modes & Y16_DRAIN),
+              !!(modes & Y15_CPU), !!(modes & Y17_HORIZONTAL), list18,
+              stub18 ? stub18 : "off", !!(modes & Y8_HEAP),
+              !stub18 && getenv("PANVK_YDC_FS_STUB") && *getenv("PANVK_YDC_FS_STUB"));
+   }
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev17 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev18 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
-// dev17 keeps the v9 wire format and existing capture tools.
-static bool wls_enabled;
-static size_t tls_idle_limit;
+// dev18 keeps the v9 wire format and existing capture tools.
 static struct {
    uint64_t requests, allocations, failures, hits, waits, private_count;
    uint64_t requested, allocated, avoided, trimmed, dropped, largest, last_ns;
@@ -165,6 +221,13 @@ ydc_tls_idle_limit(void)
 static void
 ydc_init(void)
 {
+   list18 = option("PANVK_YDC_FS_LIST", false);
+   const char *requested = getenv("PANVK_YDC_FS_STUB");
+   if (hashes18(requested))
+      stub18 = requested;
+   struct timespec now = {0};
+   clock_gettime(CLOCK_MONOTONIC, &now);
+   session18 = ((uint64_t)now.tv_sec * 1000000000 + now.tv_nsec) ^ ((uint64_t)getpid() << 32);
    wls_enabled = option("PANVK_YDC_WLS", true);
    const char *cap = getenv("PANVK_YDC_TLS_CACHE_MB");
    tls_idle_limit = cap && !strcmp(cap, "off") ? SIZE_MAX :
@@ -179,8 +242,9 @@ ydc_init(void)
    int n = snprintf(trace_path, sizeof(trace_path), "%s-%d.log.panvk", prefix, getpid());
    if (n < 0 || (size_t)n >= sizeof(trace_path))
       trace_path[0] = 0;
-   else if (getenv("YDC_MODE") && *getenv("YDC_MODE")) {
-      start7(getenv("YDC_MODE"));
+   else if ((getenv("YDC_MODE") && *getenv("YDC_MODE")) || list18 || stub18) {
+      const char *profile = getenv("YDC_MODE");
+      start7(profile && *profile ? profile : "BASELINE");
       if (!modes)
          trace_path[0] = 0;
    } else {
@@ -216,7 +280,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev17 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev18 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -276,6 +340,142 @@ struct queue7 {
    uint64_t emitted[3], ordinal;
 };
 static struct queue7 queues[Y7_QUEUES];
+static uint64_t recording18;
+static uint32_t shader18;
+
+static void
+hex18(char out[65], const uint8_t hash[32])
+{
+   const char digits[] = "0123456789abcdef";
+   for (unsigned i = 0; i < 32; ++i) {
+      out[2*i] = digits[hash[i] >> 4];
+      out[2*i+1] = digits[hash[i] & 15];
+   }
+   out[64] = 0;
+}
+
+uint64_t
+ydc18_session(void)
+{
+   return ydc_option(Y18_FS) ? session18 : 0;
+}
+
+bool
+ydc18_selected(const uint8_t hash[32])
+{
+   if (!ydc_option(Y18_FS) || !stub18 || !memcmp(hash, (uint8_t[32]){0}, 32))
+      return false;
+   char text[65];
+   hex18(text, hash);
+   for (const char *p = stub18; ; p += 65) {
+      if (!strncasecmp(p, text, 64))
+         return true;
+      if (!p[64])
+         return false;
+   }
+}
+
+uint32_t
+ydc18_shader(const struct ydc18_info *info, uint64_t address, uint64_t size,
+             unsigned regs, unsigned tls)
+{
+   if (!ydc_option(Y18_FS) || !ydc_begin())
+      return 0;
+   char hash[65];
+   hex18(hash, info->hash);
+   uint32_t id = ++shader18;
+   fprintf(v7, "SHADER18 id=%u hash=%s va=0x%" PRIx64 " stub=%d unsupported=%d",
+           id, hash, address, info->stub, info->unsupported);
+   if (list18 || stub18)
+      fprintf(v7, " bytes=%" PRIu64 " regs=%u tls=%u discard=%d depth=%d stencil=%d"
+              " resource_write=%d loops=%u data_loop=%u unknown_loop=%u",
+              size, regs, tls, info->discard, info->depth, info->stencil, info->writes,
+              info->loops, info->dynamic, info->unknown);
+   fputc('\n', v7);
+   if (info->stub || info->unsupported)
+      fflush(v7);
+   pthread_mutex_unlock(&trace_lock);
+   return id;
+}
+
+void
+ydc18_begin(struct ydc18_pass *state)
+{
+   *state = (struct ydc18_pass){0};
+   if (ydc_option(Y18_FS) && ydc_begin()) {
+      state->recording = ++recording18;
+      pthread_mutex_unlock(&trace_lock);
+   }
+}
+
+// Full sets are streamed in chunks. The reader unions IDs by SPIR-V hash.
+static void
+ids18(struct ydc18_pass *s, unsigned pass)
+{
+   if (s->count) {
+      fprintf(v7, "IDS18 rec=%" PRIu64 " pass=%u ids=", s->recording, pass);
+      for (unsigned i = 0; i < s->count; i++)
+         fprintf(v7, "%s%u", i ? "," : "", s->ids[i]);
+      fputc('\n', v7);
+      s->count = 0;
+   }
+}
+
+void
+ydc18_draw(struct ydc18_pass *s, unsigned pass, uint32_t id)
+{
+   if (!s->recording)
+      return;
+   ++s->draws;
+   for (unsigned i = 0; i < s->count; ++i)
+      if (s->ids[i] == id)
+         return;
+   if (s->count == 32) {
+      if (!ydc_begin())
+         return;
+      ids18(s, pass);
+      pthread_mutex_unlock(&trace_lock);
+   }
+   s->ids[s->count++] = id;
+}
+
+void
+ydc18_pass_end(struct ydc18_pass *s, unsigned pass, unsigned width,
+                unsigned height, unsigned targets)
+{
+   if (!s->recording || !ydc_begin())
+      return;
+   ids18(s, pass);
+   fprintf(v7, "PASS18 rec=%" PRIu64 " pass=%u size=%ux%u rt=%u draws=%u\n",
+           s->recording, pass, width, height, targets, s->draws);
+   s->draws = 0;
+   pthread_mutex_unlock(&trace_lock);
+}
+
+void
+ydc18_bind(const void *queue, uint64_t gpu, uint64_t recording)
+{
+   if (!recording || !ydc_begin())
+      return;
+   fprintf(v7, "BIND18 q=%p gpu=%" PRIx64 " rec=%" PRIu64 "\n", queue, gpu, recording);
+   pthread_mutex_unlock(&trace_lock);
+}
+
+void
+ydc18_publish(const void *queue, uint64_t last)
+{
+   if (!ydc_option(Y18_FS) || !ydc_begin())
+      return;
+   for (unsigned i = 0; i < Y7_QUEUES; ++i) {
+      if (queues[i].queue != queue || !queues[i].page)
+         continue;
+      fprintf(v7, "PUB18 q=%p job=%" PRIu64 " done=%" PRIu64 "\n",
+              queue, last, queues[i].page[8]);
+      break;
+   }
+   pthread_mutex_unlock(&trace_lock);
+}
+
 static struct {
    struct ydc_row r;
    struct job7 context;
@@ -507,7 +707,7 @@ record_bo(const void *dev, const char *action, const void *obj,
       }
    }
    // Context only. This queue may not be the consumer of this BO.
-   if (last && (modes & Y8_HEAP)) {
+   if (last && (modes & (Y8_HEAP | Y18_BASE))) {
       for (unsigned sq = 0; sq < 3; ++sq) {
          bo_log[i].sent[sq] = last->emitted[sq];
          bo_log[i].done[sq] = last->page[8*sq];
@@ -520,7 +720,7 @@ record_bo(const void *dev, const char *action, const void *obj,
 static void
 wls_summary(FILE *out, uint64_t ns)
 {
-   fprintf(out, "WLS dev=17 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
+   fprintf(out, "WLS dev=18 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
            " requests=%" PRIu64 " allocations=%" PRIu64 " failed=%" PRIu64
            " private=%" PRIu64 " reuse=%" PRIu64 " waits=%" PRIu64
            " requested_B=%" PRIu64 " allocated_B=%" PRIu64 " avoided_B=%" PRIu64
@@ -623,7 +823,7 @@ dump7(const char *reason, const void *dev, unsigned status, uint64_t sideband)
                  " bytes=%" PRIu64 " flags=0x%" PRIx64 " queue=%p sq=%u job=%" PRIu64 "\n",
                  r->kind, r->seq, r->ns, r->y, r->object, r->base, r->size, r->x,
                  j->queue, j->sq, j->job);
-         if (j->queue && (modes & Y8_HEAP)) {
+         if (j->queue && (modes & (Y8_HEAP | Y18_BASE))) {
             const uint64_t *sent = bo_log[n % BO_RING].sent;
             const uint64_t *done = bo_log[n % BO_RING].done;
             fprintf(v7, "BO_PROGRESS seq=%" PRIu64 " sent=%" PRIu64 ",%" PRIu64 ",%" PRIu64
@@ -658,6 +858,8 @@ ydc7_queue(const void *dev, const void *queue, const void *page, unsigned visibi
             if (flight && !finished9)
                packet9(close, NULL, 0);
          }
+         if ((modes & Y18_FS) && page)
+            fprintf(v7, "OPEN18 q=%p\n", queue);
          queues[i] = page ? (struct queue7){dev,queue,page,visibility,{0},0}
                           : (struct queue7){0};
          pthread_mutex_unlock(&trace_lock);
@@ -1260,8 +1462,10 @@ ydc_event(const char *kind, const void *obj, uint64_t base,
    if (!strncmp(kind, "wls_", 4))
       wls_record(&r);
    history[event_count++ % YDC_EVENTS] = r;
-   if (modes & Y8_HEAP)
+   if (modes & (Y8_HEAP | Y18_BASE))
       observe9(r);
+   if ((modes & Y18_FS) && x == 1 && !strcmp(kind, "emit"))
+      fprintf(v7, "EMIT18 q=%p gpu=%" PRIx64 " job=%" PRIu64 "\n", obj, base, y);
    if (modes & Y7_ANY) {
       if (!strcmp(kind, "wait_skip"))
          skipped_waits++;
@@ -1630,7 +1834,7 @@ plane14(struct frame13 *f, const void *dev, uint64_t target, uint64_t source)
 static void
 submit14(const void *queue, uint64_t gpu, uint64_t bytes, uint64_t job)
 {
-   if (bytes < 195 * 8 || bytes > FS15_WORDS * 8)
+   if ((bytes < 195 * 8 && !(modes & Y18_BASE)) || bytes > FS15_WORDS * 8)
       return;
    for (uint64_t n = 0; n < frame_count13 && n < FS13_ROOTS; ++n) {
       struct frame13 *f = &frames13[(frame_count13 - 1 - n) % FS13_ROOTS];
@@ -1660,8 +1864,8 @@ capture13(const void *dev, const void *cmd, uint64_t start,
           const struct ydc_root_record *root)
 {
    if (!dev || !cmd || root->subqueue != 1 ||
-       root->count < 195 || root->count > FS15_WORDS ||
-       (!(modes & Y15_WAIT) && root->count != 195 && root->count != 198 &&
+       (root->count < 195 && !(modes & Y18_BASE)) || root->count > FS15_WORDS ||
+       (!(modes & (Y15_WAIT | Y18_BASE)) && root->count != 195 && root->count != 198 &&
         !((modes & Y14_SYNC) && (root->count == 197 || root->count == 200))))
       return;
    struct frame13 *f = &frames13[frame_count13++ % FS13_ROOTS];
