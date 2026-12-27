@@ -122,6 +122,8 @@ start7(const char *mode)
          modes |= Y15_WAIT;
       if ((modes & Y15_WAIT) && option("PANVK_YDC_FS_DRAIN", false))
          modes |= Y16_DRAIN;
+      if ((modes & Y15_WAIT) && option("PANVK_YDC_FS_HORIZONTAL", false))
+         modes |= Y17_HORIZONTAL;
       if ((modes & Y13_FS) && option("PANVK_YDC_CPU_SYNC", false))
          modes |= Y15_CPU;
       init9();
@@ -129,16 +131,16 @@ start7(const char *mode)
    fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
    for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
-   fprintf(v7, " seconds=%u mib=%u extra_flush=%u legacy=0 lite=%u phases=%u defer=%u fs13=%u fs_wait=%u cpu_sync=%u fs_drain=%u\n",
+   fprintf(v7, " seconds=%u mib=%u extra_flush=%u legacy=0 lite=%u phases=%u defer=%u fs13=%u fs_wait=%u cpu_sync=%u fs_drain=%u fs_horizontal=%u\n",
            seconds, mib_limit, !!(modes & Y14_SYNC), lite, !!(modes & Y12_PHASES),
            !!(modes & Y12_DEFER), !!(modes & Y13_FS), !!(modes & Y15_WAIT), !!(modes & Y15_CPU),
-           !!(modes & Y16_DRAIN));
+           !!(modes & Y16_DRAIN), !!(modes & Y17_HORIZONTAL));
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev16 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev17 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
-// dev16 keeps the v9 wire format and existing capture tools.
+// dev17 keeps the v9 wire format and existing capture tools.
 static bool wls_enabled;
 static size_t tls_idle_limit;
 static struct {
@@ -214,7 +216,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev16 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev17 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -518,7 +520,7 @@ record_bo(const void *dev, const char *action, const void *obj,
 static void
 wls_summary(FILE *out, uint64_t ns)
 {
-   fprintf(out, "WLS dev=16 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
+   fprintf(out, "WLS dev=17 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
            " requests=%" PRIu64 " allocations=%" PRIu64 " failed=%" PRIu64
            " private=%" PRIu64 " reuse=%" PRIu64 " waits=%" PRIu64
            " requested_B=%" PRIu64 " allocated_B=%" PRIu64 " avoided_B=%" PRIu64
@@ -974,9 +976,39 @@ lookup_map(const void *dev, uint64_t va)
 }
 
 #define REF13_LIMIT 16384
-struct ref13 { const void *cmd; uint64_t table; };
+struct ref13 {
+   const void *cmd;
+   uint64_t table, va, bytes;
+   uint32_t kind, pass, info[8];
+};
 static struct ref13 refs13[REF13_LIMIT];
 static uint64_t refs13_count;
+
+// Keep shader metadata together with its table even if other command
+// buffers record concurrently. Only copy scalar values, never shader bytes.
+void
+ydc_draw17(const void *cmd, uint64_t table, uint32_t pass, uint64_t code,
+           uint64_t bytes, uint32_t regs, uint32_t tls)
+{
+   if (!ydc_option(Y13_FS) || !ydc_begin())
+      return;
+   refs13[refs13_count++ % REF13_LIMIT] =
+      (struct ref13){cmd, table, code, bytes, 20, pass, {regs, tls}};
+   pthread_mutex_unlock(&trace_lock);
+}
+
+void
+ydc_fb17(const void *cmd, uint32_t pass, uint64_t fbd, uint64_t bytes,
+         uint32_t width, uint32_t height, uint32_t tile_px, uint32_t tile_bytes,
+         uint32_t samples, uint32_t targets, uint32_t layers, uint32_t order)
+{
+   if (!ydc_option(Y13_FS) || !ydc_begin())
+      return;
+   refs13[refs13_count++ % REF13_LIMIT] =
+      (struct ref13){cmd, 0, fbd, bytes, 21, pass,
+                     {width, height, tile_px, tile_bytes, samples, targets, layers, order}};
+   pthread_mutex_unlock(&trace_lock);
+}
 
 uint64_t
 ydc_start(void)
@@ -1215,7 +1247,7 @@ ydc_event(const char *kind, const void *obj, uint64_t base,
 {
    if (lite11() && (modes & Y13_FS) && !strcmp(kind, "fs")) {
       if (base && ydc_begin()) {
-         refs13[refs13_count++ % REF13_LIMIT] = (struct ref13){obj, base};
+         refs13[refs13_count++ % REF13_LIMIT] = (struct ref13){.cmd = obj, .table = base};
          pthread_mutex_unlock(&trace_lock);
       }
       return;
@@ -1670,6 +1702,40 @@ capture13(const void *dev, const void *cmd, uint64_t start,
    if (start > refs13_count || refs13_count - start > REF13_LIMIT) {
       start = refs13_count > REF13_LIMIT ? refs13_count - REF13_LIMIT : 0;
       f->clipped = 1;
+   }
+   // Bound new metadata to the spare space in a dev16 expanded frame.
+   // Preserve framebuffer plans first. Group draws by pass and shader VA.
+   unsigned first = f->used;
+   for (uint64_t i = refs13_count; i > start; ) {
+      const struct ref13 *r = &refs13[--i % REF13_LIMIT];
+      if (r->cmd != cmd || r->kind != 21)
+         continue;
+      if (f->used - first >= 32) {
+         f->clipped = 1;
+         break;
+      }
+      item13(f, 21, r->va, r->bytes, r->pass, r->info, sizeof(r->info));
+   }
+   unsigned shaders = f->used;
+   for (uint64_t i = refs13_count; i > start; ) {
+      const struct ref13 *r = &refs13[--i % REF13_LIMIT];
+      if (r->cmd != cmd || r->kind != 20)
+         continue;
+      unsigned j = shaders;
+      while (j < f->used && (f->items[j].va != r->va || f->items[j].source != r->pass))
+         ++j;
+      if (j == f->used) {
+         if (j - shaders >= 192) {
+            f->clipped = 1;
+            continue;
+         }
+         if (!item13(f, 20, r->va, r->bytes, r->pass, r->info, sizeof(r->info)))
+            break;
+      }
+      uint32_t draws;
+      memcpy(&draws, f->items[j].bytes + 8, sizeof(draws));
+      draws++;
+      memcpy(f->items[j].bytes + 8, &draws, sizeof(draws));
    }
    for (uint64_t i = refs13_count; i > start; ) {
       const struct ref13 *r = &refs13[--i % REF13_LIMIT];

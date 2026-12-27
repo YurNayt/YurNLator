@@ -806,7 +806,7 @@ index f6039b6..d88a891 100644
 
           fau_ptr = cmdbuf->state.gfx.fs.push_uniforms |
                     ((uint64_t)fs->fau.total_count << 56);
-@@ -3179,6 +3202,56 @@ prepare_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3179,6 +3202,60 @@ prepare_draw(struct panvk_cmd_buffer *cmdbuf,
     if (result != VK_SUCCESS)
        return result;
 
@@ -854,7 +854,11 @@ index f6039b6..d88a891 100644
 +   }
 +   ydc_event("vs", cmdbuf, cmdbuf->state.gfx.vs.desc.res_table, 0,
 +             cmdbuf->state.gfx.vs.desc.driver_set.dev_addr, (uintptr_t)vs);
-+   if (fs)
++   if (fs && ydc_option(Y13_FS))
++      ydc_draw17(cmdbuf, cmdbuf->state.gfx.fs.desc.res_table,
++                 cmdbuf->ydc_pass + 1, panvk_shader_variant_get_dev_addr(fs),
++                 fs->bin_size, fs->info.work_reg_count, fs->info.tls_size);
++   else if (fs)
 +      ydc_event("fs", cmdbuf, cmdbuf->state.gfx.fs.desc.res_table, 0,
 +                cmdbuf->state.gfx.fs.desc.driver_set.dev_addr, (uintptr_t)fs);
 +   if (draw->index.index_size)
@@ -863,7 +867,7 @@ index f6039b6..d88a891 100644
     prepare_vs(cmdbuf, vs);
     prepare_fs(cmdbuf, fs);
 
-@@ -3422,6 +3495,8 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3422,6 +3499,8 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
              cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
                                 flags_override.opaque[0], true, draw_id,
                                 MALI_IDVS_SHADING_MODE_EARLY);
@@ -872,7 +876,7 @@ index f6039b6..d88a891 100644
  #else
              cs_trace_run_idvs(b, tracing_ctx, tracing_scratch_regs,
                                flags_override.opaque[0], true,
-@@ -3448,6 +3523,8 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3448,6 +3527,8 @@ launch_draw(struct panvk_cmd_buffer *cmdbuf,
           cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
                              flags_override.opaque[0], true, draw_id,
                              MALI_IDVS_SHADING_MODE_EARLY);
@@ -881,7 +885,7 @@ index f6039b6..d88a891 100644
  #else
           cs_trace_run_idvs(b, tracing_ctx, tracing_scratch_regs,
                             flags_override.opaque[0], true,
-@@ -3667,6 +3744,8 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3667,6 +3748,8 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
              cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
                                 flags_override.opaque[0], true, draw_id,
                                 MALI_IDVS_SHADING_MODE_EARLY);
@@ -890,7 +894,7 @@ index f6039b6..d88a891 100644
  #else
              cs_trace_run_idvs(
                 b, tracing_ctx, tracing_scratch_regs, flags_override.opaque[0],
-@@ -3693,6 +3772,8 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
+@@ -3693,6 +3776,8 @@ launch_indirect_draw(struct panvk_cmd_buffer *cmdbuf,
           cs_trace_run_idvs2(b, tracing_ctx, tracing_scratch_regs,
                              flags_override.opaque[0], true, draw_id,
                              MALI_IDVS_SHADING_MODE_EARLY);
@@ -899,7 +903,7 @@ index f6039b6..d88a891 100644
  #else
           cs_trace_run_idvs(
              b, tracing_ctx, tracing_scratch_regs, flags_override.opaque[0],
-@@ -7384,6 +7465,9 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7384,6 +7469,9 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
      * passes. A secondary that continues the primary's pass does not know
      * the attachments.
      */
@@ -909,7 +913,7 @@ index f6039b6..d88a891 100644
     panvk_per_arch(cmd_track_frag_writes)(cmdbuf);
     if (inherits_render_ctx(cmdbuf))
        cmdbuf->state.gfx.frag_written.overflow = true;
-@@ -7442,8 +7526,22 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7442,8 +7530,22 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
                              length_reg);
 
     /* Wait for the tiling to be done before submitting the fragment job. */
@@ -933,7 +937,7 @@ index f6039b6..d88a891 100644
     /* Disable the oom handler once the vertex/tiler work has finished.
      * We need to disable the handler at this point as the vertex/tiler subqueue
      * might continue on to the next renderpass and hit an out-of-memory
-@@ -7464,12 +7562,41 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7464,12 +7566,50 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
      * v13+. We don't do that in panvk, but we provide a debug flag to help
      * identify those issues. */
 -   if (PANVK_DEBUG(IMPLICIT_OTHERS_INV)) {
@@ -944,6 +948,15 @@ index f6039b6..d88a891 100644
 +                      !free_render_descs && !has_oq_chain &&
 +                      !inherits_render_ctx(cmdbuf) && !tracing_ctx->enabled &&
 +                      debug_get_option_kbase_tiler_ir();
++   const struct pan_fb_layout *layout17 = &cmdbuf->state.gfx.render.fb.layout;
++   const bool horizontal17 = probe && cmdbuf->state.gfx.render.layer_count == 1 &&
++                             ydc_option(Y17_HORIZONTAL);
++   if (ydc_option(Y13_FS))
++      ydc_fb17(cmdbuf, cmdbuf->ydc_pass, cmdbuf->state.gfx.render.fbds.gpu,
++               fbd_sz, layout17->width_px, layout17->height_px,
++               layout17->tile_size_px, layout17->tile_rt_alloc_B,
++               layout17->sample_count, layout17->rt_count,
++               cmdbuf->state.gfx.render.layer_count, horizontal17);
 +   /* Complete prior iterator work before flushing for the next pass.
 +    * Do not wait on deferred completion or on the other subqueues. */
 +   if (probe && ydc_option(Y16_DRAIN)) {
@@ -976,7 +989,17 @@ index f6039b6..d88a891 100644
     struct cs_index fbd_pointer = cs_sr_reg64(b, FRAGMENT, FBD_POINTER);
 
     if (cmdbuf->state.gfx.render.layer_count <= 1) {
-@@ -7505,11 +7632,37 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7480,7 +7620,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+                              false, MALI_TILE_RENDER_ORDER_Z_ORDER);
+ #else
+       cs_trace_run_fragment(b, tracing_ctx, cs_scratch_reg_tuple(b, 0, 4),
+-                            false, MALI_TILE_RENDER_ORDER_Z_ORDER);
++                            false, horizontal17 ? MALI_TILE_RENDER_ORDER_HORIZONTAL
++                                                : MALI_TILE_RENDER_ORDER_Z_ORDER);
+ #endif
+    } else {
+       struct cs_index run_fragment_regs = cs_scratch_reg_tuple(b, 0, 4);
+@@ -7505,11 +7646,37 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
        }
     }
 
@@ -1014,7 +1037,7 @@ index f6039b6..d88a891 100644
     struct cs_index sync_addr = cs_scratch_reg64(b, 0);
     struct cs_index sb_update_scratch_regs = cs_scratch_reg_tuple(b, 2, 2);
     struct cs_index add_val = cs_scratch_reg64(b, 4);
-@@ -7568,6 +7721,10 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7568,6 +7735,10 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
         * frees nothing and the tiler OOMs forever (firmware hang, X6 Pro
         * with 8 max chunks).  PANVK_KBASE_TILER_IR=0: old behaviour. */
        const bool heap_stats = !cmdbuf_skips_gpu_heap_ops(cmdbuf);
@@ -1025,7 +1048,7 @@ index f6039b6..d88a891 100644
 
        if (!heap_stats && !debug_get_option_kbase_tiler_ir()) {
           /* Heap chunks are reclaimed by the queue's heap renewal. */
-@@ -7575,6 +7732,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7575,6 +7746,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
           cs_finish_fragment(b, heap_stats, completed_top, completed_bottom,
                              async);
@@ -1039,7 +1062,7 @@ index f6039b6..d88a891 100644
        } else if (td_count > 1) {
           cs_while(b, MALI_CS_CONDITION_GREATER, tiler_count) {
              cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
-@@ -7586,6 +7750,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7586,6 +7764,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           }
           if (heap_stats)
              cs_frag_end(b, async);
@@ -1048,7 +1071,7 @@ index f6039b6..d88a891 100644
        }
 
  #if PAN_ARCH >= 11
-@@ -7646,12 +7812,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7646,12 +7826,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
                               MALI_CS_SYNC_SCOPE_CSG, add_val, sync_addr, async);
     }
 
@@ -1067,7 +1090,7 @@ index f6039b6..d88a891 100644
     /* Update the frag seqno. */
     ++cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT].relative_sync_point;
 
-@@ -7711,6 +7883,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
+@@ -7711,6 +7897,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
           offsetof(struct panvk_cs_subqueue_context, render.ts_chain.head));
        cs_flush_stores(b);
     }

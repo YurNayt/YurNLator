@@ -1,4 +1,4 @@
-"""Compare two submissions using dev14–dev16 FS metadata, without reading resource data."""
+"""Compare two submissions using dev14–dev17 FS metadata, without reading resource data."""
 import argparse
 from collections import Counter
 from pathlib import Path
@@ -89,6 +89,23 @@ def compare(rows, previous, live, flags):
                f"cpu={cpu_status(a)} range={locate(live, va, length)}")
 
 
+def details17(code, rows, live):
+    # v12 CS RUN_FRAGMENT, opcode 7, tile order in bits 4..7.
+    orders = {0: "Z", 1: "horizontal", 2: "vertical", 5: "reverse-H", 6: "reverse-V"}
+    runs = [(w >> 4) & 15 for w, in struct.iter_unpack("<Q", code) if w >> 56 == 7]
+    yield "RUN_FRAGMENT orders=" + ",".join(orders.get(n, str(n)) for n in runs)
+    for k, va, length, ordinal, data in rows:
+        if k == 21:
+            width, height, tile, alloc, samples, targets, layers, order = struct.unpack("<8I", data)
+            yield (f"pass={ordinal} fb={width}x{height} tile_px={tile} tile_rt_B={alloc} "
+                   f"samples={samples} rt={targets} layers={layers} plan={orders.get(order, order)} "
+                   f"fbd={va:#x} bytes={length} range={locate(live, va, length)}")
+        elif k == 20:
+            regs, tls, draws = struct.unpack_from("<3I", data)
+            yield (f"pass={ordinal} shader={va:#x} bytes={length} regs={regs} tls={tls} "
+                   f"draws={draws} range={locate(live, va, length)}")
+
+
 def analyze(path):
     lines = path.read_text().splitlines()
     start = next((i for i in reversed(range(len(lines))) if lines[i].startswith("FAULT ")), None)
@@ -166,7 +183,11 @@ def analyze(path):
         if "fs_wait" in config:
             counts = Counter(cpu_status(sample) for sample in samples(rows, 15).values())
             yield f"records={len(rows)} CPU={dict(counts)}"
-        yield from compare(rows, previous, allocations(events, emits[key].seq), flags)
+        live = allocations(events, emits[key].seq)
+        if "fs_horizontal" in config:
+            yield f"fs_horizontal={config['fs_horizontal']}"
+            yield from details17(code[seq][2], rows, live)
+        yield from compare(rows, previous, live, flags)
 
 
 if __name__ == "__main__":
