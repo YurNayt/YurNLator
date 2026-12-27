@@ -37,6 +37,7 @@ enum ydc_mode {
 enum ydc7_mode {
    Y7_CAPTURE = 64, Y7_MARKS = 128, Y7_BEFORE = 256, Y7_AFTER = 512, Y7_BO = 1024,
    Y8_HEAP = 2048, Y12_PHASES = 4096, Y12_DEFER = 8192, Y13_FS = 16384,
+   Y14_SYNC = 32768,
    Y7_GPU = Y8_HEAP | Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
 };
 enum ydc7_point {
@@ -59,6 +60,9 @@ struct ydc7_hold *ydc7_create(const void *device);
 bool ydc7_defer(struct ydc7_hold *h, void *ptr, size_t size);
 void ydc7_destroy(struct ydc7_hold *h);
 bool ydc_option(unsigned flag);
+enum ydc_cache_op { Y14_USER = 1, Y14_IOCTL, Y14_IOCTL_ERROR };
+void ydc_cache14(const void *dev, const void *bo, uint64_t offset,
+                 uint64_t size, enum ydc_cache_op op);
 uint64_t ydc_start(void);
 void ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu);
 void ydc_inputs(const void *dev, const void *cmd, uint64_t start);

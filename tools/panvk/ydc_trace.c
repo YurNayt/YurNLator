@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "ydc_trace.h"
+#include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <sys/mman.h>
@@ -115,19 +116,21 @@ start7(const char *mode)
          modes |= Y12_DEFER;
       if (lite && (modes & Y12_PHASES) && option("PANVK_YDC_FS", true))
          modes |= Y13_FS;
+      if (option("PANVK_YDC_FS_SYNC", false))
+         modes |= Y14_SYNC;
       init9();
    }
    fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
    for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
-   fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0 lite=%u phases=%u defer=%u fs13=%u\n",
-           seconds, mib_limit, lite, !!(modes & Y12_PHASES), !!(modes & Y12_DEFER), !!(modes & Y13_FS));
+   fprintf(v7, " seconds=%u mib=%u extra_flush=%u legacy=0 lite=%u phases=%u defer=%u fs13=%u\n",
+           seconds, mib_limit, !!(modes & Y14_SYNC), lite, !!(modes & Y12_PHASES), !!(modes & Y12_DEFER), !!(modes & Y13_FS));
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev13 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev14 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
-// dev13 keeps the v9 wire format and existing capture tools.
+// dev14 keeps the v9 wire format and existing capture tools.
 static bool wls_enabled;
 static size_t tls_idle_limit;
 static struct {
@@ -203,7 +206,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev13 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev14 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -507,7 +510,7 @@ record_bo(const void *dev, const char *action, const void *obj,
 static void
 wls_summary(FILE *out, uint64_t ns)
 {
-   fprintf(out, "WLS dev=13 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
+   fprintf(out, "WLS dev=14 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
            " requests=%" PRIu64 " allocations=%" PRIu64 " failed=%" PRIu64
            " private=%" PRIu64 " reuse=%" PRIu64 " waits=%" PRIu64
            " requested_B=%" PRIu64 " allocated_B=%" PRIu64 " avoided_B=%" PRIu64
@@ -883,13 +886,37 @@ static uint64_t snapshot_count[3];
 struct ydc_map {
    const void *dev, *bo;
    const uint8_t *cpu;
-   uint64_t va, size, generation;
+   uint64_t va, size, generation, born;
 };
 static struct ydc_map maps[YDC_MAPS];
 static unsigned map_count;
 static uint64_t generation;
 static struct ydc_map dropped[512];
 static unsigned drop_index;
+
+#define CACHE14_COUNT 512
+struct cache14 {
+   const void *dev, *bo;
+   uint64_t offset, size, seq;
+   enum ydc_cache_op op;
+};
+static struct cache14 cache14[CACHE14_COUNT];
+static uint64_t cache14_count;
+
+void
+ydc_cache14(const void *dev, const void *bo, uint64_t offset,
+            uint64_t size, enum ydc_cache_op op)
+{
+   int saved = errno;
+   if (size && ydc_option(Y13_FS) && ydc_begin()) {
+      cache14[cache14_count++ % CACHE14_COUNT] =
+         (struct cache14){dev, bo, offset, size, ++serial, op};
+      pthread_mutex_unlock(&trace_lock);
+   }
+   errno = saved;
+}
+
+static void submit14(const void *queue, uint64_t gpu, uint64_t bytes, uint64_t job);
 
 void
 ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu)
@@ -898,7 +925,7 @@ ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, const voi
       return;
    if (cpu && size && map_count < YDC_MAPS) {
       adds++;
-      maps[map_count++] = (struct ydc_map){dev, bo, cpu, va, size, ++generation};
+      maps[map_count++] = (struct ydc_map){dev, bo, cpu, va, size, ++generation, serial};
       history[event_count++ % YDC_EVENTS] = ydc_record("map_add", bo, va, size, generation, 0);
    } else if (cpu) {
       missed++;
@@ -1154,7 +1181,7 @@ lite_event(const char *kind)
       "emit", "dependency", "submit", "sync_wait", "wait", "wait_skip",
       "progress", "completion", "done", "cs_error", "watchdog", "ring",
       "fragment_stage", "markers", "scoreboard", "cs_regs", "all_queues",
-      "recoverable", "fs_fbd_plan", "fs_oom_plan", "frag_plan", "finish_plan",
+      "recoverable", "fs_flush14", "fs_fbd_plan", "fs_oom_plan", "frag_plan", "finish_plan",
    };
    if (!strncmp(kind, "heap_", 5) || !strncmp(kind, "geom_", 5) ||
        !strncmp(kind, "wls_", 4))
@@ -1179,6 +1206,8 @@ ydc_event(const char *kind, const void *obj, uint64_t base,
    if ((lite && !lite_event(kind)) || !ydc_begin())
       return;
    struct ydc_row r = ydc_record(kind, obj, base, size, x, y);
+   if ((modes & Y13_FS) && x == 1 && !strcmp(kind, "submit"))
+      submit14(obj, base, size, y + 1);
    if (!strncmp(kind, "wls_", 4))
       wls_record(&r);
    history[event_count++ % YDC_EVENTS] = r;
@@ -1384,7 +1413,9 @@ struct item13 {
 };
 struct frame13 {
    uint64_t seq, gpu, queue, cmd, count, used, clipped;
-   uint64_t words[198];
+   const void *dev;
+   bool submitted;
+   uint64_t words[200];
    struct item13 items[FS13_ITEMS];
 };
 static struct frame13 frames13[FS13_ROOTS];
@@ -1416,14 +1447,99 @@ item13(struct frame13 *f, uint64_t kind, uint64_t va, uint64_t size,
    return true;
 }
 
+// Retain only fingerprints of CPU-readable buffer bytes. Values are
+// comparable within a capture, not evidence of what the GPU observed.
+#define SAMPLE14_BYTES 512
+static void
+buffer14(struct frame13 *f, const void *dev, const struct item13 *r, unsigned kind)
+{
+   uint64_t n = r->size < SAMPLE14_BYTES ? r->size : SAMPLE14_BYTES;
+   uint64_t info[4] = {0};
+   const struct ydc_map *m = lookup_map(dev, r->va);
+   if (n && r->va && m && m->cpu != MAP_FAILED &&
+       r->size <= m->size - (r->va - m->va)) {
+      uint64_t offset = r->va - m->va;
+      const volatile uint8_t *p = m->cpu + offset;
+      info[0] = UINT64_C(14695981039346656037);
+      for (uint64_t i = 0; i < n; ++i)
+         info[0] = (info[0] ^ p[i]) * UINT64_C(1099511628211);
+      info[1] = m->generation;
+      for (uint64_t i = 0; i < CACHE14_COUNT && i < cache14_count; ++i) {
+         const struct cache14 *c = &cache14[(cache14_count - i - 1) % CACHE14_COUNT];
+         if (c->seq <= m->born)
+            break;
+         if (c->dev == dev && c->bo == m->bo && offset >= c->offset &&
+             offset - c->offset < c->size && n <= c->size - (offset - c->offset)) {
+            info[2] = c->seq;
+            info[3] = c->op;
+            break;
+         }
+      }
+   }
+   item13(f, kind, r->va, n, r->source, info, sizeof(info));
+}
+
+static void
+plane14(struct frame13 *f, const void *dev, uint64_t target, uint64_t source)
+{
+   const uint8_t *p = read13(dev, target, 32);
+   if (!p) {
+      item13(f, 17, 0, 0, source, NULL, 0);
+      return;
+   }
+   // v12 genxml: single-plane Generic, ASTC 2D/3D, AFBC and AFRC
+   // use the same split length and pointer fields. Never read texel data.
+   uint8_t plane[32];
+   memcpy(plane, p, sizeof(plane));
+   unsigned type = plane[0] >> 4;
+   if ((plane[0] & 15) != 10 ||
+       (type != 1 && type != 4 && type != 5 && type != 6 && type != 10)) {
+      item13(f, 18, 0, 0, source, plane, 32);
+      return;
+   }
+   uint64_t packed;
+   uint32_t low;
+   memcpy(&packed, plane + 8, 8);
+   memcpy(&low, plane + 4, 4);
+   item13(f, 14, packed & UINT64_C(0xffffffffffff),
+          ((packed >> 48) << 32) | low, source, plane, 32);
+}
+
+// The KBase submit event follows pan_kmod_flush_bo_map_syncs(). Never
+// resample a later job with the same root address on a second submit.
+static void
+submit14(const void *queue, uint64_t gpu, uint64_t bytes, uint64_t job)
+{
+   if (bytes < 195 * 8 || bytes > 200 * 8)
+      return;
+   for (uint64_t n = 0; n < frame_count13 && n < FS13_ROOTS; ++n) {
+      struct frame13 *f = &frames13[(frame_count13 - 1 - n) % FS13_ROOTS];
+      if (f->queue != (uintptr_t)queue || f->gpu != gpu || f->count * 8 != bytes)
+         continue;
+      if (f->submitted)
+         return;
+      f->submitted = true;
+      unsigned used = f->used;
+      item13(f, 19, gpu, bytes, job, NULL, 0);
+      for (unsigned i = 0; i < used && !f->clipped; ++i)
+         if (f->items[i].kind == 9)
+            buffer14(f, f->dev, &f->items[i], 16);
+      return;
+   }
+}
+
+
 static void
 capture13(const void *dev, const void *cmd, uint64_t start,
           const struct ydc_root_record *root)
 {
    if (!dev || !cmd || root->subqueue != 1 ||
-       (root->count != 195 && root->count != 198))
+       (root->count != 195 && root->count != 198 &&
+        !((modes & Y14_SYNC) && (root->count == 197 || root->count == 200))))
       return;
    struct frame13 *f = &frames13[frame_count13++ % FS13_ROOTS];
+   f->dev = dev;
+   f->submitted = false;
    f->seq = root->serial;
    f->gpu = root->gpu;
    f->queue = root->queue;
@@ -1511,6 +1627,10 @@ capture13(const void *dev, const void *cmd, uint64_t start,
                memcpy(&len, p + 4, 4);
             if (!item13(f, tag, target, len, addr + off, p, 32))
                return;
+            if (tag == 2)
+               plane14(f, dev, target, addr + off);
+            else
+               buffer14(f, dev, &f->items[f->used - 1], 15);
          }
       }
    }
