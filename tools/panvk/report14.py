@@ -1,4 +1,4 @@
-"""Compare two submissions using dev14 FS metadata, without reading resource data."""
+"""Compare two submissions using dev14/dev15 FS metadata, without reading resource data."""
 import argparse
 from collections import Counter
 from pathlib import Path
@@ -10,6 +10,37 @@ else:
     from report13 import ITEM, allocations, blocks, fields, locate, records
 
 OPS = {0: "unobserved", 1: "user", 2: "ioctl_ok", 3: "ioctl_error"}
+
+
+POLICY = {0: "unknown", 1: "coherent", 2: "uncached", 3: "cached", 4: "dma"}
+CLEAN = {0: "none", 1: "ok", 2: "error", 3: "repeat", 4: "limit"}
+
+
+def cpu_status(sample):
+    if not sample or not sample[1]:
+        return "unmapped"
+    mode = sample[3]
+    return POLICY.get(mode >> 8 & 255, "?") + "/" + CLEAN.get(mode >> 16, "?")
+
+
+def passes15(part, queue, job):
+    # A and B have this meaning only with the dev15 FS wait enabled.
+    passes = {}
+    for line in part:
+        if not line.startswith("MARK "):
+            continue
+        r = fields(line)
+        if int(r["queue"], 0) != queue or int(r["job"]) != (job & 0xffffffff):
+            continue
+        ordinal = int(r["pass"])
+        if ordinal % 8 == int(r["slot"]):
+            passes.setdefault(ordinal, set()).add(int(r["point"]))
+    labels = [(1, "tiling"), (8, "before_run"), (2, "issued"), (9, "iterators_done"),
+              (3, "finish"), (4, "queries")]
+    for ordinal, points in sorted(passes.items()):
+        visible = [name for i, name in labels if i in points]
+        if visible:
+            yield f"FS={job} pass={ordinal} visible={','.join(visible)}"
 
 
 def signature(code, rows):
@@ -51,10 +82,11 @@ def compare(rows, previous, live, flags):
                      "same" if a[0] == b[0] else "changed")
         if old and b and old[1] and b[1]:
             frame = "same" if old[0] == b[0] else "changed"
-        op = OPS.get(b[3], "?") if b and b[1] else "unknown"
+        op = OPS.get(b[3] & 255, "?") if b and b[1] else "unknown"
         bo = next((seq for base, size, seq in live if base <= va < base + size), None)
         yield (f"buffer[{i}] va={va:#x} sampled={min(length,512)}/{length} "
-               f"previous={frame} before_submit={stage} clean={op} flags={flags.get(bo,'?')}")
+               f"previous={frame} before_submit={stage} clean={op} flags={flags.get(bo,'?')} "
+               f"cpu={cpu_status(a)}")
 
 
 def analyze(path):
@@ -91,6 +123,10 @@ def analyze(path):
             flushes += 1
     yield f"extra_flush={fields(lines[0]).get('extra_flush')} recorded_flushes={flushes}"
 
+    config = fields(lines[0])
+    if "fs_wait" in config:
+        yield f"fs_wait={config['fs_wait']} cpu_sync={config.get('cpu_sync')}"
+
     def match(key):
         if key not in by_job or key not in emits:
             return False
@@ -108,6 +144,8 @@ def analyze(path):
         if job > int(q["emitted1"]):
             continue
         key = (obj, job)
+        if config.get("fs_wait") == "1":
+            yield from passes15(part, obj, job)
         if not match(key):
             yield f"FS={job} нет связанного снимка dev14"
             continue
@@ -120,6 +158,9 @@ def analyze(path):
                 previous, prev_job = candidate, other[1]
                 break
         yield f"queue={obj:#x} FS={job} previous_FS={prev_job} clipped={clipped}"
+        if "fs_wait" in config:
+            counts = Counter(cpu_status(sample) for sample in samples(rows, 15).values())
+            yield f"records={len(rows)} CPU={dict(counts)}"
         yield from compare(rows, previous, allocations(events, emits[key].seq), flags)
 
 

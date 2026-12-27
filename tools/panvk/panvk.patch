@@ -139,7 +139,7 @@ index aad56a3..657bf0b 100644
     return &kbase_dev->base;
 
  err_unmap_tracking:
-@@ -2342,6 +2377,26 @@ err_unmap_tracking:
+@@ -2342,6 +2377,62 @@ err_unmap_tracking:
     return NULL;
  }
 
@@ -148,6 +148,42 @@ index aad56a3..657bf0b 100644
 +{
 +   const struct kbase_kmod_bo *kb = container_of(bo, struct kbase_kmod_bo, base);
 +   return kb->cpu_gpu_coherent ? 2 : kb->ydc_cached_cpu ? 0 : 1;
++}
++
++/* Called while the mapping is registered under trace_lock. The hook
++ * never calls back into tracing, and never handles external imports. */
++static bool
++ydc_clean15(const void *object, uint64_t offset, uint64_t size)
++{
++   const struct kbase_kmod_bo *kb = object;
++   struct pan_kmod_dev *dev = kb->base.dev;
++   if (!size || !kb->cpu_ptr || kb->cpu_gpu_coherent ||
++       (kb->base.flags & (PAN_KMOD_BO_FLAG_IMPORTED | PAN_KMOD_BO_FLAG_CSF_EVENT |
++                          PAN_KMOD_BO_FLAG_ALLOC_ON_FAULT)) ||
++       offset >= kb->base.size || size > kb->base.size - offset)
++      return false;
++   if (kb->dmabuf_fd >= 0) {
++      struct dma_buf_sync sync = {.flags = DMA_BUF_SYNC_END | DMA_BUF_SYNC_WRITE};
++      return ioctl(kb->dmabuf_fd, DMA_BUF_IOCTL_SYNC, &sync) == 0;
++   }
++   if (!kb->ydc_cached_cpu)
++      return false;
++   struct kbase_ioctl_mem_sync req = {
++      .handle = kb->gpu_va,
++      .user_addr = (uintptr_t)kb->cpu_ptr + offset,
++      .size = size,
++      .type = BASE_SYNCSET_OP_MSYNC,
++   };
++   return pan_kmod_ioctl(dev->fd, KBASE_IOCTL_MEM_SYNC, &req) == 0;
++}
++
++static void
++ydc_register15(struct pan_kmod_dev *dev, struct kbase_kmod_bo *kb, uint64_t size)
++{
++   enum ydc15_cache policy = kb->cpu_gpu_coherent ? Y15_COHERENT :
++      kb->dmabuf_fd >= 0 ? Y15_DMA : kb->ydc_cached_cpu ? Y15_CACHED : Y15_UNCACHED;
++   ydc_mapping15(dev, kb, kb->gpu_va, size, kb->cpu_ptr, policy,
++                 pan_arch(dev->props.gpu_id) == 12 ? ydc_clean15 : NULL);
 +}
 +
 +static void
@@ -166,7 +202,7 @@ index aad56a3..657bf0b 100644
  static void
  kbase_kmod_dev_destroy(struct pan_kmod_dev *dev)
  {
-@@ -2367,6 +2422,9 @@ kbase_kmod_dev_destroy(struct pan_kmod_dev *dev)
+@@ -2367,6 +2458,9 @@ kbase_kmod_dev_destroy(struct pan_kmod_dev *dev)
        ioctl(dev->fd, KBASE_IOCTL_KCPU_QUEUE_DELETE, &delete);
     }
     simple_mtx_destroy(&kbase_dev->kcpu_export.lock);
@@ -176,7 +212,7 @@ index aad56a3..657bf0b 100644
     simple_mtx_destroy(&kbase_dev->nc_lock);
 
     if (!kbase_dev->is_csf) {
-@@ -2525,6 +2583,10 @@ kbase_kmod_bo_import_host(struct pan_kmod_dev *dev, void *host_ptr,
+@@ -2525,6 +2619,10 @@ kbase_kmod_bo_import_host(struct pan_kmod_dev *dev, void *host_ptr,
     uint32_t handle = p_atomic_inc_return(&kbase_dev->next_handle);
     pan_kmod_bo_init(&kbase_bo->base, dev, NULL, bo_size,
                      PAN_KMOD_BO_FLAG_IMPORTED, handle);
@@ -187,7 +223,7 @@ index aad56a3..657bf0b 100644
     return &kbase_bo->base;
  }
 
-@@ -2719,6 +2781,12 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
+@@ -2719,6 +2817,12 @@ kbase_kmod_import_dmabuf(struct pan_kmod_dev *dev,
               (unsigned long long)req.out.gpu_va,
               (unsigned long long)req.out.va_pages,
               (unsigned long long)req.out.flags);
@@ -196,11 +232,11 @@ index aad56a3..657bf0b 100644
 +             ((unsigned)kbase_bo->cpu_gpu_coherent << 31) |
 +             ((unsigned)kbase_bo->nc_listed << 30), true);
 +   if (!external_import && kbase_bo->cpu_ptr)
-+      ydc_mapping(dev, kbase_bo, kbase_bo->gpu_va, bo_size, kbase_bo->cpu_ptr);
++      ydc_register15(dev, kbase_bo, bo_size);
     return &kbase_bo->base;
 
  err_unmap_gpu:
-@@ -3068,6 +3136,7 @@ retry_alloc:;
+@@ -3068,6 +3172,7 @@ retry_alloc:;
                       alloc_flags);
     }
 
@@ -208,7 +244,7 @@ index aad56a3..657bf0b 100644
     kbase_bo->same_va = (alloc_flags & BASE_MEM_SAME_VA) != 0;
     kbase_bo->cpu_gpu_coherent =
        (alloc_flags & BASE_MEM_COHERENT_SYSTEM) != 0;
-@@ -3122,6 +3191,12 @@ retry_alloc:;
+@@ -3122,6 +3227,12 @@ retry_alloc:;
                      want_coherent ? kmod_flags | PAN_KMOD_BO_FLAG_IO_COHERENT
                                    : kmod_flags,
                      handle);
@@ -217,11 +253,11 @@ index aad56a3..657bf0b 100644
 +             ((unsigned)kbase_bo->cpu_gpu_coherent << 31) |
 +             ((unsigned)kbase_bo->nc_listed << 30), true);
 +   if (commit_pages == va_pages && !(kmod_flags & PAN_KMOD_BO_FLAG_NO_MMAP))
-+      ydc_mapping(dev, kbase_bo, kbase_bo->gpu_va, va_pages * page_size, cpu_ptr);
++      ydc_register15(dev, kbase_bo, va_pages * page_size);
     return &kbase_bo->base;
 
  err_alloc:
-@@ -3151,6 +3226,10 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
+@@ -3151,6 +3262,10 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
        simple_mtx_unlock(&kbase_dev->nc_lock);
     }
 
@@ -232,7 +268,7 @@ index aad56a3..657bf0b 100644
     pan_kmod_bo_cleanup(bo);
 
     /* For SAME_VA regions, munmap() alone tears the whole region down
-@@ -3161,8 +3240,28 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
+@@ -3161,8 +3276,28 @@ kbase_kmod_bo_free(struct pan_kmod_bo *bo)
         kbase_bo->cpu_ptr != kbase_bo->gpu_mapping)
        munmap(kbase_bo->cpu_ptr, bo->size);
 
@@ -262,7 +298,7 @@ index aad56a3..657bf0b 100644
 
     if (!kbase_bo->same_va) {
        struct kbase_ioctl_mem_free req = { .gpu_addr = kbase_bo->gpu_va };
-@@ -3335,6 +3434,9 @@
+@@ -3335,6 +3470,9 @@
        };
 
        int ret = pan_kmod_ioctl(dev->fd, KBASE_IOCTL_MEM_SYNC, &req);
@@ -897,7 +933,7 @@ index f6039b6..d88a891 100644
     /* Disable the oom handler once the vertex/tiler work has finished.
      * We need to disable the handler at this point as the vertex/tiler subqueue
      * might continue on to the next renderpass and hit an out-of-memory
-@@ -7464,12 +7562,24 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7464,12 +7562,35 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
      * v13+. We don't do that in panvk, but we provide a debug flag to help
      * identify those issues. */
 -   if (PANVK_DEBUG(IMPLICIT_OTHERS_INV)) {
@@ -920,10 +956,21 @@ index f6039b6..d88a891 100644
 +   if (ydc_option(YDC_MAX))
 +      panvk_per_arch(kbase_mark_progress)(
 +         cmdbuf, PANVK_SUBQUEUE_FRAGMENT, PANVK_KBASE_PROGRESS_FRAG_BEFORE_RUN);
++   /* Only the direct, single-TD path after wait_finish_tiling. The IR
++    * handler has been disarmed, VT no longer needs this pass to grow.
++    * The wait mask excludes LS, deferred sync and flush slots. */
++   const bool probe = panvk_per_arch(ydc7_enabled)(cmdbuf) && td_count == 1 &&
++                      !free_render_descs && !has_oq_chain &&
++                      !inherits_render_ctx(cmdbuf) && !tracing_ctx->enabled &&
++                      debug_get_option_kbase_tiler_ir();
++   if (probe && ydc_option(Y15_WAIT)) {
++      panvk_per_arch(ydc7_mark)(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, Y7_A, cmdbuf->ydc_pass);
++      cs_wait_slot(b, SB_ID(LS));
++   }
     struct cs_index fbd_pointer = cs_sr_reg64(b, FRAGMENT, FBD_POINTER);
 
     if (cmdbuf->state.gfx.render.layer_count <= 1) {
-@@ -7505,11 +7615,36 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7505,11 +7626,37 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
        }
     }
 
@@ -940,14 +987,15 @@ index f6039b6..d88a891 100644
 +         cmdbuf, PANVK_SUBQUEUE_FRAGMENT, PANVK_KBASE_PROGRESS_FRAG_BEFORE_FINISH);
 +   panvk_per_arch(ydc7_mark)(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, Y7_FRAGMENT,
 +                             cmdbuf->ydc_pass);
-+   /* Only the direct, single-TD path after wait_finish_tiling. The IR
-+    * handler has been disarmed, VT no longer needs this pass to grow.
-+    * The wait mask excludes LS, deferred sync and flush slots. */
-+   const bool probe = panvk_per_arch(ydc7_enabled)(cmdbuf) && td_count == 1 &&
-+                      !free_render_descs && !has_oq_chain &&
-+                      !inherits_render_ctx(cmdbuf) && !tracing_ctx->enabled &&
-+                      debug_get_option_kbase_tiler_ir();
-+   if (ydc_option(Y7_BEFORE | Y7_AFTER) && !probe)
++   if (probe && ydc_option(Y15_WAIT)) {
++      /* Y7_FRAGMENT marks dispatch. B follows the iterator drain, before
++       * finish_fragment and the deferred completion signal. */
++      cs_wait_slot(b, SB_ID(LS));
++      cs_wait_slots(b, dev->csf.sb.all_iters_mask);
++      panvk_per_arch(ydc7_mark)(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, Y7_B, cmdbuf->ydc_pass);
++      cs_wait_slot(b, SB_ID(LS));
++   }
++   if (ydc_option(Y7_BEFORE | Y7_AFTER | Y15_WAIT) && !probe)
 +      ydc_event("wait_skip", cmdbuf, 0, td_count, cmdbuf->ydc_pass, 0);
 +   if (probe && ydc_option(Y7_BEFORE)) {
 +      panvk_per_arch(ydc7_mark)(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, Y7_A, cmdbuf->ydc_pass);
@@ -960,7 +1008,7 @@ index f6039b6..d88a891 100644
     struct cs_index sync_addr = cs_scratch_reg64(b, 0);
     struct cs_index sb_update_scratch_regs = cs_scratch_reg_tuple(b, 2, 2);
     struct cs_index add_val = cs_scratch_reg64(b, 4);
-@@ -7568,6 +7703,10 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7568,6 +7715,10 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
         * frees nothing and the tiler OOMs forever (firmware hang, X6 Pro
         * with 8 max chunks).  PANVK_KBASE_TILER_IR=0: old behaviour. */
        const bool heap_stats = !cmdbuf_skips_gpu_heap_ops(cmdbuf);
@@ -971,7 +1019,7 @@ index f6039b6..d88a891 100644
 
        if (!heap_stats && !debug_get_option_kbase_tiler_ir()) {
           /* Heap chunks are reclaimed by the queue's heap renewal. */
-@@ -7575,6 +7714,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7575,6 +7726,13 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
           cs_finish_fragment(b, heap_stats, completed_top, completed_bottom,
                              async);
@@ -985,7 +1033,7 @@ index f6039b6..d88a891 100644
        } else if (td_count > 1) {
           cs_while(b, MALI_CS_CONDITION_GREATER, tiler_count) {
              cs_load_to(b, completed, cur_tiler, BITFIELD_MASK(4), 40);
-@@ -7586,6 +7732,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7586,6 +7744,8 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
           }
           if (heap_stats)
              cs_frag_end(b, async);
@@ -994,7 +1042,7 @@ index f6039b6..d88a891 100644
        }
 
  #if PAN_ARCH >= 11
-@@ -7646,12 +7794,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7646,12 +7806,18 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
                               MALI_CS_SYNC_SCOPE_CSG, add_val, sync_addr, async);
     }
 
@@ -1013,7 +1061,7 @@ index f6039b6..d88a891 100644
     /* Update the frag seqno. */
     ++cmdbuf->state.cs[PANVK_SUBQUEUE_FRAGMENT].relative_sync_point;
 
-@@ -7711,6 +7865,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
+@@ -7711,6 +7877,8 @@ handle_deferred_queries(struct panvk_cmd_buffer *cmdbuf)
           offsetof(struct panvk_cs_subqueue_context, render.ts_chain.head));
        cs_flush_stores(b);
     }

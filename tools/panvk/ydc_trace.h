@@ -37,7 +37,7 @@ enum ydc_mode {
 enum ydc7_mode {
    Y7_CAPTURE = 64, Y7_MARKS = 128, Y7_BEFORE = 256, Y7_AFTER = 512, Y7_BO = 1024,
    Y8_HEAP = 2048, Y12_PHASES = 4096, Y12_DEFER = 8192, Y13_FS = 16384,
-   Y14_SYNC = 32768,
+   Y14_SYNC = 32768, Y15_WAIT = 65536, Y15_CPU = 131072,
    Y7_GPU = Y8_HEAP | Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
 };
 enum ydc7_point {
@@ -64,6 +64,10 @@ enum ydc_cache_op { Y14_USER = 1, Y14_IOCTL, Y14_IOCTL_ERROR };
 void ydc_cache14(const void *dev, const void *bo, uint64_t offset,
                  uint64_t size, enum ydc_cache_op op);
 uint64_t ydc_start(void);
+enum ydc15_cache { Y15_UNKNOWN, Y15_COHERENT, Y15_UNCACHED, Y15_CACHED, Y15_DMA };
+typedef bool (*ydc_clean_fn)(const void *bo, uint64_t offset, uint64_t size);
+void ydc_mapping15(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu,
+                   enum ydc15_cache policy, ydc_clean_fn clean);
 void ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu);
 void ydc_inputs(const void *dev, const void *cmd, uint64_t start);
 void ydc_root(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu,

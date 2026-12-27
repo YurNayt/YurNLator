@@ -28,7 +28,7 @@ def blocks(path):
             if tag not in (b"root", b"fs13_root", b"fs13_items"):
                 f.seek(size, 1)
                 continue
-            if size > 32768:
+            if size > (1024 * ITEM.size if tag == b"fs13_items" else 32768):
                 raise ValueError("неверный размер блока")
             data = f.read(size)
             if len(data) != size:

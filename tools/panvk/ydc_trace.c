@@ -118,19 +118,24 @@ start7(const char *mode)
          modes |= Y13_FS;
       if (option("PANVK_YDC_FS_SYNC", false))
          modes |= Y14_SYNC;
+      if ((modes & Y13_FS) && option("PANVK_YDC_FS_WAIT", false))
+         modes |= Y15_WAIT;
+      if ((modes & Y13_FS) && option("PANVK_YDC_CPU_SYNC", false))
+         modes |= Y15_CPU;
       init9();
    }
    fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
    for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
-   fprintf(v7, " seconds=%u mib=%u extra_flush=%u legacy=0 lite=%u phases=%u defer=%u fs13=%u\n",
-           seconds, mib_limit, !!(modes & Y14_SYNC), lite, !!(modes & Y12_PHASES), !!(modes & Y12_DEFER), !!(modes & Y13_FS));
+   fprintf(v7, " seconds=%u mib=%u extra_flush=%u legacy=0 lite=%u phases=%u defer=%u fs13=%u fs_wait=%u cpu_sync=%u\n",
+           seconds, mib_limit, !!(modes & Y14_SYNC), lite, !!(modes & Y12_PHASES),
+           !!(modes & Y12_DEFER), !!(modes & Y13_FS), !!(modes & Y15_WAIT), !!(modes & Y15_CPU));
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev14 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev15 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
-// dev14 keeps the v9 wire format and existing capture tools.
+// dev15 keeps the v9 wire format and existing capture tools.
 static bool wls_enabled;
 static size_t tls_idle_limit;
 static struct {
@@ -206,7 +211,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev14 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev15 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -510,7 +515,7 @@ record_bo(const void *dev, const char *action, const void *obj,
 static void
 wls_summary(FILE *out, uint64_t ns)
 {
-   fprintf(out, "WLS dev=14 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
+   fprintf(out, "WLS dev=15 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
            " requests=%" PRIu64 " allocations=%" PRIu64 " failed=%" PRIu64
            " private=%" PRIu64 " reuse=%" PRIu64 " waits=%" PRIu64
            " requested_B=%" PRIu64 " allocated_B=%" PRIu64 " avoided_B=%" PRIu64
@@ -887,6 +892,8 @@ struct ydc_map {
    const void *dev, *bo;
    const uint8_t *cpu;
    uint64_t va, size, generation, born;
+   enum ydc15_cache policy;
+   ydc_clean_fn clean;
 };
 static struct ydc_map maps[YDC_MAPS];
 static unsigned map_count;
@@ -921,11 +928,18 @@ static void submit14(const void *queue, uint64_t gpu, uint64_t bytes, uint64_t j
 void
 ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu)
 {
+   ydc_mapping15(dev, bo, va, size, cpu, Y15_UNKNOWN, NULL);
+}
+
+void
+ydc_mapping15(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu,
+              enum ydc15_cache policy, ydc_clean_fn clean)
+{
    if (!ydc_option(YDC_INPUTS | Y13_FS) || !ydc_begin())
       return;
    if (cpu && size && map_count < YDC_MAPS) {
       adds++;
-      maps[map_count++] = (struct ydc_map){dev, bo, cpu, va, size, ++generation, serial};
+      maps[map_count++] = (struct ydc_map){dev, bo, cpu, va, size, ++generation, serial, policy, clean};
       history[event_count++ % YDC_EVENTS] = ydc_record("map_add", bo, va, size, generation, 0);
    } else if (cpu) {
       missed++;
@@ -1406,7 +1420,8 @@ static uint64_t root_count;
 // Only snapshot descriptor metadata during submit, never on a fault. A GPU
 // address is not a CPU pointer. Registered mappings are pinned by trace_lock.
 #define FS13_ROOTS 256
-#define FS13_ITEMS 256
+#define FS13_ITEMS 1024
+#define FS15_WORDS 256
 struct item13 {
    uint64_t kind, va, size, source;
    uint8_t bytes[32];
@@ -1415,7 +1430,7 @@ struct frame13 {
    uint64_t seq, gpu, queue, cmd, count, used, clipped;
    const void *dev;
    bool submitted;
-   uint64_t words[200];
+   uint64_t words[FS15_WORDS];
    struct item13 items[FS13_ITEMS];
 };
 static struct frame13 frames13[FS13_ROOTS];
@@ -1436,7 +1451,8 @@ static bool
 item13(struct frame13 *f, uint64_t kind, uint64_t va, uint64_t size,
        uint64_t source, const void *bytes, unsigned n)
 {
-   if (f->used == FS13_ITEMS) {
+   // Always reserve one record for the job number, even on a clipped capture.
+   if (f->used >= FS13_ITEMS - (f->submitted ? 0u : 1u)) {
       f->clipped = 1;
       return false;
    }
@@ -1447,11 +1463,47 @@ item13(struct frame13 *f, uint64_t kind, uint64_t va, uint64_t size,
    return true;
 }
 
+// Called before the queue is submitted. Registration, unmap and capture
+// share trace_lock. The callback must not re-enter the trace machinery.
+enum clean15_result { CLEAN15_NONE, CLEAN15_OK, CLEAN15_FAIL, CLEAN15_REPEAT, CLEAN15_LIMIT };
+struct range15 { uint64_t generation, offset, length; };
+struct budget15 {
+   unsigned count;
+   uint64_t bytes;
+   struct range15 ranges[128];
+};
+
+static enum clean15_result
+clean15(struct budget15 *budget, const struct ydc_map *m, uint64_t off, uint64_t size)
+{
+   if (!(modes & Y15_CPU) || !m->clean ||
+       (m->policy != Y15_CACHED && m->policy != Y15_DMA))
+      return CLEAN15_NONE;
+   // DMA_BUF_IOCTL_SYNC covers the whole mapping, once per submission.
+   for (unsigned i = 0; i < budget->count; ++i) {
+      const struct range15 *r = &budget->ranges[i];
+      if (r->generation == m->generation &&
+          (m->policy == Y15_DMA || (off >= r->offset && off - r->offset < r->length &&
+                                   size <= r->length - (off - r->offset))))
+         return CLEAN15_REPEAT;
+   }
+   uint64_t cost = m->policy == Y15_DMA ? m->size : size;
+   if (budget->count == 128 || cost > (UINT64_C(256) << 20) - budget->bytes)
+      return CLEAN15_LIMIT;
+   budget->ranges[budget->count++] = (struct range15){m->generation, off, size};
+   budget->bytes += cost;
+   int saved = errno;
+   bool ok = m->clean(m->bo, off, size);
+   errno = saved;
+   return ok ? CLEAN15_OK : CLEAN15_FAIL;
+}
+
 // Retain only fingerprints of CPU-readable buffer bytes. Values are
 // comparable within a capture, not evidence of what the GPU observed.
 #define SAMPLE14_BYTES 512
 static void
-buffer14(struct frame13 *f, const void *dev, const struct item13 *r, unsigned kind)
+buffer14(struct frame13 *f, const void *dev, const struct item13 *r, unsigned kind,
+         struct budget15 *budget)
 {
    uint64_t n = r->size < SAMPLE14_BYTES ? r->size : SAMPLE14_BYTES;
    uint64_t info[4] = {0};
@@ -1475,6 +1527,9 @@ buffer14(struct frame13 *f, const void *dev, const struct item13 *r, unsigned ki
             break;
          }
       }
+      info[3] |= (uint64_t)m->policy << 8;
+      if (budget)
+         info[3] |= (uint64_t)clean15(budget, m, offset, r->size) << 16;
    }
    item13(f, kind, r->va, n, r->source, info, sizeof(info));
 }
@@ -1510,7 +1565,7 @@ plane14(struct frame13 *f, const void *dev, uint64_t target, uint64_t source)
 static void
 submit14(const void *queue, uint64_t gpu, uint64_t bytes, uint64_t job)
 {
-   if (bytes < 195 * 8 || bytes > 200 * 8)
+   if (bytes < 195 * 8 || bytes > FS15_WORDS * 8)
       return;
    for (uint64_t n = 0; n < frame_count13 && n < FS13_ROOTS; ++n) {
       struct frame13 *f = &frames13[(frame_count13 - 1 - n) % FS13_ROOTS];
@@ -1521,9 +1576,15 @@ submit14(const void *queue, uint64_t gpu, uint64_t bytes, uint64_t job)
       f->submitted = true;
       unsigned used = f->used;
       item13(f, 19, gpu, bytes, job, NULL, 0);
-      for (unsigned i = 0; i < used && !f->clipped; ++i)
-         if (f->items[i].kind == 9)
-            buffer14(f, f->dev, &f->items[i], 16);
+      for (unsigned i = 0; i < used; ++i) {
+         if (f->items[i].kind != 9)
+            continue;
+         if (f->used == FS13_ITEMS) {
+            f->clipped = 1;
+            break;
+         }
+         buffer14(f, f->dev, &f->items[i], 16, NULL);
+      }
       return;
    }
 }
@@ -1534,10 +1595,12 @@ capture13(const void *dev, const void *cmd, uint64_t start,
           const struct ydc_root_record *root)
 {
    if (!dev || !cmd || root->subqueue != 1 ||
-       (root->count != 195 && root->count != 198 &&
+       root->count < 195 || root->count > FS15_WORDS ||
+       (!(modes & Y15_WAIT) && root->count != 195 && root->count != 198 &&
         !((modes & Y14_SYNC) && (root->count == 197 || root->count == 200))))
       return;
    struct frame13 *f = &frames13[frame_count13++ % FS13_ROOTS];
+   struct budget15 cpu = {0};
    f->dev = dev;
    f->submitted = false;
    f->seq = root->serial;
@@ -1563,8 +1626,8 @@ capture13(const void *dev, const void *cmd, uint64_t start,
    // Deduplicate resource tables and descriptor sets, newest draw first.
    // The v12 resource table is 64-byte aligned. The low bits carry
    // the entry count. Resource addresses are 56-bit and sizes are bytes.
-   uint64_t seen[64];
-   unsigned tables = 0, sets = 0, budget = 1024;
+   uint64_t seen[256];
+   unsigned tables = 0, sets = 0, budget = 4096;
    if (start > refs13_count || refs13_count - start > REF13_LIMIT) {
       start = refs13_count > REF13_LIMIT ? refs13_count - REF13_LIMIT : 0;
       f->clipped = 1;
@@ -1578,7 +1641,7 @@ capture13(const void *dev, const void *cmd, uint64_t start,
          j++;
       if (j < tables)
          continue;
-      if (tables == 64) {
+      if (tables == 256) {
          f->clipped = 1;
          break;
       }
@@ -1603,7 +1666,7 @@ capture13(const void *dev, const void *cmd, uint64_t start,
          }
          if (duplicate)
             continue;
-         if (++sets > 64) {
+         if (++sets > 256) {
             f->clipped = 1;
             return;
          }
@@ -1630,7 +1693,7 @@ capture13(const void *dev, const void *cmd, uint64_t start,
             if (tag == 2)
                plane14(f, dev, target, addr + off);
             else
-               buffer14(f, dev, &f->items[f->used - 1], 15);
+               buffer14(f, dev, &f->items[f->used - 1], 15, &cpu);
          }
       }
    }
