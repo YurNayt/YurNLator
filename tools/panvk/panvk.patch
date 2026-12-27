@@ -1472,9 +1472,9 @@ index a960824..c622b8c 100644
  #endif
 
 +         if (PANVK_DEBUG(KBASE_DIAG) || ydc_option(Y8_HEAP))
-+            ydc_root(submit->queue, j, cs_root_chunk_gpu_addr(b),
-+                     b->root_chunk.buffer.cpu, b->root_chunk.size,
-+                     b->root_chunk.buffer.capacity);
++            ydc_root13(submit->queue, j, cs_root_chunk_gpu_addr(b),
++                       b->root_chunk.buffer.cpu, b->root_chunk.size, b->root_chunk.buffer.capacity,
++                       dev->kmod.dev, cmdbuf, cmdbuf->ydc_field_start);
 +         ydc_event("stream", cmdbuf, cs_root_chunk_gpu_addr(b),
 +                   cs_root_chunk_size(b), j, flush_id);
           submit->qsubmits[submit->qsubmit_count++] =

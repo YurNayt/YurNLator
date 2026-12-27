@@ -36,7 +36,7 @@ enum ydc_mode {
 };
 enum ydc7_mode {
    Y7_CAPTURE = 64, Y7_MARKS = 128, Y7_BEFORE = 256, Y7_AFTER = 512, Y7_BO = 1024,
-   Y8_HEAP = 2048, Y12_PHASES = 4096, Y12_DEFER = 8192,
+   Y8_HEAP = 2048, Y12_PHASES = 4096, Y12_DEFER = 8192, Y13_FS = 16384,
    Y7_GPU = Y8_HEAP | Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
 };
 enum ydc7_point {
@@ -64,6 +64,8 @@ void ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, cons
 void ydc_inputs(const void *dev, const void *cmd, uint64_t start);
 void ydc_root(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu,
               unsigned count, unsigned capacity);
+void ydc_root13(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu,
+                unsigned count, unsigned capacity, const void *dev, const void *cmd, uint64_t start);
 typedef const char *(*ydc_opcode_name)(unsigned);
 void ydc_csf_dump(const void *queue, unsigned subqueue, uint64_t job, uint64_t completed,
                   uint64_t gpu, const volatile void *cpu, unsigned capacity,

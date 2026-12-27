@@ -113,19 +113,21 @@ start7(const char *mode)
          modes |= Y12_PHASES;
       if (option("PANVK_YDC_DEFER", false))
          modes |= Y12_DEFER;
+      if (lite && (modes & Y12_PHASES) && option("PANVK_YDC_FS", true))
+         modes |= Y13_FS;
       init9();
    }
    fprintf(v7, "V7 pid=%d mode=%s", getpid(), chosen);
    for (unsigned i = 0; i < sizeof(selections)/sizeof(selections[0]); i++)
       fprintf(v7, " %s=%u", selections[i].name, !!(modes & selections[i].bit));
-   fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0 lite=%u phases=%u defer=%u\n",
-           seconds, mib_limit, lite, !!(modes & Y12_PHASES), !!(modes & Y12_DEFER));
+   fprintf(v7, " seconds=%u mib=%u extra_flush=0 legacy=0 lite=%u phases=%u defer=%u fs13=%u\n",
+           seconds, mib_limit, lite, !!(modes & Y12_PHASES), !!(modes & Y12_DEFER), !!(modes & Y13_FS));
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev12 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev13 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
-// dev12 keeps the v9 wire format and existing capture tools.
+// dev13 keeps the v9 wire format and existing capture tools.
 static bool wls_enabled;
 static size_t tls_idle_limit;
 static struct {
@@ -201,7 +203,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev12 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev13 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -505,7 +507,7 @@ record_bo(const void *dev, const char *action, const void *obj,
 static void
 wls_summary(FILE *out, uint64_t ns)
 {
-   fprintf(out, "WLS dev=12 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
+   fprintf(out, "WLS dev=13 mono_ns=%" PRIu64 " enabled=%u idle_limit=%zu"
            " requests=%" PRIu64 " allocations=%" PRIu64 " failed=%" PRIu64
            " private=%" PRIu64 " reuse=%" PRIu64 " waits=%" PRIu64
            " requested_B=%" PRIu64 " allocated_B=%" PRIu64 " avoided_B=%" PRIu64
@@ -892,7 +894,7 @@ static unsigned drop_index;
 void
 ydc_mapping(const void *dev, const void *bo, uint64_t va, size_t size, const void *cpu)
 {
-   if (!ydc_option(YDC_INPUTS) || !ydc_begin())
+   if (!ydc_option(YDC_INPUTS | Y13_FS) || !ydc_begin())
       return;
    if (cpu && size && map_count < YDC_MAPS) {
       adds++;
@@ -927,12 +929,17 @@ lookup_map(const void *dev, uint64_t va)
    return NULL;
 }
 
+#define REF13_LIMIT 16384
+struct ref13 { const void *cmd; uint64_t table; };
+static struct ref13 refs13[REF13_LIMIT];
+static uint64_t refs13_count;
+
 uint64_t
 ydc_start(void)
 {
-   if (lite11() || !ydc_begin())
+   if ((lite11() && !(modes & Y13_FS)) || !ydc_begin())
       return 0;
-   uint64_t start = field_count;
+   uint64_t start = (modes & Y13_FS) ? refs13_count : field_count;
    pthread_mutex_unlock(&trace_lock);
    return start;
 }
@@ -1162,7 +1169,14 @@ void
 ydc_event(const char *kind, const void *obj, uint64_t base,
           uint64_t size, uint64_t x, uint64_t y)
 {
-   if ((lite11() && !lite_event(kind)) || !ydc_begin())
+   if (lite11() && (modes & Y13_FS) && !strcmp(kind, "fs")) {
+      if (base && ydc_begin()) {
+         refs13[refs13_count++ % REF13_LIMIT] = (struct ref13){obj, base};
+         pthread_mutex_unlock(&trace_lock);
+      }
+      return;
+   }
+   if ((lite && !lite_event(kind)) || !ydc_begin())
       return;
    struct ydc_row r = ydc_record(kind, obj, base, size, x, y);
    if (!strncmp(kind, "wls_", 4))
@@ -1360,9 +1374,160 @@ struct ydc_root_record {
 static struct ydc_root_record roots[YDC_ROOTS];
 static uint64_t root_count;
 
+// Only snapshot descriptor metadata during submit, never on a fault. A GPU
+// address is not a CPU pointer. Registered mappings are pinned by trace_lock.
+#define FS13_ROOTS 256
+#define FS13_ITEMS 256
+struct item13 {
+   uint64_t kind, va, size, source;
+   uint8_t bytes[32];
+};
+struct frame13 {
+   uint64_t seq, gpu, queue, cmd, count, used, clipped;
+   uint64_t words[198];
+   struct item13 items[FS13_ITEMS];
+};
+static struct frame13 frames13[FS13_ROOTS];
+static uint64_t frame_count13;
+
+static const uint8_t *
+read13(const void *dev, uint64_t va, uint64_t size)
+{
+   if (!va || !size)
+      return NULL;
+   const struct ydc_map *m = lookup_map(dev, va);
+   if (!m || m->cpu == MAP_FAILED || size > m->size - (va - m->va))
+      return NULL;
+   return m->cpu + (va - m->va);
+}
+
+static bool
+item13(struct frame13 *f, uint64_t kind, uint64_t va, uint64_t size,
+       uint64_t source, const void *bytes, unsigned n)
+{
+   if (f->used == FS13_ITEMS) {
+      f->clipped = 1;
+      return false;
+   }
+   struct item13 *r = &f->items[f->used++];
+   *r = (struct item13){kind, va, size, source, {0}};
+   if (bytes)
+      memcpy(r->bytes, bytes, n);
+   return true;
+}
+
+static void
+capture13(const void *dev, const void *cmd, uint64_t start,
+          const struct ydc_root_record *root)
+{
+   if (!dev || !cmd || root->subqueue != 1 ||
+       (root->count != 195 && root->count != 198))
+      return;
+   struct frame13 *f = &frames13[frame_count13++ % FS13_ROOTS];
+   f->seq = root->serial;
+   f->gpu = root->gpu;
+   f->queue = root->queue;
+   f->cmd = (uintptr_t)cmd;
+   f->count = root->count;
+   f->used = f->clipped = 0;
+   memcpy(f->words, root->words, 8 * f->count);
+
+   // v12 MOVE48. Keep the original tagged value in words. Only the FBD
+   // pointer register has six known low tag bits. Do not follow immediates.
+   for (unsigned i = 0; i < root->count; i++) {
+      uint64_t w = root->words[i], va = w & UINT64_C(0xffffffffffff);
+      if ((w >> 56) != 1 || va < 4096)
+         continue;
+      if (((w >> 48) & 255) == 40)
+         va &= ~UINT64_C(63);
+      const struct ydc_map *m = lookup_map(dev, va);
+      item13(f, 1, va, 1, i, m ? &m->generation : NULL, 8);
+   }
+
+   // Deduplicate resource tables and descriptor sets, newest draw first.
+   // The v12 resource table is 64-byte aligned. The low bits carry
+   // the entry count. Resource addresses are 56-bit and sizes are bytes.
+   uint64_t seen[64];
+   unsigned tables = 0, sets = 0, budget = 1024;
+   if (start > refs13_count || refs13_count - start > REF13_LIMIT) {
+      start = refs13_count > REF13_LIMIT ? refs13_count - REF13_LIMIT : 0;
+      f->clipped = 1;
+   }
+   for (uint64_t i = refs13_count; i > start; ) {
+      const struct ref13 *r = &refs13[--i % REF13_LIMIT];
+      if (r->cmd != cmd || !r->table)
+         continue;
+      unsigned j = 0;
+      while (j < tables && seen[j] != r->table)
+         j++;
+      if (j < tables)
+         continue;
+      if (tables == 64) {
+         f->clipped = 1;
+         break;
+      }
+      seen[tables++] = r->table;
+      uint64_t va = r->table & ~UINT64_C(63), n = r->table & 63;
+      const uint8_t *table = read13(dev, va, 16 * n);
+      if (!item13(f, table ? 3 : 4, va, n * 16, r->table, NULL, 0))
+         return;
+      for (unsigned t = 0; table && t < n; t++) {
+         uint64_t res[2];
+         memcpy(res, table + t * 16, sizeof(res));
+         if (!(res[0] & (UINT64_C(1) << 56)) || !res[1])
+            continue;
+         uint64_t addr = res[0] & UINT64_C(0x00ffffffffffffff);
+         bool duplicate = false;
+         for (unsigned k = 0; k < f->used; k++) {
+            const struct item13 *a = &f->items[k];
+            if (a->kind == 5 && a->va == addr && a->size == res[1]) {
+               duplicate = true;
+               break;
+            }
+         }
+         if (duplicate)
+            continue;
+         if (++sets > 64) {
+            f->clipped = 1;
+            return;
+         }
+         const uint8_t *set = read13(dev, addr, res[1]);
+         if (!item13(f, set ? 5 : 6, addr, res[1], va + 16*t, res, 16))
+            return;
+         for (uint64_t off = 0; set && off + 32 <= res[1]; off += 32) {
+            if (!budget) {
+               f->clipped = 1;
+               return;
+            }
+            budget--;
+            const uint8_t *p = set + off;
+            unsigned tag = p[0] & 15;
+            if (tag != 2 && tag != 9)
+               continue;
+            uint64_t target;
+            uint32_t len = 32;
+            memcpy(&target, p + (tag == 2 ? 16 : 8), 8);
+            if (tag == 9)
+               memcpy(&len, p + 4, 4);
+            if (!item13(f, tag, target, len, addr + off, p, 32))
+               return;
+         }
+      }
+   }
+}
+
+
+
 void
 ydc_root(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu,
          unsigned count, unsigned capacity)
+{
+   ydc_root13(queue, subqueue, gpu, cpu, count, capacity, NULL, NULL, 0);
+}
+
+void
+ydc_root13(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu,
+           unsigned count, unsigned capacity, const void *dev, const void *cmd, uint64_t start)
 {
    if (!cpu || (uintptr_t)cpu == UINTPTR_MAX || !count || count > capacity || !ydc_begin())
       return;
@@ -1379,6 +1544,8 @@ ydc_root(const void *queue, unsigned subqueue, uint64_t gpu, const uint64_t *cpu
       capture("full_root", queue, gpu, cpu, 8ull * count, MAX_SAMPLE, r->serial);
    for (unsigned i = 0; i < count && i < YDC_OPS; i++)
       r->words[i] = cpu[i];
+   if (modes & Y13_FS)
+      capture13(dev, cmd, start, r);
    pthread_mutex_unlock(&trace_lock);
 }
 
@@ -1498,6 +1665,13 @@ ydc_dump_raw(uint64_t sideband)
    }
    setvbuf(out, NULL, _IOFBF, 131072);
    raw_block(out, "PANVK4", serial, sideband, getpid(), field_count, binary_count, NULL, 0);
+   for (uint64_t n = 0; n < frame_count13 && n < FS13_ROOTS; ++n) {
+      const struct frame13 *f = &frames13[(frame_count13 - 1 - n) % FS13_ROOTS];
+      raw_block(out, "fs13_root", f->seq, f->gpu, f->queue, f->cmd, f->count,
+                f->words, 8 * f->count);
+      raw_block(out, "fs13_items", f->seq, f->gpu, f->queue, f->used, f->clipped,
+                f->items, f->used * sizeof(f->items[0]));
+   }
    // Newest first for crash-time I/O. seq joins records to the text log.
    for (uint64_t n = 0; n < root_count && n < YDC_ROOTS; ++n) {
       const struct ydc_root_record *r = &roots[(root_count - 1 - n) % YDC_ROOTS];
