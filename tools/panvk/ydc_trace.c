@@ -84,6 +84,8 @@ bounded(const char *key, unsigned fallback, unsigned upper)
 }
 
 static bool lite;
+enum { TLS21_MIB = 768, FLOOR21_MIB = 768, SWAP21_MIB = 2560, SAMPLE21_MS = 100 };
+static bool memory21;
 static bool wls_enabled;
 static size_t tls_idle_limit;
 static bool list18;
@@ -208,8 +210,12 @@ start7(const char *mode)
          fprintf(v7, "CONFIG20 PANVK_YDC_TILER20=%d PANVK_YDC_ZS20=%d\n",
                  !!(modes & Y20_TILER), !!(modes & Y20_ZS));
    }
+   if (memory21)
+      fprintf(v7, "CONFIG21 PANVK_YDC_MEMORY21=1 slots=1 cmd_tls_MiB=%d"
+              " floor_MiB=%d swap_MiB=%d sample_ms=%d\n",
+              TLS21_MIB, FLOOR21_MIB, SWAP21_MIB, SAMPLE21_MS);
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev20 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev21 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
@@ -248,6 +254,13 @@ ydc_init(void)
    tls_idle_limit = cap && !strcmp(cap, "off") ? SIZE_MAX :
       cap && !strcmp(cap, "0") ? 0 :
       (size_t)bounded("PANVK_YDC_TLS_CACHE_MB", 8, 256) * 1024 * 1024;
+   const char *mode21 = getenv("YDC_MODE");
+   memory21 = mode21 && !strcmp(mode21, "HEAP_ISOLATE") &&
+              option("PANVK_YDC_MEMORY21", false);
+   if (memory21) {
+      wls_enabled = true;
+      tls_idle_limit = 0;
+   }
    const char *prefix = getenv("YURN_VK_ERROR_PREFIX");
    const char *enable = getenv("YDC_VK_ERRORS");
    const char *deep = getenv("YDC_VK_DEEP");
@@ -295,7 +308,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev20 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev21 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -332,6 +345,102 @@ ydc_ns(clockid_t clock)
    struct timespec t = {0};
    clock_gettime(clock, &t);
    return (uint64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+bool
+ydc_memory21_enabled(void)
+{
+   ydc_option(0);
+   return memory21;
+}
+
+/* Per process, like panvk_mem_stats. Never hold this lock across BO creation. */
+static pthread_mutex_t lock21 = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t pending21, sampled21, spent21, avail21, swap21;
+static bool stopped21;
+
+static uint64_t
+read_kib21(const char *path, const char *key)
+{
+   FILE *f = fopen(path, "re");
+   if (!f)
+      return UINT64_MAX;
+   char line[256];
+   uint64_t value = UINT64_MAX;
+   size_t n = strlen(key);
+   while (fgets(line, sizeof(line), f)) {
+      if (!strncmp(line, key, n) &&
+          sscanf(line + n, "%" SCNu64, &value) == 1)
+         break;
+   }
+   fclose(f);
+   return value;
+}
+
+static const char *
+reason21(uint64_t live, uint64_t bytes)
+{
+   const uint64_t cap = (uint64_t)TLS21_MIB << 20;
+   if (avail21 == UINT64_MAX || swap21 == UINT64_MAX)
+      return "telemetry";
+   if (live > cap || pending21 > cap - live || bytes > cap - live - pending21)
+      return "cmd_tls";
+   if (swap21 >= SWAP21_MIB * 1024)
+      return "swap";
+   if (avail21 <= FLOOR21_MIB * 1024 + ((spent21 + bytes + 1023) >> 10))
+      return "available";
+   return NULL;
+}
+
+bool
+ydc21_reserve(const uint64_t *counter, uint64_t bytes)
+{
+   int saved = errno;
+   char record[384] = {0};
+   pthread_mutex_lock(&lock21);
+   if (!stopped21) {
+      uint64_t now = ydc_ns(CLOCK_MONOTONIC);
+      if (!sampled21 || now - sampled21 >= SAMPLE21_MS * 1000000ull) {
+         avail21 = read_kib21("/proc/meminfo", "MemAvailable:");
+         swap21 = read_kib21("/proc/self/status", "VmSwap:");
+         sampled21 = now;
+         spent21 = pending21;
+      }
+      uint64_t live = __atomic_load_n(counter, __ATOMIC_RELAXED);
+      const char *reason = reason21(live, bytes);
+      if (reason) {
+         stopped21 = true;
+         snprintf(record, sizeof(record),
+                  "MEM21 reason=%s live_B=%" PRIu64 " pending_B=%" PRIu64
+                  " request_B=%" PRIu64 " spent_B=%" PRIu64
+                  " avail_KiB=%" PRIu64 " swap_KiB=%" PRIu64 "\n",
+                  reason, live, pending21, bytes, spent21, avail21, swap21);
+      } else {
+         pending21 += bytes;
+         spent21 += bytes;
+      }
+   }
+   bool ok = !stopped21;
+   pthread_mutex_unlock(&lock21);
+   if (record[0]) {
+      fputs(record, stderr);
+      pthread_mutex_lock(&trace_lock);
+      if (v7 && !frozen) {
+         fputs(record, v7);
+         fflush(v7);
+      }
+      pthread_mutex_unlock(&trace_lock);
+   }
+   errno = saved;
+   return ok;
+}
+
+void
+ydc21_finish(uint64_t bytes)
+{
+   pthread_mutex_lock(&lock21);
+   pending21 -= bytes;
+   pthread_mutex_unlock(&lock21);
 }
 
 static struct ydc_row

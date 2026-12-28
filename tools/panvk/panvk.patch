@@ -606,7 +606,7 @@ index 0a912fb..bed56ad 100644
  #include "genxml/gen_macros.h"
 
  #include "panvk_buffer.h"
-@@ -129,16 +130,65 @@ prepare_driver_set(struct panvk_cmd_buffer *cmdbuf)
+@@ -129,16 +130,66 @@ prepare_driver_set(struct panvk_cmd_buffer *cmdbuf)
     panvk_per_arch(cmd_fill_dyn_bufs)(desc_state, cs_desc_info,
                                       (struct mali_buffer_packed *)(&descs[1]));
 
@@ -637,11 +637,12 @@ index 0a912fb..bed56ad 100644
 +   }
 +
 +   struct ydc_wls *state = &cmdbuf->ydc_wls;
-+   unsigned index = ydc_wls_pick(state, bytes);
++   const bool single = ydc_memory21_enabled();
++   unsigned index = single ? 0 : ydc_wls_pick(state, bytes);
 +   struct ydc_wls_slot *slot = &state->slots[index];
 +   bool fresh = slot->capacity < bytes;
 +   /* For the second dispatch allow overlap rather than immediately stalling. */
-+   if (!fresh && slot->busy && !state->slots[index ^ 1].address) {
++   if (!single && !fresh && slot->busy && !state->slots[index ^ 1].address) {
 +      index ^= 1;
 +      slot = &state->slots[index];
 +      fresh = true;
@@ -1732,6 +1733,19 @@ index a960824..b89cede 100644
        result = kbase_wait_sync_targets(queue, submit->kbase_target_seqnos,
                                         UINT64_MAX);
        if (result != VK_SUCCESS)
+@@ -3550,6 +3739,12 @@
+    if (vk_queue_is_lost(vk_queue))
+       return VK_ERROR_DEVICE_LOST;
+
++#ifdef HAVE_PAN_KMOD_KBASE
++   if (PAN_ARCH == 12 && ydc_memory21_enabled() &&
++       gpu_queue_uses_kbase(to_panvk_device(vk_queue->base.device)) &&
++       !ydc21_reserve(&panvk_mem_stats.bytes[PANVK_MEM_CMD_TLS], 0))
++      return vk_queue_set_lost(vk_queue, "YDC21 memory limit");
++#endif
+    if (vk_queue_submit_has_bind(vk_submit)) {
+       struct panvk_gpu_queue *queue = container_of(vk_queue, struct panvk_gpu_queue, vk);
+       return panvk_queue_vm_bind(vk_queue, vk_submit, queue->syncobj_handle);
 diff --git a/src/panfrost/vulkan/panvk_descriptor_set.h b/src/panfrost/vulkan/panvk_descriptor_set.h
 index 778a0c0..852a9cd 100644
 --- a/src/panfrost/vulkan/panvk_descriptor_set.h
@@ -1779,6 +1793,23 @@ index 21cea2a..18b183f 100644
  #include <assert.h>
 
  #include "vk_alloc.h"
+@@ -87,6 +88,16 @@
+    else if (!strncmp(l, "Device executable", 17))
+       kind = PANVK_MEM_SHADER;
+
++   if (kind == PANVK_MEM_CMD_TLS && ydc_memory21_enabled() &&
++       pan_arch(pool->dev->kmod.dev->props.gpu_id) == 12) {
++      if (!ydc21_reserve(&panvk_mem_stats.bytes[kind], size)) {
++         *out = NULL;
++         return panvk_error(pool->dev, VK_ERROR_OUT_OF_DEVICE_MEMORY);
++      }
++      VkResult r = panvk_priv_bo_create_kind(pool->dev, size, flags, scope, out, kind);
++      ydc21_finish(size);
++      return r;
++   }
+    return panvk_priv_bo_create_kind(pool->dev, size, flags, scope, out, kind);
+ }
+
 @@ -164,6 +165,8 @@ panvk_priv_bo_create_kind(struct panvk_device *dev, uint64_t size,
 
     p_atomic_set(&priv_bo->refcnt, 1);

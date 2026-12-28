@@ -29,6 +29,9 @@ ydc_wls_pick(const struct ydc_wls *state, uint64_t bytes)
    return a->capacity <= b->capacity ? 0 : 1;
 }
 
+bool ydc_memory21_enabled(void);
+bool ydc21_reserve(const uint64_t *counter, uint64_t bytes);
+void ydc21_finish(uint64_t bytes);
 bool ydc_wls_enabled(void);
 size_t ydc_tls_idle_limit(void);
 enum ydc_mode {

@@ -60,6 +60,22 @@ int main(void) {
    struct panvk_cmd_buffer c = { .vk.base.device = &dev };
    struct panvk_cmd_pool pool = { .items = {{6<<20}, {5<<20}, {2<<20}} };
    ydc_trim_tls(&pool);
+   if (ydc_memory21_enabled()) {
+      assert(ydc_wls_enabled() && !ydc_tls_idle_limit());
+      for (unsigned i = 0; i < 3; i++) assert(pool.items[i].freed);
+      for (unsigned i = 0; i < 64; i++) assert(ydc_alloc_wls(&c, 4096, true) == 1);
+      assert(allocs == 1 && waits == 63);
+      assert(ydc_alloc_wls(&c, 8192, true) == 2);
+      assert(ydc_alloc_wls(&c, 4096, true) == 2 && waits == 64);
+      c.flags = 4;
+      assert(ydc_alloc_wls(&c, 4096, true) == 3);
+      c.flags = 0;
+      c.vk.level = 1;
+      assert(ydc_alloc_wls(&c, 4096, true) == 4);
+      c.vk.level = 0;
+      assert(ydc_alloc_wls(&c, 4096, false) == 5 && waits == 64);
+      return 0;
+   }
    if (!ydc_wls_enabled()) {
       assert(!pool.items[1].freed);
       assert(ydc_tls_idle_limit() == SIZE_MAX);
@@ -113,3 +129,4 @@ int main(void) {
             self.assertEqual(int(stats["trim_B"]), 5 << 20)
             self.assertGreater(int(stats["avoided_B"]), 0)
             subprocess.run([exe], env=dict(env, PANVK_YDC_WLS="0", PANVK_YDC_TLS_CACHE_MB="off"), check=True)
+            subprocess.run([exe], env=dict(env, PANVK_YDC_MEMORY21="1", PANVK_YDC_WLS="0"), check=True)
