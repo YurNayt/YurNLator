@@ -65,6 +65,7 @@ option(const char *key, bool fallback)
 
 static void init9(void);
 static FILE *v7;
+static bool fbd19;
 static unsigned seconds, mib_limit;
 static const struct { const char *name; unsigned bit; } selections[] = {
    {"CAPTURE", Y7_CAPTURE}, {"MARKS", Y7_MARKS}, {"WAIT_BEFORE", Y7_BEFORE},
@@ -135,6 +136,9 @@ start7(const char *mode)
    if (!strcmp(mode, "BASELINE")) {
       chosen = "BASELINE";
       modes = Y18_BASE | Y18_FS | Y12_PHASES | Y13_FS;
+      fbd19 = option("PANVK_YDC_FBD19", false);
+      if (fbd19 && option("PANVK_YDC_WAIT19", false))
+         modes |= Y15_WAIT;
       wls_enabled = false;
       tls_idle_limit = SIZE_MAX;
       lite = true;
@@ -192,9 +196,12 @@ start7(const char *mode)
               !!(modes & Y15_CPU), !!(modes & Y17_HORIZONTAL), list18,
               stub18 ? stub18 : "off", !!(modes & Y8_HEAP),
               !stub18 && getenv("PANVK_YDC_FS_STUB") && *getenv("PANVK_YDC_FS_STUB"));
+      if (base && (fbd19 || option("PANVK_YDC_WAIT19", false)))
+         fprintf(v7, "CONFIG19 PANVK_YDC_FBD19=%d PANVK_YDC_WAIT19=%d\n",
+                 fbd19, !!(modes & Y15_WAIT));
    }
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev18 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev19 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
@@ -280,7 +287,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev18 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev19 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -1186,6 +1193,17 @@ struct ref13 {
 static struct ref13 refs13[REF13_LIMIT];
 static uint64_t refs13_count;
 
+// Only CPU-authored first-layer FBDs. A command may be resubmitted long
+// after packing. Use an absolute ticket, never an old slot with the same VA.
+#define PACK19_COUNT 512
+#define PACK19_BYTES 1024
+static struct packed19 {
+   const void *cmd;
+   uint64_t va, size, seq, ticket;
+   uint8_t bytes[PACK19_BYTES];
+} packed19[PACK19_COUNT];
+static uint64_t ticket19, ref_ticket19[REF13_LIMIT];
+
 // Keep shader metadata together with its table even if other command
 // buffers record concurrently. Only copy scalar values, never shader bytes.
 void
@@ -1206,6 +1224,18 @@ ydc_fb17(const void *cmd, uint32_t pass, uint64_t fbd, uint64_t bytes,
 {
    if (!ydc_option(Y13_FS) || !ydc_begin())
       return;
+   if (fbd19) {
+      uint64_t *ticket = &ref_ticket19[refs13_count % REF13_LIMIT];
+      *ticket = 0;
+      for (uint64_t n = 0; n < ticket19 && n < PACK19_COUNT; ++n) {
+         struct packed19 *p = &packed19[(ticket19 - n) % PACK19_COUNT];
+         if (p->cmd == cmd && p->va == fbd && p->size == bytes) {
+            *ticket = p->ticket;
+            p->cmd = NULL;
+            break;
+         }
+      }
+   }
    refs13[refs13_count++ % REF13_LIMIT] =
       (struct ref13){cmd, 0, fbd, bytes, 21, pass,
                      {width, height, tile_px, tile_bytes, samples, targets, layers, order}};
@@ -1374,6 +1404,20 @@ void
 ydc_snapshot(const char *kind, const void *owner, uint64_t gpu,
              const void *data, size_t size, uint64_t aux)
 {
+   if (lite11() && fbd19 && !strcmp(kind, "framebuffer")) {
+      if (!data || !gpu || !size || size > PACK19_BYTES || !ydc_begin())
+         return;
+      uint64_t t = ++ticket19;
+      struct packed19 *p = &packed19[t % PACK19_COUNT];
+      p->cmd = owner;
+      p->va = gpu;
+      p->size = size;
+      p->seq = ++serial;
+      p->ticket = t;
+      memcpy(p->bytes, data, size);
+      pthread_mutex_unlock(&trace_lock);
+      return;
+   }
    if (lite11() && strcmp(kind, "vt_ctx") && strcmp(kind, "fs_ctx") &&
        strcmp(kind, "vt_heap") && strcmp(kind, "fs_heap") && strcmp(kind, "heap_init"))
       return;
@@ -1829,6 +1873,41 @@ plane14(struct frame13 *f, const void *dev, uint64_t target, uint64_t source)
           ((packed >> 48) << 32) | low, source, plane, 32);
 }
 
+// 22/23/24 = pack, root capture, pre-emit. 25/26/27 = 32-byte
+// chunks keyed by stage, pass and byte address. Never follow GPU pointers.
+static void
+sample19(struct frame13 *f, unsigned stage, uint64_t va, uint64_t size,
+         uint64_t pass, uint64_t ticket)
+{
+   if (!size || size > PACK19_BYTES || !va || va > UINT64_MAX - size) {
+      f->clipped = 1;
+      return;
+   }
+   const uint8_t *src = NULL;
+   uint64_t meta[4] = {serial, 0, 0, 0};
+   if (stage == 22) {
+      const struct packed19 *p = &packed19[ticket % PACK19_COUNT];
+      if (ticket && p->ticket == ticket && p->va == va && p->size == size) {
+         meta[0] = p->seq;
+         src = p->bytes;
+      }
+   } else {
+      const struct ydc_map *m = lookup_map(f->dev, va);
+      if (m && (src = read13(f->dev, va, size))) {
+         meta[1] = m->generation;
+         meta[2] = (uintptr_t)m->bo;
+      }
+   }
+   meta[3] = !!src;
+   if (!item13(f, stage, va, size, pass, meta, sizeof(meta)) || !src)
+      return;
+   for (unsigned off = 0; off < size; off += 32) {
+      unsigned n = size - off < 32 ? size - off : 32;
+      if (!item13(f, stage + 3, va + off, n, pass, src + off, n))
+         break;
+   }
+}
+
 // The KBase submit event follows pan_kmod_flush_bo_map_syncs(). Never
 // resample a later job with the same root address on a second submit.
 static void
@@ -1845,6 +1924,21 @@ submit14(const void *queue, uint64_t gpu, uint64_t bytes, uint64_t job)
       f->submitted = true;
       unsigned used = f->used;
       item13(f, 19, gpu, bytes, job, NULL, 0);
+      if (fbd19) {
+         for (unsigned k = 0; k < Y7_QUEUES; ++k) {
+            const struct queue7 *q = &queues[k];
+            if (q->queue == queue && q->page) {
+               uint64_t progress[] = {serial, q->page[0], q->page[8], q->page[16]};
+               item13(f, 28, gpu, bytes, job, progress, sizeof(progress));
+               break;
+            }
+         }
+         for (unsigned i = 0; i < used; ++i) {
+            const struct item13 *r = &f->items[i];
+            if (r->kind == 21)
+               sample19(f, 24, r->va, r->size, r->source, 0);
+         }
+      }
       for (unsigned i = 0; i < used; ++i) {
          if (f->items[i].kind != 9)
             continue;
@@ -1919,6 +2013,18 @@ capture13(const void *dev, const void *cmd, uint64_t start,
          break;
       }
       item13(f, 21, r->va, r->bytes, r->pass, r->info, sizeof(r->info));
+   }
+   if (fbd19) {
+      unsigned count = 0;
+      for (uint64_t i = refs13_count; i > start && count < 32; ) {
+         unsigned index = --i % REF13_LIMIT;
+         const struct ref13 *r = &refs13[index];
+         if (r->cmd != cmd || r->kind != 21)
+            continue;
+         sample19(f, 22, r->va, r->bytes, r->pass, ref_ticket19[index]);
+         sample19(f, 23, r->va, r->bytes, r->pass, 0);
+         count++;
+      }
    }
    unsigned shaders = f->used;
    for (uint64_t i = refs13_count; i > start; ) {

@@ -999,7 +999,7 @@ index f6039b6..345c4ce 100644
 +   if (ydc_option(YDC_MAX))
 +      panvk_per_arch(kbase_mark_progress)(
 +         cmdbuf, PANVK_SUBQUEUE_FRAGMENT, PANVK_KBASE_PROGRESS_FRAG_BEFORE_RUN);
-+   if (probe && ydc_option(Y18_BASE))
++   if (probe && ydc_option(Y18_BASE) && !ydc_option(Y15_WAIT))
 +      panvk_per_arch(ydc7_mark)(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, Y7_A, cmdbuf->ydc_pass);
 +   if (probe && ydc_option(Y15_WAIT)) {
 +      panvk_per_arch(ydc7_mark)(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, Y7_A, cmdbuf->ydc_pass);
