@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "name": "Mesa-PanVK-26.3.1-YDC-dev19",
-  "description": "G720: opt-in framebuffer descriptor snapshots, mapping generations, queue progress and iterator wait. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
+  "name": "Mesa-PanVK-26.3.1-YDC-dev20",
+  "description": "G720: opt-in pre-fragment tiler and Z/S descriptor diagnostics. Based on Zenithblue panvk-kbase-android 26.3.1, p0175.",
   "author": "Mesa, panvk-kbase-android, YurNLator",
   "packageVersion": "26.3.1",
   "vendor": "Mesa",
-  "driverVersion": "Mesa 26.3.0-devel YDC dev19",
+  "driverVersion": "Mesa 26.3.0-devel YDC dev20",
   "minApi": 29,
   "libraryName": "libvulkan_panfrost.so"
 }

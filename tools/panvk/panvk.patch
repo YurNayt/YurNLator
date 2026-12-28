@@ -774,6 +774,23 @@ index f6039b6..345c4ce 100644
     /* When simul_use=true, the tiler descriptors are allocated from the
      * descriptor ringbuf. We set state.gfx.render.tiler to a non-NULL
      * value to satisfy the is_tiler_desc_allocated() tests, but we want
+@@ -1998,6 +2006,16 @@
+    if (result != VK_SUCCESS)
+       return result;
+
++#if PAN_ARCH == 12
++   /* Only change the scheduling of an existing Z/S reload. Keep its DCD,
++    * shader, coverage and attachment contents. No effect on other sizes. */
++   if (ydc_option(Y20_ZS) && panvk_per_arch(ydc7_enabled)(cmdbuf) &&
++       !copy_fbds && render->layer_count == 1 && fbd_info.fb->width_px == 974 &&
++       fbd_info.fb->height_px == 550 && fbd_info.fb->rt_count == 1 &&
++       fbd_info.frame_shaders.modes[1] == MALI_PRE_POST_FRAME_SHADER_MODE_EARLY_ZS_ALWAYS)
++      fbd_info.frame_shaders.modes[1] = MALI_PRE_POST_FRAME_SHADER_MODE_ALWAYS;
++#endif
++
+ #if PAN_ARCH >= 14
+    const unsigned fb_sz = ALIGN_POT(sizeof(struct panvk_fb_layer_state), 64);
+ #else
 @@ -2023,6 +2031,7 @@ get_fb_descs(struct panvk_cmd_buffer *cmdbuf)
        init_layer_fragment_state(&fbd_info, fbd, has_zs_crc_ext);
  #endif
@@ -950,7 +967,7 @@ index f6039b6..345c4ce 100644
     /* Disable the oom handler once the vertex/tiler work has finished.
      * We need to disable the handler at this point as the vertex/tiler subqueue
      * might continue on to the next renderpass and hit an out-of-memory
-@@ -7463,13 +7567,56 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
+@@ -7463,13 +7567,94 @@ issue_fragment_jobs(struct panvk_cmd_buffer *cmdbuf)
      * invalidation even became implicit (done as part of the RUN_FRAGMENT) on
      * v13+. We don't do that in panvk, but we provide a debug flag to help
      * identify those issues. */
@@ -999,6 +1016,44 @@ index f6039b6..345c4ce 100644
 +   if (ydc_option(YDC_MAX))
 +      panvk_per_arch(kbase_mark_progress)(
 +         cmdbuf, PANVK_SUBQUEUE_FRAGMENT, PANVK_KBASE_PROGRESS_FRAG_BEFORE_RUN);
++#if PAN_ARCH == 12
++   /* Direct, single-layer descriptors only. After VT completion, before
++    * RUN_FRAGMENT. Never follow a GPU-produced polygon-list address. */
++   if (probe && ydc_option(Y20_TILER) && layout17->width_px == 974 &&
++       layout17->height_px == 550 && layout17->rt_count == 1 &&
++       cmdbuf->state.gfx.render.layer_count == 1 &&
++       cmdbuf->state.gfx.render.tiler && cmdbuf->state.gfx.render.fbds.gpu) {
++      struct cs_index dst20 = cs_scratch_reg64(b, 14);
++      struct cs_index tag20 = cs_scratch_reg64(b, 16);
++      struct cs_index src20 = cs_scratch_reg64(b, 8);
++      struct cs_index data20 = cs_scratch_reg_tuple(b, 0, 8);
++      const int off20 = Y20_BASE - (64 * PANVK_SUBQUEUE_FRAGMENT + 48);
++      cs_load64_to(b, dst20, cs_subqueue_ctx_reg(b),
++                   offsetof(struct panvk_cs_subqueue_context, debug.kbase_progress_addr));
++      cs_if(b, MALI_CS_CONDITION_NEQUAL, dst20) {
++         cs_load32_to(b, cs_extract32(b, tag20, 0), dst20, -24);
++         cs_move32_to(b, cs_extract32(b, tag20, 1), cmdbuf->ydc_pass);
++         cs_store64(b, tag20, dst20, off20);
++         cs_wait_slot(b, SB_ID(LS));
++         for (unsigned i = 0; i < 2; ++i) {
++            cs_move64_to(b, src20, i ? cmdbuf->state.gfx.render.fbds.gpu
++                                     : cmdbuf->state.gfx.render.tiler);
++            cs_store64(b, src20, dst20, off20 + 8 + i * 8);
++            for (unsigned j = 0; j < 64; j += 32) {
++               cs_load_to(b, data20, src20, BITFIELD_MASK(8), j);
++               cs_store(b, data20, dst20, BITFIELD_MASK(8), off20 + 24 + i * 64 + j);
++               cs_wait_slot(b, SB_ID(LS));
++            }
++         }
++         cs_load_to(b, cs_scratch_reg_tuple(b, 0, 4), cs_subqueue_ctx_reg(b),
++                    BITFIELD_MASK(4), offsetof(struct panvk_cs_subqueue_context, render.tiler_heap));
++         cs_store(b, cs_scratch_reg_tuple(b, 0, 4), dst20, BITFIELD_MASK(4), off20 + 152);
++         cs_wait_slot(b, SB_ID(LS));
++         cs_store64(b, tag20, dst20, off20 + 168);
++         cs_wait_slot(b, SB_ID(LS));
++      }
++   }
++#endif
 +   if (probe && ydc_option(Y18_BASE) && !ydc_option(Y15_WAIT))
 +      panvk_per_arch(ydc7_mark)(cmdbuf, PANVK_SUBQUEUE_FRAGMENT, Y7_A, cmdbuf->ydc_pass);
 +   if (probe && ydc_option(Y15_WAIT)) {
@@ -1182,7 +1237,7 @@ index a960824..b89cede 100644
 
     return *(volatile uint64_t *)((uint8_t *)subq->kbase.ringbuf_cpu + off);
  }
-@@ -424,8 +436,18 @@ kbase_init_seqnos(struct panvk_gpu_queue *queue)
+@@ -424,8 +436,19 @@ kbase_init_seqnos(struct panvk_gpu_queue *queue)
                            "Failed to GPU map kbase seqno cells");
 
     queue->kbase_seqnos.dev = op.va.start;
@@ -1190,7 +1245,8 @@ index a960824..b89cede 100644
 +       !kbase_kmod_ydc_visibility(queue->kbase_seqnos.bo))
 +      return panvk_errorf(dev, VK_ERROR_FEATURE_NOT_PRESENT,
 +                          "YDC7 requires a coherent or CPU-uncached CSF event page");
-+   static_assert(Y7_BASE + Y7_POINTS * Y7_PASSES * 8 <= KBASE_STATS_TS_OFFSET(0),
++   static_assert(Y7_BASE + Y7_POINTS * Y7_PASSES * 8 <= Y20_BASE &&
++                 Y20_BASE + Y20_WORDS * 8 <= KBASE_STATS_TS_OFFSET(0),
 +                 "marker slots overlap timestamps");
 +   static_assert(sizeof(struct panvk_cs_sync64) <= 64, "seqno stride");
     memset(queue->kbase_seqnos.cpu, 0, 4096);

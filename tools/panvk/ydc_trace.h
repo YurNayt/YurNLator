@@ -40,6 +40,7 @@ enum ydc7_mode {
    Y14_SYNC = 32768, Y15_WAIT = 65536, Y15_CPU = 131072, Y16_DRAIN = 262144,
    Y17_HORIZONTAL = 524288,
    Y18_BASE = 1048576, Y18_FS = 2097152,
+   Y20_TILER = 4194304, Y20_ZS = 8388608,
    Y7_GPU = Y18_BASE | Y8_HEAP | Y7_MARKS | Y7_BEFORE | Y7_AFTER, Y7_ANY = Y7_GPU | Y7_BO | Y7_CAPTURE,
 };
 enum ydc7_point {
@@ -55,6 +56,8 @@ static inline uint64_t ydc_geometry(uint64_t base, unsigned slot)
 }
 #define Y7_PASSES 8
 #define Y7_BASE 192
+#define Y20_BASE 832
+#define Y20_WORDS 22
 void ydc7_queue(const void *dev, const void *queue, const void *page, unsigned visibility);
 void ydc7_wait(const void *queue, unsigned sq, uint64_t target);
 struct ydc7_hold;

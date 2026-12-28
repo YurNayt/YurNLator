@@ -139,6 +139,11 @@ start7(const char *mode)
       fbd19 = option("PANVK_YDC_FBD19", false);
       if (fbd19 && option("PANVK_YDC_WAIT19", false))
          modes |= Y15_WAIT;
+      if (fbd19 && option("PANVK_YDC_TILER20", false)) {
+         modes |= Y20_TILER;
+         if (option("PANVK_YDC_ZS20", false))
+            modes |= Y20_ZS;
+      }
       wls_enabled = false;
       tls_idle_limit = SIZE_MAX;
       lite = true;
@@ -199,9 +204,12 @@ start7(const char *mode)
       if (base && (fbd19 || option("PANVK_YDC_WAIT19", false)))
          fprintf(v7, "CONFIG19 PANVK_YDC_FBD19=%d PANVK_YDC_WAIT19=%d\n",
                  fbd19, !!(modes & Y15_WAIT));
+      if (base && (option("PANVK_YDC_TILER20", false) || option("PANVK_YDC_ZS20", false)))
+         fprintf(v7, "CONFIG20 PANVK_YDC_TILER20=%d PANVK_YDC_ZS20=%d\n",
+                 !!(modes & Y20_TILER), !!(modes & Y20_ZS));
    }
    fflush(v7);
-   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev19 pid=%d mode=%s seconds=%u mib=%u\n",
+   fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev20 pid=%d mode=%s seconds=%u mib=%u\n",
            getpid(), chosen, seconds, mib_limit);
 }
 
@@ -287,7 +295,7 @@ ydc_init(void)
          if (journal < 0)
             modes &= ~YDC_LIVE;
       }
-      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev19 pid=%d modes=%u\n", getpid(), modes);
+      fprintf(stderr, "YDC PanVK trace v9 enabled driver=dev20 pid=%d modes=%u\n", getpid(), modes);
    }
 }
 
@@ -778,6 +786,7 @@ dump7(const char *reason, const void *dev, unsigned status, uint64_t sideband)
       return;
    // Called with trace_lock held, so the registered pages cannot be unmapped.
    // Snapshot before file I/O. No cache invalidation or new GPU submission.
+   static uint64_t td20[Y7_QUEUES][Y20_WORDS];
    static uint64_t page[Y7_QUEUES][(Y7_BASE / 8) + Y7_POINTS * Y7_PASSES];
    for (unsigned k = 0; k < Y7_QUEUES; k++) {
       const struct queue7 *q = &queues[k];
@@ -785,6 +794,12 @@ dump7(const char *reason, const void *dev, unsigned status, uint64_t sideband)
          continue;
       for (unsigned i = 0; i < sizeof(page[k])/8; i++)
          page[k][i] = q->page[i];
+      if (modes & Y20_TILER) {
+         for (unsigned i = 0; i < Y20_WORDS; ++i)
+            td20[k][i] = q->page[Y20_BASE/8 + i];
+         if (td20[k][0] != q->page[Y20_BASE/8])
+            td20[k][Y20_WORDS-1] = 0;
+      }
    }
    wls_summary(v7, ydc_ns(CLOCK_MONOTONIC));
    bool fault = strcmp(reason, "close") != 0;
@@ -811,6 +826,12 @@ dump7(const char *reason, const void *dev, unsigned status, uint64_t sideband)
          fprintf(v7, "FS_PHASE queue=%p pre=%" PRIu64 " returned=%" PRIu64
                  " retired=%" PRIu64 " done=%" PRIu64 "\n", q->queue,
                  page[k][11] & mask, page[k][12] & mask, page[k][13] & mask, page[k][8]);
+      }
+      if (modes & Y20_TILER) {
+         fprintf(v7, "TD20 queue=%p words=", q->queue);
+         for (unsigned i = 0; i < Y20_WORDS; ++i)
+            fprintf(v7, "%s%" PRIx64, i ? "," : "", td20[k][i]);
+         fputc('\n', v7);
       }
       if (modes & Y7_GPU) {
          for (unsigned i = 0; i < Y7_POINTS * Y7_PASSES; i++) {
@@ -1705,6 +1726,8 @@ static uint64_t root_count;
 #define FS13_ROOTS 256
 #define FS13_ITEMS 1024
 #define FS15_WORDS 256
+#define FS20_WORDS 384
+#define FS_LIMIT ((modes & Y20_TILER) ? FS20_WORDS : FS15_WORDS)
 struct item13 {
    uint64_t kind, va, size, source;
    uint8_t bytes[32];
@@ -1713,7 +1736,7 @@ struct frame13 {
    uint64_t seq, gpu, queue, cmd, count, used, clipped;
    const void *dev;
    bool submitted;
-   uint64_t words[FS15_WORDS];
+   uint64_t words[FS20_WORDS];
    struct item13 *items;
    struct item13 base[FS13_ITEMS];
 };
@@ -1873,6 +1896,59 @@ plane14(struct frame13 *f, const void *dev, uint64_t target, uint64_t source)
           ((packed >> 48) << 32) | low, source, plane, 32);
 }
 
+// v12 framebuffer, pre-frame slot 1 (Z/S). Read only registered CPU
+// mappings under trace_lock. Save the DCD, SPD, first resource and up to
+// four descriptors, never code, pixel data or a GPU-generated list.
+static void
+preload20(struct frame13 *f, unsigned stage, const uint8_t *fb, uint64_t pass)
+{
+   uint32_t dims;
+   uint64_t base;
+   memcpy(&dims, fb + 32, 4);
+   memcpy(&base, fb + 24, 8);
+   if (dims != (973u | (549u << 16)) || !(fb[0] & 0x38) ||
+       !base || (base & 63) || base > UINT64_MAX - 256)
+      return;
+   uint64_t dcd[16];
+   const uint8_t *src = read13(f->dev, base + 128, sizeof(dcd));
+   unsigned k = stage == 23 ? 30 : 40;
+   if (!src) {
+      item13(f, k + 9, base + 128, 128, pass, NULL, 0);
+      return;
+   }
+   memcpy(dcd, src, sizeof(dcd));
+   for (unsigned i = 0; i < 4; ++i)
+      if (!item13(f, k + i, base + 128 + i * 32, 32, pass, dcd + 4*i, 32))
+         return;
+   const uint8_t *spd = read13(f->dev, dcd[13], 32);
+   if (spd)
+      item13(f, k + 4, dcd[13], 32, pass, spd, 32);
+   uint64_t table = dcd[12] & ~UINT64_C(63);
+   if ((dcd[12] & 63) != 4)
+      return;
+   const uint8_t *entry = read13(f->dev, table, 16);
+   if (!entry)
+      return;
+   uint64_t res[2];
+   memcpy(res, entry, 16);
+   item13(f, k + 5, table, 16, pass, res, 16);
+   if (!(res[0] & (UINT64_C(1) << 56)) || !res[1] || res[1] > 128 || (res[1] & 31))
+      return;
+   uint64_t addr = res[0] & UINT64_C(0x00ffffffffffffff);
+   const uint8_t *set = read13(f->dev, addr, res[1]);
+   for (unsigned i = 0; set && i < res[1]; i += 32) {
+      const uint8_t *desc = set + i;
+      item13(f, k + 6, addr+i, 32, pass, desc, 32);
+      if ((desc[0] & 15) == 2) {
+         uint64_t target;
+         memcpy(&target, desc + 16, 8);
+         const uint8_t *plane = read13(f->dev, target, 32);
+         if (plane)
+            item13(f, k + 7, target, 32, pass, plane, 32);
+      }
+   }
+}
+
 // 22/23/24 = pack, root capture, pre-emit. 25/26/27 = 32-byte
 // chunks keyed by stage, pass and byte address. Never follow GPU pointers.
 static void
@@ -1901,6 +1977,8 @@ sample19(struct frame13 *f, unsigned stage, uint64_t va, uint64_t size,
    meta[3] = !!src;
    if (!item13(f, stage, va, size, pass, meta, sizeof(meta)) || !src)
       return;
+   if ((modes & Y20_TILER) && stage != 22 && size >= 128)
+      preload20(f, stage, src, pass);
    for (unsigned off = 0; off < size; off += 32) {
       unsigned n = size - off < 32 ? size - off : 32;
       if (!item13(f, stage + 3, va + off, n, pass, src + off, n))
@@ -1913,7 +1991,7 @@ sample19(struct frame13 *f, unsigned stage, uint64_t va, uint64_t size,
 static void
 submit14(const void *queue, uint64_t gpu, uint64_t bytes, uint64_t job)
 {
-   if ((bytes < 195 * 8 && !(modes & Y18_BASE)) || bytes > FS15_WORDS * 8)
+   if ((bytes < 195 * 8 && !(modes & Y18_BASE)) || bytes > FS_LIMIT * 8)
       return;
    for (uint64_t n = 0; n < frame_count13 && n < FS13_ROOTS; ++n) {
       struct frame13 *f = &frames13[(frame_count13 - 1 - n) % FS13_ROOTS];
@@ -1958,7 +2036,7 @@ capture13(const void *dev, const void *cmd, uint64_t start,
           const struct ydc_root_record *root)
 {
    if (!dev || !cmd || root->subqueue != 1 ||
-       (root->count < 195 && !(modes & Y18_BASE)) || root->count > FS15_WORDS ||
+       (root->count < 195 && !(modes & Y18_BASE)) || root->count > FS_LIMIT ||
        (!(modes & (Y15_WAIT | Y18_BASE)) && root->count != 195 && root->count != 198 &&
         !((modes & Y14_SYNC) && (root->count == 197 || root->count == 200))))
       return;
