@@ -390,6 +390,11 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     }
                 }
                 SettingsPage.Files -> {
+                    item("file-manager") {
+                        NavigationRow(Icons.Outlined.FolderOpen, uiStr(R.string.l_set_file_manager), null) {
+                            activity?.navigateToMainDestination(R.id.main_menu_file_manager)
+                        }
+                    }
                     item("paths-title") { SectionTitle(uiStr(R.string.l_set_path_settings)) }
                     item("winlator-path") { NavigationRow(Icons.Outlined.Storage, uiStr(R.string.l_set_yurnlator_folder), model.winlatorPath, callbacks::onChooseWinlatorPath) }
                     item("shortcut-path") { NavigationRow(Icons.Outlined.FolderOpen, uiStr(R.string.l_set_shortcut_export_path), model.shortcutPath, callbacks::onChooseShortcutPath) }

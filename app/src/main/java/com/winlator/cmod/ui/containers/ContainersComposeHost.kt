@@ -247,7 +247,7 @@ private fun ContainerCard(
                             maxLines = if (!compact && updateLabel != null) 2 else 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (updateLabel != null) {
+                        if (!compact && updateLabel != null) {
                             RuntimeUpdateBadge(container, updateLabel, callbacks,
                                 Modifier.padding(start = 4.dp).widthIn(max = 132.dp).heightIn(min = 32.dp))
                         }
@@ -271,7 +271,7 @@ private fun ContainerCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (updateLabel != null) ContainerRunButton(container, callbacks, compact)
+                            if (!compact && updateLabel != null) ContainerRunButton(container, callbacks, compact)
                         }
                     } else {
                         Text(
@@ -281,7 +281,11 @@ private fun ContainerCard(
                         )
                     }
                 }
-                if (container.configurationValid && updateLabel == null) {
+                if (compact && updateLabel != null) {
+                    RuntimeUpdateBadge(container, updateLabel, callbacks,
+                        Modifier.padding(horizontal = 8.dp).widthIn(max = 132.dp).heightIn(min = 40.dp))
+                }
+                if (container.configurationValid && (compact || updateLabel == null)) {
                     ContainerRunButton(container, callbacks, compact)
                 }
             }

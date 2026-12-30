@@ -1539,4 +1539,17 @@
     <string name="store_create_account">Create an account</string>
     <string name="store_show_password">Show password</string>
     <string name="store_hide_password">Hide password</string>
+    <string name="fm_edit_text">Edit text</string>
+    <string name="fm_view_image">View image</string>
+    <string name="fm_info">Properties</string>
+    <string name="fm_size">Size: %1$s (%2$d bytes)</string>
+    <string name="fm_modified">Modified: %1$s</string>
+    <string name="fm_delete_failed">Could not delete all selected items.</string>
+    <string name="fm_discard_title">Close without saving changes?</string>
+    <string name="fm_discard">Discard changes</string>
+    <string name="fm_text_limit">The editor supports files up to 512 KB.</string>
+    <string name="fm_text_error">Cannot open this file. Use UTF-8 or UTF-16 with a byte order mark.</string>
+    <string name="fm_changed">The file changed on disk. Your edits have not been saved.</string>
+    <string name="fm_save_error">Cannot save. Check write permission and free space.</string>
+    <string name="fm_image_error">Cannot open this image.</string>
 </resources>

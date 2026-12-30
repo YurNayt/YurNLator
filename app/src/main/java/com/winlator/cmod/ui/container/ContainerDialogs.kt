@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -179,7 +176,6 @@ internal fun ContainerInfoDialog(
 @Composable
 internal fun ContainerActionDialog(
     onDismiss: () -> Unit,
-    spreadActions: Boolean = false,
     details: @Composable () -> Unit,
     actions: @Composable (Modifier, Modifier, Modifier) -> Unit
 ) {
@@ -199,7 +195,8 @@ internal fun ContainerActionDialog(
             val heightLimit = maxHeight * (if (compact) .80f else .92f)
             Surface(Modifier.fillMaxWidth().heightIn(max = heightLimit),
                 shape = windowShape(), color = windowFill(MaterialTheme.colorScheme.surface)) {
-                val content = Modifier.windowWallpaper().padding(gap)
+                val inset = if (compact || maxWidth < 480.dp) 18.dp else 24.dp
+                val content = Modifier.windowWallpaper().padding(horizontal = inset, vertical = if (compact) 14.dp else inset)
                 if (portrait) {
                     Column(content, verticalArrangement = Arrangement.spacedBy(gap)) {
                         Column(
@@ -217,7 +214,7 @@ internal fun ContainerActionDialog(
                     return@Surface
                 }
                 Row(
-                    modifier = if (spreadActions) content.height(IntrinsicSize.Min) else content,
+                    modifier = content,
                     horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -226,10 +223,8 @@ internal fun ContainerActionDialog(
                     }
                     val buttons = Modifier.width(actionWidth).align(Alignment.CenterVertically)
                     Column(
-                        modifier = (if (spreadActions) buttons.fillMaxHeight() else buttons)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = if (spreadActions) Arrangement.SpaceEvenly
-                            else Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
+                        modifier = buttons.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
                     ) {
                         val full = Modifier.fillMaxWidth()
                         actions(full, full, full)

@@ -63,6 +63,7 @@ import com.winlator.cmod.core.WineUtils;
 import com.winlator.cmod.store.GameMetadata;
 import com.winlator.cmod.store.StoreShortcuts;
 import com.winlator.cmod.ui.FileManagerLocations;
+import com.winlator.cmod.ui.FileOperation;
 import com.winlator.cmod.ui.WinZBottomNavigationView;
 import com.winlator.cmod.ui.theme.WinlatorLegacyTheme;
 import com.winlator.cmod.xenvironment.ImageFs;
@@ -258,7 +259,8 @@ public class FileManagerFragment extends Fragment {
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (!choosingFavorite) refreshOrientation();
+        // Do not replace the fragment (and lose a draft) while a dialog is open.
+        if (!choosingFavorite && (locations == null || !locations.getHasFileDialog())) refreshOrientation();
     }
 
     private void refreshOrientation() {
@@ -1490,20 +1492,17 @@ public class FileManagerFragment extends Fragment {
         fileOrDirectory.delete();
     }
 
-    private void renameFile(File file) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
-        builder.setTitle(UiStrings.get(R.string.l_fm_rename));
-        final EditText input = new EditText(getContext());
-        input.setText(file.getName());
-        builder.setView(input);
-        builder.setPositiveButton("OK", (dialog, which) -> {
-            String newName = input.getText().toString();
-            File newFile = new File(file.getParent(), newName);
-            if (file.renameTo(newFile)) loadDirectory(currentDir);
-            else Toast.makeText(getContext(), UiStrings.get(R.string.l_fm_rename_failed), Toast.LENGTH_SHORT).show();
-        });
-        builder.setNegativeButton(UiStrings.get(R.string.l_qm_cancel), null);
-        builder.show();
+    private void fileDialog(File file, FileOperation operation) {
+        locations.showFileDialog(file, operation, () -> {
+            if (getView() != null) loadDirectory(currentDir);
+        }, this::refreshOrientation);
+    }
+
+    private static FileOperation previewFor(File file) {
+        if (file.isDirectory()) return null;
+        String ext = extensionOf(file);
+        if ("txt".equals(ext)) return FileOperation.EDIT;
+        return IMAGES.contains(ext) ? FileOperation.IMAGE : null;
     }
 
     private static boolean isExecutable(File f) {
@@ -1526,9 +1525,14 @@ public class FileManagerFragment extends Fragment {
         }
     }
 
-    private void showFileOptions(File file, View anchor) {
+    private void showFileOptions(File file, View anchor, boolean right) {
         Context context = anchor.getContext();
         List<FileAction> actions = new ArrayList<>();
+        FileOperation preview = previewFor(file);
+        if (preview != null) {
+            actions.add(new FileAction(preview == FileOperation.EDIT ? R.string.fm_edit_text : R.string.fm_view_image,
+                    () -> fileDialog(file, preview)));
+        }
         if (isExecutable(file)) {
             actions.add(new FileAction(R.string.l_fm_run_open,
                     () -> performContainerAction(false, container -> runFileDirectly(file, container))));
@@ -1537,17 +1541,9 @@ public class FileManagerFragment extends Fragment {
         }
         actions.add(new FileAction(R.string.l_fm_copy, () -> copyToClipboard(file, false)));
         actions.add(new FileAction(R.string.l_fm_cut_move, () -> copyToClipboard(file, true)));
-        actions.add(new FileAction(R.string.l_fm_rename, () -> renameFile(file)));
-        actions.add(new FileAction(R.string.l_set_delete, () ->
-                new AlertDialog.Builder(context)
-                        .setTitle(UiStrings.get(R.string.l_set_delete))
-                        .setMessage(UiStrings.get(R.string.l_fm_are_you_sure_you_want_to, file.getName()))
-                        .setPositiveButton(UiStrings.get(R.string.l_fm_yes), (d, w) -> {
-                            deleteRecursive(file);
-                            loadDirectory(currentDir);
-                        })
-                        .setNegativeButton(UiStrings.get(R.string.l_fm_no), null)
-                        .show()));
+        actions.add(new FileAction(R.string.l_fm_rename, () -> fileDialog(file, FileOperation.RENAME)));
+        actions.add(new FileAction(R.string.fm_info, () -> fileDialog(file, FileOperation.INFO)));
+        actions.add(new FileAction(R.string.l_set_delete, () -> fileDialog(file, FileOperation.DELETE)));
 
         GradientDrawable background = roundedBackground(WinlatorLegacyTheme.surface(context));
         background.setStroke(dp(1), WinlatorLegacyTheme.outlineVariant(context));
@@ -1555,7 +1551,11 @@ public class FileManagerFragment extends Fragment {
 
         ListPopupWindow popup = new ListPopupWindow(context);
         popup.setAnchorView(anchor);
-        popup.setContentWidth(Math.min(dp(260), anchor.getRootView().getWidth()));
+        int inset = Math.min(dp(20), anchor.getWidth() / 8);
+        int width = Math.min(dp(260), anchor.getWidth() - 2 * inset);
+        popup.setWidth(width);
+        popup.setDropDownGravity(android.view.Gravity.LEFT);
+        popup.setHorizontalOffset(right ? anchor.getWidth() - width - inset : inset);
         popup.setBackgroundDrawable(background);
         popup.setModal(true);
         popup.setAdapter(new ArrayAdapter<FileAction>(context, android.R.layout.simple_list_item_1, actions) {
@@ -1624,7 +1624,7 @@ public class FileManagerFragment extends Fragment {
     private static final java.util.Set<String> ARCHIVES = new java.util.HashSet<>(java.util.Arrays.asList(
             "zip", "rar", "7z", "tar", "gz", "tgz", "xz", "txz", "bz2", "tbz2", "zst", "tzst", "lz4", "lzma", "cab"));
     private static final java.util.Set<String> IMAGES = new java.util.HashSet<>(java.util.Arrays.asList(
-            "png", "jpg", "jpeg", "webp", "bmp", "gif", "ico", "heic"));
+            "png", "jpg", "jpeg", "webp", "bmp", "gif", "ico", "heic", "heif", "avif"));
 
     private static String extensionOf(File f) {
         String n = f.getName().toLowerCase(Locale.ENGLISH);
@@ -1712,17 +1712,23 @@ public class FileManagerFragment extends Fragment {
             holder.tvName.setText(file.getName());
             holder.btMenu.setVisibility(View.GONE);
 
-            holder.itemView.setOnLongClickListener(v -> {
-                showFileOptions(file, holder.itemView);
-                return true;
-            });
-
             View card = holder.itemView.findViewById(R.id.FileRowCard);
             View clickTarget = card != null ? card : holder.itemView;
-            if (card != null) card.setOnLongClickListener(v -> {
-                showFileOptions(file, holder.itemView);
+            holder.right = false;
+            View.OnTouchListener side = (v, event) -> {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    holder.right = event.getX() >= v.getWidth() / 2f;
+                }
+                return false;
+            };
+            View.OnLongClickListener options = v -> {
+                showFileOptions(file, holder.itemView, holder.right);
                 return true;
-            });
+            };
+            holder.itemView.setOnTouchListener(side);
+            holder.itemView.setOnLongClickListener(options);
+            clickTarget.setOnTouchListener(side);
+            clickTarget.setOnLongClickListener(options);
             bindTypeIcon(file, holder);
             if (holder.chevron != null) holder.chevron.setVisibility(file.isDirectory() ? View.VISIBLE : View.GONE);
             if (file.isDirectory()) {
@@ -1730,7 +1736,11 @@ public class FileManagerFragment extends Fragment {
                 clickTarget.setOnClickListener(v -> loadDirectory(file));
             } else {
                 holder.tvDetails.setText(searchDirectory == null ? fileDetails(file) : searchResultLocation(file));
-                clickTarget.setOnClickListener(v -> showFileOptions(file, holder.itemView));
+                clickTarget.setOnClickListener(v -> {
+                    FileOperation preview = previewFor(file);
+                    if (preview != null) fileDialog(file, preview);
+                    else showFileOptions(file, holder.itemView, holder.right);
+                });
             }
         }
 
@@ -1747,6 +1757,7 @@ public class FileManagerFragment extends Fragment {
         }
 
         class ViewHolder extends RecyclerView.ViewHolder {
+            boolean right;
             final TextView tvName;
             final TextView tvDetails;
             final ImageView ivIcon;

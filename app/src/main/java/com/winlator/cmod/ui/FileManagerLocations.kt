@@ -62,10 +62,23 @@ class FileManagerLocations(context: Context) {
 
     private var picker by mutableStateOf<Picker?>(null)
 
+    private var fileRequest by mutableStateOf<FileRequest?>(null)
+    val hasFileDialog get() = fileRequest != null
+
+    fun showFileDialog(file: java.io.File, operation: FileOperation, onChanged: Runnable, onClosed: Runnable) {
+        fileRequest = FileRequest(file, operation, onChanged, onClosed)
+    }
+
     val pickerView = ComposeView(context).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             WinZTheme {
+                fileRequest?.let { request ->
+                    FileManagerDialog(request) {
+                        fileRequest = null
+                        request.onClosed.run()
+                    }
+                }
                 picker?.let { request ->
                     AppearanceAlertDialog(
                         onDismissRequest = { picker = null },

@@ -49,7 +49,7 @@ internal fun ContainerCopyDialog(
 ) {
     val config = LocalConfiguration.current
     val portrait = config.screenHeightDp > config.screenWidthDp
-    ContainerActionDialog(onCancel, spreadActions = true, details = {
+    ContainerActionDialog(onCancel, details = {
         Text(uiStr(R.string.l_cc_title), style = MaterialTheme.typography.titleLarge)
         Text(uiStr(R.string.l_cc_description))
         OutlinedTextField(

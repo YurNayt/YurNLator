@@ -1539,4 +1539,17 @@
     <string name="store_create_account">Создать аккаунт</string>
     <string name="store_show_password">Показать пароль</string>
     <string name="store_hide_password">Скрыть пароль</string>
+    <string name="fm_edit_text">Редактировать текст</string>
+    <string name="fm_view_image">Посмотреть изображение</string>
+    <string name="fm_info">Сведения</string>
+    <string name="fm_size">Размер: %1$s (%2$d байт)</string>
+    <string name="fm_modified">Изменено: %1$s</string>
+    <string name="fm_delete_failed">Не удалось удалить все выбранные объекты.</string>
+    <string name="fm_discard_title">Закрыть без сохранения изменений?</string>
+    <string name="fm_discard">Не сохранять</string>
+    <string name="fm_text_limit">Редактор поддерживает файлы до 512 КБ.</string>
+    <string name="fm_text_error">Не удалось открыть файл. Поддерживаются UTF-8 и UTF-16 с меткой порядка байтов.</string>
+    <string name="fm_changed">Файл изменился на диске. Ваши правки не сохранены.</string>
+    <string name="fm_save_error">Не удалось сохранить. Проверьте права на запись и свободное место.</string>
+    <string name="fm_image_error">Не удалось открыть изображение.</string>
 </resources>
