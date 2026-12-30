@@ -11,6 +11,11 @@ package com.winlator.cmod.core
  *   "proton-11.0-arm64ec" and "proton-10.0-arm64ec" are different lines (major differs)
  */
 object ProtonVersions {
+    private val layerTag = Regex("""(?:\(|[-_\s])v(\d+)(?=\)|[-_\s]|$)""", RegexOption.IGNORE_CASE)
+
+    /** The catalog layer tag, independent of the Wine release and architecture. */
+    fun layerLabel(name: String): String? = layerTag.find(name)?.let { "v" + it.groupValues[1] }
+
     data class Key(val line: String, val version: List<Int>)
 
     @JvmStatic

@@ -86,14 +86,17 @@ public class InputControlsFragment extends Fragment {
     ) {
         Context context = requireContext();
         currentProfile = selectedProfileId > 0 ? manager.getProfile(selectedProfileId) : null;
-        composeView = InputControlsComposeHost.create(context, buildModel(), createCallbacks());
+        composeView = InputControlsComposeHost.create(context, buildModel(), createCallbacks(),
+                getParentFragment() instanceof SettingsFragment);
         return composeView;
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(R.string.input_controls);
+        if (!(getParentFragment() instanceof SettingsFragment)) {
+            ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(R.string.input_controls);
+        }
     }
 
     /** Controllers that connect or leave while this screen is open show up at once. */
@@ -382,11 +385,7 @@ public class InputControlsFragment extends Fragment {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        requireActivity().startActivityFromFragment(
-                this,
-                intent,
-                MainActivity.OPEN_FILE_REQUEST_CODE
-        );
+        startActivityForResult(intent, MainActivity.OPEN_FILE_REQUEST_CODE);
     }
 
     private void exportProfile(ControlsProfile profile) {

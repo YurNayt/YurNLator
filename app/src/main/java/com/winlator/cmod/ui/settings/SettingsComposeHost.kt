@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui.settings
 
+import androidx.fragment.compose.AndroidFragment
+import com.winlator.cmod.InputControlsFragment
 import com.winlator.cmod.ui.isLandscapeTablet
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -153,6 +155,7 @@ interface SettingsCallbacks {
 
 private enum class SettingsPage(val icon: ImageVector, val title: Int, val hint: Int) {
     Interface(Icons.Outlined.Palette, R.string.settings_group_interface, R.string.settings_group_interface_hint),
+    Controls(Icons.Outlined.SportsEsports, R.string.l_set_input_controls, R.string.l_set_on_screen_controls_and_controller_profiles),
     Graphics(Icons.Outlined.Speed, R.string.settings_group_graphics, R.string.settings_group_graphics_hint),
     Emulation(Icons.Outlined.Memory, R.string.settings_group_emulation, R.string.settings_group_emulation_hint),
     Audio(Icons.Outlined.MusicNote, R.string.sound, R.string.settings_group_audio_hint),
@@ -248,9 +251,10 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                             }
                         }
                     }
-                    item("input-controls") {
-                        SettingsHomeCard(Icons.Outlined.SportsEsports, uiStr(R.string.l_set_input_controls),
-                            uiStr(R.string.l_set_on_screen_controls_and_controller_profiles)) {
+                    if (split) pageCard(SettingsPage.Controls)
+                    else item("input-controls") {
+                        val controls = SettingsPage.Controls
+                        SettingsHomeCard(controls.icon, uiStr(controls.title), uiStr(controls.hint)) {
                             activity?.navigateToMainDestination(R.id.main_menu_input_controls)
                         }
                     }
@@ -273,6 +277,7 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                         }
                     }
                 }
+                SettingsPage.Controls -> Unit // Hosted outside the scrolling settings list.
                 SettingsPage.Interface -> {
                     item("appearance-title") { SectionTitle(uiStr(R.string.l_set_appearance)) }
                     item("language") { AppLanguagePreferenceCard() }
@@ -444,12 +449,23 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
         }
     }
 
-    if (split) {
+    if (split || state.page == SettingsPage.Controls) {
         Row(Modifier.fillMaxSize()) {
-            val menuWidth = (configuration.screenWidthDp.dp * .32f).coerceIn(260.dp, 420.dp)
-            Pane(null, Modifier.width(menuWidth).fillMaxHeight())
-            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            key(selectedPage) { Pane(selectedPage, Modifier.weight(1f).fillMaxHeight()) }
+            if (split) {
+                val menuWidth = (configuration.screenWidthDp.dp * .32f).coerceIn(260.dp, 420.dp)
+                Pane(null, Modifier.width(menuWidth).fillMaxHeight())
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            val detail = Modifier.weight(1f).fillMaxHeight()
+            if (selectedPage == SettingsPage.Controls) {
+                Column(detail) {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        if (split) TabHeading(uiStr(selectedPage.title), maxLines = 2)
+                        else SettingsPageHeading(uiStr(selectedPage.title)) { state.page = null }
+                    }
+                    AndroidFragment<InputControlsFragment>(modifier = Modifier.fillMaxSize())
+                }
+            } else key(selectedPage) { Pane(selectedPage, detail) }
         }
     } else {
         Pane(state.page, Modifier.fillMaxSize())

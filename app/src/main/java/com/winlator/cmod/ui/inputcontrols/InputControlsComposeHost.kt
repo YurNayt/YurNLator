@@ -124,12 +124,12 @@ interface InputControlsCallbacks {
 
 object InputControlsComposeHost {
     @JvmStatic
-    fun create(context: Context, model: InputControlsModel, callbacks: InputControlsCallbacks): ComposeView {
+    fun create(context: Context, model: InputControlsModel, callbacks: InputControlsCallbacks, embedded: Boolean): ComposeView {
         val modelState = mutableStateOf(model)
         return ComposeView(context).apply {
             tag = modelState
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { WinZTheme { InputControlsScreen(modelState.value, callbacks) } }
+            setContent { WinZTheme { InputControlsScreen(modelState.value, callbacks, embedded) } }
         }
     }
 
@@ -141,7 +141,7 @@ object InputControlsComposeHost {
 }
 
 @Composable
-private fun InputControlsScreen(model: InputControlsModel, callbacks: InputControlsCallbacks) {
+private fun InputControlsScreen(model: InputControlsModel, callbacks: InputControlsCallbacks, embedded: Boolean) {
     val editor = remember { LayoutEditorState() }
     val group = model.selectedSet
     val openEditor: () -> Unit = {
@@ -155,10 +155,10 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val activity = LocalContext.current as? MainActivity
 
-    if (landscape) KeepLandscapeChromeHidden(activity)
+    if (landscape && !embedded) KeepLandscapeChromeHidden(activity)
 
     Column(Modifier.fillMaxSize()) {
-        if (landscape) {
+        if (landscape && !embedded) {
             Box(Modifier.padding(horizontal = 16.dp)) {
                 SettingsPageHeading(uiStr(R.string.l_set_input_controls)) { activity?.leaveSubScreen() }
             }
@@ -194,21 +194,21 @@ private fun InputControlsScreen(model: InputControlsModel, callbacks: InputContr
                 }
             }
         } else {
-            PortraitContent(model, selectedName, callbacks, editor, openEditor)
+            SingleColumnContent(model, selectedName, callbacks, editor, openEditor, embedded)
         }
     }
 }
 
 @Composable
-private fun PortraitContent(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks,
-                            editor: LayoutEditorState, openEditor: () -> Unit) {
+private fun SingleColumnContent(model: InputControlsModel, selectedName: String, callbacks: InputControlsCallbacks,
+                            editor: LayoutEditorState, openEditor: () -> Unit, embedded: Boolean) {
     val activity = LocalContext.current as? MainActivity
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp + bottomNavigationContentInset()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item("title") { SettingsPageHeading(uiStr(R.string.l_set_input_controls)) { activity?.leaveSubScreen() } }
+        if (!embedded) item("title") { SettingsPageHeading(uiStr(R.string.l_set_input_controls)) { activity?.leaveSubScreen() } }
         item { ProfileSection(model, selectedName, callbacks, editor, openEditor) }
         item { OpacityCard(model.opacityPercent, callbacks::onOpacityChanged) }
         item { TransferActions(callbacks) }

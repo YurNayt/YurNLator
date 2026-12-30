@@ -99,12 +99,19 @@ internal fun SettingsHomeCard(
 }
 
 @Composable
-internal fun SettingsBadge(value: String, modifier: Modifier = Modifier.widthIn(max = 136.dp)) {
+internal fun SettingsBadge(
+    value: String,
+    modifier: Modifier = Modifier.widthIn(max = 136.dp),
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
     val accent = MaterialTheme.colorScheme.primary
     Surface(modifier = modifier, shape = RoundedCornerShape(14.dp), color = accent.copy(alpha = NavigationIconHighlightAlpha),
         border = BorderStroke(1.dp, accent.copy(alpha = .22f))) {
-        Text(value, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            leadingIcon?.invoke()
+            Text(value, style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

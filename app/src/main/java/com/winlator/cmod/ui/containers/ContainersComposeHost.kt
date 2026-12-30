@@ -11,6 +11,11 @@ import com.winlator.cmod.ui.bottomNavigationContentInset
 import com.winlator.cmod.ui.uiStr
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import com.winlator.cmod.core.ProtonVersions
+import com.winlator.cmod.ui.settings.SettingsBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,7 +46,6 @@ import androidx.compose.material.icons.outlined.CloudDownload
 import com.winlator.cmod.ui.theme.ThemedFloatingActionButton as FloatingActionButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import com.winlator.cmod.ui.theme.ThemedText as Text
@@ -245,14 +249,12 @@ private fun ContainerCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (container.configurationValid) {
-                        if (!compact) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Windows 10, 64-bit",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        if (!compact) Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Windows 10, 64-bit",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Text(
                             container.wineVersion + "  •  " + container.screenSize,
                             style = MaterialTheme.typography.bodyMedium,
@@ -280,25 +282,8 @@ private fun ContainerCard(
                 }
             }
 
-            if (!inlineUpdate) updateLabel?.let { newer ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(uiStr(R.string.l_ctr_update_available_1_s, newer), Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary)
-                    val runtimeId = container.updateRuntimeId
-                    if (runtimeId != null) IconButton(
-                        onClick = { callbacks.onUpdateWine(container.id, runtimeId) },
-                        enabled = !container.updatingRuntime,
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Outlined.CloudDownload, uiStr(R.string.l_ctr_update_available_1_s, newer),
-                            tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
+            if (!inlineUpdate && updateLabel != null) {
+                RuntimeUpdateBadge(container, updateLabel, callbacks, Modifier.padding(horizontal = 14.dp))
             }
 
             Box(Modifier.fillMaxWidth().height(1.dp)) {
@@ -312,19 +297,8 @@ private fun ContainerCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Keep the action row the same height when the catalog delivers an update.
-                if (inlineUpdate && updateLabel != null && container.updateRuntimeId != null) {
-                    ThemedTextButton(
-                        onClick = { callbacks.onUpdateWine(container.id, container.updateRuntimeId) },
-                        enabled = !container.updatingRuntime,
-                        modifier = Modifier.widthIn(max = updateMaxWidth),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Outlined.CloudDownload, uiStr(R.string.l_rt_update), Modifier.size(22.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(updateLabel, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelLarge)
-                    }
+                if (inlineUpdate && updateLabel != null) {
+                    RuntimeUpdateBadge(container, updateLabel, callbacks, Modifier.widthIn(max = updateMaxWidth))
                 }
                 if (container.configurationValid) {
                     ContainerIconAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) { callbacks.onEdit(container.id) }
@@ -338,6 +312,35 @@ private fun ContainerCard(
                 if (container.configurationValid) {
                     ContainerIconAction(Icons.Outlined.Info, uiStr(R.string.l_ctr_container_info)) { callbacks.onInfo(container.id) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuntimeUpdateBadge(
+    container: ContainerUiModel,
+    label: String,
+    callbacks: ContainersCallbacks,
+    modifier: Modifier
+) {
+    val runtimeId = container.updateRuntimeId
+    val accent = MaterialTheme.colorScheme.primary
+    val update = uiStr(R.string.l_upd_title)
+    val version = ProtonVersions.layerLabel(label)
+    Box(
+        modifier.clickable(
+            enabled = runtimeId != null && !container.updatingRuntime,
+            role = Role.Button,
+            onClickLabel = uiStr(R.string.l_ctr_update_available_1_s, label)
+        ) { runtimeId?.let { callbacks.onUpdateWine(container.id, it) } }.heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        SettingsBadge(if (version == null) update else "$update $version", Modifier) {
+            if (container.updatingRuntime) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Outlined.CloudDownload, null, Modifier.size(18.dp), tint = accent)
             }
         }
     }
