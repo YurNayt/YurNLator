@@ -73,7 +73,10 @@ fun AppUpdatePreferenceCard(version: String) {
         progress = if (transfer is Transfer.Downloading) {
             { DownloadProgress(AppUpdater.DOWNLOAD_KEY) }
         } else null
-    ) { open = true }
+    ) {
+        UpdateNotice.openSheet()
+        open = true
+    }
     if (open) AppUpdateSheet { open = false }
 }
 
@@ -81,6 +84,9 @@ fun AppUpdatePreferenceCard(version: String) {
 @Composable
 internal fun AppUpdateSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { UpdateNotice.closeSheet() }
+    }
     var dev by remember { mutableStateOf(AppUpdater.devChannel(context)) }
     val transfer = AppUpdater.state.collectAsState().value.transfer
     var check by remember { mutableStateOf<AppUpdater.Check?>(null) }
@@ -105,7 +111,10 @@ internal fun AppUpdateSheet(onDismiss: () -> Unit) {
             null -> {
                 val revision = checkRevision
                 val result = withContext(Dispatchers.IO) { AppUpdater.check(context, dev) }
-                if (revision == checkRevision && AppUpdater.transfer == null) check = result
+                if (revision == checkRevision && AppUpdater.transfer == null) {
+                    check = result
+                    UpdateNotice.manualResult(result)
+                }
             }
             else -> Unit
         }
@@ -169,7 +178,6 @@ internal fun AppUpdateSheet(onDismiss: () -> Unit) {
                         Button(onClick = {
                             if (check !== c || AppUpdater.transfer != null) return@Button
                             AppUpdater.startDownload(context, u)
-                            UpdateNotice.showProgress()
                         }, modifier = Modifier.fillMaxWidth()) { Text(uiStr(R.string.l_upd_download_install)) }
                     }
                 }

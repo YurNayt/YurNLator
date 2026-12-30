@@ -43,8 +43,7 @@ data class LibraryItem @JvmOverloads constructor(
     val fallbackIcon: Bitmap?,
     val favorite: Boolean,
     /** "steam", "epic" or "" (StoreOrigin). */
-    val store: String = "",
-    val listDetails: List<String> = emptyList()
+    val store: String = ""
 ) {
     val name: String get() = displayName.text
 }
@@ -100,7 +99,7 @@ class LibraryComposeController internal constructor(
                 if (metadataGeneration.get() == generation) {
                     items.value = items.value.mapIndexed { index, item ->
                         val label = resolved[index]
-                        item.copy(containerName = label.containerName, listDetails = label.listDetails)
+                        item.copy(containerName = label.containerName)
                     }
                 }
             }

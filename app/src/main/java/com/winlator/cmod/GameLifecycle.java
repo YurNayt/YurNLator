@@ -138,7 +138,7 @@ final class GameLifecycle {
         // X request kept the X server's thread busy and the wait froze the whole app (ANR on Exit).
         Thread stopper = new Thread(() -> {
             try {
-                stopGuest(false);
+                stopGuest();
                 if (a.shaderSession != null) a.shaderSession.finish();
                 if (a.container != null)
                     com.winlator.cmod.components.ComponentExecInstaller.finish(a, a.container, a.getIntent());
@@ -177,15 +177,16 @@ final class GameLifecycle {
         } else {
             exiting = true;
             new Thread(() -> {
-                try { stopGuest(true); }
+                try { stopGuest(); }
                 finally { lease.close(); }
             }, "WineTaskRemoved").start();
         }
     }
 
-    private void stopGuest(boolean removed) {
-        // A paused client may be blocking the X server, so drain it first after task removal.
-        if (removed || a.isPaused) sweep();
+    private void stopGuest() {
+        // Let Wine flush the prefix while its display and audio servers are still available.
+        // Stopping the launcher first would unconditionally SIGKILL the main process.
+        sweep();
         try {
             if (a.midiHandler != null) a.midiHandler.stop();
             if (a.environment != null) a.environment.stopEnvironmentComponents();

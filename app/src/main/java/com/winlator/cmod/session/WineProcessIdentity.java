@@ -6,6 +6,17 @@ import java.util.Locale;
 final class WineProcessIdentity {
     private WineProcessIdentity() {}
 
+    // /proc/PID/stat keeps the comm of a zombie until its parent reaps it.
+    // The name can contain spaces and parentheses, so use the last closing delimiter.
+    static String liveName(String stat) {
+        int start = stat.indexOf('(');
+        int end = stat.lastIndexOf(')');
+        if (start < 0 || end <= start || end + 2 >= stat.length()) return "";
+        char state = stat.charAt(end + 2);
+        if (state == 'Z' || state == 'X' || state == 'x') return "";
+        return stat.substring(start + 1, end);
+    }
+
     static boolean matches(String executable, String argv0, String argv1, String imageRoot) {
         // Android exposes both spellings of the primary user's private data directory.
         executable = normalize(executable);

@@ -520,7 +520,7 @@ public class ShortcutsFragment extends Fragment {
                     shortcut.file.getPath(),
                     shortcut.path,
                     displayNameFor(shortcut),
-                    shortcut.container != null ? shortcut.container.getName() : "",
+                    shortcut.container != null ? UiStrings.get(R.string.container) + " " + shortcut.container.id : "",
                     cover != null ? cover.getPath() : null,
                     banner != null ? banner.getPath() : null,
                     detailBanner != null ? detailBanner.getPath() : null,

@@ -1,6 +1,7 @@
 package com.winlator.cmod.session;
 
 import com.winlator.cmod.core.EnvVars;
+import com.winlator.cmod.core.EnvironmentManager;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -44,12 +45,30 @@ public class WineSessionTest {
         assertFalse(WineProcessIdentity.matches("/data/data/other/files/imagefs/bin/wine", "wine", "", root));
     }
 
+    @Test public void completedGuestsCannotBlockTheNextLaunch() {
+        assertEquals("", WineProcessIdentity.liveName("123 (wineserver) Z 1 0"));
+        assertEquals("", WineProcessIdentity.liveName("123 (explorer.exe) X 1 0"));
+        assertEquals("", WineProcessIdentity.liveName("123 (wine)"));
+        assertEquals("wine", WineProcessIdentity.liveName("123 (wine) S 1 0"));
+        assertEquals("game (1).exe", WineProcessIdentity.liveName("123 (game (1).exe) T 1 0"));
+    }
+
     @Test public void skipsMatchingOrDisabledWineStamps() {
         assertFalse(WinePrefixUpdate.needed(123, "123\n"));
         assertFalse(WinePrefixUpdate.needed(123, "disable\n"));
         assertTrue(WinePrefixUpdate.needed(123, "122"));
         assertTrue(WinePrefixUpdate.needed(123, null));
         assertTrue(WinePrefixUpdate.needed(123, "invalid"));
+    }
+
+    @Test public void launchOverridesAreLocalAndPreserveEmbeddedEquals() {
+        java.util.Map<String, String> wine = new java.util.HashMap<>();
+        java.util.Map<String, String> audio = new java.util.HashMap<>();
+        EnvironmentManager.applyTo(wine, new String[]{"WINEDLLOVERRIDES=dxgi=n,b", "DISPLAY=:0"});
+        EnvironmentManager.applyTo(audio, new String[]{"DISPLAY=:1"});
+        assertEquals("dxgi=n,b", wine.get("WINEDLLOVERRIDES"));
+        assertEquals(":0", wine.get("DISPLAY"));
+        assertFalse(audio.containsKey("WINEDLLOVERRIDES"));
     }
 
     @Test public void preflightDoesNotModifyGameEnvironment() {

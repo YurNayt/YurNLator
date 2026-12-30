@@ -76,8 +76,6 @@ import okhttp3.Request
 class StoresFragment : Fragment() {
     private var selected by mutableStateOf<Store?>(null)
 
-    fun isPicker() = selected == null
-
     fun handleBack(): Boolean {
         if (selected == null) return false
         selected = null

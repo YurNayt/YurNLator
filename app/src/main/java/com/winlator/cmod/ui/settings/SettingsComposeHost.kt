@@ -180,9 +180,6 @@ object SettingsComposeHost {
     }
 
     @JvmStatic
-    fun isHome(view: View?): Boolean = (view?.tag as? SettingsState)?.page == null
-
-    @JvmStatic
     fun handleBack(view: View?): Boolean {
         val state = view?.tag as? SettingsState ?: return false
         if (state.page == null) return false

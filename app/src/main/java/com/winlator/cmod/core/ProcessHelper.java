@@ -77,9 +77,6 @@ public abstract class ProcessHelper {
     public static int exec(String command, String[] envp, File workingDir, Callback<Integer> terminationCallback) {
         Log.d("ProcessHelper", "env: " + Arrays.toString(envp) + "\ncmd: " + command);
 
-        // Store env vars for future use
-        EnvironmentManager.setEnvVars(envp);
-
         int pid = -1;
         try {
             Log.d("ProcessHelper", "Splitting command: " + command);
@@ -88,7 +85,7 @@ public abstract class ProcessHelper {
             Log.d("ProcessHelper", "Starting process...");
             ProcessBuilder pb = new ProcessBuilder(splitCommand);
             pb.directory(workingDir);
-            pb.environment().putAll(EnvironmentManager.getEnvVars());
+            EnvironmentManager.applyTo(pb.environment(), envp);
             if (debugCallbacks.isEmpty()) {
                 File null_file = new File("/dev/null");
                 pb.redirectError(null_file);

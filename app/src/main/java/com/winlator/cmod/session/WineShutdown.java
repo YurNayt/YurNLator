@@ -29,10 +29,13 @@ public final class WineShutdown {
             catch (ErrnoException hidden) { exe = ""; }
             if (WineProcessIdentity.matches(exe, "", "", root)) return true;
             String comm = "";
-            try (FileInputStream name = new FileInputStream(dir + "/comm")) {
-                byte[] buf = new byte[64];
+            try (FileInputStream name = new FileInputStream(dir + "/stat")) {
+                byte[] buf = new byte[256];
                 int count = name.read(buf);
-                if (count > 0) comm = new String(buf, 0, count, StandardCharsets.UTF_8).trim();
+                if (count > 0) {
+                    comm = WineProcessIdentity.liveName(new String(buf, 0, count, StandardCharsets.UTF_8));
+                    if (comm.isEmpty()) return false;
+                }
             } catch (IOException | SecurityException ignored) {}
             if (WineProcessIdentity.matches(exe, comm, "", root)) return true;
             try (FileInputStream in = new FileInputStream(dir + "/cmdline")) {
@@ -105,7 +108,15 @@ public final class WineShutdown {
         signal(remaining, root, OsConstants.SIGTERM);
         signal(remaining, root, OsConstants.SIGCONT);
         if (waitForExit(imageRoot, graceMs)) return true;
-        signal(guests(root), root, OsConstants.SIGKILL);
-        return waitForExit(imageRoot, 500);
+        // A service may spawn another child during shutdown. Drain late arrivals under
+        // the same lease instead of aborting the next launch on the first non-empty scan.
+        long deadline = SystemClock.elapsedRealtime() + 1500;
+        do {
+            remaining = guests(root);
+            if (remaining.isEmpty()) return true;
+            signal(remaining, root, OsConstants.SIGKILL);
+            Thread.sleep(100);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        return guests(root).isEmpty();
     }
 }

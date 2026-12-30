@@ -67,55 +67,76 @@ import com.winlator.cmod.ui.uiStr
 object UpdateNotice {
     private const val EVERY_MS = 30L * 60 * 1000
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    @Volatile private var checking = false
-    @Volatile private var showing = false
-    /** For this run of the app: a card was shown (Later or Update): no more asking. */
-    @Volatile private var done = false
-    private var startedOnce = false
+    // All scheduling and presentation state belongs to the main thread.
+    private var checking = false
+    private var showing = false
+    private var done = false
+    private var manual = false
+    private var generation = 0L
+    private var nextCheck = 0L
     private var front: java.lang.ref.WeakReference<Activity>? = null
-    private val tick = Runnable { front?.get()?.let { check(it) }; schedule() }
-    private val first = Runnable { front?.get()?.let { startedOnce = true; check(it) } }
+    private val tick = Runnable { front?.get()?.let { check(it) } }
 
-    /** The app came to the front: ask now when it has just started, then every 30 minutes. */
     @JvmStatic
     fun onResume(activity: Activity) {
         front = java.lang.ref.WeakReference(activity)
-        handler.removeCallbacks(tick)
-        handler.removeCallbacks(first)
-        // Once the first screen has settled.
-        if (!startedOnce) handler.postDelayed(first, 1500)
         schedule()
     }
 
     @JvmStatic
     fun onPause() {
         handler.removeCallbacks(tick)
-        handler.removeCallbacks(first)
         front = null
+    }
+
+    internal fun openSheet() {
+        manual = true
+        generation++ // Discard any automatic result already in flight.
+        handler.removeCallbacks(tick)
+    }
+
+    internal fun manualResult(result: AppUpdater.Check) {
+        if (result is AppUpdater.Check.Available) done = true
+        nextCheck = android.os.SystemClock.elapsedRealtime() + EVERY_MS
+    }
+
+    internal fun closeSheet() {
+        manual = false
+        if (AppUpdater.transfer is Transfer.Downloading) showProgress()
+        schedule()
     }
 
     private fun schedule() {
         handler.removeCallbacks(tick)
-        if (!done && front != null) handler.postDelayed(tick, EVERY_MS)
+        if (done || manual || checking || front?.get() == null || AppUpdater.transfer != null) return
+        val delay = (nextCheck - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        handler.postDelayed(tick, delay)
     }
 
     private fun check(activity: Activity) {
-        if (done || checking || showing || AppUpdater.transfer != null) return
-        checking = true
         val app = activity.applicationContext
         val dev = AppUpdater.devChannel(app)
         val revision = AppUpdater.state.value.channelRevision
-        val isCurrent = { revision == AppUpdater.state.value.channelRevision && dev == AppUpdater.devChannel(app) }
+        val request = generation
+        checking = true
         Thread({
-            try {
-                val update = (AppUpdater.check(app, dev) as? AppUpdater.Check.Available)?.update ?: return@Thread
-                activity.runOnUiThread {
-                    if (!done && !showing && AppUpdater.transfer == null && !activity.isFinishing && !activity.isDestroyed && isCurrent()) {
-                        show(activity, update, revision)
+            val result = AppUpdater.check(app, dev)
+            handler.post {
+                checking = false
+                val current = front?.get()
+                if (request == generation && revision == AppUpdater.state.value.channelRevision &&
+                    !done && !manual && AppUpdater.transfer == null) {
+                    // A hidden activity would consume the entire five-second banner in the background.
+                    if (result is AppUpdater.Check.Available) {
+                        if (current != null && !current.isFinishing && !current.isDestroyed) {
+                            show(current, result.update, revision)
+                        }
+                    } else {
+                        val delay = if (result is AppUpdater.Check.Failed) 60_000L else EVERY_MS
+                        nextCheck = android.os.SystemClock.elapsedRealtime() + delay
                     }
                 }
-            } finally {
-                checking = false
+                schedule()
             }
         }, "UpdateNotice").apply { isDaemon = true }.start()
     }
@@ -191,7 +212,7 @@ object UpdateNotice {
     }
 
     /** A manual download can start after the five-second offer has disappeared. */
-    internal fun showProgress() {
+    private fun showProgress() {
         val activity = front?.get() ?: return
         val update = AppUpdater.transfer?.update ?: return
         if (showing || activity.isFinishing || activity.isDestroyed) return

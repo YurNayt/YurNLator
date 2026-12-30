@@ -178,8 +178,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             }
         }, false);
         updateNavRail();
-        TabSwipeLayout tabArea = findViewById(R.id.FLFragmentContainer);
-        tabArea.setOnSwipe(this::swipeTab);
         bottomNavigation.setOnItemSelectedListener(item -> {
             bottomNavigation.postInvalidateOnAnimation();
             if (syncingBottomNavigation) return true;
@@ -490,28 +488,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             if (tabDestination(menu.getItem(i)) == id) return i;
         }
         return -1;
-    }
-
-    private Runnable swipeTab(int direction) {
-        FragmentManager fm = getSupportFragmentManager();
-        if (editInputControls || subScreenParent != 0 || librarySearchActive || fm.isStateSaved()
-                || fm.getBackStackEntryCount() != 0 || fm.findFragmentById(R.id.FLOverlayContainer) != null) return null;
-        Fragment screen = fm.findFragmentById(R.id.FLFragmentContainer);
-        if (screen instanceof SettingsFragment && !SettingsComposeHost.isHome(screen.getView())) return null;
-        if (screen instanceof com.winlator.cmod.store.StoresFragment
-                && !((com.winlator.cmod.store.StoresFragment) screen).isPicker()) return null;
-        if (screen instanceof com.winlator.cmod.bench.BenchFragment
-                && !((com.winlator.cmod.bench.BenchFragment) screen).canSwipeAway()) return null;
-        android.view.Menu menu = bottomNavigation.getMenu();
-        int index = tabIndex(currentTop);
-        if (index < 0) return null;
-        for (int i = index + direction; i >= 0 && i < menu.size(); i += direction) {
-            MenuItem item = menu.getItem(i);
-            if (item.isVisible() && item.isEnabled()) {
-                return () -> navigateToMainDestination(tabDestination(item));
-            }
-        }
-        return null;
     }
 
     private void selectBottomDestination(int menuItemId) {

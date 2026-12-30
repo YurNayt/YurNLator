@@ -93,12 +93,12 @@ internal fun SystemAndComponentLogs(logs: SessionLogs, onChange: (SessionLogs) -
         for (value in entry.values) {
             options[value] = when {
                 entry.key == "LOGCAT_LEVEL" -> when (value) {
-                    "V" -> if (russian) "V · Все сообщения" else "V · Verbose"
-                    "D" -> if (russian) "D · Отладка" else "D · Debug"
-                    "I" -> if (russian) "I · Информация" else "I · Info"
-                    "W" -> if (russian) "W · Предупреждения" else "W · Warning"
-                    "E" -> if (russian) "E · Ошибки" else "E · Error"
-                    "F" -> if (russian) "F · Критические ошибки" else "F · Fatal"
+                    "V" -> if (russian) "Все сообщения" else "Verbose"
+                    "D" -> if (russian) "Отладка" else "Debug"
+                    "I" -> if (russian) "Информация" else "Info"
+                    "W" -> if (russian) "Предупреждения" else "Warning"
+                    "E" -> if (russian) "Ошибки" else "Error"
+                    "F" -> if (russian) "Критические ошибки" else "Fatal"
                     else -> value
                 }
                 entry.key == "FEX_SILENTLOG" -> if (russian) "Включено" else "On"

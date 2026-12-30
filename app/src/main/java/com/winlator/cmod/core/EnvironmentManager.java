@@ -1,24 +1,16 @@
 package com.winlator.cmod.core;
 
-import java.util.HashMap;
 import java.util.Map;
 
-public class EnvironmentManager {
-    private static final Map<String, String> envVars = new HashMap<>();
+public final class EnvironmentManager {
+    private EnvironmentManager() {}
 
-    public static void setEnvVars(String[] envp) {
-        envVars.clear();
-        if (envp != null) {
-            for (String entry : envp) {
-                String[] parts = entry.split("=", 2);
-                if (parts.length == 2) {
-                    envVars.put(parts[0], parts[1]);
-                }
-            }
+    /** Apply overrides directly to one process, without sharing state between Wine and PulseAudio. */
+    public static void applyTo(Map<String, String> environment, String[] envp) {
+        if (envp == null) return;
+        for (String entry : envp) {
+            int separator = entry.indexOf('=');
+            if (separator > 0) environment.put(entry.substring(0, separator), entry.substring(separator + 1));
         }
-    }
-
-    public static Map<String, String> getEnvVars() {
-        return new HashMap<>(envVars);
     }
 }
