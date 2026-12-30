@@ -133,16 +133,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             setTheme(R.style.AppTheme);
         }
 
-        // The manifest lets this window opt in before its first draw. On MEIZU 21
-        // Android 16, HWUI pipeline creation can abort in libllvm-qgl on RenderThread.
-        // Leave the separate game window and its driver selection unchanged.
-        boolean softwareMenu = Build.VERSION.SDK_INT == 36
-                && "meizu".equalsIgnoreCase(Build.MANUFACTURER)
-                && "MEIZU 21".equalsIgnoreCase(Build.MODEL)
-                && "SM8650".equalsIgnoreCase(Build.SOC_MODEL);
-        if (!softwareMenu) {
-            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
-        }
         super.onCreate(savedInstanceState);
         // Last crash (also from the game screen), once, with Share / Copy for testers.
         getWindow().getDecorView().post(() -> com.winlator.cmod.core.CrashReports.checkOnLaunch(this));

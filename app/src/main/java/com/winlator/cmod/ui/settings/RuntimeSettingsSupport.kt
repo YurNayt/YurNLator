@@ -70,6 +70,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -796,11 +798,15 @@ internal fun SettingWineRuntimeChoice(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedOption = options.firstOrNull { it.id == selectedId }
-    // A newer build of the same Proton / Wine line (installed or downloadable), Bannerlator-style.
-    val update = remember(options, selectedId) {
-        selectedOption?.let { cur -> ProtonVersions.newerThan(cur.label, options.map { it.label }) }
-            ?.let { name -> options.firstOrNull { it.label == name } }
+    val filterForMali = MaliCompat.active(LocalContext.current)
+    // Prepare both tabs once. Toggling the family or starting a download only changes the rows shown.
+    val catalog by produceState<RuntimePickerCatalog?>(null, options, selectedId, filterForMali) {
+        value = withContext(Dispatchers.Default) {
+            prepareRuntimePicker(options, selectedId, filterForMali)
+        }
     }
+    val update = catalog?.takeIf { it.selectedId == selectedId }?.update
+        ?.let { candidate -> options.firstOrNull { it.id == candidate.id } }
     var runtimeFamily by remember(selectedOption?.type) {
         mutableStateOf(if (selectedOption?.type.equals("Wine", true)) "Wine" else "Proton")
     }
@@ -839,10 +845,21 @@ internal fun SettingWineRuntimeChoice(
             }
         }
     }
-    if (expanded) {
-        val context = LocalContext.current
-        val filterForMali = MaliCompat.active(context)
-        val fitting = options.filter { !filterForMali || it.id == selectedId || MaliCompat.fits(context, it.type, it.label) }
+    val ready = catalog
+    if (expanded && ready != null) {
+        val choices = remember(ready, runtimeFamily, installing, LocalConfiguration.current) {
+            ready.groups[runtimeFamily].orEmpty().flatMap { (family, members) ->
+                members.map { o ->
+                    ChoiceOption(
+                        o.id, o.label,
+                        if (o.id == ready.update?.id) uiStr(R.string.l_rt_1_s_newer_build_of_your, o.type) else o.type,
+                        installed = o.installed, busy = "wine:${o.id}" in installing,
+                        group = family, downloadKey = "wine:${o.id}",
+                        section = runtimeGroup(o).substringBefore(" · ")
+                    )
+                }
+            }
+        }
         ChoiceSheet(
             title = L10nDict.t(label),
             fillAvailableHeight = true,
@@ -862,39 +879,51 @@ internal fun SettingWineRuntimeChoice(
                     }
                 }
             },
-            // Family first, then arm64ec before x86_64; retain installed/downloadable entries.
-            options = VersionGroups.arrange(
-                fitting.filter { it.type.equals(runtimeFamily, true) }.sortedWith(
-                    compareBy<WineRuntimeOption> { runtimeFlavorOrder(it) }
-                        .thenBy { if ("arm64ec" in (it.id + it.label).lowercase()) 0 else if ("x86" in (it.id + it.label).lowercase()) 1 else 2 }
-                        .thenBy { it.label.lowercase() }
-                ),
-                { runtimeGroup(it) }, { runtimeGroupingLabel(it) }, { it.installed }
-            ).flatMap { (family, members) ->
-                members.map { o ->
-                    ChoiceOption(
-                        o.id, o.label,
-                        if (o.id == update?.id) uiStr(R.string.l_rt_1_s_newer_build_of_your, o.type) else o.type,
-                        installed = o.installed, busy = "wine:${o.id}" in installing,
-                        group = family, downloadKey = "wine:${o.id}",
-                        section = runtimeGroup(o).substringBefore(" · ")
-                    )
-                }
-            },
+            options = choices,
             selected = selectedId,
             onPick = { picked ->
-                val o = options.first { it.id == picked.value }
-                if (o.installed) onSelected(o.id) else onInstall(o)
+                options.firstOrNull { it.id == picked.value }?.let { o ->
+                    if (o.installed) onSelected(o.id) else onInstall(o)
+                }
             },
             onDismiss = { expanded = false }
         )
     }
 }
 
+private data class RuntimePickerCatalog(
+    val selectedId: String,
+    val update: WineRuntimeOption?,
+    val groups: Map<String, List<Pair<String, List<WineRuntimeOption>>>>
+)
+
+private fun prepareRuntimePicker(
+    options: List<WineRuntimeOption>, selectedId: String, filterForMali: Boolean
+): RuntimePickerCatalog {
+    val current = options.firstOrNull { it.id == selectedId }
+    val update = current?.let { ProtonVersions.newerThan(it.label, options.map { option -> option.label }) }
+        ?.let { newer -> options.firstOrNull { it.label == newer } }
+    val fitting = options.filter { !filterForMali || it.id == selectedId || MaliCompat.fits(it.type, it.label) }
+    val groups = listOf("Proton", "Wine").associateWith { family ->
+        val members = fitting.filter { it.type.equals(family, true) }
+        val group = members.associateWith(::runtimeGroup)
+        val sorted = members.sortedWith(
+            compareBy<WineRuntimeOption> { group.getValue(it).first().digitToIntOrNull() ?: 4 }
+                .thenBy { if ("arm64ec" in (it.id + it.label).lowercase()) 0 else if ("x86" in (it.id + it.label).lowercase()) 1 else 2 }
+                .thenBy { it.label.lowercase() }
+        )
+        VersionGroups.arrange(sorted, group::getValue, ::runtimeGroupingLabel) { it.installed }
+    }
+    return RuntimePickerCatalog(selectedId, update, groups)
+}
+
+private val ddRuntime = Regex("""\bdd\b""")
+private val legacyRuntime = Regex("""\s*\(Legacy\)$""", RegexOption.IGNORE_CASE)
+
 private fun runtimeGroup(option: WineRuntimeOption): String {
     val name = (option.id + " " + option.label).lowercase().replace('_', '-')
     val flavor = when {
-        "droiddeck" in name || Regex("\\bdd\\b").containsMatchIn(name) -> "1 DD Proton"
+        "droiddeck" in name || ddRuntime.containsMatchIn(name) -> "1 DD Proton"
         "ge-proton" in name -> "2 GE Proton"
         "cachyos" in name -> "3 CachyOS Proton"
         "proton" in name -> "0 Valve Proton"
@@ -908,11 +937,8 @@ private fun runtimeGroup(option: WineRuntimeOption): String {
     return "$flavor · $architecture"
 }
 
-private fun runtimeFlavorOrder(option: WineRuntimeOption): Int =
-    runtimeGroup(option).first().digitToIntOrNull() ?: 4
-
 private fun runtimeGroupingLabel(option: WineRuntimeOption): String =
-    option.label.replace(Regex("\\s*\\(Legacy\\)$", RegexOption.IGNORE_CASE), "")
+    option.label.replace(legacyRuntime, "")
 
 @Composable
 internal fun rememberRuntimeFileImporter(

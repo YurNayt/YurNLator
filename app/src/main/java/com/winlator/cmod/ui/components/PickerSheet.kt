@@ -257,11 +257,11 @@ internal fun ChoiceList(
     val scheme = MaterialTheme.colorScheme
     // Consecutive options of one group -> one block; ungrouped options are blocks of one.
     val blocks = remember(options) {
-        val out = mutableListOf<List<ChoiceOption>>()
+        val out = mutableListOf<MutableList<ChoiceOption>>()
         for (o in options) {
             val last = out.lastOrNull()
-            if (o.group != null && last != null && last.first().group == o.group) out[out.size - 1] = last + o
-            else out += listOf(o)
+            if (o.group != null && last != null && last.first().group == o.group) last.add(o)
+            else out.add(mutableListOf(o))
         }
         out
     }

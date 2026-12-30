@@ -82,6 +82,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public class ShortcutsFragment extends Fragment {
     private static final String TAG = "ShortcutsFragment";
@@ -96,7 +97,9 @@ public class ShortcutsFragment extends Fragment {
     private static final int MENU_GROUP_ORIENTATION_MODE = 9;
     private static final ExecutorService PINNED_SHORTCUT_UPDATES = Executors.newSingleThreadExecutor();
 
-    private ContainerManager manager;
+    private static final ExecutorService LIBRARY_READS = Executors.newSingleThreadExecutor();
+    private Future<?> pendingRead;
+    private int readGeneration;
     private SharedPreferences preferences;
     private LibraryComposeController libraryController;
     
@@ -169,7 +172,7 @@ public class ShortcutsFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         skipNextResumeRefresh = true;
-        loadShortcutsList();
+        refreshLibraryAsync();
         if (getActivity() != null && ((AppCompatActivity) getActivity()).getSupportActionBar() != null) {
             ((AppCompatActivity) getActivity()).getSupportActionBar().setTitle(R.string.library);
         }
@@ -182,7 +185,7 @@ public class ShortcutsFragment extends Fragment {
             skipNextResumeRefresh = false;
             return;
         }
-        if (manager != null && getView() != null) loadShortcutsList();
+        if (getView() != null) refreshLibraryAsync();
     }
 
     @Nullable
@@ -402,6 +405,7 @@ public class ShortcutsFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        cancelLibraryRead();
         if (libraryController != null) {
             libraryController.setOnSearchClosed(null);
             libraryController.disposeSearch();
@@ -431,28 +435,72 @@ public class ShortcutsFragment extends Fragment {
         }
     }
 
+    private static final class LibrarySnapshot {
+        final ArrayList<Shortcut> shortcuts;
+        final Map<String, GameMetadata.DisplayName> names;
+        final ArrayList<LibraryItem> items;
+
+        LibrarySnapshot(Context context) {
+            shortcuts = new ContainerManager(context).loadShortcuts();
+            shortcuts.removeIf(shortcut -> shortcut == null || shortcut.file == null || shortcut.file.getName().isEmpty());
+            Bitmap defaultIcon = null;
+            for (Shortcut shortcut : shortcuts) {
+                if (shortcut.icon == null) {
+                    if (defaultIcon == null) defaultIcon = BitmapFactory.decodeResource(context.getResources(), R.drawable.icon_wine);
+                    shortcut.icon = defaultIcon;
+                }
+            }
+            Map<String, GameMetadata.DisplayName> resolved;
+            try {
+                resolved = GameMetadata.displayNames(context, shortcuts);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Could not resolve shortcut display names; using base titles", e);
+                resolved = Collections.emptyMap();
+            }
+            names = resolved;
+            items = buildLibraryItems(context, shortcuts, names);
+        }
+    }
+
+    private void cancelLibraryRead() {
+        readGeneration++;
+        if (pendingRead != null) pendingRead.cancel(false);
+        pendingRead = null;
+    }
+
+    private void refreshLibraryAsync() {
+        cancelLibraryRead();
+        int generation = readGeneration;
+        Context app = requireContext().getApplicationContext();
+        java.util.concurrent.Executor main = androidx.core.content.ContextCompat.getMainExecutor(app);
+        pendingRead = LIBRARY_READS.submit(() -> {
+            try {
+                LibrarySnapshot snapshot = new LibrarySnapshot(app);
+                main.execute(() -> {
+                    if (readGeneration == generation && libraryController != null) applyLibrary(snapshot);
+                });
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Could not load library", e);
+                main.execute(() -> {
+                    if (readGeneration == generation && libraryController != null) libraryController.finishLoading();
+                });
+            }
+        });
+    }
+
+    // Edits (in particular rename) look up the refreshed shortcut immediately.
     public void loadShortcutsList() {
         if (!isAdded()) return;
-        manager = new ContainerManager(requireContext());
-        ArrayList<Shortcut> shortcuts = manager.loadShortcuts();
+        cancelLibraryRead();
+        applyLibrary(new LibrarySnapshot(requireContext().getApplicationContext()));
+    }
+
+    private void applyLibrary(LibrarySnapshot snapshot) {
         allShortcuts.clear();
-        if (shortcuts != null) {
-            shortcuts.removeIf(shortcut -> shortcut == null || shortcut.file == null || shortcut.file.getName().isEmpty());
-            Bitmap defaultIcon = BitmapFactory.decodeResource(getResources(), R.drawable.icon_wine);
-            for (Shortcut shortcut : shortcuts) {
-                if (shortcut.icon == null) shortcut.icon = defaultIcon;
-            }
-            allShortcuts.addAll(shortcuts);
-        }
-        try {
-            displayNames = GameMetadata.displayNames(requireContext(), allShortcuts);
-        } catch (RuntimeException e) {
-            // A malformed or not-yet-migrated recordId must not block the library from loading.
-            Log.e(TAG, "Could not resolve shortcut display names; using base titles", e);
-            displayNames = Collections.emptyMap();
-        }
+        allShortcuts.addAll(snapshot.shortcuts);
+        displayNames = snapshot.names;
+        if (libraryController != null) libraryController.setItems(snapshot.items);
         refreshPinnedShortcutLabels();
-        publishLibraryItems();
     }
 
     /** Resolves the renamed record again, then refreshes the library and its existing Android pin. */
@@ -476,11 +524,16 @@ public class ShortcutsFragment extends Fragment {
     }
 
     private GameMetadata.DisplayName displayNameFor(Shortcut shortcut) {
+        return displayNameFor(requireContext(), displayNames, shortcut);
+    }
+
+    private static GameMetadata.DisplayName displayNameFor(Context context,
+            Map<String, GameMetadata.DisplayName> displayNames, Shortcut shortcut) {
         String recordId = shortcut.getRecordId();
         GameMetadata.DisplayName title = recordId == null ? null : displayNames.get(recordId);
         if (title != null && !title.getText().isEmpty()) return title;
         try {
-            return GameMetadata.displayName(requireContext(), shortcut);
+            return GameMetadata.displayName(context, shortcut);
         } catch (RuntimeException e) {
             Log.w(TAG, "Could not resolve display name for shortcut " + shortcut.file, e);
             return new GameMetadata.DisplayName(shortcut.desktopName == null || shortcut.desktopName.isEmpty()
@@ -503,14 +556,14 @@ public class ShortcutsFragment extends Fragment {
         return null;
     }
 
-    private void publishLibraryItems() {
-        if (libraryController == null) return;
+    private static ArrayList<LibraryItem> buildLibraryItems(Context context, List<Shortcut> shortcuts,
+            Map<String, GameMetadata.DisplayName> names) {
         ArrayList<LibraryItem> items = new ArrayList<>();
-        for (Shortcut shortcut : allShortcuts) {
-            File cover = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.COVER);
-            File banner = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.BANNER);
-            File detailBanner = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.DETAIL_BANNER);
-            File detailCapsule = ShortcutArtwork.cached(requireContext(), shortcut, ShortcutArtwork.Kind.DETAIL_CAPSULE);
+        for (Shortcut shortcut : shortcuts) {
+            File cover = ShortcutArtwork.cached(context, shortcut, ShortcutArtwork.Kind.COVER);
+            File banner = ShortcutArtwork.cached(context, shortcut, ShortcutArtwork.Kind.BANNER);
+            File detailBanner = ShortcutArtwork.cached(context, shortcut, ShortcutArtwork.Kind.DETAIL_BANNER);
+            File detailCapsule = ShortcutArtwork.cached(context, shortcut, ShortcutArtwork.Kind.DETAIL_CAPSULE);
             String iconPath = shortcut.iconFile != null ? shortcut.iconFile.getPath() : null;
 
             String recordId = shortcut.getRecordId();
@@ -519,7 +572,7 @@ public class ShortcutsFragment extends Fragment {
                     recordId.isEmpty() ? null : recordId,
                     shortcut.file.getPath(),
                     shortcut.path,
-                    displayNameFor(shortcut),
+                    displayNameFor(context, names, shortcut),
                     shortcut.container != null ? UiStrings.get(R.string.container) + " " + shortcut.container.id : "",
                     cover != null ? cover.getPath() : null,
                     banner != null ? banner.getPath() : null,
@@ -531,7 +584,7 @@ public class ShortcutsFragment extends Fragment {
                     com.winlator.cmod.store.StoreOrigin.of(shortcut)
             ));
         }
-        libraryController.setItems(items);
+        return items;
     }
 
     private void requestArtwork(Shortcut shortcut, String kind) {

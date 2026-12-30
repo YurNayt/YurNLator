@@ -11,6 +11,8 @@ package com.winlator.cmod.core
  *   "proton-11.0-arm64ec" and "proton-10.0-arm64ec" are different lines (major differs)
  */
 object ProtonVersions {
+    private val releasePattern = Regex("(?:proton|wine)-?(?:cachyos-)?(\\d+)(?:\\.(\\d+))?((?:-\\d+(?:\\.\\d+)*)*)")
+    private val layerPattern = Regex("\\(v(\\d+)\\)")
     private val layerTag = Regex("""(?:\(|[-_\s])v(\d+)(?=\)|[-_\s]|$)""", RegexOption.IGNORE_CASE)
 
     /** The catalog layer tag, independent of the Wine release and architecture. */
@@ -34,11 +36,11 @@ object ProtonVersions {
             n.startsWith("wine") -> "wine"
             else -> return null
         }
-        val m = Regex("(?:proton|wine)-?(?:cachyos-)?(\\d+)(?:\\.(\\d+))?((?:-\\d+(?:\\.\\d+)*)*)").find(n) ?: return null
+        val m = releasePattern.find(n) ?: return null
         val major = m.groupValues[1]
         val minor = m.groupValues[2].toIntOrNull() ?: 0
         val builds = m.groupValues[3].split('-', '.').filter { it.isNotBlank() }.mapNotNull { it.toIntOrNull() }
-        val layer = Regex("\\(v(\\d+)\\)").find(n)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val layer = layerPattern.find(n)?.groupValues?.get(1)?.toIntOrNull() ?: 0
         return Key("$flavor-$major-$arch", listOf(minor) + builds.padTo(3) + layer)
     }
 

@@ -70,7 +70,12 @@ class LibraryComposeController internal constructor(
     private val metadataGeneration = AtomicInteger(0)
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    internal val loading = mutableStateOf(true)
+
+    fun finishLoading() { loading.value = false }
+
     fun setItems(value: List<LibraryItem>) {
+        finishLoading()
         val snapshot = value.toList()
         val currentPath = selectedShortcutPath.value
         val previous = items.value.firstOrNull { it.shortcutPath == currentPath }
@@ -237,7 +242,11 @@ object LibraryComposeHost {
                             .consumeWindowInsets(PaddingValues(bottom = appliedBottom))
                             .imePadding()
                     ) {
-                        LibraryRootWithoutEmptyDescription(
+                        if (controller.loading.value) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                Modifier.align(androidx.compose.ui.Alignment.Center)
+                            )
+                        } else LibraryRootWithoutEmptyDescription(
                             items.value,
                             grid.value,
                             search,

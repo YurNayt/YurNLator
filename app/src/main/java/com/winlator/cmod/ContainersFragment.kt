@@ -3,6 +3,7 @@ package com.winlator.cmod
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -135,9 +136,15 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
     }
 
     override fun onUpdateWine(containerId: Int, runtimeId: String) {
+        val ctx = context?.applicationContext ?: return
         if (!updatingContainers.add(containerId)) return
+        // Keep the affected cards on a software layer through the final refresh.
+        // This view is discarded on leaving Containers, unlike the activity window.
+        if (Build.VERSION.SDK_INT == 36 && Build.MANUFACTURER.equals("meizu", true) &&
+            Build.MODEL.equals("MEIZU 21", true) && Build.SOC_MODEL.equals("SM8650", true)) {
+            view?.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        }
         refresh()
-        val ctx = context?.applicationContext ?: run { updatingContainers.remove(containerId); return }
         viewLifecycleOwner.lifecycleScope.launch {
             val success = withContext(Dispatchers.IO) {
                 runCatching {

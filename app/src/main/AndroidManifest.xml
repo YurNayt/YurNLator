@@ -84,7 +84,6 @@
 
         <activity
             android:name="com.winlator.cmod.MainActivity"
-            android:hardwareAccelerated="false"
             android:theme="@style/AppTheme.Dark"
             android:windowSoftInputMode="adjustResize"
             android:screenOrientation="fullUser"
