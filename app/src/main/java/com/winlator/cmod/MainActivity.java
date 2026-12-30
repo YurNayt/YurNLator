@@ -410,6 +410,15 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
     @Override
     public boolean onNavigationItemSelected(@NonNull MenuItem item) {
+        return navigate(item, null);
+    }
+
+    public void openContainerFolder(File folder) {
+        MenuItem destination = navigationView.getMenu().findItem(R.id.main_menu_file_manager);
+        if (destination != null) navigate(destination, folder);
+    }
+
+    private boolean navigate(MenuItem item, File folder) {
         int id = item.getItemId();
         FragmentManager fragmentManager = getSupportFragmentManager();
         Fragment current = fragmentManager.findFragmentById(R.id.FLFragmentContainer);
@@ -454,7 +463,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
                 show(InputControlsFragment.newInstance(selectedProfileId), reverse);
                 break;
             case R.id.main_menu_file_manager:
-                show(new FileManagerFragment(), reverse);
+                show(folder == null ? new FileManagerFragment() : FileManagerFragment.atFolder(folder), reverse);
                 break;
             case R.id.main_menu_settings:
                 show(new SettingsFragment(), reverse);

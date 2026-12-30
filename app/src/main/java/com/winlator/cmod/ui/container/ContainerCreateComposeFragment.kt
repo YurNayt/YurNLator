@@ -228,6 +228,7 @@ class ContainerCreateComposeFragment : Fragment() {
                 } else if (copyFromId != null && showCopyDialog) {
                     val taken = rememberContainerNameTaken(manager, copyName, nameCheckRevision)
                     ContainerCopyDialog(
+                        sourceName = copySource?.name.orEmpty(),
                         name = copyName,
                         nameTaken = nameConflict || taken == true,
                         nameChecked = taken != null,

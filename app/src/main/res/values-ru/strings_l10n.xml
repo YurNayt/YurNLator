@@ -1552,4 +1552,13 @@
     <string name="fm_changed">Файл изменился на диске. Ваши правки не сохранены.</string>
     <string name="fm_save_error">Не удалось сохранить. Проверьте права на запись и свободное место.</string>
     <string name="fm_image_error">Не удалось открыть изображение.</string>
+    <string name="ctr_transfer_from">Перенести из %1$s</string>
+    <string name="ctr_transfer">Перенос</string>
+    <string name="ctr_save_folders">Данные игр из папок пользователя Windows в исходном контейнере.</string>
+    <string name="ctr_copy_games">Выберите ярлыки игр для нового контейнера.</string>
+    <string name="ctr_quick_actions">Быстрые действия</string>
+    <string name="ctr_status">Статус</string>
+    <string name="ctr_copy_path">Скопировать путь</string>
+    <string name="ctr_open_folder">Открыть папку контейнера</string>
+    <string name="ctr_export_config">Экспорт настроек контейнера</string>
 </resources>

@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.contents.ContentProfile
@@ -258,10 +259,49 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
         }
     }
 
+    private var exportId = 0
+    private val exportConfig = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val id = exportId
+        val app = requireContext().applicationContext
+        lifecycleScope.launch {
+            val success = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = requireNotNull(ContainerManager(app).getContainerById(id)).configFile
+                    file.inputStream().use { input ->
+                        requireNotNull(app.contentResolver.openOutputStream(uri, "wt")).use { output -> input.copyTo(output) }
+                    }
+                }.isSuccess
+            }
+            Toast.makeText(app, uiStr(if (success) R.string.l_pre_saved else R.string.fm_save_error), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        exportId = savedInstanceState?.getInt("exportId") ?: 0
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("exportId", exportId)
+    }
+
     override fun onInfo(containerId: Int) {
         val ctx = requireContext()
         val container = ContainerManager(ctx).getContainerById(containerId) ?: return
-        ContainerDialogs.info(ctx, container, onRepair = { checkWineRegistry(container) }, onSaves = { ContainerSavesDialog.show(ctx, container) })
+        ContainerDialogs.info(ctx, container,
+            onRepair = { checkWineRegistry(container) },
+            onSaves = { ContainerSavesDialog.show(ctx, container) },
+            onOpenFolder = { (activity as? MainActivity)?.openContainerFolder(container.rootDir) },
+            onExport = {
+                exportId = containerId
+                try {
+                    exportConfig.launch("container-$containerId.json")
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(ctx, uiStr(R.string.l_fm_folder_picker_unavailable), Toast.LENGTH_SHORT).show()
+                }
+            })
     }
 
     private fun checkWineRegistry(container: com.winlator.cmod.container.Container) {

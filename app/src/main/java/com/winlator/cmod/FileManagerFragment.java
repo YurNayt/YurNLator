@@ -86,6 +86,15 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 
 public class FileManagerFragment extends Fragment {
+    static FileManagerFragment atFolder(File folder) {
+        FileManagerFragment fragment = new FileManagerFragment();
+        Bundle args = new Bundle();
+        args.putString(ARG_START_PATH, folder.getAbsolutePath());
+        args.putString(ARG_DRIVE_ROOT, folder.getAbsolutePath());
+        fragment.setArguments(args);
+        return fragment;
+    }
+
     private static final String ARG_START_PATH = "start_path";
     private static final String ARG_DRIVE_ROOT = "drive_root";
     private static final String STATE_CHOOSING_FAVORITE = "choosing_favorite";

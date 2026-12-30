@@ -1552,4 +1552,13 @@
     <string name="fm_changed">The file changed on disk. Your edits have not been saved.</string>
     <string name="fm_save_error">Cannot save. Check write permission and free space.</string>
     <string name="fm_image_error">Cannot open this image.</string>
+    <string name="ctr_transfer_from">Transfer from %1$s</string>
+    <string name="ctr_transfer">Transfer</string>
+    <string name="ctr_save_folders">Game data from the Windows user folders in the source container.</string>
+    <string name="ctr_copy_games">Choose which game shortcuts to add to the new container.</string>
+    <string name="ctr_quick_actions">Quick actions</string>
+    <string name="ctr_status">Status</string>
+    <string name="ctr_copy_path">Copy path</string>
+    <string name="ctr_open_folder">Open container folder</string>
+    <string name="ctr_export_config">Export container settings</string>
 </resources>

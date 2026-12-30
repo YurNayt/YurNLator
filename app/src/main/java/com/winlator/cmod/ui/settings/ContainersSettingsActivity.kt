@@ -83,6 +83,8 @@ import com.winlator.cmod.ui.container.ContainerCreateComposeFragment
 import com.winlator.cmod.ui.container.containerCopyResultMessage
 import com.winlator.cmod.ui.theme.WinZTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -500,7 +502,7 @@ private fun StorageValue(label: String, bytes: Long, emphasize: Boolean = false)
     }
 }
 
-private fun directorySize(root: File): Long {
+internal suspend fun directorySize(root: File): Long {
     if (!root.exists()) return 0L
     if (root.isFile) return root.length().coerceAtLeast(0L)
 
@@ -508,6 +510,7 @@ private fun directorySize(root: File): Long {
     val stack = ArrayDeque<File>()
     stack.add(root)
     while (stack.isNotEmpty()) {
+        currentCoroutineContext().ensureActive()
         val current = stack.removeLast()
         if (FileUtils.isSymlink(current)) continue
         val files = current.listFiles() ?: continue
