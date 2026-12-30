@@ -283,7 +283,8 @@ private fun ContainerCard(
                 }
                 if (compact && updateLabel != null) {
                     RuntimeUpdateBadge(container, updateLabel, callbacks,
-                        Modifier.padding(horizontal = 8.dp).widthIn(max = 132.dp).heightIn(min = 40.dp))
+                        Modifier.align(Alignment.Top).padding(horizontal = 8.dp)
+                            .widthIn(max = 132.dp).heightIn(min = 32.dp))
                 }
                 if (container.configurationValid && (compact || updateLabel == null)) {
                     ContainerRunButton(container, callbacks, compact)

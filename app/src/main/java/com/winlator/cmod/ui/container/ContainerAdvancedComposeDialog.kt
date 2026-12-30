@@ -78,7 +78,8 @@ import com.winlator.cmod.ui.settings.CpuAffinitySelectors
 import com.winlator.cmod.ui.settings.EditableEnvVariable
 import com.winlator.cmod.ui.settings.EnvValueKind
 import com.winlator.cmod.ui.settings.MultiEnvironmentChoice
-import com.winlator.cmod.ui.settings.environmentVariableSpec
+import com.winlator.cmod.ui.settings.EnvironmentVariableToggle
+import com.winlator.cmod.ui.settings.rememberVariableControl
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.winhandler.WinHandler
 
@@ -294,7 +295,8 @@ private fun AdvancedEnvironmentPage(rows: MutableList<AdvancedEnvEntry>) {
 
 @Composable
 private fun AdvancedEnvRow(item: AdvancedEnvEntry, onValue: (String) -> Unit, onRemove: () -> Unit) {
-    val spec = environmentVariableSpec(EditableEnvVariable(item.name, item.value))
+    val row = EditableEnvVariable(item.name, item.value)
+    val (spec, editValue) = rememberVariableControl(row)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -306,13 +308,9 @@ private fun AdvancedEnvRow(item: AdvancedEnvEntry, onValue: (String) -> Unit, on
                 overflow = TextOverflow.Ellipsis
             )
             IconButton(onClick = onRemove) { Icon(Icons.Outlined.Delete, "Remove") }
-            if (spec.hasToggle) {
-                val off = spec.options.getOrElse(0) { "0" }
-                val on = spec.options.getOrElse(1) { "1" }
-                Switch(checked = item.value == on, onCheckedChange = { onValue(if (it) on else off) })
-            }
+            if (spec.hasToggle) EnvironmentVariableToggle(row, spec, onValue, editValue)
         }
-        if (spec.kind != EnvValueKind.CHECKBOX) {
+        if (!spec.hasToggle) {
             Spacer(Modifier.size(5.dp))
             when (spec.kind) {
                 EnvValueKind.SELECT -> AdvancedChoice(item.name, item.value, spec.options) { onValue(it) }

@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -192,7 +194,9 @@ data class ChoiceOption(
     val group: String? = null,
     /** DownloadTracker key: shows the progress bar with pause / cancel while [busy]. */
     val downloadKey: String? = null,
-    val section: String? = null
+    val section: String? = null,
+    /** Use a separate disclosure row so opening a family can never start a download. */
+    val expandGroupOnClick: Boolean = false
 )
 
 /** Installed choices close the picker. Downloads use the same list and stay in the picker. */
@@ -237,6 +241,10 @@ fun ChoiceSheet(
     }
 }
 
+// Dedicated headers include the newest version in the list too, with its own selection action.
+private fun List<ChoiceOption>.groupChoices(): List<ChoiceOption> =
+    if (size > 1 && first().expandGroupOnClick) this else drop(1)
+
 @Composable
 internal fun ChoiceList(
     options: List<ChoiceOption>,
@@ -268,7 +276,7 @@ internal fun ChoiceList(
     // Groups start open when they hold the current choice (and it isn't their top row).
     var open by remember {
         mutableStateOf(
-            blocks.filter { b -> b.size > 1 && b.drop(1).any { it.installed && it.value.equals(selected, ignoreCase = true) } }
+            blocks.filter { b -> b.size > 1 && b.groupChoices().any { it.installed && it.value.equals(selected, ignoreCase = true) } }
                 .mapNotNull { it.first().group }.toSet()
         )
     }
@@ -343,12 +351,37 @@ internal fun ChoiceList(
                     )
                 }
             }
-            val rest = block.drop(1)
+            val rest = block.groupChoices()
             val group = head.group
             val isOpen = group != null && group in open
             // Rows of a group fade in and the ones below slide down to make room, on the app's
             // expand motion (ease-out, 0.5 s); before, they just appeared.
-            item(key = "choice:" + head.value) {
+            if (head.expandGroupOnClick && block.size > 1 && group != null) {
+                item(key = "family:" + group) {
+                    ChoiceSurface(
+                        onClick = { open = if (isOpen) open - group else open + group },
+                        modifier = Modifier.animateItem(Motion.expand(), Motion.expand(), Motion.exitTween(MotionKind.EXPAND))
+                            .padding(horizontal = rowHorizontalPadding).fillMaxWidth(),
+                        color = scheme.surface,
+                        border = optionBorder ?: scheme.selectionTileBorder(false)
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(head.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                val installed = block.count { it.installed }
+                                val status = if (isOpen) uiStr(R.string.l_cb_hide_versions)
+                                    else com.winlator.cmod.core.VersionGroups.moreLabel(block.size - 1) +
+                                        if (installed > 0) uiStr(R.string.l_cb_1_s_installed, installed) else ""
+                                Text(status, style = MaterialTheme.typography.labelMedium, color = scheme.primary)
+                            }
+                            Icon(if (isOpen) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                                uiStr(if (isOpen) R.string.l_cb_hide_versions else R.string.l_cb_show_versions),
+                                tint = scheme.primary)
+                        }
+                    }
+                }
+            } else item(key = "choice:" + head.value) {
                 ChoiceRow(
                     modifier = Modifier.animateItem(Motion.expand(), Motion.expand(), Motion.exitTween(MotionKind.EXPAND))
                         .padding(horizontal = rowHorizontalPadding),
@@ -434,8 +467,8 @@ internal fun ChoiceRow(
                     com.winlator.cmod.core.DownloadTracker.states[option.downloadKey] != null
                 val sub = when {
                     tracked -> option.subtitle
-                    option.busy -> "Downloading…"
-                    !option.installed -> listOfNotNull(option.subtitle, "Download").joinToString(" · ")
+                    option.busy -> uiStr(R.string.l_ob_downloading) + "…"
+                    !option.installed -> listOfNotNull(option.subtitle, uiStr(R.string.l_lbl_download)).joinToString(" · ")
                     else -> option.subtitle
                 }
                 if (!sub.isNullOrBlank()) {

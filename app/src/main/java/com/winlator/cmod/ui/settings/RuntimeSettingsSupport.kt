@@ -852,9 +852,9 @@ internal fun SettingWineRuntimeChoice(
                 members.map { o ->
                     ChoiceOption(
                         o.id, o.label,
-                        if (o.id == ready.update?.id) uiStr(R.string.l_rt_1_s_newer_build_of_your, o.type) else o.type,
+                        if (o.id == ready.update?.id) uiStr(R.string.l_upd_notice_text) else null,
                         installed = o.installed, busy = "wine:${o.id}" in installing,
-                        group = family, downloadKey = "wine:${o.id}",
+                        group = family, downloadKey = "wine:${o.id}", expandGroupOnClick = true,
                         section = runtimeGroup(o).substringBefore(" · ")
                     )
                 }

@@ -55,6 +55,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.List
 import androidx.compose.material3.AlertDialogDefaults
@@ -101,7 +102,23 @@ data class EditableEnvVariable(val name: String, val value: String)
 private const val VKD3D_SHADER_MODEL = "VKD3D_SHADER_MODEL"
 private val vkd3dLogLevels = listOf("none", "err", "info", "fixme", "warn", "trace")
 
-val knownEnvironmentVariables = listOf(
+// PanVK/YDC driver options. A value of 0 or 1 can also be a size, limit or part of a mode.
+private val panVkVariables = listOf(
+    "YDC_VK_ERRORS", "YDC_VK_DEEP", "YDC_INPUTS", "YDC_LIVE", "YDC_SYNC", "YDC_HOLD",
+    "YDC_QUARANTINE", "YDC_MAX", "PANVK_KBASE_COHERENT_POOLS", "PANVK_KBASE_ASYNC_HEAP_TERM",
+    "PANVK_KBASE_ZERO_ALL", "PANVK_TLS_SPARSE", "PANVK_KBASE_TILER_IR", "PANVK_YDC_CPU_SYNC",
+    "PANVK_YDC_DEFER", "PANVK_YDC_FBD19", "PANVK_YDC_FS", "PANVK_YDC_FS_DRAIN",
+    "PANVK_YDC_FS_HORIZONTAL", "PANVK_YDC_FS_LIST", "PANVK_YDC_FS_SYNC", "PANVK_YDC_FS_WAIT",
+    "PANVK_YDC_LITE", "PANVK_YDC_MEMORY21", "PANVK_YDC_PHASES", "PANVK_YDC_TILER20",
+    "PANVK_YDC_WAIT19", "PANVK_YDC_WLS", "PANVK_YDC_ZS20"
+).map { EnvVariableSpec(it, EnvValueKind.CHECKBOX, listOf("0", "1")) } + listOf(
+    "PANVK_KBASE_HEAP_RENEW_WORK", "PANVK_MEM_LOG_MS", "YDC_BO_MIB", "YDC_BO_SECONDS", "YDC_MAX_MIB"
+).map { EnvVariableSpec(it, EnvValueKind.NUMBER) } + listOf(
+    // TLS_CACHE_MB accepts "off" in addition to numeric sizes.
+    "PANVK_YDC_TLS_CACHE_MB", "PANVK_YDC_FS_STUB", "PANVK_DEBUG", "YDC_MODE"
+).map { EnvVariableSpec(it, EnvValueKind.TEXT) }
+
+val knownEnvironmentVariables = (panVkVariables + listOf(
     EnvVariableSpec("ZINK_DESCRIPTORS", EnvValueKind.SELECT, listOf("auto", "lazy", "cached", "notemplates")),
     EnvVariableSpec("ZINK_DEBUG", EnvValueKind.MULTI, listOf("nir", "spirv", "tgsi", "validation", "sync", "compact", "noreorder")),
     EnvVariableSpec("MESA_SHADER_CACHE_DISABLE", EnvValueKind.CHECKBOX, listOf("false", "true")),
@@ -145,20 +162,28 @@ val knownEnvironmentVariables = listOf(
     EnvVariableSpec("WINENTSYNC", EnvValueKind.CHECKBOX, listOf("0", "1")),
     EnvVariableSpec("PROTON_USE_NTSYNC", EnvValueKind.CHECKBOX, listOf("0", "1")),
     EnvVariableSpec("WINEDEBUG", EnvValueKind.TEXT)
-).sortedBy { it.name.lowercase() }
+)).sortedBy { it.name.lowercase() }
+
+private val environmentSpecs = knownEnvironmentVariables.associateBy { it.name }
 
 internal fun environmentVariableSpec(row: EditableEnvVariable): EnvVariableSpec =
-    knownEnvironmentVariables.firstOrNull { it.name == row.name }
-        // A partial edit such as 10 -> 1 -> "" must never replace the text field.
-        // Keep the quick toggle for custom boolean values alongside the editor.
-        ?: EnvVariableSpec(row.name, EnvValueKind.TEXT, when (row.value.lowercase()) {
-            "0", "1" -> listOf("0", "1")
-            "true", "false" -> listOf("false", "true")
-            else -> emptyList()
-        })
+    environmentSpecs[row.name] ?: EnvVariableSpec(row.name, EnvValueKind.TEXT, when (row.value.lowercase()) {
+        "0", "1" -> listOf("0", "1")
+        "true", "false" -> listOf("false", "true")
+        else -> emptyList()
+    })
 
 internal val EnvVariableSpec.hasToggle: Boolean
     get() = kind == EnvValueKind.CHECKBOX || (kind == EnvValueKind.TEXT && options.size == 2)
+
+// Infer a custom flag only on opening the row. Typing 10 via 1 must not hide the editor.
+@Composable
+internal fun rememberVariableControl(row: EditableEnvVariable): Pair<EnvVariableSpec, () -> Unit> {
+    val spec = environmentVariableSpec(row)
+    var manual by rememberSaveable(row.name) { mutableStateOf(!spec.hasToggle) }
+    val control = if (manual && spec.kind == EnvValueKind.TEXT && spec.hasToggle) spec.copy(options = emptyList()) else spec
+    return control to { manual = true }
+}
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -293,7 +318,7 @@ private fun EnvironmentVariableRow(
     onValue: (String) -> Unit,
     onNameClick: (() -> Unit)?
 ) {
-    val spec = environmentVariableSpec(row)
+    val (spec, editValue) = rememberVariableControl(row)
     var pickerOpen by remember(row.name) { mutableStateOf(false) }
     val isChoice = spec.kind == EnvValueKind.SELECT || spec.kind == EnvValueKind.MULTI
     val nameAction = if (onNameClick != null) Modifier.clickable(role = Role.Button, onClick = onNameClick) else Modifier
@@ -316,13 +341,14 @@ private fun EnvironmentVariableRow(
                 }
             }
             if (spec.hasToggle)
-                EnvironmentVariableSwitch(row.name, row.value, spec.options, onValue)
+                EnvironmentVariableToggle(row, spec, onValue, editValue)
         }
-        if (spec.kind == EnvValueKind.NUMBER || spec.kind == EnvValueKind.TEXT) {
+        if (spec.kind == EnvValueKind.NUMBER || (spec.kind == EnvValueKind.TEXT && !spec.hasToggle)) {
             OutlinedTextField(
                 value = row.value,
                 onValueChange = { onValue(if (spec.kind == EnvValueKind.NUMBER) it.filter(Char::isDigit) else it) },
                 label = { Text(uiStr(R.string.l_lbl_value)) },
+                keyboardOptions = KeyboardOptions(keyboardType = if (spec.kind == EnvValueKind.NUMBER) KeyboardType.Number else KeyboardType.Text),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 3.dp)
                     .revealEnvironmentField(),
                 singleLine = true,
@@ -343,6 +369,16 @@ private fun EnvironmentVariableRow(
             MultiEnvironmentChoice(spec.options, row.value, onValue) { pickerOpen = false }
         }
     }
+}
+
+@Composable
+internal fun EnvironmentVariableToggle(
+    row: EditableEnvVariable, spec: EnvVariableSpec, onValue: (String) -> Unit, editValue: () -> Unit
+) {
+    if (spec.kind == EnvValueKind.TEXT) {
+        IconButton(onClick = editValue) { Icon(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) }
+    }
+    EnvironmentVariableSwitch(row.name, row.value, spec.options, onValue)
 }
 
 @Composable
@@ -427,7 +463,7 @@ internal fun AddEnvironmentVariableDialog(
 
     val cleanName = name.trim().replace(" ", "").substringBefore('=')
     val duplicate = cleanName.isNotEmpty() && cleanName in existing
-    val spec = knownEnvironmentVariables.firstOrNull { it.name == cleanName }
+    val spec = environmentSpecs[cleanName]
     var valueOptionsOpen by rememberSaveable(cleanName) { mutableStateOf(true) }
     val suggestions = knownEnvironmentVariables
         .filter { it.name != FexDiskCache.VARIABLE && it.name !in existing && it.name.contains(cleanName, ignoreCase = true) }

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.ui.components.selectionTileBorder
+import com.winlator.cmod.ui.components.TabHeading
 import com.winlator.cmod.ui.theme.WinZTheme
 import java.util.function.Consumer
 
@@ -136,13 +137,11 @@ class FileManagerLocations(context: Context) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         item {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TabHeading(uiStr(R.string.l_set_file_manager), maxLines = 2, navigation = {
                                 IconButton(onClick = onClose::run) {
                                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, uiStr(R.string.l_fm_close))
                                 }
-                                Text(uiStr(R.string.l_set_file_manager), Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleLarge)
-                            }
+                            })
                         }
                         drives.withIndex().chunked(driveColumns).forEach { group ->
                             item {
