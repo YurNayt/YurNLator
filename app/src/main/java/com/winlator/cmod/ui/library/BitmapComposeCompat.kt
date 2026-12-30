@@ -29,6 +29,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -251,7 +252,11 @@ internal fun LibraryRoot(
             // section opened scrolled to its end.
             val gridState = remember(filter) { LazyGridState() }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(if (grid) 172.dp else 360.dp),
+                columns = when {
+                    grid -> GridCells.Adaptive(172.dp)
+                    !landscape && configuration.smallestScreenWidthDp >= 600 -> GridCells.Fixed(2)
+                    else -> GridCells.Adaptive(360.dp)
+                },
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 112.dp + bottomNavigationInset),
@@ -393,7 +398,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
         color = MaterialTheme.colorScheme.surface,
         border = appearanceBorder(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant))
     ) {
-        Box {
+        BoxWithConstraints {
             ArtworkCompat(
                 item.bannerPath,
                 null,
@@ -411,25 +416,33 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
                     )
                 )
             )
+            val narrow = maxWidth < 330.dp
             Row(Modifier.fillMaxWidth().padding(10.dp).heightIn(min = 68.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     ArtworkCompat(
                         item.coverPath ?: item.iconPath,
                         item.fallbackIcon,
-                        Modifier.size(68.dp).clip(MaterialTheme.shapes.medium),
+                        Modifier.size(if (narrow) 48.dp else 68.dp).clip(MaterialTheme.shapes.medium),
                         ContentScale.Crop
                     )
                     com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.BottomEnd).padding(3.dp), 18.dp)
                 }
-                Spacer(Modifier.width(13.dp))
+                Spacer(Modifier.width(if (narrow) 8.dp else 13.dp))
                 Column(Modifier.weight(1f)) {
                     ShortcutTitle.Lines(item.displayName, fontWeight = FontWeight.SemiBold)
                     Text(item.containerName,
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                PlayCompat(item, cb)
-                MenuButtonCompat(light = false) { onMenuOpen(item) }
+                if (narrow) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        PlayCompat(item, cb)
+                        MenuButtonCompat(light = false) { onMenuOpen(item) }
+                    }
+                } else {
+                    PlayCompat(item, cb)
+                    MenuButtonCompat(light = false) { onMenuOpen(item) }
+                }
             }
         }
     }

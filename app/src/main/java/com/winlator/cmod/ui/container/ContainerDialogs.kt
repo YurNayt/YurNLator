@@ -17,7 +17,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
-import com.winlator.cmod.ui.theme.ThemedOutlinedButton
 import com.winlator.cmod.ui.theme.windowFill
 import com.winlator.cmod.ui.theme.windowShape
 import com.winlator.cmod.ui.theme.windowWallpaper
@@ -155,6 +154,22 @@ internal fun ContainerInfoDialog(
     extraDetails: @Composable () -> Unit = {},
     actions: @Composable () -> Unit
 ) {
+    ContainerActionDialog(onDismiss, details = {
+        Text(container.name, style = MaterialTheme.typography.titleLarge)
+        ContainerInfoFields(container)
+        extraDetails()
+    }) {
+        actions()
+        ContainerInfoAction(uiStr(R.string.l_qm_close), onClick = onDismiss)
+    }
+}
+
+@Composable
+internal fun ContainerActionDialog(
+    onDismiss: () -> Unit,
+    details: @Composable () -> Unit,
+    actions: @Composable () -> Unit
+) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         KeepDialogFullscreen()
         BoxWithConstraints(Modifier.widthIn(max = 940.dp).fillMaxWidth(.95f)) {
@@ -165,16 +180,11 @@ internal fun ContainerInfoDialog(
                 Row(Modifier.windowWallpaper().padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text(container.name, style = MaterialTheme.typography.titleLarge)
-                        ContainerInfoFields(container)
-                        extraDetails()
+                        details()
                     }
                     Column(Modifier.width(actionWidth).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         actions()
-                        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                            Text(uiStr(R.string.l_qm_close))
-                        }
                     }
                 }
             }
@@ -184,7 +194,7 @@ internal fun ContainerInfoDialog(
 
 @Composable
 internal fun ContainerInfoAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    ThemedOutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)) {
         Text(label, textAlign = TextAlign.Center)
     }

@@ -13,17 +13,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +37,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -104,29 +104,27 @@ internal fun LandscapePagerCore(
             constraints.maxWidth, constraints.maxHeight
         )
         LandscapeArtworkBackdrop(artworkPath, item.fallbackIcon)
+        val compact = maxWidth - railInset < 720.dp || maxHeight < 460.dp
         Column(Modifier.fillMaxSize().padding(end = railInset, bottom = 12.dp)) {
             header()
             Spacer(Modifier.size(9.dp))
-            Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .weight(1.16f)
-                        .fillMaxHeight()
-                ) {
-                    val pageWidth = 214.dp
-                    val edgePadding = 8.dp
-                    val trailingPadding = (maxWidth - pageWidth - edgePadding).coerceAtLeast(edgePadding)
+            Column(
+                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    val pageWidth = carouselCoverWidth(maxWidth.value, maxHeight.value).dp
+                    val coverHeight = pageWidth * 1.5f
+                    // Leave room to snap the last game to the leading edge.
+                    val trailingPadding = (maxWidth - pageWidth).coerceAtLeast(0.dp)
 
                     HorizontalPager(
                         state = pager,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxWidth().height(coverHeight),
                         pageSize = PageSize.Fixed(pageWidth),
-                        pageSpacing = 6.dp,
-                        contentPadding = PaddingValues(
-                            start = edgePadding,
-                            end = trailingPadding
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
+                        pageSpacing = COVER_GAP_DP.dp,
+                        contentPadding = PaddingValues(end = trailingPadding),
+                        verticalAlignment = Alignment.Top,
                         userScrollEnabled = items.size > 1,
                         beyondViewportPageCount = 2,
                         snapPosition = SnapPosition.Start,
@@ -139,14 +137,12 @@ internal fun LandscapePagerCore(
                         val pageOffset = ((pager.currentPage - page) + pager.currentPageOffsetFraction)
                             .absoluteValue
                             .coerceIn(0f, 1f)
-                        val cardScale = 1f - (0.30f * pageOffset)
+                        val cardScale = 1f - (0.08f * pageOffset)
                         val selected = pageOffset < 0.5f
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                             Surface(
                                 onClick = { callbacks.onOpen(candidate.shortcutPath) },
-                                modifier = Modifier
-                                    .size(206.dp, 322.dp)
-                                    .scale(cardScale),
+                                modifier = Modifier.size(pageWidth * cardScale, coverHeight * cardScale),
                                 shape = MaterialTheme.shapes.medium,
                                 color = Color.Black.copy(.30f),
                                 border = MaterialTheme.colorScheme.selectionTileBorder(selected, onArtwork = true)
@@ -159,12 +155,24 @@ internal fun LandscapePagerCore(
                         }
                     }
                 }
-                Spacer(Modifier.width(26.dp))
-                Column(Modifier.weight(.9f)) {
-                    ShortcutTitle.Lines(item.displayName, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, outlined = true)
-                    Text(item.containerName, color = Color.White.copy(.72f), style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.size(13.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 14.dp, end = 76.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        ShortcutTitle.Lines(item.displayName, color = Color.White,
+                            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.SemiBold, outlined = true)
+                        Text(item.containerName, color = Color.White.copy(.85f), style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (compact) {
+                        ActionIconSurface(
+                            onClick = { callbacks.onOpen(item.shortcutPath) }, size = 44.dp, shape = CircleShape,
+                            color = Color.White.copy(.20f), contentColor = Color.White
+                        ) { Icon(Icons.Outlined.Info, uiStr(R.string.l_lib_view_details)) }
+                    } else {
                         Surface(
                             onClick = { callbacks.onOpen(item.shortcutPath) },
                             shape = MaterialTheme.shapes.medium,
@@ -172,13 +180,13 @@ internal fun LandscapePagerCore(
                             contentColor = Color.White,
                             border = BorderStroke(1.dp, Color.White.copy(.22f))
                         ) { Text(uiStr(R.string.l_lib_view_details), Modifier.padding(horizontal = 21.dp, vertical = 11.dp)) }
-                        ActionIconSurface(
-                            onClick = { callbacks.onRun(item.shortcutPath) }, size = 44.dp, shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_lib_play)) }
-                        footerActions(item)
                     }
+                    ActionIconSurface(
+                        onClick = { callbacks.onRun(item.shortcutPath) }, size = 44.dp, shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ) { Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_lib_play)) }
+                    footerActions(item)
                 }
             }
         }
