@@ -12,7 +12,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -111,6 +115,8 @@ internal object ContainerDialogs {
         window.showEdgeToEdge(transparentBackground = true) {
             AppearanceAlertDialog(
                 onDismissRequest = window::dismiss,
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
                 title = { Text(uiStr(R.string.l_cs_remove_container)) },
                 text = { Text(uiStr(R.string.l_cs_1_s_and_its_container_files, name)) },
                 dismissButton = {
@@ -122,8 +128,11 @@ internal object ContainerDialogs {
                             window.dismiss()
                             onRemove()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError)
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFBA1A1A),
+                            contentColor = Color.White
+                        )
                     ) { Text(uiStr(R.string.l_ctr_remove)) }
                 }
             )
@@ -172,18 +181,24 @@ internal fun ContainerActionDialog(
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         KeepDialogFullscreen()
-        BoxWithConstraints(Modifier.widthIn(max = 940.dp).fillMaxWidth(.95f)) {
-            val gap = if (maxWidth < 480.dp) 10.dp else 20.dp
-            val actionWidth = (maxWidth * .32f).coerceIn(124.dp, 244.dp).coerceAtMost(maxWidth * .45f)
-            Surface(Modifier.fillMaxWidth().heightIn(max = maxHeight * .92f),
+        val config = LocalConfiguration.current
+        val compact = config.smallestScreenWidthDp < 600 && config.screenWidthDp > config.screenHeightDp
+        val bounds = if (compact) Modifier.widthIn(max = 680.dp).fillMaxWidth(.84f)
+            else Modifier.widthIn(max = 940.dp).fillMaxWidth(.95f)
+        BoxWithConstraints(bounds) {
+            val gap = if (compact || maxWidth < 480.dp) 10.dp else 20.dp
+            val actionWidth = (maxWidth * .32f).coerceIn(124.dp, 140.dp).coerceAtMost(maxWidth * .45f)
+            val heightLimit = maxHeight * (if (compact) .80f else .92f)
+            Surface(Modifier.fillMaxWidth().heightIn(max = heightLimit),
                 shape = windowShape(), color = windowFill(MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.windowWallpaper().padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)) {
                         details()
                     }
-                    Column(Modifier.width(actionWidth).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.width(actionWidth).align(Alignment.CenterVertically)
+                        .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
                         actions()
                     }
                 }
