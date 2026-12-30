@@ -46,7 +46,7 @@ internal fun ContainerCopyDialog(
     onEditSettings: () -> Unit,
     onCancel: () -> Unit
 ) {
-    ContainerActionDialog(onCancel, details = {
+    ContainerActionDialog(onCancel, spreadActions = true, details = {
         Text(uiStr(R.string.l_cc_title), style = MaterialTheme.typography.titleLarge)
         Text(uiStr(R.string.l_cc_description))
         OutlinedTextField(

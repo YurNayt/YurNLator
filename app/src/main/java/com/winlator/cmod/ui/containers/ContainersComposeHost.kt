@@ -1,6 +1,5 @@
 package com.winlator.cmod.ui.containers
 
-import com.winlator.cmod.ui.isLandscapeTablet
 import com.winlator.cmod.ui.theme.ActionIconSurface
 import com.winlator.cmod.ui.theme.ThemedTextButton
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -14,6 +13,7 @@ import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -54,6 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
@@ -164,7 +166,11 @@ private fun ContainersScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 gridItems(items = containers, key = { it.id }) { container ->
-                    ContainerCard(container, callbacks, compact = true, inlineUpdate = configuration.isLandscapeTablet)
+                    BoxWithConstraints {
+                        // Reserve four 48 dp targets and six gaps in the padded action row.
+                        val updateMaxWidth = maxWidth - 28.dp - 48.dp * 4 - 12.dp * 6
+                        ContainerCard(container, callbacks, compact = true, updateMaxWidth = updateMaxWidth)
+                    }
                 }
             }
         } else {
@@ -196,8 +202,9 @@ private fun ContainerCard(
     container: ContainerUiModel,
     callbacks: ContainersCallbacks,
     compact: Boolean,
-    inlineUpdate: Boolean = false
+    updateMaxWidth: Dp = 0.dp
 ) {
+    val inlineUpdate = updateMaxWidth >= 120.dp
     Surface(
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
@@ -309,7 +316,7 @@ private fun ContainerCard(
                     ThemedTextButton(
                         onClick = { callbacks.onUpdateWine(container.id, container.updateRuntimeId) },
                         enabled = !container.updatingRuntime,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.widthIn(max = updateMaxWidth),
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

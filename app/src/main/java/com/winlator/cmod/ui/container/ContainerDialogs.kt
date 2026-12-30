@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -176,6 +179,7 @@ internal fun ContainerInfoDialog(
 @Composable
 internal fun ContainerActionDialog(
     onDismiss: () -> Unit,
+    spreadActions: Boolean = false,
     details: @Composable () -> Unit,
     actions: @Composable () -> Unit
 ) {
@@ -191,14 +195,22 @@ internal fun ContainerActionDialog(
             val heightLimit = maxHeight * (if (compact) .80f else .92f)
             Surface(Modifier.fillMaxWidth().heightIn(max = heightLimit),
                 shape = windowShape(), color = windowFill(MaterialTheme.colorScheme.surface)) {
-                Row(Modifier.windowWallpaper().padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                val row = Modifier.windowWallpaper().padding(gap)
+                Row(
+                    modifier = if (spreadActions) row.height(IntrinsicSize.Min) else row,
+                    horizontalArrangement = Arrangement.spacedBy(gap)
+                ) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)) {
                         details()
                     }
-                    Column(Modifier.width(actionWidth).align(Alignment.CenterVertically)
-                        .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+                    val buttons = Modifier.width(actionWidth).align(Alignment.CenterVertically)
+                    Column(
+                        modifier = (if (spreadActions) buttons.fillMaxHeight() else buttons)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = if (spreadActions) Arrangement.SpaceEvenly
+                            else Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
+                    ) {
                         actions()
                     }
                 }
