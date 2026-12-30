@@ -145,12 +145,12 @@ internal object ContainerDialogs {
     fun info(context: Context, container: Container, onRepair: () -> Unit, onSaves: () -> Unit) {
         val window = ComponentDialog(context)
         window.showEdgeToEdge(transparentBackground = true) {
-            ContainerInfoDialog(container, window::dismiss) {
-                ContainerInfoAction(uiStr(R.string.l_sv_title)) {
+            ContainerInfoDialog(container, window::dismiss) { first, middle ->
+                ContainerInfoAction(uiStr(R.string.l_sv_title), modifier = first) {
                     window.dismiss()
                     onSaves()
                 }
-                ContainerInfoAction(uiStr(R.string.yurn_repair_wine_files)) {
+                ContainerInfoAction(uiStr(R.string.yurn_repair_wine_files), modifier = middle) {
                     window.dismiss()
                     onRepair()
                 }
@@ -164,33 +164,35 @@ internal fun ContainerInfoDialog(
     container: Container,
     onDismiss: () -> Unit,
     extraDetails: @Composable () -> Unit = {},
-    actions: @Composable () -> Unit
+    actions: @Composable (Modifier, Modifier) -> Unit
 ) {
     ContainerActionDialog(onDismiss, details = {
         Text(container.name, style = MaterialTheme.typography.titleLarge)
         ContainerInfoFields(container)
         extraDetails()
-    }) {
-        actions()
-        ContainerInfoAction(uiStr(R.string.l_qm_close), onClick = onDismiss)
+    }) { first, middle, last ->
+        actions(first, middle)
+        ContainerInfoAction(uiStr(R.string.l_qm_close), modifier = last, onClick = onDismiss)
     }
 }
-
-internal enum class ContainerActionLayout { Centered, Spread, Bottom }
 
 @Composable
 internal fun ContainerActionDialog(
     onDismiss: () -> Unit,
-    layout: ContainerActionLayout = ContainerActionLayout.Centered,
+    spreadActions: Boolean = false,
     details: @Composable () -> Unit,
-    actions: @Composable () -> Unit
+    actions: @Composable (Modifier, Modifier, Modifier) -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         KeepDialogFullscreen()
         val config = LocalConfiguration.current
         val compact = config.smallestScreenWidthDp < 600 && config.screenWidthDp > config.screenHeightDp
-        val bounds = if (compact) Modifier.widthIn(max = 680.dp).fillMaxWidth(.84f)
-            else Modifier.widthIn(max = 940.dp).fillMaxWidth(.95f)
+        val portrait = config.screenHeightDp > config.screenWidthDp
+        val bounds = when {
+            portrait -> Modifier.widthIn(max = 600.dp).fillMaxWidth(.90f)
+            compact -> Modifier.widthIn(max = 680.dp).fillMaxWidth(.84f)
+            else -> Modifier.widthIn(max = 940.dp).fillMaxWidth(.95f)
+        }
         BoxWithConstraints(bounds) {
             val gap = if (compact || maxWidth < 480.dp) 10.dp else 20.dp
             val actionWidth = (maxWidth * .32f).coerceIn(124.dp, 140.dp).coerceAtMost(maxWidth * .45f)
@@ -198,17 +200,22 @@ internal fun ContainerActionDialog(
             Surface(Modifier.fillMaxWidth().heightIn(max = heightLimit),
                 shape = windowShape(), color = windowFill(MaterialTheme.colorScheme.surface)) {
                 val content = Modifier.windowWallpaper().padding(gap)
-                if (layout == ContainerActionLayout.Bottom) {
+                if (portrait) {
                     Column(content, verticalArrangement = Arrangement.spacedBy(gap)) {
                         Column(
                             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) { details() }
-                        actions()
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            actions(Modifier.weight(1.15f), Modifier.weight(1.5f), Modifier.weight(1f))
+                        }
                     }
                     return@Surface
                 }
-                val spreadActions = layout == ContainerActionLayout.Spread
                 Row(
                     modifier = if (spreadActions) content.height(IntrinsicSize.Min) else content,
                     horizontalArrangement = Arrangement.spacedBy(gap)
@@ -224,7 +231,8 @@ internal fun ContainerActionDialog(
                         verticalArrangement = if (spreadActions) Arrangement.SpaceEvenly
                             else Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
                     ) {
-                        actions()
+                        val full = Modifier.fillMaxWidth()
+                        actions(full, full, full)
                     }
                 }
             }
@@ -236,12 +244,14 @@ internal fun ContainerActionDialog(
 internal fun ContainerInfoAction(
     label: String,
     enabled: Boolean = true,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier,
     onClick: () -> Unit
 ) {
+    val narrow = LocalConfiguration.current.screenWidthDp < 380
     TextButton(onClick = onClick, enabled = enabled, modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)) {
-        Text(label, textAlign = TextAlign.Center)
+        contentPadding = PaddingValues(horizontal = if (narrow) 2.dp else 6.dp, vertical = 10.dp)) {
+        Text(label, textAlign = TextAlign.Center,
+            style = if (narrow) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
     }
 }
 

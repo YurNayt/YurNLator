@@ -19,7 +19,6 @@ import com.winlator.cmod.core.ProtonVersions
 import com.winlator.cmod.ui.settings.SettingsBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -60,7 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
@@ -171,11 +170,7 @@ private fun ContainersScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 gridItems(items = containers, key = { it.id }) { container ->
-                    BoxWithConstraints {
-                        // Reserve four 48 dp targets and six gaps in the padded action row.
-                        val updateMaxWidth = maxWidth - 28.dp - 48.dp * 4 - 12.dp * 6
-                        ContainerCard(container, callbacks, compact = true, updateMaxWidth = updateMaxWidth)
-                    }
+                    ContainerCard(container, callbacks, compact = true)
                 }
             }
         } else {
@@ -206,10 +201,8 @@ private fun ContainersScreen(
 private fun ContainerCard(
     container: ContainerUiModel,
     callbacks: ContainersCallbacks,
-    compact: Boolean,
-    updateMaxWidth: Dp = 0.dp
+    compact: Boolean
 ) {
-    val inlineUpdate = updateMaxWidth >= 120.dp
     Surface(
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
         shape = MaterialTheme.shapes.medium,
@@ -220,8 +213,7 @@ private fun ContainerCard(
     ) {
         Column {
             val updateLabel = container.updateLabel?.takeIf { container.configurationValid }
-            val titleUpdate = if (compact) null else updateLabel
-            val narrow = titleUpdate != null && LocalConfiguration.current.screenWidthDp < 380
+            val narrow = updateLabel != null && LocalConfiguration.current.screenWidthDp < 380
             Row(
                 modifier = Modifier.padding(
                     start = 14.dp,
@@ -244,23 +236,26 @@ private fun ContainerCard(
                 }
                 Spacer(Modifier.width(if (narrow) 8.dp else 13.dp))
                 Column(Modifier.weight(1f)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 32.dp else 0.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             container.name,
                             modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = if (compact) MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp)
+                                else MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = if (titleUpdate != null) 2 else 1,
+                            maxLines = if (!compact && updateLabel != null) 2 else 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (titleUpdate != null) {
-                            RuntimeUpdateBadge(container, titleUpdate, callbacks,
+                        if (updateLabel != null) {
+                            RuntimeUpdateBadge(container, updateLabel, callbacks,
                                 Modifier.padding(start = 4.dp).widthIn(max = 132.dp).heightIn(min = 32.dp))
                         }
                     }
                     if (container.configurationValid) {
                         Spacer(Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.heightIn(min = if (compact) 48.dp else 0.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     "Windows 10, 64-bit",
@@ -276,7 +271,7 @@ private fun ContainerCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (titleUpdate != null) ContainerRunButton(container, callbacks, compact)
+                            if (updateLabel != null) ContainerRunButton(container, callbacks, compact)
                         }
                     } else {
                         Text(
@@ -286,13 +281,9 @@ private fun ContainerCard(
                         )
                     }
                 }
-                if (container.configurationValid && titleUpdate == null) {
+                if (container.configurationValid && updateLabel == null) {
                     ContainerRunButton(container, callbacks, compact)
                 }
-            }
-
-            if (compact && !inlineUpdate && updateLabel != null) {
-                RuntimeUpdateBadge(container, updateLabel, callbacks, Modifier.padding(horizontal = 14.dp).heightIn(min = 48.dp))
             }
 
             Box(Modifier.fillMaxWidth().height(1.dp)) {
@@ -300,15 +291,10 @@ private fun ContainerCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 4.dp)
-                    .then(if (inlineUpdate) Modifier.height(48.dp) else Modifier),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Keep the action row the same height when the catalog delivers an update.
-                if (inlineUpdate && updateLabel != null) {
-                    RuntimeUpdateBadge(container, updateLabel, callbacks, Modifier.widthIn(max = updateMaxWidth).heightIn(min = 48.dp))
-                }
                 if (container.configurationValid) {
                     ContainerIconAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) { callbacks.onEdit(container.id) }
                     ContainerIconAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate)) { callbacks.onDuplicate(container.id) }

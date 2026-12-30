@@ -457,9 +457,9 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
                 }
             }
         },
-        actions = {
+        actions = { first, _ ->
             TextButton(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = first,
                 enabled = !clearing,
                 onClick = {
                     if (!clearing) {

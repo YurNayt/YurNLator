@@ -1,6 +1,5 @@
 package com.winlator.cmod.ui.container
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,9 +48,8 @@ internal fun ContainerCopyDialog(
     onCancel: () -> Unit
 ) {
     val config = LocalConfiguration.current
-    val bottom = config.smallestScreenWidthDp < 600 && config.screenHeightDp > config.screenWidthDp
-    val layout = if (bottom) ContainerActionLayout.Bottom else ContainerActionLayout.Spread
-    ContainerActionDialog(onCancel, layout, details = {
+    val portrait = config.screenHeightDp > config.screenWidthDp
+    ContainerActionDialog(onCancel, spreadActions = true, details = {
         Text(uiStr(R.string.l_cc_title), style = MaterialTheme.typography.titleLarge)
         Text(uiStr(R.string.l_cc_description))
         OutlinedTextField(
@@ -77,28 +75,17 @@ internal fun ContainerCopyDialog(
                 ShortcutCopyPreview(shortcutPreview, deselectedShortcuts, onShortcutSelectionChanged, onRefreshShortcuts)
             }
         }
-    }) {
+    }) { first, middle, last ->
         val canCreate = nameChecked && name.isNotBlank() && !nameTaken &&
             (!copyShortcuts || shortcutPreview?.isSuccess == true) &&
             (!copyExtraComponents || componentPreview?.isSuccess == true)
         val create = uiStr(R.string.l_cc_create)
         val edit = uiStr(R.string.l_cc_edit_settings)
         val cancel = uiStr(R.string.l_qm_cancel)
-        if (bottom) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ContainerInfoAction(create, canCreate, Modifier.weight(1f), onCreate)
-                ContainerInfoAction(edit.replaceFirst(' ', '\n'), modifier = Modifier.weight(1.5f), onClick = onEditSettings)
-                ContainerInfoAction(cancel, modifier = Modifier.weight(1f), onClick = onCancel)
-            }
-        } else {
-            ContainerInfoAction(create, canCreate, onClick = onCreate)
-            ContainerInfoAction(edit, onClick = onEditSettings)
-            ContainerInfoAction(cancel, onClick = onCancel)
-        }
+        ContainerInfoAction(create, canCreate, first, onCreate)
+        ContainerInfoAction(if (portrait) edit.replaceFirst(' ', '\n') else edit,
+            modifier = middle, onClick = onEditSettings)
+        ContainerInfoAction(cancel, modifier = last, onClick = onCancel)
     }
 }
 
