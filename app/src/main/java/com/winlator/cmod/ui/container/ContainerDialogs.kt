@@ -176,10 +176,12 @@ internal fun ContainerInfoDialog(
     }
 }
 
+internal enum class ContainerActionLayout { Centered, Spread, Bottom }
+
 @Composable
 internal fun ContainerActionDialog(
     onDismiss: () -> Unit,
-    spreadActions: Boolean = false,
+    layout: ContainerActionLayout = ContainerActionLayout.Centered,
     details: @Composable () -> Unit,
     actions: @Composable () -> Unit
 ) {
@@ -195,9 +197,20 @@ internal fun ContainerActionDialog(
             val heightLimit = maxHeight * (if (compact) .80f else .92f)
             Surface(Modifier.fillMaxWidth().heightIn(max = heightLimit),
                 shape = windowShape(), color = windowFill(MaterialTheme.colorScheme.surface)) {
-                val row = Modifier.windowWallpaper().padding(gap)
+                val content = Modifier.windowWallpaper().padding(gap)
+                if (layout == ContainerActionLayout.Bottom) {
+                    Column(content, verticalArrangement = Arrangement.spacedBy(gap)) {
+                        Column(
+                            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) { details() }
+                        actions()
+                    }
+                    return@Surface
+                }
+                val spreadActions = layout == ContainerActionLayout.Spread
                 Row(
-                    modifier = if (spreadActions) row.height(IntrinsicSize.Min) else row,
+                    modifier = if (spreadActions) content.height(IntrinsicSize.Min) else content,
                     horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -220,8 +233,13 @@ internal fun ContainerActionDialog(
 }
 
 @Composable
-internal fun ContainerInfoAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+internal fun ContainerInfoAction(
+    label: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    onClick: () -> Unit
+) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = modifier,
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)) {
         Text(label, textAlign = TextAlign.Center)
     }

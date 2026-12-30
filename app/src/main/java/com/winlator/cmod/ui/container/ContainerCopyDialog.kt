@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.container
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
@@ -46,7 +48,10 @@ internal fun ContainerCopyDialog(
     onEditSettings: () -> Unit,
     onCancel: () -> Unit
 ) {
-    ContainerActionDialog(onCancel, spreadActions = true, details = {
+    val config = LocalConfiguration.current
+    val bottom = config.smallestScreenWidthDp < 600 && config.screenHeightDp > config.screenWidthDp
+    val layout = if (bottom) ContainerActionLayout.Bottom else ContainerActionLayout.Spread
+    ContainerActionDialog(onCancel, layout, details = {
         Text(uiStr(R.string.l_cc_title), style = MaterialTheme.typography.titleLarge)
         Text(uiStr(R.string.l_cc_description))
         OutlinedTextField(
@@ -73,15 +78,27 @@ internal fun ContainerCopyDialog(
             }
         }
     }) {
-        ContainerInfoAction(
-            uiStr(R.string.l_cc_create),
-            enabled = nameChecked && name.isNotBlank() && !nameTaken &&
-                (!copyShortcuts || shortcutPreview?.isSuccess == true) &&
-                (!copyExtraComponents || componentPreview?.isSuccess == true),
-            onClick = onCreate
-        )
-        ContainerInfoAction(uiStr(R.string.l_cc_edit_settings), onClick = onEditSettings)
-        ContainerInfoAction(uiStr(R.string.l_qm_cancel), onClick = onCancel)
+        val canCreate = nameChecked && name.isNotBlank() && !nameTaken &&
+            (!copyShortcuts || shortcutPreview?.isSuccess == true) &&
+            (!copyExtraComponents || componentPreview?.isSuccess == true)
+        val create = uiStr(R.string.l_cc_create)
+        val edit = uiStr(R.string.l_cc_edit_settings)
+        val cancel = uiStr(R.string.l_qm_cancel)
+        if (bottom) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ContainerInfoAction(create, canCreate, Modifier.weight(1f), onCreate)
+                ContainerInfoAction(edit.replaceFirst(' ', '\n'), modifier = Modifier.weight(1.5f), onClick = onEditSettings)
+                ContainerInfoAction(cancel, modifier = Modifier.weight(1f), onClick = onCancel)
+            }
+        } else {
+            ContainerInfoAction(create, canCreate, onClick = onCreate)
+            ContainerInfoAction(edit, onClick = onEditSettings)
+            ContainerInfoAction(cancel, onClick = onCancel)
+        }
     }
 }
 
