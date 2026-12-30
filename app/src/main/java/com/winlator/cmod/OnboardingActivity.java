@@ -717,12 +717,8 @@ public class OnboardingActivity extends AppCompatActivity {
 
     private void requestRemoveComponent(String componentId) {
         if (componentId.startsWith("adrenotools:")) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Delete driver?")
-                    .setMessage("The installed driver files will be removed.")
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton("Delete", (d, w) -> removeDriver(componentId.substring("adrenotools:".length())))
-                    .show();
+            // ComponentBrowser confirms the exact installed driver before dispatching removal.
+            removeDriver(componentId.substring("adrenotools:".length()));
             return;
         }
         ComponentItem item = findComponent(componentId);

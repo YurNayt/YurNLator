@@ -17,6 +17,8 @@ import com.winlator.cmod.core.RemoteFetch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.winlator.cmod.session.WineSessionLease
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -174,7 +176,21 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
 
     override fun onEdit(containerId: Int) = openEditor(ContainerCreateComposeFragment.forEdit(containerId))
 
+    private var waitingForExit: kotlinx.coroutines.Job? = null
+
     override fun onRun(containerId: Int) {
+        if (waitingForExit?.isActive == true) return
+        // The list can already be resumed while Android still has the old display in onStop.
+        if (WineSessionLease.isClosing()) {
+            waitingForExit = viewLifecycleOwner.lifecycleScope.launch {
+                val deadline = android.os.SystemClock.elapsedRealtime() + 5000
+                while (WineSessionLease.isClosing() && android.os.SystemClock.elapsedRealtime() < deadline) delay(50)
+                if (isResumed) openContainer(containerId)
+            }
+        } else openContainer(containerId)
+    }
+
+    private fun openContainer(containerId: Int) {
         val ctx = requireContext()
         if (!XrActivity.isEnabled(ctx)) {
             startActivity(Intent(ctx, XServerDisplayActivity::class.java).putExtra("container_id", containerId))

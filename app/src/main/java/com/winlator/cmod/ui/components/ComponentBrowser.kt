@@ -47,6 +47,10 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.WineBar
+import androidx.compose.material3.ButtonDefaults
+import com.winlator.cmod.ui.theme.AppearanceAlertDialog
+import com.winlator.cmod.ui.theme.ThemedButton
+import com.winlator.cmod.ui.theme.ThemedTextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -347,6 +351,44 @@ private fun TypePage(
     var editing by remember(type.key) { mutableStateOf<DriverSource?>(null) }
     var removing by remember(type.key) { mutableStateOf<DriverSource?>(null) }
 
+    var pendingDriver by remember(type.key) { mutableStateOf<String?>(null) }
+    fun remove(item: BrowserItem) {
+        item.localKey?.let { LocalInstalls.forget(context, it) }
+        onRemove(item)
+    }
+    pendingDriver?.let { id ->
+        val driver = items.firstOrNull { it.id == id && it.installed && it.removable && !it.inUse }
+        if (driver != null) AppearanceAlertDialog(
+            onDismissRequest = { pendingDriver = null },
+            icon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(uiStr(R.string.delete_gpu_driver_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Text(driver.name, fontWeight = FontWeight.SemiBold)
+                            driver.author?.takeIf { it.isNotBlank() }?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    Text(uiStr(R.string.l_dd_the_driver_files_are_removed_containers))
+                }
+            },
+            dismissButton = {
+                ThemedTextButton(onClick = { pendingDriver = null }) { Text(uiStr(R.string.l_qm_cancel)) }
+            },
+            confirmButton = {
+                ThemedButton(enabled = busyIds.isEmpty(), onClick = {
+                    pendingDriver = null
+                    remove(driver)
+                }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError)) { Text(uiStr(R.string.l_set_delete)) }
+            }
+        )
+    }
+
     val localRev = LocalInstalls.revision.intValue
     val myFiles = remember(items, localRev) {
         items.filter { it.installed && LocalInstalls.contains(context, it.localKey) }.map { it.id }.toSet()
@@ -411,8 +453,7 @@ private fun TypePage(
             downloadKey = downloadKey(item),
             onInstall = onInstall,
             onRemove = {
-                it.localKey?.let { key -> LocalInstalls.forget(context, key) }
-                onRemove(it)
+                if (type.isGpuDriver) pendingDriver = it.id else remove(it)
             }
         )
     }

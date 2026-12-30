@@ -7,7 +7,10 @@ import android.content.pm.ApplicationInfo;
 import android.net.ConnectivityManager;
 import android.os.Process;
 import android.util.Log;
+import com.winlator.cmod.session.DesktopStartup;
 import com.winlator.cmod.session.WineShutdown;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import com.winlator.cmod.session.WinePrefixUpdate;
 
 import androidx.preference.PreferenceManager;
@@ -54,6 +57,16 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     public static final String GTA_CLOCK_OFFSET_ENV = "YURN_GTA_TIME_OFFSET_SECONDS";
     public static final String GTA_CLOCK_START_ENV = "YURN_GTA_TIME_START_EPOCH";
     private String guestExecutable;
+    private DesktopStartup desktopStartup;
+    private BooleanSupplier sessionActive;
+    private Consumer<String> sessionLog;
+
+    public void setDesktopStartup(DesktopStartup startup, BooleanSupplier active, Consumer<String> log) {
+        desktopStartup = startup;
+        sessionActive = active;
+        sessionLog = log;
+    }
+
     private static volatile int pid = -1;
     private static GuestProgramLauncherComponent activeLauncher;
 
@@ -813,16 +826,40 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
         if (Thread.currentThread().isInterrupted()) return -1;
         com.winlator.cmod.session.VulkanErrors.configure(context, execEnvVars);
-        return ProcessHelper.exec(command, execEnvVars.toStringArray(), rootDir, (status) -> {
-            synchronized (lock) {
-                // waitFor can complete after the next container has started.
-                if (activeLauncher != this) return;
-                activeLauncher = null;
-                pid = -1;
-            }
+        return launchGuest(command, execEnvVars.toStringArray(), rootDir, !overriddenCommand.isEmpty());
+    }
 
-            if (terminationCallback != null)
-                terminationCallback.call(status);
+    private int launchGuest(String command, String[] variables, File rootDir, boolean customCommand) {
+        long started = android.os.SystemClock.elapsedRealtime();
+        return ProcessHelper.exec(command, variables, rootDir, status -> {
+            synchronized (lock) {
+                if (activeLauncher != this) return;
+                pid = -1;
+                long elapsed = android.os.SystemClock.elapsedRealtime() - started;
+                if (desktopStartup != null && sessionActive.getAsBoolean() &&
+                        desktopStartup.claimRetry(guestExecutable, customCommand, elapsed)) {
+                    // This is the process waiter. Keep the launcher owned until the sweep ends,
+                    // so stop() cannot hand the prefix to another session during recovery.
+                    String reason = "[YurNLator] Desktop exited before first frame, Wine code=" + status
+                            + " after " + elapsed + " ms";
+                    Log.w("GuestLauncher", reason);
+                    sessionLog.accept(reason);
+                    try {
+                        // Allow an already queued frame or an explicit Exit to cancel recovery.
+                        Thread.sleep(200);
+                        if (desktopStartup.pending() && sessionActive.getAsBoolean() &&
+                                WineShutdown.sweep(rootDir, 500) && desktopStartup.pending() && sessionActive.getAsBoolean()) {
+                            pid = launchGuest(command, variables, rootDir, customCommand);
+                            sessionLog.accept("[YurNLator] Desktop retry pid=" + pid);
+                            if (pid > 0) return;
+                        }
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                activeLauncher = null;
+            }
+            if (terminationCallback != null) terminationCallback.call(status);
         });
     }
 

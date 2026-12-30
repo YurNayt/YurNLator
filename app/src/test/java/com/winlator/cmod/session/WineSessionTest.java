@@ -24,6 +24,41 @@ public class WineSessionTest {
         }
     }
 
+    @Test public void closingLeaseIsDistinctFromAnActiveGuest() throws Exception {
+        try (WineSessionLease lease = WineSessionLease.acquire(files.getRoot())) {
+            assertFalse(WineSessionLease.isClosing());
+            lease.markClosing();
+            assertTrue(WineSessionLease.isClosing());
+            assertNull(WineSessionLease.acquire(files.getRoot()));
+        }
+        assertFalse(WineSessionLease.isClosing());
+        try (WineSessionLease next = WineSessionLease.acquire(files.getRoot())) {
+            assertNotNull(next);
+            assertFalse(WineSessionLease.isClosing());
+        }
+    }
+
+    private static final String DESKTOP = "wine explorer /desktop=shell,1280x720 winhandler.exe \"wfm.exe\"";
+
+    @Test public void desktopCanRecoverOnceBeforeItsFirstFrame() {
+        DesktopStartup startup = new DesktopStartup();
+        assertTrue(startup.claimRetry(DESKTOP, false, 300));
+        assertFalse(startup.claimRetry(DESKTOP, false, 150));
+        assertTrue(startup.failedBeforeDisplay());
+        startup.displayed();
+        assertFalse(startup.failedBeforeDisplay());
+        assertFalse(startup.pending());
+    }
+
+    @Test public void noRecoveryForVisibleDesktopLateExitOrOtherCommands() {
+        DesktopStartup startup = new DesktopStartup();
+        assertFalse(startup.claimRetry(DESKTOP, true, 500));
+        assertFalse(startup.claimRetry(DESKTOP.replace("wfm.exe", "game.exe"), false, 500));
+        assertFalse(startup.claimRetry(DESKTOP, false, 8000));
+        startup.displayed();
+        assertFalse(startup.claimRetry(DESKTOP, false, 500));
+    }
+
     @Test public void recognizesWineButNotHelpersWithSimilarArguments() {
         String root = "/data/user/0/app/files/imagefs";
         assertTrue(WineProcessIdentity.matches(root + "/opt/proton/bin/wineserver", "server", "", root));

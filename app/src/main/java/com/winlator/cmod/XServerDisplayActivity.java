@@ -103,6 +103,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private final java.util.concurrent.atomic.AtomicBoolean gpuDeviceError = new java.util.concurrent.atomic.AtomicBoolean();
     private final com.winlator.cmod.session.GpuWatchdog gpuWatchdog = new com.winlator.cmod.session.GpuWatchdog();
     private volatile boolean gpuMonitoringEnded;
+    private final com.winlator.cmod.session.DesktopStartup desktopStartup = new com.winlator.cmod.session.DesktopStartup();
     volatile com.winlator.cmod.session.ShaderSession shaderSession;
 
     private boolean isSyntheticBenchmark() {
@@ -718,6 +719,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         xServerView.setCursorVisible(true);
                     }
                     preloaderDialog.closeOnUiThread();
+                    desktopStartup.displayed();
                     winStarted[0] = true;
                 }
 
@@ -793,12 +795,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         gpuMonitoringEnded = true;
         gpuWatchdog.close();
+        sessionLease.markClosing();
         lifecycle.exit();
     }
 
     @Override
     protected void onDestroy() {
         if (sessionLease == null) { super.onDestroy(); return; }
+        sessionLease.markClosing();
         com.winlator.cmod.session.WineSessionService.stop(this);
         if (shaderSession != null) shaderSession.detachUi();
         gpuMonitoringEnded = true;
@@ -934,6 +938,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         java.util.function.Consumer<String> log = line -> { if (debugDialog != null) debugDialog.call(line); };
         guestProgramLauncherComponent = com.winlator.cmod.session.GuestLaunch.create(this, contentsManager, container,
                 shortcut, wineVersion, wineInfo, launchConfig, xServer.screenInfo, getOverrideEnvVars(), waylandMode, componentCommand, log);
+        if (shortcut == null && componentCommand == null &&
+                !getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)) {
+            guestProgramLauncherComponent.setDesktopStartup(desktopStartup,
+                    () -> !gpuMonitoringEnded && !gpuDeviceError.get() && !isFinishing() && !isDestroyed(), log);
+        }
         guestProgramLauncherComponent.setSurfaceFormat(surfaceFormat);
         com.winlator.cmod.session.GuestLaunch.environment(this, container, shortcut, envVars, graphicsDriver,
                 cpuAffinity.wineCpuTopology(), log);
@@ -996,7 +1005,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
             String result = "[YurNLator] Wine exit code=" + status;
             Log.i("GuestLauncher", result);
             if (!gpuMonitoringEnded) log.accept(result);
-            runOnUiThread(this::exit);
+            runOnUiThread(() -> {
+                if (!gpuMonitoringEnded && !gpuDeviceError.get() && desktopStartup.failedBeforeDisplay()) {
+                    Toast.makeText(this, UiStrings.get(R.string.wine_desktop_closed, status), Toast.LENGTH_LONG).show();
+                }
+                exit();
+            });
         });
 
         environment.addComponent(guestProgramLauncherComponent);
@@ -1063,6 +1077,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         rootView.addView(xServerView);
         if (renderer instanceof NativeX11View) {
             ((NativeX11View) renderer).setReadyCallback(() -> {
+                desktopStartup.displayed();
                 if (!simulateTouchScreen) renderer.setCursorVisible(true);
                 preloaderDialog.closeOnUiThread();
             });
@@ -1073,7 +1088,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             // The embedded Wayland compositor: session/WaylandLaunch.
             waylandSession = com.winlator.cmod.session.WaylandLaunch.start(this, xServer, rootView, xServerView,
                     graphicsDriverConfig != null ? graphicsDriverConfig.get("version") : null, container, shortcut,
-                    launchConfig != null && launchConfig.getFullscreenStretched(), preloaderDialog, hud);
+                    launchConfig != null && launchConfig.getFullscreenStretched(), preloaderDialog, hud, desktopStartup);
             com.winlator.cmod.session.LoadingScreen.closeWhenGameRuns(this, shortcut, preloaderDialog);
         }
 

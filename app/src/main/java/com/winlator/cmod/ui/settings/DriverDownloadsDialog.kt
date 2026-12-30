@@ -3,19 +3,12 @@ package com.winlator.cmod.ui.settings
 import com.winlator.cmod.core.Adreno850
 import com.winlator.cmod.ui.theme.windowWallpaper
 import com.winlator.cmod.ui.theme.windowFill
-import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.components.KeepDialogFullscreen
 import com.winlator.cmod.core.GpuProfileManager
-import com.winlator.cmod.core.DriverNames
 import com.winlator.cmod.contents.DriverSources
 import com.winlator.cmod.contents.PanVkTargets
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.getValue
-import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
-import com.winlator.cmod.ui.theme.ThemedText as Text
 import com.winlator.cmod.core.LocalInstalls
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,7 +47,6 @@ internal fun DriverDownloadsDialog(
     selected: String = "",
     onSelected: (String) -> Unit = {}
 ) {
-    var removing by remember { mutableStateOf<BrowserItem?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val gpuType = remember { ALL_COMPONENT_TYPES.filter { it.key == GPU_DRIVER } }
@@ -104,7 +96,14 @@ internal fun DriverDownloadsDialog(
                 initialType = GPU_DRIVER,
                 onClose = onDismiss,
                 onInstall = { item -> options.firstOrNull { (it.remoteUrl ?: it.id) == item.id }?.let(onInstall) },
-                onRemove = { removing = it },
+                onRemove = { item ->
+                    val id = item.id
+                    scope.launch {
+                        withContext(Dispatchers.IO) { runCatching { AdrenotoolsManager(context).removeDriver(id) } }
+                        if (id.equals(selected, ignoreCase = true)) onSelected(GpuProfileManager.defaultGraphicsDriverVersion(context))
+                        DriverSources.revision.intValue++
+                    }
+                },
                 onLocalPackage = {
                     fileLauncher.launch(arrayOf("*/*"))
                 },
@@ -113,26 +112,5 @@ internal fun DriverDownloadsDialog(
                 downloadKey = { "driver:" + it.id }
             )
         }
-    }
-
-    removing?.let { item ->
-        AppearanceAlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text(uiStr(R.string.l_pre_delete_1_s, DriverNames.parse(item.name).title)) },
-            text = { Text(uiStr(R.string.l_dd_the_driver_files_are_removed_containers)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val id = item.id
-                    removing = null
-                    scope.launch {
-                        withContext(Dispatchers.IO) { runCatching { AdrenotoolsManager(context).removeDriver(id) } }
-                        LocalInstalls.forget(context, LocalInstalls.key(GPU_DRIVER, id))
-                        if (id.equals(selected, ignoreCase = true)) onSelected(GpuProfileManager.defaultGraphicsDriverVersion(context))
-                        DriverSources.revision.intValue++ // editors reload their driver list
-                    }
-                }) { Text(uiStr(R.string.l_set_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text(uiStr(R.string.l_qm_cancel)) } }
-        )
     }
 }

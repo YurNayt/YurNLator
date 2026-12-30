@@ -1532,6 +1532,8 @@
     <string name="bench_more_reset">Сбросить изменения</string>
     <string name="bench_more_count">Изменено параметров · %1$d</string>
     <string name="wine_session">Сеанс Wine активен</string>
+    <string name="delete_gpu_driver_title">Удалить графический драйвер?</string>
+    <string name="wine_desktop_closed">Wine завершился до появления рабочего стола (код %1$d).</string>
     <string name="wine_session_busy">Другой сеанс Wine ещё работает или закрывается. Повторите запуск через несколько секунд.</string>
     <string name="settings_manage_containers">Создание и управление окружениями Windows</string>
     <string name="store_create_account">Создать аккаунт</string>

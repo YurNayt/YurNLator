@@ -85,6 +85,7 @@ import com.winlator.cmod.ydc.YdcModel
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.session.SessionLogs
 import com.winlator.cmod.ui.settings.DriverOption
+import com.winlator.cmod.ui.settings.readConfig
 import com.winlator.cmod.ui.settings.SettingSelection
 import com.winlator.cmod.ui.settings.presetLabel
 import com.winlator.cmod.ui.settings.selectionLabel
@@ -209,6 +210,22 @@ private data class Choices(
     val vkd3d: List<String> = emptyList(),
 )
 
+// Build the initial rows from the selected container without waiting for disk I/O.
+private fun Container.benchDefaults(): Choices {
+    val driver = readConfig(graphicsDriverConfig, "version", ';')
+    val translator = when {
+        Cross86Runtime.selected(emulator) -> Cross86Runtime.EMULATOR to Cross86Runtime.revision(emulator).orEmpty()
+        emulator.equals("FEXCore", true) -> "FEXCore" to getFEXCoreVersion().orEmpty()
+        else -> "Box64" to getBox64Version().orEmpty()
+    }
+    return Choices(
+        listOfNotNull(driver.takeIf { it.isNotBlank() }?.let { DriverOption(it, it, true) }),
+        listOf(readConfig(getDXWrapperConfig(), "version", ',').ifBlank { "None" }),
+        listOf(translator),
+        listOf(readConfig(getDXWrapperConfig(), "vkd3dVersion", ',').ifBlank { "None" })
+    )
+}
+
 private fun translatorLabelForUi(id: String, version: String): String = when (id) {
     "FEXCore" -> "FEX $version"
     "Box64" -> "Box64 $version"
@@ -244,12 +261,13 @@ private fun BenchScreen(
     }
     val containers = remember { ContainerManager(context).containers.toList() }
     var container by remember { mutableStateOf<Container?>(containers.firstOrNull()) }
-    var choices by remember { mutableStateOf<Choices?>(null) }
+    val defaults = remember(container?.id) { container?.benchDefaults() }
+    var choices by remember(container?.id) { mutableStateOf<Choices?>(null) }
     val chooseDriver = com.winlator.cmod.ui.settings.rememberPanVkChoice()
-    val drivers = remember { mutableStateListOf<String>() }
-    val dxvks = remember { mutableStateListOf<String>() }
-    val emus = remember { mutableStateListOf<Pair<String, String>>() }
-    val vkd3ds = remember { mutableStateListOf<String>() }
+    val drivers = remember(container?.id) { mutableStateListOf<String>().apply { addAll(defaults?.drivers.orEmpty().map { it.id }) } }
+    val dxvks = remember(container?.id) { mutableStateListOf<String>().apply { addAll(defaults?.dxvk.orEmpty()) } }
+    val emus = remember(container?.id) { mutableStateListOf<Pair<String, String>>().apply { addAll(defaults?.emulators.orEmpty()) } }
+    val vkd3ds = remember(container?.id) { mutableStateListOf<String>().apply { addAll(defaults?.vkd3d.orEmpty()) } }
     var fexPreset by remember(container?.id) { mutableStateOf("") }
     var crossPreset by remember(container?.id) { mutableStateOf("") }
     val crossName = Cross86Presets.builtins[crossPreset] ?: crossPreset
@@ -318,34 +336,28 @@ private fun BenchScreen(
 
     LaunchedEffect(container?.id) {
         val c = container ?: return@LaunchedEffect
-        choices = null
-        drivers.clear(); dxvks.clear(); emus.clear(); vkd3ds.clear()
-        val cat = withContext(Dispatchers.IO) { runCatching { loadSettingsCatalog(context, arm64, allowNetwork = false) }.getOrNull() }
-        if (cat == null) { choices = Choices(emptyList(), emptyList(), emptyList()); return@LaunchedEffect }
-        val emuList = (if (arm64) cat.fex.installed.map { "FEXCore" to it } + cat.wow.installed.map { "Box64" to it }
-            else cat.box.installed.map { "Box64" to it }) +
-            if (Cross86Runtime.supported(c.getWineVersion().orEmpty())) {
-                Cross86Runtime.revisions(context).map { Cross86Runtime.EMULATOR to it }
-            } else emptyList()
-        choices = Choices(
-            cat.drivers.filter { it.installed },
-            cat.dxvk.installed.filter { it.isNotBlank() && !it.equals("None", true) },
-            emuList,
-            cat.vkd3d.installed.filter { it.isNotBlank() && !it.equals("None", true) },
-        )
-        // Start from what the container uses now.
-        val cfgDriver = Regex("(?:^|;)version=([^;]*)").find(c.getGraphicsDriverConfig())?.groupValues?.get(1).orEmpty()
-        choices?.drivers?.firstOrNull { it.id.equals(cfgDriver, true) }?.let { drivers += it.id }
-        val cfgDxvk = Regex("(?:^|,)version=([^,]*)").find(c.getDXWrapperConfig())?.groupValues?.get(1).orEmpty()
-        dxvks += cfgDxvk.takeIf { it in (choices?.dxvk ?: emptyList()) } ?: "None"
-        val cfgVkd3d = Regex("(?:^|,)vkd3dVersion=([^,]*)").find(c.getDXWrapperConfig())?.groupValues?.get(1).orEmpty()
-        vkd3ds += cfgVkd3d.takeIf { it in (choices?.vkd3d ?: emptyList()) } ?: "None"
-        val cur = when {
-            Cross86Runtime.selected(c.getEmulator()) -> Cross86Runtime.EMULATOR to Cross86Runtime.revision(c.getEmulator()).orEmpty()
-            c.getEmulator().equals("FEXCore", true) -> "FEXCore" to c.getFEXCoreVersion().orEmpty()
-            else -> "Box64" to c.getBox64Version().orEmpty()
+        val installed = withContext(Dispatchers.IO) {
+            runCatching {
+                val cat = loadSettingsCatalog(context, arm64, allowNetwork = false)
+                val translators = (if (arm64) cat.fex.installed.map { "FEXCore" to it } + cat.wow.installed.map { "Box64" to it }
+                    else cat.box.installed.map { "Box64" to it }) +
+                    if (Cross86Runtime.supported(c.getWineVersion().orEmpty())) {
+                        Cross86Runtime.revisions(context).map { Cross86Runtime.EMULATOR to it }
+                    } else emptyList()
+                Choices(
+                    cat.drivers.filter { it.installed },
+                    cat.dxvk.installed.filter { it.isNotBlank() && !it.equals("None", true) },
+                    translators,
+                    cat.vkd3d.installed.filter { it.isNotBlank() && !it.equals("None", true) },
+                )
+            }.getOrElse { Choices(emptyList(), emptyList(), emptyList()) }
         }
-        if (cur in emuList) emus += cur
+        val driver = installed.drivers.firstOrNull { it.id.equals(drivers.firstOrNull(), true) }
+        if (driver == null) drivers.clear() else drivers[0] = driver.id
+        if (dxvks.first() !in installed.dxvk) dxvks[0] = "None"
+        if (vkd3ds.first() !in installed.vkd3d) vkd3ds[0] = "None"
+        emus.retainAll(installed.emulators)
+        choices = installed
     }
 
     fun <T> toggleSelection(list: MutableList<T>, value: T, single: Boolean) {
@@ -562,13 +574,17 @@ private fun BenchScreen(
             }
         }
 
-        val ch = choices
-        if (container != null && ch == null) item { CircularProgressIndicator(Modifier.size(24.dp)) }
+        val ready = choices != null
+        val ch = choices ?: defaults
         if (ch != null) {
             item {
                 CollapsibleSection(uiStr(R.string.l_bench_gpu_drivers_1_s, drivers.size),
                     drivers.mapNotNull { id -> ch.drivers.firstOrNull { it.id == id }?.selectionLabel() }.joinToString(" · ").ifBlank { uiStr(R.string.l_bench_from_container) },
                     driversOpen, onToggle = { driversOpen = !driversOpen }) {
+                    if (!ready) {
+                        Text(uiStr(R.string.loading))
+                        return@CollapsibleSection
+                    }
                     if (ch.drivers.isEmpty()) Text(uiStr(R.string.l_bench_no_installed_drivers), style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ch.drivers.forEach { option ->
@@ -604,6 +620,10 @@ private fun BenchScreen(
                 val none = uiStr(R.string.l_bench_none_use_container)
                 CollapsibleSection("DXVK", dxvks.benchVersionSummary(none), layersOpen, onToggle = { layersOpen = !layersOpen },
                     secondRow = "VKD3D" to vkd3ds.benchVersionSummary(none)) {
+                    if (!ready) {
+                        Text(uiStr(R.string.loading))
+                        return@CollapsibleSection
+                    }
                     Text("DXVK", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemedChoiceChip(selected = dxvks.noBenchVersion(), onClick = { dxvks.selectBenchVersion("None", aioMode) },
@@ -626,6 +646,10 @@ private fun BenchScreen(
                 val translatorSummary = emus.joinToString(" · ") { (id, version) -> translatorLabelForUi(id, version) }.ifBlank { uiStr(R.string.l_bench_from_container) }
                 CollapsibleSection(uiStr(R.string.l_cpu_translator), translatorSummary, emulatorsOpen,
                     onToggle = { emulatorsOpen = !emulatorsOpen }) {
+                    if (!ready) {
+                        Text(uiStr(R.string.loading))
+                        return@CollapsibleSection
+                    }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ch.emulators.forEach { e ->
                             ThemedChoiceChip(selected = e in emus, onClick = { toggleSelection(emus, e, single) },
@@ -686,8 +710,8 @@ private fun BenchScreen(
             }
             item {
                 val c0 = container
-                val currentDxvk = c0?.let { Regex("(?:^|,)version=([^,]*)").find(it.getDXWrapperConfig())?.groupValues?.get(1) }.orEmpty()
-                val currentVkd3d = c0?.let { Regex("(?:^|,)vkd3dVersion=([^,]*)").find(it.getDXWrapperConfig())?.groupValues?.get(1) }.orEmpty()
+                val currentDxvk = readConfig(c0?.getDXWrapperConfig(), "version", ',')
+                val currentVkd3d = readConfig(c0?.getDXWrapperConfig(), "vkd3dVersion", ',')
                 val currentDxvkForRun = currentDxvk.ifBlank {
                     if (c0?.getDXWrapper()?.contains("dxvk", true) == true) com.winlator.cmod.core.DefaultVersion.DXVK else "None"
                 }
@@ -761,7 +785,7 @@ private fun BenchScreen(
                 // A game: loading (~1.5 min) + warm-up + measurement per run. Bannerlator is launched as a live app.
                 val perRun = if (game != null) 90 + game.warmup + (if (game.measure == BenchGame.UNTIL_END) 120 else game.measure) else 80
                 val minutes = ((combos.size - known) * perRun + 60 + 59) / 60
-                val canLaunch = (!single || combos.size == 1) && (!vkMode || (ydc.vulkanReady && !ydc.busy))
+                val canLaunch = ready && (!single || combos.size == 1) && (!vkMode || (ydc.vulkanReady && !ydc.busy))
                 if (vkMode) Text(if (combos.size == 1) combos.first().label else uiStr(R.string.ydc_choose),
                     style = MaterialTheme.typography.bodySmall)
                 else if (aioMode) Text(uiStr(R.string.l_bench_aio_one_bundle),

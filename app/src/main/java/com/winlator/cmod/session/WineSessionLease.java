@@ -12,6 +12,15 @@ import java.nio.file.StandardOpenOption;
 public final class WineSessionLease implements AutoCloseable {
     private static WineSessionLease owner;
     private final FileChannel channel;
+    private boolean closing;
+
+    public void markClosing() {
+        synchronized (WineSessionLease.class) { closing = true; }
+    }
+
+    public static synchronized boolean isClosing() {
+        return owner != null && owner.closing;
+    }
 
     private WineSessionLease(FileChannel channel) { this.channel = channel; }
 

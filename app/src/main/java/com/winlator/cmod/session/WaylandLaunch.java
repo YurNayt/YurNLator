@@ -83,22 +83,22 @@ public final class WaylandLaunch {
                                        android.widget.FrameLayout root, android.view.View xServerView,
                                        String driverVersion, Container container, Shortcut shortcut,
                                        boolean stretched, com.winlator.cmod.core.PreloaderDialog loading,
-                                       HudController hud) {
+                                       HudController hud, DesktopStartup startup) {
         Driver driver = driver(activity, driverVersion);
         applySwitches(container, shortcut);
         WaylandSession session = new WaylandSession(activity, xServer);
         session.start(root, root.indexOfChild(xServerView) + 1, driver.path, driver.library, stretched,
                 shortcut != null, new WaylandSession.Listener() {
             private boolean shown = false;
-            @Override public void onFirstFrame() { loading.closeOnUiThread(); }
+            @Override public void onFirstFrame() { startup.displayed(); loading.closeOnUiThread(); }
             @Override public void onGameFrame() {
                 // Also a game frame closes the loading screen (in case the first-frame signal is missed).
-                if (!shown) { shown = true; loading.closeOnUiThread(); }
+                if (!shown) { shown = true; onFirstFrame(); }
                 com.winlator.cmod.widget.WinlatorHUD m = hud.modern();
                 if (m != null) m.onFrame();
             }
             @Override public void onGameSurface(String window, String gpuName) {
-                if (window != null) loading.closeOnUiThread();
+                if (window != null) onFirstFrame();
                 com.winlator.cmod.widget.WinlatorHUD m = hud.modern();
                 if (window != null && gpuName != null && m != null) {
                     m.setGpuName(gpuName);
