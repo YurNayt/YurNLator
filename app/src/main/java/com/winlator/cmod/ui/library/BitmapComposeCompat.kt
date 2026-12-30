@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.library
 
+import com.winlator.cmod.ui.isLandscapeTablet
 import com.winlator.cmod.ui.theme.ActionIconSurface
 import androidx.compose.ui.graphics.asImageBitmap as composeAsImageBitmap
 import androidx.compose.runtime.setValue
@@ -43,7 +44,6 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -511,8 +511,10 @@ private fun MenuButtonCompat(light: Boolean, onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, close: () -> Unit) {
-    val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
-    val rowGap = if (landscape) 4.dp else 8.dp
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val tablet = configuration.isLandscapeTablet
+    val rowGap = if (tablet) 12.dp else if (landscape) 4.dp else 8.dp
     val menuScroll = rememberScrollState()
     MotionSheet(swipeDismissAtTop = if (landscape) ({ menuScroll.value == 0 }) else null, onDismissRequest = close, containerColor = MaterialTheme.colorScheme.surface, dragHandle = {
             Surface(
@@ -524,15 +526,14 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
         Column(
             Modifier
                 .fillMaxWidth()
-                .widthIn(max = if (landscape) 920.dp else 760.dp)
                 .padding(horizontal = if (landscape) 22.dp else 16.dp)
                 .then(if (landscape) Modifier.verticalScroll(menuScroll) else Modifier)
-                .padding(bottom = if (landscape) 6.dp else 24.dp)
+                .padding(bottom = if (landscape && !tablet) 6.dp else 24.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
             ShortcutTitle.Lines(
                 item.displayName,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = if (landscape) 5.dp else 10.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = if (tablet) 16.dp else if (landscape) 5.dp else 10.dp),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold
             )
@@ -620,6 +621,7 @@ private fun LibraryActionTileCompat(
     horizontal: Boolean = false,
     click: () -> Unit
 ) {
+    val tablet = LocalConfiguration.current.isLandscapeTablet
     val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     ChoiceSurface(
         onClick = click,
@@ -634,19 +636,23 @@ private fun LibraryActionTileCompat(
         )
     ) {
         Row(
-            modifier = Modifier.padding(
-                horizontal = if (horizontal) 13.dp else 12.dp,
+            modifier = Modifier.heightIn(min = if (tablet) 56.dp else 0.dp).padding(
+                horizontal = if (tablet) 18.dp else if (horizontal) 13.dp else 12.dp,
                 vertical = if (horizontal) 6.dp else 10.dp
             ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, null, modifier = Modifier.size(if (horizontal) 21.dp else 23.dp), tint = tint)
+            Icon(icon, null, modifier = Modifier.size(if (tablet) 26.dp else if (horizontal) 21.dp else 23.dp), tint = tint)
             Spacer(Modifier.width(9.dp))
             Text(
                 label,
-                style = if (horizontal) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                style = when {
+                    tablet -> MaterialTheme.typography.titleMedium
+                    horizontal -> MaterialTheme.typography.labelMedium
+                    else -> MaterialTheme.typography.labelLarge
+                },
                 color = tint,
-                maxLines = 1,
+                maxLines = if (tablet) 2 else 1,
                 overflow = TextOverflow.Ellipsis
             )
         }

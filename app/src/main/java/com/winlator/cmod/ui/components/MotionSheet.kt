@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.components
 
+import com.winlator.cmod.ui.isLandscapeTablet
 import com.winlator.cmod.ui.theme.windowWallpaper
 import com.winlator.cmod.ui.theme.windowFill
 import android.content.res.Configuration
@@ -308,7 +309,10 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
     val scope = rememberCoroutineScope()
     val canDismiss by rememberUpdatedState(dismissEnabled)
     val onDismiss by rememberUpdatedState(onDismissRequest)
-    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.92f
+    val configuration = LocalConfiguration.current
+    val maxHeight = configuration.screenHeightDp.dp * 0.92f
+    val sheetWidth = if (configuration.isLandscapeTablet)
+        (configuration.screenWidthDp.dp * .8f).coerceIn(640.dp, 1040.dp) else 640.dp
     val endDirection = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
     var extentPx by remember { mutableIntStateOf(0) }
     // Distance below its resting place; starts far below until the sheet is measured.
@@ -426,7 +430,7 @@ private fun SheetBody(onDismissRequest: () -> Unit, registerClose: (() -> Unit) 
         Surface(
             modifier = Modifier
                 .align(if (side) Alignment.CenterEnd else Alignment.BottomCenter)
-                .then(if (side || fillWindowWidth) Modifier else Modifier.widthIn(max = 640.dp))
+                .then(if (side || fillWindowWidth) Modifier else Modifier.widthIn(max = sheetWidth))
                 .fillMaxWidth()
                 .then(if (side) Modifier.fillMaxHeight() else Modifier.heightIn(max = maxHeight))
                 // The sheet's own size never depends on the system bars: they are hidden just after

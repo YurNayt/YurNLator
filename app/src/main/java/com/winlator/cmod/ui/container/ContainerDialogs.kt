@@ -5,8 +5,22 @@ import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.winlator.cmod.ui.components.KeepDialogFullscreen
+import com.winlator.cmod.ui.theme.ThemedOutlinedButton
+import com.winlator.cmod.ui.theme.windowFill
+import com.winlator.cmod.ui.theme.windowShape
+import com.winlator.cmod.ui.theme.windowWallpaper
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -21,7 +35,6 @@ import com.winlator.cmod.ui.theme.ThemedTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
@@ -118,42 +131,67 @@ internal object ContainerDialogs {
         }
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     fun info(context: Context, container: Container, onRepair: () -> Unit, onSaves: () -> Unit) {
         val window = ComponentDialog(context)
         window.showEdgeToEdge(transparentBackground = true) {
-            AppearanceAlertDialog(
-                onDismissRequest = window::dismiss,
-                title = { Text(container.name) },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        ContainerInfoFields(container)
-                    }
-                },
-                confirmButton = {
-                    FlowRow(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TextButton(onClick = {
-                            window.dismiss()
-                            onSaves()
-                        }) { Text(uiStr(R.string.l_sv_title)) }
-                        TextButton(onClick = {
-                            window.dismiss()
-                            onRepair()
-                        }) { Text(uiStr(R.string.yurn_repair_wine_files)) }
-                        TextButton(onClick = window::dismiss) { Text(uiStr(R.string.l_qm_close)) }
-                    }
+            ContainerInfoDialog(container, window::dismiss) {
+                ContainerInfoAction(uiStr(R.string.l_sv_title)) {
+                    window.dismiss()
+                    onSaves()
                 }
-            )
+                ContainerInfoAction(uiStr(R.string.yurn_repair_wine_files)) {
+                    window.dismiss()
+                    onRepair()
+                }
+            }
         }
     }
 }
 
 @Composable
-internal fun ContainerInfoFields(container: Container) {
+internal fun ContainerInfoDialog(
+    container: Container,
+    onDismiss: () -> Unit,
+    extraDetails: @Composable () -> Unit = {},
+    actions: @Composable () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        KeepDialogFullscreen()
+        BoxWithConstraints(Modifier.widthIn(max = 940.dp).fillMaxWidth(.95f)) {
+            val gap = if (maxWidth < 480.dp) 10.dp else 20.dp
+            val actionWidth = (maxWidth * .32f).coerceIn(124.dp, 244.dp).coerceAtMost(maxWidth * .45f)
+            Surface(Modifier.fillMaxWidth().heightIn(max = maxHeight * .92f),
+                shape = windowShape(), color = windowFill(MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.windowWallpaper().padding(gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text(container.name, style = MaterialTheme.typography.titleLarge)
+                        ContainerInfoFields(container)
+                        extraDetails()
+                    }
+                    Column(Modifier.width(actionWidth).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        actions()
+                        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                            Text(uiStr(R.string.l_qm_close))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ContainerInfoAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    ThemedOutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)) {
+        Text(label, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun ContainerInfoFields(container: Container) {
     val fields = listOf(
         uiStr(R.string.yurn_wine_proton) to container.wineVersion.orEmpty(),
         uiStr(R.string.l_bench_resolution) to container.screenSize.orEmpty(),

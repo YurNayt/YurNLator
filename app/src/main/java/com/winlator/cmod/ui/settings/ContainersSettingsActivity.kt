@@ -2,7 +2,6 @@ package com.winlator.cmod.ui.settings
 
 import com.winlator.cmod.ui.theme.actionStyle
 import com.winlator.cmod.ui.theme.ActionIconSurface
-import com.winlator.cmod.ui.theme.AppearanceAlertDialog
 import com.winlator.cmod.ui.uiStr
 import com.winlator.cmod.R
 import android.content.Intent
@@ -14,11 +13,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,7 +40,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -81,7 +78,7 @@ import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.ui.AppWindowMode
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.container.ContainerDialogs
-import com.winlator.cmod.ui.container.ContainerInfoFields
+import com.winlator.cmod.ui.container.ContainerInfoDialog
 import com.winlator.cmod.ui.container.ContainerCreateComposeFragment
 import com.winlator.cmod.ui.container.containerCopyResultMessage
 import com.winlator.cmod.ui.theme.WinZTheme
@@ -419,20 +416,9 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
         .toInt()
         .coerceIn(0, 100)
 
-    AppearanceAlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.Storage, null) },
-        title = { Text(uiStr(R.string.l_cs_container_properties)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(
-                    container.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                ContainerInfoFields(container)
+    ContainerInfoDialog(container, onDismiss,
+        extraDetails = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (loading) {
                     Row(
@@ -445,14 +431,17 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
                         Text(uiStr(R.string.l_cs_calculating_storage), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val narrow = maxWidth < 260.dp
+                        Column(Modifier.padding(end = if (narrow) 0.dp else 104.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             StorageValue(uiStr(R.string.l_cs_drive_c), driveSize)
                             StorageValue(uiStr(R.string.l_cs_cache), cacheSize)
                             StorageValue(uiStr(R.string.l_cs_total), totalSize, emphasize = true)
+                            if (narrow) Text("$usedPercent%", style = MaterialTheme.typography.labelLarge)
                         }
-                        Surface(
-                            modifier = Modifier.size(90.dp),
+                        if (!narrow) Surface(
+                            modifier = Modifier.align(Alignment.CenterEnd).size(90.dp),
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -468,8 +457,9 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
                 }
             }
         },
-        dismissButton = {
+        actions = {
             TextButton(
+                modifier = Modifier.fillMaxWidth(),
                 enabled = !clearing,
                 onClick = {
                     if (!clearing) {
@@ -494,9 +484,6 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
                     Text(uiStr(R.string.l_cs_clear_cache))
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(uiStr(R.string.l_qm_close)) }
         }
     )
 }

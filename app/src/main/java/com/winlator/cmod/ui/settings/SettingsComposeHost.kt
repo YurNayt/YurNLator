@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.ui.isLandscapeTablet
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.winlator.cmod.ui.components.TabHeading
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,6 +50,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.key
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -181,7 +185,8 @@ object SettingsComposeHost {
 
     @JvmStatic
     fun handleBack(view: View?): Boolean {
-        val state = view?.tag as? SettingsState ?: return false
+        if (view == null || view.resources.configuration.isLandscapeTablet) return false
+        val state = view.tag as? SettingsState ?: return false
         if (state.page == null) return false
         state.page = null
         return true
@@ -191,9 +196,7 @@ object SettingsComposeHost {
 @Composable
 private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
     val model = state.model
-    val page = state.page
     val homeScroll = rememberLazyListState()
-    BackHandler(enabled = page != null) { state.page = null }
     val context = LocalContext.current
     val version = remember(context) { AppUpdater.installedVersion(context) }
     val logPrefs = remember(context) { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
@@ -202,21 +205,26 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
     }
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val split = configuration.isLandscapeTablet
+    val selectedPage = state.page ?: SettingsPage.Interface
+    BackHandler(enabled = !split && state.page != null) { state.page = null }
     val activity = context as? MainActivity
     var showDriverSaver by remember { mutableStateOf(false) }
     if (showDriverSaver) DriverSaverDialog { showDriverSaver = false }
 
     if (landscape) KeepLandscapeChromeHidden(activity)
 
-    Column(Modifier.fillMaxSize()) {
+    @Composable
+    fun Pane(page: SettingsPage?, modifier: Modifier) {
         LazyColumn(
             state = if (page == null) homeScroll else rememberLazyListState(),
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = modifier,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 30.dp + bottomNavigationContentInset()),
             verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             item("title") {
                 if (page == null) TabHeading(uiStr(R.string.l_set_settings))
+                else if (split) TabHeading(uiStr(page.title), maxLines = 2)
                 else SettingsPageHeading(uiStr(page.title)) { state.page = null }
             }
             when (page) {
@@ -224,7 +232,8 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                     item("build") { SettingsBuildLine(version, AppUpdater.flavor) }
                     fun LazyListScope.pageCard(section: SettingsPage, badge: String? = null) {
                         item(section.name) {
-                            SettingsHomeCard(section.icon, uiStr(section.title), uiStr(section.hint), badge) {
+                            SettingsHomeCard(section.icon, uiStr(section.title), uiStr(section.hint), badge,
+                                selected = split && section == selectedPage) {
                                 state.page = section
                             }
                         }
@@ -433,6 +442,17 @@ private fun SettingsScreen(state: SettingsState, callbacks: SettingsCallbacks) {
                 }
             }
         }
+    }
+
+    if (split) {
+        Row(Modifier.fillMaxSize()) {
+            val menuWidth = (configuration.screenWidthDp.dp * .32f).coerceIn(260.dp, 420.dp)
+            Pane(null, Modifier.width(menuWidth).fillMaxHeight())
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            key(selectedPage) { Pane(selectedPage, Modifier.weight(1f).fillMaxHeight()) }
+        }
+    } else {
+        Pane(state.page, Modifier.fillMaxSize())
     }
 }
 

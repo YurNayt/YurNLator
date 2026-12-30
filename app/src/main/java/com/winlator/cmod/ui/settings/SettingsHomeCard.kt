@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,13 +62,16 @@ internal fun SettingsHomeCard(
     badge: String? = null,
     error: Boolean = false,
     progress: (@Composable () -> Unit)? = null,
+    selected: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = colors.primary
     val shape = MaterialTheme.shapes.medium
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(shape), shape = shape,
-        color = colors.surface, border = appearanceBorder(BorderStroke(1.dp, colors.outlineVariant))) {
+    val highlight = if (selected) Modifier.semantics { this.selected = true } else Modifier
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().then(highlight).appearanceSurfaceEffect(shape), shape = shape,
+        color = if (selected) lerp(colors.surface, accent, .14f) else colors.surface,
+        border = appearanceBorder(BorderStroke(1.dp, if (selected) accent else colors.outlineVariant))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(38.dp).background(lerp(colors.surfaceVariant, accent, .07f), MaterialTheme.shapes.medium),

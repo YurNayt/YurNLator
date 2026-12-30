@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.containers
 
+import com.winlator.cmod.ui.isLandscapeTablet
 import com.winlator.cmod.ui.theme.ActionIconSurface
 import com.winlator.cmod.ui.theme.ThemedTextButton
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -163,7 +164,7 @@ private fun ContainersScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 gridItems(items = containers, key = { it.id }) { container ->
-                    ContainerCard(container, callbacks, compact = true)
+                    ContainerCard(container, callbacks, compact = true, inlineUpdate = configuration.isLandscapeTablet)
                 }
             }
         } else {
@@ -194,7 +195,8 @@ private fun ContainersScreen(
 private fun ContainerCard(
     container: ContainerUiModel,
     callbacks: ContainersCallbacks,
-    compact: Boolean
+    compact: Boolean,
+    inlineUpdate: Boolean = false
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().appearanceSurfaceEffect(MaterialTheme.shapes.medium),
@@ -211,7 +213,7 @@ private fun ContainerCard(
                     start = 14.dp,
                     top = if (compact) 10.dp else 14.dp,
                     end = 12.dp,
-                    bottom = if (updateLabel != null) 8.dp else if (compact) 9.dp else 13.dp
+                    bottom = if (updateLabel != null && !inlineUpdate) 8.dp else if (compact) 9.dp else 13.dp
                 ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -271,7 +273,7 @@ private fun ContainerCard(
                 }
             }
 
-            updateLabel?.let { newer ->
+            if (!inlineUpdate) updateLabel?.let { newer ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 12.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -297,10 +299,26 @@ private fun ContainerCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 12.dp else 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 12.dp else 4.dp)
+                    .then(if (inlineUpdate) Modifier.height(48.dp) else Modifier),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Keep the action row the same height when the catalog delivers an update.
+                if (inlineUpdate && updateLabel != null && container.updateRuntimeId != null) {
+                    ThemedTextButton(
+                        onClick = { callbacks.onUpdateWine(container.id, container.updateRuntimeId) },
+                        enabled = !container.updatingRuntime,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        if (container.updatingRuntime) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Outlined.CloudDownload, uiStr(R.string.l_rt_update), Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(updateLabel, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelLarge)
+                    }
+                }
                 if (container.configurationValid) {
                     ContainerIconAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) { callbacks.onEdit(container.id) }
                     ContainerIconAction(Icons.Outlined.ContentCopy, uiStr(R.string.l_ctr_duplicate)) { callbacks.onDuplicate(container.id) }

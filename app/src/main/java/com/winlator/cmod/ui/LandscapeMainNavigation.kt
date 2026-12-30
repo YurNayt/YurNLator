@@ -39,6 +39,9 @@ import androidx.drawerlayout.widget.DrawerLayout
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 
+internal val Configuration.isLandscapeTablet: Boolean
+    get() = smallestScreenWidthDp >= 600 && screenWidthDp > screenHeightDp
+
 fun applyAppFullscreen(activity: Activity?) {
     if (activity == null || activity is MainActivity) return
     AppWindowMode.applyEdgeToEdge(activity.window)
