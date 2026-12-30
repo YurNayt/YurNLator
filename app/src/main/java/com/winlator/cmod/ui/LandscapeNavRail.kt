@@ -1,5 +1,7 @@
 package com.winlator.cmod.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import com.winlator.cmod.ui.theme.appearanceSurfaceEffect
 import com.winlator.cmod.ui.theme.appearanceShape
@@ -104,6 +106,9 @@ object LandscapeNavRail {
             ) {
                 for (tab in tabs) {
                     val on = selected.intValue == tab.id
+                    val highlight = animateFloatAsState(
+                        if (on) NavigationIconHighlightAlpha else 0f, tween(150), label = "Rail selection"
+                    )
                     val accent = if (onArtwork) Color.White else colors.primary
                     val color = if (on) accent else if (onArtwork) Color.White.copy(alpha = .78f) else colors.onSurfaceVariant
                     Column(
@@ -118,7 +123,7 @@ object LandscapeNavRail {
                     ) {
                         Box(
                             Modifier.width(NavigationIconHighlightWidth).height(NavigationIconHighlightHeight).background(
-                                if (on) accent.copy(alpha = NavigationIconHighlightAlpha) else Color.Transparent,
+                                accent.copy(alpha = highlight.value),
                                 RoundedCornerShape(50)
                             ),
                             contentAlignment = Alignment.Center

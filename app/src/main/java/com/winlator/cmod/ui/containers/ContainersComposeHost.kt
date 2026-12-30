@@ -12,6 +12,7 @@ import com.winlator.cmod.ui.uiStr
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import com.winlator.cmod.core.DownloadTracker
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.Role
 import com.winlator.cmod.core.ProtonVersions
@@ -219,17 +220,19 @@ private fun ContainerCard(
     ) {
         Column {
             val updateLabel = container.updateLabel?.takeIf { container.configurationValid }
+            val titleUpdate = if (compact) null else updateLabel
+            val narrow = titleUpdate != null && LocalConfiguration.current.screenWidthDp < 380
             Row(
                 modifier = Modifier.padding(
                     start = 14.dp,
                     top = if (compact) 10.dp else 14.dp,
                     end = 12.dp,
-                    bottom = if (updateLabel != null && !inlineUpdate) 8.dp else if (compact) 9.dp else 13.dp
+                    bottom = if (compact) 10.dp else 13.dp
                 ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    modifier = Modifier.size(if (compact) 48.dp else 56.dp),
+                    modifier = Modifier.size(if (narrow) 40.dp else if (compact) 48.dp else 56.dp),
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -239,29 +242,42 @@ private fun ContainerCard(
                         Icon(Icons.Outlined.Dns, null, modifier = Modifier.size(if (compact) 25.dp else 30.dp))
                     }
                 }
-                Spacer(Modifier.width(13.dp))
+                Spacer(Modifier.width(if (narrow) 8.dp else 13.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        container.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (container.configurationValid) {
-                        if (!compact) Spacer(Modifier.height(4.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Windows 10, 64-bit",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            container.wineVersion + "  •  " + container.screenSize,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            container.name,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = if (titleUpdate != null) 2 else 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (titleUpdate != null) {
+                            RuntimeUpdateBadge(container, titleUpdate, callbacks,
+                                Modifier.padding(start = 4.dp).widthIn(max = 132.dp).heightIn(min = 32.dp))
+                        }
+                    }
+                    if (container.configurationValid) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Windows 10, 64-bit",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (compact) Spacer(Modifier.height(4.dp))
+                                Text(
+                                    container.wineVersion + "  •  " + container.screenSize,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (titleUpdate != null) ContainerRunButton(container, callbacks, compact)
+                        }
                     } else {
                         Text(
                             uiStr(R.string.l_cs_container_config_unavailable),
@@ -270,20 +286,13 @@ private fun ContainerCard(
                         )
                     }
                 }
-                if (container.configurationValid) {
-                    ActionIconSurface(
-                        onClick = { callbacks.onRun(container.id) },
-                        size = if (compact) 44.dp else 48.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ) {
-                        Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run), modifier = Modifier.size(27.dp))
-                    }
+                if (container.configurationValid && titleUpdate == null) {
+                    ContainerRunButton(container, callbacks, compact)
                 }
             }
 
-            if (!inlineUpdate && updateLabel != null) {
-                RuntimeUpdateBadge(container, updateLabel, callbacks, Modifier.padding(horizontal = 14.dp))
+            if (compact && !inlineUpdate && updateLabel != null) {
+                RuntimeUpdateBadge(container, updateLabel, callbacks, Modifier.padding(horizontal = 14.dp).heightIn(min = 48.dp))
             }
 
             Box(Modifier.fillMaxWidth().height(1.dp)) {
@@ -291,14 +300,14 @@ private fun ContainerCard(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 12.dp else 4.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 4.dp)
                     .then(if (inlineUpdate) Modifier.height(48.dp) else Modifier),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Keep the action row the same height when the catalog delivers an update.
                 if (inlineUpdate && updateLabel != null) {
-                    RuntimeUpdateBadge(container, updateLabel, callbacks, Modifier.widthIn(max = updateMaxWidth))
+                    RuntimeUpdateBadge(container, updateLabel, callbacks, Modifier.widthIn(max = updateMaxWidth).heightIn(min = 48.dp))
                 }
                 if (container.configurationValid) {
                     ContainerIconAction(Icons.Outlined.Edit, uiStr(R.string.l_set_edit)) { callbacks.onEdit(container.id) }
@@ -318,6 +327,18 @@ private fun ContainerCard(
 }
 
 @Composable
+private fun ContainerRunButton(container: ContainerUiModel, callbacks: ContainersCallbacks, compact: Boolean) {
+    ActionIconSurface(
+        onClick = { callbacks.onRun(container.id) },
+        size = if (compact) 44.dp else 48.dp,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary
+    ) {
+        Icon(Icons.Outlined.PlayArrow, uiStr(R.string.l_qm_run), modifier = Modifier.size(27.dp))
+    }
+}
+
+@Composable
 private fun RuntimeUpdateBadge(
     container: ContainerUiModel,
     label: String,
@@ -325,22 +346,29 @@ private fun RuntimeUpdateBadge(
     modifier: Modifier
 ) {
     val runtimeId = container.updateRuntimeId
+    val download = runtimeId?.let { DownloadTracker.states["wine:$it"] }
+    val busy = container.updatingRuntime || download != null
     val accent = MaterialTheme.colorScheme.primary
     val update = uiStr(R.string.l_upd_title)
     val version = ProtonVersions.layerLabel(label)
     Box(
         modifier.clickable(
-            enabled = runtimeId != null && !container.updatingRuntime,
+            enabled = runtimeId != null && !busy,
             role = Role.Button,
             onClickLabel = uiStr(R.string.l_ctr_update_available_1_s, label)
-        ) { runtimeId?.let { callbacks.onUpdateWine(container.id, it) } }.heightIn(min = 48.dp),
+        ) { runtimeId?.let { callbacks.onUpdateWine(container.id, it) } },
         contentAlignment = Alignment.Center
     ) {
         SettingsBadge(if (version == null) update else "$update $version", Modifier) {
-            if (container.updatingRuntime) {
-                CircularProgressIndicator(Modifier.size(16.dp), color = accent, strokeWidth = 2.dp)
-            } else {
-                Icon(Icons.Outlined.CloudDownload, null, Modifier.size(18.dp), tint = accent)
+            val size = Modifier.size(18.dp)
+            when {
+                !busy -> Icon(Icons.Outlined.CloudDownload, null, size, tint = accent)
+                download != null && download.done > 0 && download.total > 0 -> {
+                    val fraction = (download.done.toFloat() / download.total).coerceIn(0f, 1f)
+                    CircularProgressIndicator(progress = { fraction }, modifier = size, color = accent,
+                        trackColor = accent.copy(alpha = .20f), strokeWidth = 2.dp)
+                }
+                else -> CircularProgressIndicator(size, color = accent, strokeWidth = 2.dp)
             }
         }
     }

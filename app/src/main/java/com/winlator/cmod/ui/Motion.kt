@@ -23,7 +23,7 @@ data class MotionCurve(val x1: Float, val y1: Float, val x2: Float, val y2: Floa
 
 /** The kinds of motion, each with its curve and length. */
 enum class MotionKind(val key: String, val titleRes: Int, val default: MotionCurve) {
-    /** Both sides of the slide move together, matching res/anim/tab_* and nav_curve. */
+    /** Transitions between the store picker and an individual store. */
     TAB_IN("tab_in", R.string.motion_tab_in, MotionCurve(0.32f, 0.72f, 0f, 1f, 260)),
     TAB_OUT("tab_out", R.string.motion_tab_out, MotionCurve(0.32f, 0.72f, 0f, 1f, 260)),
     /** Picker windows (drivers, Proton, DXVK…) sliding up and away. */

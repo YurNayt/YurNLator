@@ -776,9 +776,15 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         Fragment current = fragmentManager.findFragmentById(R.id.FLFragmentContainer);
         androidx.fragment.app.FragmentTransaction transaction = fragmentManager.beginTransaction().setReorderingAllowed(true);
         if (current != null && current.getClass() != fragment.getClass() && android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            boolean fromLeft = reverse ^ (bottomNavigation.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
-            transaction.setCustomAnimations(fromLeft ? R.anim.tab_enter_left : R.anim.tab_enter_right,
-                    fromLeft ? R.anim.tab_exit_right : R.anim.tab_exit_left);
+            boolean vertical = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            if (vertical) {
+                transaction.setCustomAnimations(reverse ? R.anim.tab_enter_top : R.anim.tab_enter_bottom,
+                        reverse ? R.anim.tab_exit_bottom : R.anim.tab_exit_top);
+            } else {
+                boolean fromLeft = reverse ^ (bottomNavigation.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+                transaction.setCustomAnimations(fromLeft ? R.anim.tab_enter_left : R.anim.tab_enter_right,
+                        fromLeft ? R.anim.tab_exit_right : R.anim.tab_exit_left);
+            }
         }
         transaction.replace(R.id.FLFragmentContainer, fragment).commitNow();
         drawerLayout.closeDrawer(GravityCompat.START);

@@ -4,6 +4,8 @@ import com.winlator.cmod.ui.theme.WinlatorThemeManager
 import com.winlator.cmod.ui.theme.applyLabelOutline
 import com.winlator.cmod.ui.theme.avoidRectStroke
 import androidx.core.view.descendants
+import android.animation.ValueAnimator
+import android.view.animation.DecelerateInterpolator
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
@@ -93,6 +95,16 @@ class WinZBottomNavigationView @JvmOverloads constructor(
     }
     private val panelBackground = GradientDrawable()
     private val iconBounds = Rect()
+    private var highlightedId = View.NO_ID
+    private var highlightX = 0f
+    private val highlightMotion = ValueAnimator().apply {
+        duration = 150L
+        interpolator = DecelerateInterpolator()
+        addUpdateListener {
+            highlightX = it.animatedValue as Float
+            invalidate()
+        }
+    }
     private val iconHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
@@ -124,6 +136,8 @@ class WinZBottomNavigationView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        highlightMotion.cancel()
+        highlightedId = View.NO_ID
         preferences.unregisterOnSharedPreferenceChangeListener(themeListener)
         super.onDetachedFromWindow()
     }
@@ -145,6 +159,8 @@ class WinZBottomNavigationView @JvmOverloads constructor(
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        highlightMotion.cancel()
+        highlightedId = View.NO_ID
         refreshPalette()
         post {
             if (newConfig.orientation == Configuration.ORIENTATION_PORTRAIT) {
@@ -232,7 +248,18 @@ class WinZBottomNavigationView @JvmOverloads constructor(
         val halfWidth = minOf(NavigationIconHighlightWidth.value * density, item.width - 8f * density) / 2f
         if (halfWidth <= 0f) return
         val halfHeight = NavigationIconHighlightHeight.value * density / 2f
-        val x = iconBounds.exactCenterX()
+        val target = iconBounds.exactCenterX()
+        if (highlightedId != selectedItemId) {
+            // A second tap continues from the position currently on screen.
+            highlightMotion.cancel()
+            if (highlightedId != View.NO_ID && ValueAnimator.areAnimatorsEnabled()) {
+                highlightMotion.setFloatValues(highlightX, target)
+                highlightMotion.start()
+            }
+            highlightedId = selectedItemId
+        }
+        if (!highlightMotion.isStarted) highlightX = target
+        val x = highlightX
         val y = iconBounds.exactCenterY()
         canvas.drawRoundRect(
             x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight,
