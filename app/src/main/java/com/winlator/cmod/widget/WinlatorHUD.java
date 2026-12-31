@@ -948,7 +948,7 @@ public class WinlatorHUD extends View {
         java.util.function.Supplier<long[]> counter = presentCounter;
         long[] stats = counter != null ? counter.get() : null;
         if (stats != null && stats.length >= 3) {
-            if (lastReal >= 0) {
+            if (lastReal >= 0 && stats[0] >= lastReal && stats[1] >= lastGen && stats[2] >= lastContent) {
                 // Game FPS: new frames from the game (not capped by the screen); with frame
                 // generation also what reaches the screen: "screen (game)".
                 float real = (stats[0] - lastReal) * 1_000_000_000f / dt;
@@ -964,11 +964,15 @@ public class WinlatorHUD extends View {
                 value = gen >= 1f ? String.format(Locale.US, "%.0f (%.0f)", real + gen, game)
                                   : String.format(Locale.US, "%.0f", game);
                 presentedFps = gen >= 1f ? real + gen : 0f;
+            } else {
+                snapFps = frames * 1_000_000_000f / dt;
+                presentedFps = 0f;
             }
             lastReal = stats[0];
             lastGen = stats[1];
             lastContent = stats[2];
         } else {
+            lastReal = -1;
             snapFps = frames * 1_000_000_000f / dt;
             // Wayland: frame generation runs in the compositor; it reports what reaches the
             // screen (generated frames included): "screen (game)" as on X11.
@@ -1703,10 +1707,14 @@ public class WinlatorHUD extends View {
         });
     }
 
-    public void onNativeFrames(long delta) {
-        if (delta <= 0 || delta > Integer.MAX_VALUE) return;
-        frameAccum.addAndGet((int) delta);
-        ticksSinceSnapshot += (int) delta;
+    public void onNativeFrames(long delta, float elapsedMs, float[] intervals) {
+        if (delta <= 0 || delta > Integer.MAX_VALUE || elapsedMs <= 0) return;
+        int count = (int) delta;
+        frameAccum.addAndGet(count);
+        frameTimes.addFrames(count, elapsedMs, intervals);
+        com.winlator.cmod.widget.banner.BannerHud b = banner;
+        if (b != null) b.nativeFrames(count, elapsedMs, intervals);
+        ticksSinceSnapshot += count;
     }
 
     public void onRendererDetected(String name) {

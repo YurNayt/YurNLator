@@ -1,6 +1,10 @@
 // See winfg_vkd.h. Adapted from Bannerlator's winfg_vkd.cpp (MIT, The412Banner).
 #include "winfg_vkd.h"
+#ifdef LUDASHI_NATIVE_X11
+#include "VulkanRendererContext.h"
+#else
 #include "../VulkanRendererContext.h"
+#endif
 #include <android/log.h>
 
 bool winfgVkdInit(const VkTable& table, VkDevice dev, winfg::DeviceDispatch& dd, winfg::InstanceDispatch& id) {

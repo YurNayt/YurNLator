@@ -101,7 +101,7 @@ u64 NativeScreen::SetVisualOptions(NativeVisualOptions options) {
     options.targetRate = std::clamp(options.targetRate, -1, 1000);
     options.flowScale = std::clamp(options.flowScale, 25, 100);
     options.refresh = std::isfinite(options.refresh) ? std::clamp(options.refresh, 24.f, 240.f) : 60.f;
-    options.frameGen = options.frameGen && (options.frameGenEngine == 1 || !options.frameGenCache.empty());
+    options.frameGen = options.frameGen && (options.frameGenEngine != 0 || !options.frameGenCache.empty());
     std::lock_guard lock(state);
     if (options == visualOptions) return visualRevision;
     visualOptions = std::move(options);
@@ -110,11 +110,11 @@ u64 NativeScreen::SetVisualOptions(NativeVisualOptions options) {
     visualDirty = true; dirty = true; cv.notify_one();
     return visualRevision;
 }
-std::array<u64, 3> NativeScreen::VisualState() {
+std::array<u64, 4> NativeScreen::VisualState() {
     std::lock_guard lock(state);
     return {appliedVisualRevision,
         u64(visualState.ready) | (u64(visualState.supported) << 1) | (u64(visualState.enabled) << 2),
-        visualState.generatedFrames};
+        visualState.generatedFrames, visualState.realFrames};
 }
 void NativeScreen::SetRandrRates(std::vector<u16> rates) {
     std::erase_if(rates, [](u16 hz) { return hz == 0 || hz > 1000; });
@@ -154,7 +154,7 @@ void NativeScreen::WindowPropertyChanged(WindowNode* window, u32 atom) {
     }
     if (hudWindow != window->id) {
         hudWindow = window->id;
-        hudFrames = 0;
+        ResetHudFrames();
     }
 }
 bool NativeScreen::IsWindowFiltered(WindowNode* w) const {
@@ -321,7 +321,7 @@ void NativeScreen::PostInvalidate(sp<PresentTicket> present) {
         }
         if (present) frame.requests.push_back(std::move(present));
     }
-    if (frameGenRequested.load(std::memory_order_relaxed) && visualOptions.frameGenEngine == 1)
+    if (frameGenRequested.load(std::memory_order_relaxed) && visualOptions.frameGenEngine != 0)
         frame.frameGenSourceFrames = frameGenSources.load(std::memory_order_relaxed);
     latest = std::move(frame);
     sceneCurrent = true;
@@ -364,7 +364,7 @@ bool NativeScreen::PatchPresent(const sp<PresentTicket>& ticket, const sp<Presen
     } else if (!latest.requests.empty()) {
         latest.requests.clear();
     }
-    if (frameGenRequested.load(std::memory_order_relaxed) && visualOptions.frameGenEngine == 1)
+    if (frameGenRequested.load(std::memory_order_relaxed) && visualOptions.frameGenEngine != 0)
         latest.frameGenSourceFrames = frameGenSources.load(std::memory_order_relaxed);
     // Do not wake a slot-blocked worker for every producer Present. It will
     // consume the newest snapshot after retirement notifies cv, or after Draw.
@@ -435,16 +435,16 @@ void NativeScreen::HudFrame(u32 id) {
         // presents. Keep the first active Mesa renderer, just as the Java HUD
         // retains its selected renderer window until it disappears.
         if (tagged(active)) {
-            if (active->IsAncestorOf(window)) ++hudFrames;
+            if (active->IsAncestorOf(window)) CountHudFrame();
             return;
         }
         if (!candidateTagged) {
-            if (active->IsAncestorOf(window)) ++hudFrames;
+            if (active->IsAncestorOf(window)) CountHudFrame();
             return;
         }
     }
-    if (hudWindow != anchor->id) { hudWindow = anchor->id; hudFrames = 0; }
-    ++hudFrames;
+    if (hudWindow != anchor->id) { hudWindow = anchor->id; ResetHudFrames(); }
+    CountHudFrame();
 }
 void NativeScreen::Present(sp<PresentTicket> ticket) {
     if (!FenceTriggered(ticket->waitFence)) { waiting.push_back(std::move(ticket)); return; }
@@ -528,7 +528,7 @@ void NativeScreen::WindowGeometryChanged(WindowNode* window, u32 pixmapFlags) {
 void NativeScreen::WindowDestroyed(WindowNode& window) {
     const u32 id = window.id;
     WindowGeometryChanged(&window, 1); // Java PIXMAP_FLAG_WINDOW_DESTROYED.
-    if (hudWindow == id) { hudWindow = 0; hudFrames = 0; }
+    if (hudWindow == id) { hudWindow = 0; ResetHudFrames(); }
     { std::lock_guard lock(state); sceneCurrent = false; }
     direct.erase(id);
     limiterDeadlines.erase(id);
@@ -891,7 +891,7 @@ void NativeScreen::Worker() {
                 appliedVisualRevision = nextVisualRevision;
             }
             frame.frameTimeline = displayXFrameTimeline.load(std::memory_order_relaxed);
-            if (selectedFrameGenEngine != 1)
+            if (selectedFrameGenEngine == 0)
                 frame.frameGenSourceFrames = frameGenSources.load(std::memory_order_relaxed);
             // IDLE is a Java-compatible producer acknowledgement, not an
             // eligibility flag. Already-acknowledged scenes remain drawable.

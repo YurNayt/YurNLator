@@ -450,7 +450,7 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
             const FrameGenTarget& firstOutput = generatedCount > 0
                 ? frameGenTargets[MAX_FRAMES_IN_FLIGHT]
                 : realTarget;
-            if (frameGenEngine == 1 && generatedCount > 0)
+            if (frameGenEngine != 0 && generatedCount > 0)
                 transition(cb, firstOutput.image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);

@@ -608,8 +608,24 @@ LsfgStatus lsfg_load_modules(const char* cache_path, LsfgModuleSet* out_set) {
     if (!file) return LSFG_NOT_INSTALLED;
 
     CacheHeader header;
-    if (fread(&header, sizeof(header), 1, file) != 1 || header.magic != CACHE_MAGIC ||
-        header.version != CACHE_VERSION || header.module_count != LSFG_SHADER_COUNT ||
+    if (fread(&header, sizeof(header), 1, file) != 1) {
+        fclose(file);
+        return LSFG_CACHE_UNUSABLE;
+    }
+    // LsfgNative writes a 32-byte v1 header with source size/hash before count and variant.
+    // The following module records have the same IDs and wire format as X++ v2.
+    if (header.magic == 0x4C534642u && header.version == 1u) {
+        if (fseek(file, 24, SEEK_SET) != 0 ||
+            fread(&header.module_count, sizeof(uint32_t), 1, file) != 1 ||
+            fread(&header.variant, sizeof(uint32_t), 1, file) != 1) {
+            fclose(file);
+            return LSFG_CACHE_UNUSABLE;
+        }
+    } else if (header.magic != CACHE_MAGIC || header.version != CACHE_VERSION) {
+        fclose(file);
+        return LSFG_CACHE_UNUSABLE;
+    }
+    if (header.module_count != LSFG_SHADER_COUNT ||
         (header.variant != LSFG_VARIANT_FP16 && header.variant != LSFG_VARIANT_FP32 && header.variant != LSFG_VARIANT_DXBC)) {
         fclose(file);
         return LSFG_CACHE_UNUSABLE;

@@ -265,6 +265,11 @@ int main(int argc, char** argv) {
         auto enabled = screen.SetVisualOptions(options);
         options.frameGen = false;
         if (screen.SetVisualOptions(options) == enabled) return 30;
+        options.frameGenEngine = 2;
+        options.frameGen = true;
+        enabled = screen.SetVisualOptions(options);
+        options.frameGen = false;
+        if (screen.SetVisualOptions(options) == enabled) return 33;
         options.frameGenEngine = 0;
         options.frameGen = true;
         auto missingCache = screen.SetVisualOptions(options);
@@ -464,6 +469,9 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 100; ++i) screen.HudFrame(child->id);
         screen.HudFrame(desktop->id);
         if (screen.HudFrames() != 100 || screen.HudWindow() != game->id) return 7;
+        float intervals[128];
+        if (screen.DrainHudIntervals(intervals, 128) != 99) return 9;
+        if (screen.DrainHudIntervals(intervals, 128) != 0) return 10;
         screen.SetHudEnabled(false); screen.HudFrame(child->id);
         if (screen.HudFrames() || screen.HudWindow()) return 8;
         std::cout << "cursor mask/colors/recolor/hotspot and optional producer HUD passed" << std::endl;

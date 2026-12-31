@@ -12,6 +12,8 @@
 #include "view_transformation.hpp"
 #include "xform.hpp"
 
+namespace winfg { class Engine; }
+
 struct VkTable {
 
     PFN_vkCreateInstance CreateInstance;
@@ -259,11 +261,10 @@ public:
     void setPresentMode(VkPresentModeKHR mode);
     void configureFrameGeneration(bool enabled, const char* cachePath,
                                   int multiplier, int targetRate,
-                                  int flowScalePercent, float refreshRate);
-    // Engine is selected before enabling and stays fixed for this session.
+                                  int flowScalePercent, float refreshRate, int preset = 1);
     void setFrameGenerationEngine(int engine);
     bool frameGenerationDeviceSupported() const {
-        return frameGenEngine == 1 ? wfgDeviceSupported : frameGenDeviceSupported;
+        return frameGenEngine != 0 ? wfgDeviceSupported : frameGenDeviceSupported;
     }
     void processFrameGeneration(VkCommandBuffer cb, VkImage source, uint32_t generatedCount);
     void generateFrameGeneration(VkCommandBuffer cb, uint32_t generation, uint32_t targetIndex,
@@ -272,6 +273,7 @@ public:
     bool isFrameGenerationSupported() const;
     bool isFrameGenerationEnabled() const;
     uint64_t getGeneratedFrameCount() const;
+    uint64_t getRealFrameCount() const { return frameGenRealFrames.load(std::memory_order_relaxed); }
     std::vector<int> getSupportedPresentModes() const;
     VkExtent2D getSwapchainExtent() const { return swapchainExt; }
 
@@ -462,7 +464,12 @@ public:
     std::vector<FrameGenTarget> frameGenTargets;
     VkrLsfg* frameGen = nullptr;
     VkrWfg* wfg = nullptr;
-    int frameGenEngine = 0; // 0 = existing LSFG, 1 = WFG
+    int frameGenEngine = 0; // 0 = LSFG, 1 = WFG, 2 = Win-FG
+    bool frameGenEngineChanged = false;
+    winfg::Engine* winFg = nullptr;
+    uint64_t winFgLastSource = UINT64_MAX;
+    uint32_t winFgCount = 0;
+    int winFgPreset = 1;
     bool wfgDeviceSupported = false;
     bool wfgDispatchReady = false;
     std::string frameGenCachePath;
@@ -483,6 +490,8 @@ public:
     std::atomic<uint64_t> wfgPendingSourceFrames{0};
     std::atomic<uint64_t> frameGenSourceFrames{0};
     std::atomic<uint64_t> frameGenGeneratedFrames{0};
+    std::atomic<uint64_t> frameGenRealFrames{0};
+    uint64_t lastPresentedSource = UINT64_MAX;
 
     VkSampler        sampler    = VK_NULL_HANDLE;
     VkDescriptorPool winTexPool = VK_NULL_HANDLE;
@@ -555,6 +564,9 @@ public:
     uint32_t frameGenCapacity() const;
     bool frameGenerationActive() const;
     bool ensureFrameGenerationResources();
+    bool prepareWinFg();
+    void destroyWinFg();
+    bool planWinFg(uint32_t& count);
     bool createFrameGenTargets(uint32_t count);
     void destroyFrameGenTargets();
     void destroyFrameGeneration();

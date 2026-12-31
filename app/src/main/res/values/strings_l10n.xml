@@ -1561,4 +1561,5 @@
     <string name="ctr_copy_path">Copy path</string>
     <string name="ctr_open_folder">Open container folder</string>
     <string name="ctr_export_config">Export container settings</string>
+    <string name="fg_native_unavailable">Frame generation did not start. Check the Vulkan driver and the imported DLL for LSFG.</string>
 </resources>

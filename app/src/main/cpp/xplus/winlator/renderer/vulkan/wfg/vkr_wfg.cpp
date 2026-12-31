@@ -64,9 +64,9 @@ uint32_t vkr_wfg_plan(VkrWfg* engine, uint32_t capacity, uint64_t sourceFrames,
     const auto plan = engine->pacer.Plan(std::min(capacity, VKR_DIS_MAX_GENERATIONS), sourceFrames);
     const auto stats = engine->pacer.Stats();
     const float rate = stats.source_rate;
-    // Keep the DIS motion-range safety floor, independently of output scheduling.
-    // The old WFG integer multiplier ladder/queue trimming is deliberately unused.
-    engine->generating = rate >= (engine->generating ? 20.f : 24.f);
+    // A user-selected fixed multiplier also applies to capped games (including 10 FPS).
+    // Keep the motion-range guard for adaptive targets and respect display headroom below.
+    engine->generating = config.target_rate == 0 || rate >= (engine->generating ? 20.f : 24.f);
     const float target = config.target_rate > 0
         ? std::min(static_cast<float>(config.target_rate), refreshRate) : refreshRate;
     const bool noHeadroom = stats.rates_settled && target > 0.f && rate >= target * .99f;

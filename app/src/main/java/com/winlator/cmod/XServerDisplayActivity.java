@@ -1325,11 +1325,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
         else if (xServerView instanceof NativeX11View) {
             NativeX11View view = (NativeX11View) xServerView;
             com.winlator.cmod.session.FrameGenSession fg = frameGen();
-            boolean lsfg = com.winlator.cmod.core.WinFrameGen.ENGINE_LSFG.equals(fg.engine(this));
+            String engine = fg.engine(this);
+            boolean lsfg = com.winlator.cmod.core.WinFrameGen.ENGINE_LSFG.equals(engine);
             File cache = com.winlator.cmod.core.LsfgNative.cacheFile(this);
-            view.setFrameGenerationEngine(lsfg ? "lsfg" : "wfg");
+            view.setFrameGenerationEngine(engine);
+            view.setFrameGenerationPreset(fg.preset());
+            int flow = Math.round(fg.flowScale() * 100f);
+            if (com.winlator.cmod.core.WinFrameGen.ENGINE_WFG.equals(engine)) {
+                // Native WFG selects the flow resolution by quality band.
+                flow = fg.preset() == 0 ? 90 : fg.preset() == 1 ? 70 : 60;
+            }
             view.setFrameGenerationConfig(fg.on(), lsfg && cache.isFile() ? cache.getAbsolutePath() : null,
-                    fg.multiplier(), fg.target(), Math.round(fg.flowScale() * 100f),
+                    fg.multiplier(), com.winlator.cmod.core.WinFrameGen.ENGINE_WINFG.equals(engine) ? 0 : fg.target(),
+                    flow,
                     getWindowManager().getDefaultDisplay().getRefreshRate());
         }
     }

@@ -31,9 +31,11 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private boolean frameGenRequested, frameGenEnabled, paused;
     private String frameGenCache;
     private String frameGenEngine = "lsfg";
+    private int frameGenPreset = 1;
     private int frameGenMultiplier = 2, frameGenTargetRate = -1, frameGenFlowScale = 70;
     private float frameGenRefresh = 60f;
     private long visualRevision, generatedFrames;
+    private long lastFrameGenLog, lastLoggedRevision = -1;
     private Runnable frameGenListener;
     private final Runnable frameGenCheck = new Runnable() {
         @Override public void run() {
@@ -44,8 +46,19 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                 if (!pending) {
                     boolean enabled = (state[1] & 4) != 0;
                     generatedFrames = state[2];
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (frameGenRequested && (lastLoggedRevision != visualRevision || now - lastFrameGenLog >= 5000)) {
+                        lastFrameGenLog = now;
+                        lastLoggedRevision = visualRevision;
+                        android.util.Log.i("YurnFrameGen", "Native X11 engine=" + frameGenEngine
+                                + " enabled=" + enabled + " multiplier=" + frameGenMultiplier
+                                + " target=" + frameGenTargetRate + " real=" + state[3] + " generated=" + state[2]);
+                    }
                     boolean rejected = frameGenRequested && !enabled;
                     if (rejected) {
+                        android.util.Log.w("YurnFrameGen", "Native X11 rejected " + frameGenEngine);
+                        android.widget.Toast.makeText(getContext(),
+                                com.winlator.cmod.R.string.fg_native_unavailable, android.widget.Toast.LENGTH_LONG).show();
                         frameGenRequested = false;
                         applyVisualOptions();
                         pending = true;
@@ -81,13 +94,15 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     };
     private WinlatorHUD modernHud;
     private int hudMode;
+    private final float[] hudIntervals = new float[257];
+    private volatile long[] hudPresents;
     private long hudWindow, hudFrames, hudTime;
     private String hudRenderer = "", hudGpu = "";
     private final Runnable hudCheck = new Runnable() {
         @Override public void run() {
             synchronized (NativeX11View.this) {
                 if (destroyed || handle == 0 || hudMode == 0) return;
-                String[] sample = nativeHudSnapshot(handle);
+                String[] sample = nativeHudSnapshot(handle, hudIntervals);
                 if (sample != null && sample.length == 4) {
                     long window = Long.parseLong(sample[0]);
                     long frames = Long.parseLong(sample[1]);
@@ -102,12 +117,15 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                         }
                         if (!changed && hudTime != 0 && frames >= hudFrames) {
                             long delta = frames - hudFrames;
-                            if (hudMode == 2 && modernHud != null) modernHud.onNativeFrames(delta);
+                            if (hudMode == 2 && modernHud != null) modernHud.onNativeFrames(delta, now - hudTime, hudIntervals);
                         }
                     } else if (hudWindow != 0) {
                         if (modernHud != null) modernHud.onRendererGone();
                     }
                     hudWindow = window; hudFrames = frames; hudTime = now;
+                    long[] state = frameGenRequested && window != 0 ? nativeVisualState(handle) : null;
+                    hudPresents = state != null && state[0] >= visualRevision && (state[1] & 4) != 0
+                            ? new long[]{state[3], state[2], frames} : null;
                     hudRenderer = sample[2]; hudGpu = sample[3];
                 }
             }
@@ -371,11 +389,13 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     @Override public void setFrameRating(Object rating) {
         if (rating instanceof WinlatorHUD) {
             modernHud = (WinlatorHUD) rating;
+            modernHud.setPresentCounter(() -> hudPresents);
             setHudMode(2);
         }
     }
     public synchronized void setHudMode(int mode) {
         removeCallbacks(hudCheck);
+        hudPresents = null;
         hudMode = mode; hudWindow = 0; hudFrames = 0; hudTime = 0;
         hudRenderer = ""; hudGpu = "";
         if (handle == 0 || destroyed) return;
@@ -386,7 +406,8 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         if (handle == 0 || destroyed) return;
         visualRevision = nativeVisualOptions(handle, filterMode, postFXMode, stretchMode, sharpness,
                 frameGenRequested, frameGenCache, frameGenMultiplier, frameGenTargetRate,
-                frameGenFlowScale, frameGenRefresh, "wfg".equals(frameGenEngine) ? 1 : 0);
+                frameGenFlowScale, frameGenRefresh, "winfg".equals(frameGenEngine) ? 2 :
+                        "wfg".equals(frameGenEngine) ? 1 : 0, frameGenPreset);
         if (frameGenRequested || frameGenEnabled) {
             removeCallbacks(frameGenCheck);
             post(frameGenCheck);
@@ -408,8 +429,10 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         sharpness = Float.isNaN(value) ? .5f : Math.max(0f, Math.min(1f, value)); applyVisualOptions();
     }
     @Override public synchronized void setFrameGenerationEngine(String engine) {
-        if (!frameGenRequested && !frameGenEnabled)
-            frameGenEngine = "wfg".equals(engine) ? "wfg" : "lsfg";
+        frameGenEngine = engine;
+    }
+    public synchronized void setFrameGenerationPreset(int preset) {
+        frameGenPreset = preset;
     }
     @Override public synchronized String getFrameGenerationEngine() { return frameGenEngine; }
 
@@ -426,14 +449,18 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     @Override public synchronized void setFrameGenerationConfig(boolean enabled, String cachePath,
             int multiplier, int targetRate, int flowScalePercent, float refreshRate) {
         frameGenCache = cachePath;
-        frameGenRequested = isVulkanBackend() && enabled && ("wfg".equals(frameGenEngine) ||
+        if (enabled && "lsfg".equals(frameGenEngine) && (cachePath == null || cachePath.isEmpty())) {
+            android.widget.Toast.makeText(getContext(), com.winlator.cmod.R.string.fg_native_unavailable,
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+        frameGenRequested = isVulkanBackend() && enabled && (!"lsfg".equals(frameGenEngine) ||
             (cachePath != null && !cachePath.isEmpty()));
         frameGenRefresh = refreshRate >= 1f ? refreshRate : 60f;
         setFrameGenerationSettings(multiplier, targetRate, flowScalePercent);
     }
     @Override public synchronized boolean setFrameGenerationEnabled(boolean enabled) {
         if (destroyed || handle == 0 || enabled && !isVulkanBackend()) return false;
-        if (enabled && !"wfg".equals(frameGenEngine) && (frameGenCache == null || !new File(frameGenCache).isFile())) {
+        if (enabled && "lsfg".equals(frameGenEngine) && (frameGenCache == null || !new File(frameGenCache).isFile())) {
             File cache = com.winlator.cmod.core.LsfgNative.cacheFile(getContext());
             if (!cache.isFile()) return false;
             frameGenCache = cache.getAbsolutePath();
@@ -463,11 +490,11 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     }
     private static native long nativeVisualOptions(long handle, int filter, int postFX, int stretch,
             float sharpness, boolean frameGen, String cachePath, int multiplier, int targetRate,
-            int flowScale, float refreshRate, int engine);
+            int flowScale, float refreshRate, int engine, int preset);
     private static native long[] nativeVisualState(long handle);
     private static native boolean nativeStartupContent(long handle);
     private static native void nativeHudEnabled(long handle, boolean enabled);
-    private static native String[] nativeHudSnapshot(long handle);
+    private static native String[] nativeHudSnapshot(long handle, float[] intervals);
     private static native long nativeCreate(int width, int height, boolean validationEnabled,
             String driverPath, String libraryName, String nativeLibDir, int presentMode, boolean swapRB, int backend, int displayXFlags);
     private static native void nativeStart(long handle, String socket, String shm);

@@ -1028,7 +1028,7 @@ uint32_t VulkanRendererContext::frameGenCapacity() const {
 
 bool VulkanRendererContext::frameGenerationActive() const {
     if (!frameGenRequested || !frameGenerationDeviceSupported() || !frameGenSurfaceSupported ||
-        !frameGenPrepared || (frameGenEngine == 1 ? !wfg : !frameGen) || frameGenCapacity() == 0 ||
+        !frameGenPrepared || (frameGenEngine == 2 ? !winFg : frameGenEngine == 1 ? !wfg : !frameGen) || frameGenCapacity() == 0 ||
         frameGenRenderDoneSems.size() != swapchainImages.size()) {
         return false;
     }
@@ -1142,8 +1142,11 @@ void VulkanRendererContext::destroyFrameGeneration() {
         frameGen = nullptr;
     }
     frameGenPrepared = false;
+    destroyWinFg();
     if (wfg) { vkr_wfg_destroy(wfg); wfg = nullptr; }
     frameGenGeneratedFrames.store(0, std::memory_order_relaxed);
+    frameGenRealFrames.store(0, std::memory_order_relaxed);
+    lastPresentedSource = UINT64_MAX;
 }
 
 bool VulkanRendererContext::ensureFrameGenerationResources() {
@@ -1153,6 +1156,11 @@ bool VulkanRendererContext::ensureFrameGenerationResources() {
         return false;
     }
 
+    if (frameGenEngine == 2) {
+        const uint32_t count = MAX_FRAMES_IN_FLIGHT + (frameGenSwapchainStorage ? 0u : frameGenCapacity());
+        frameGenPrepared = createFrameGenTargets(count) && prepareWinFg();
+        return frameGenPrepared;
+    }
     if (frameGenEngine == 1) {
         if (!wfgDispatchReady) {
             wfgDispatchReady = vkr_wfg_bind_dispatch(gipa, instance);
@@ -1986,6 +1994,8 @@ void VulkanRendererContext::renderFrame() {
 
         // WFG samples the committed source count under the same lock as the
         // textures. Java publishes it with content; X++ has finished late latch.
+        if (useFrameGeneration && frameGenEngine == 2)
+            useFrameGeneration = planWinFg(generatedCount);
         if (useFrameGeneration && frameGenEngine == 1) {
             generatedCount = std::min({vkr_wfg_plan(wfg, frameGenCapacity(),
                 frameGenSourceFrames.load(std::memory_order_relaxed), frameGenRefreshRate),
@@ -2225,8 +2235,18 @@ void VulkanRendererContext::renderFrame() {
 
     bool recreateSwapchain = res==VK_ERROR_OUT_OF_DATE_KHR || res==VK_ERROR_SURFACE_LOST_KHR || res==VK_SUBOPTIMAL_KHR;
     const bool firstPresented = res==VK_SUCCESS || res==VK_SUBOPTIMAL_KHR;
-    if (useFrameGeneration && generatedCount > 0 && firstPresented)
-        frameGenGeneratedFrames.fetch_add(1, std::memory_order_relaxed);
+    auto countReal = [&] {
+        const auto source = frameGenSourceFrames.load(std::memory_order_relaxed);
+        if (frameGenRequested && source != lastPresentedSource) {
+            lastPresentedSource = source;
+            frameGenRealFrames.fetch_add(1, std::memory_order_relaxed);
+        }
+    };
+    if (firstPresented) {
+        if (useFrameGeneration && generatedCount > 0)
+            frameGenGeneratedFrames.fetch_add(1, std::memory_order_relaxed);
+        else countReal();
+    }
     auto presentImage = [&](uint32_t index, VkSemaphore semaphore) -> bool {
         VkPresentInfoKHR pi{}; pi.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
         pi.waitSemaphoreCount=1; pi.pWaitSemaphores=&semaphore;
@@ -2311,6 +2331,7 @@ void VulkanRendererContext::renderFrame() {
             const bool outputPresented = presentImage(nextIndex, signalSemaphore);
             if (output < generatedCount && outputPresented)
                 frameGenGeneratedFrames.fetch_add(1, std::memory_order_relaxed);
+            if (output == generatedCount && outputPresented) countReal();
             if (!outputPresented || recreateSwapchain) break;
         }
     }
@@ -2745,7 +2766,7 @@ void VulkanRendererContext::setPresentMode(VkPresentModeKHR mode) {
 void VulkanRendererContext::configureFrameGeneration(bool enabled, const char* cachePath,
                                                        int multiplier, int targetRate,
                                                        int flowScalePercent,
-                                                       float refreshRate) {
+                                                       float refreshRate, int preset) {
     const uint32_t newMultiplier = static_cast<uint32_t>(std::clamp(multiplier, 2, 4));
     const uint32_t newTargetRate = static_cast<uint32_t>(std::max(targetRate, 0));
     const float newFlowScale = static_cast<float>(
@@ -2758,7 +2779,10 @@ void VulkanRendererContext::configureFrameGeneration(bool enabled, const char* c
 
     const uint32_t oldExtra = desiredFrameGenGenerations();
     const bool requestChanged = frameGenRequested != enabled;
-    const bool cacheChanged = frameGenCachePath != newCachePath;
+    const bool engineChanged = frameGenEngineChanged || (frameGenEngine == 2 && preset != winFgPreset);
+    winFgPreset = preset;
+    frameGenEngineChanged = false;
+    const bool cacheChanged = frameGenCachePath != newCachePath || engineChanged;
     const bool settingsChanged = frameGenMultiplier != newMultiplier ||
         frameGenTargetRate != newTargetRate || frameGenFlowScale != newFlowScale ||
         frameGenRefreshRate != newRefreshRate;
@@ -2769,7 +2793,7 @@ void VulkanRendererContext::configureFrameGeneration(bool enabled, const char* c
     frameGenTargetRate = newTargetRate;
     frameGenFlowScale = newFlowScale;
     frameGenRefreshRate = newRefreshRate;
-    const bool topologyChanged = requestChanged ||
+    const bool topologyChanged = requestChanged || engineChanged ||
         (enabled && oldExtra != desiredFrameGenGenerations());
 
     if (!requestChanged && !cacheChanged && !settingsChanged) return;

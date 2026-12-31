@@ -35,6 +35,11 @@ class BannerHud(private val context: Context) {
 
     fun tick() { ticks++; fps.tick() }
 
+    fun nativeFrames(count: Int, elapsedMs: Float, intervals: FloatArray) {
+        ticks += count
+        fps.addFrames(count, elapsedMs, intervals)
+    }
+
     /**
      * Our HUD's game FPS over the last [windowMs]: when no frame was reported one by one in that
      * window (DRI3 / VKD3D presents only show up in the present counters), it feeds the counter.

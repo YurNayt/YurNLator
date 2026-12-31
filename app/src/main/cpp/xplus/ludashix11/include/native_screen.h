@@ -102,12 +102,12 @@ struct NativeVisualOptions {
     std::string frameGenCache;
     int multiplier{2}, targetRate{-1}, flowScale{70};
     float refresh{60.f};
-    int frameGenEngine{};
+    int frameGenEngine{}, preset{1};
     bool operator==(const NativeVisualOptions&) const = default;
 };
 struct NativeVisualState {
     bool ready{}, supported{}, enabled{};
-    u64 generatedFrames{};
+    u64 generatedFrames{}, realFrames{};
 };
 using NativeFrameLatch = std::function<void(NativeFrame&)>;
 class NativeRenderer {
@@ -169,7 +169,7 @@ public:
     void SetOptions(bool fullscreen, bool cursor, int fps, float refresh);
     void SetMagnifierZoom(float zoom);
     u64 SetVisualOptions(NativeVisualOptions options);
-    std::array<u64, 3> VisualState();
+    std::array<u64, 4> VisualState();
     u64 MSC() const;
     float RefreshRate() const { return refresh; }
     // RandR is a virtual display contract, independent of compositor pacing.
@@ -203,7 +203,14 @@ public:
     std::string LastError();
     std::atomic<u64> presentedCount{0};
     // Accessed only under DisplayRuntime::Lock; disabled HUD adds one branch per update.
-    void SetHudEnabled(bool enabled) { hudEnabled = enabled; hudWindow = 0; hudFrames = 0; }
+    void SetHudEnabled(bool enabled) { hudEnabled = enabled; hudWindow = 0; ResetHudFrames(); }
+    // Called with the display lock held, like HudFrame. Return only measured source intervals.
+    size_t DrainHudIntervals(float* dest, size_t capacity) {
+        size_t count = std::min(capacity, hudIntervals.size());
+        for (size_t i = 0; i < count; ++i) dest[i] = hudIntervals[hudIntervals.size() - count + i];
+        hudIntervals.clear();
+        return count;
+    }
     void HudFrame(u32 drawable);
     void StartupWindowUpdated(u32 window);
     void StartupDrawableUpdated(NativeDrawable* drawable);
@@ -220,6 +227,17 @@ private:
     bool hudEnabled{};
     u32 hudWindow{};
     u64 hudFrames{};
+    std::chrono::steady_clock::time_point lastHudFrame{};
+    std::deque<float> hudIntervals;
+    void ResetHudFrames() { hudFrames = 0; hudIntervals.clear(); }
+    void CountHudFrame() {
+        const auto now = std::chrono::steady_clock::now();
+        if (hudFrames++) {
+            if (hudIntervals.size() == 256) hudIntervals.pop_front();
+            hudIntervals.push_back(std::chrono::duration<float, std::milli>(now - lastHudFrame).count());
+        }
+        lastHudFrame = now;
+    }
     s32 hudEngineAtom{-1}, hudGpuAtom{-1};
     u32 hudAtomCount{};
     // Keep the index with the pending scene. In-flight frames retain their images

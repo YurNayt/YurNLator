@@ -147,7 +147,9 @@ file(WRITE ${VULKAN_CONTEXT_LEGACY} "${VULKAN_CONTEXT_TEXT}")
 add_subdirectory(wfg)
 set(vk ${CMAKE_CURRENT_SOURCE_DIR}/winlator/renderer/vulkan)
 file(GLOB lsfg_sources CONFIGURE_DEPENDS ${vk}/lsfg/*.cpp)
+set(winfg_dir ${CMAKE_CURRENT_SOURCE_DIR}/../winlator/renderer/vulkan/winfg)
 set(XPLUS_RENDERER
+    ${winfg_dir}/winfg_engine.cpp ${winfg_dir}/winfg_vkd.cpp ${winfg_dir}/framegen.cpp
     ${VULKAN_CONTEXT_LEGACY}
     ${vk}/VulkanRendererFilters.cpp ${vk}/VulkanRendererWfg.cpp
     ${vk}/VulkanRendererPipelineOpt.cpp ${vk}/vk_dispatch.c

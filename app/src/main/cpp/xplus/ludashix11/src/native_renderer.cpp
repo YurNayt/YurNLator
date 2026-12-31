@@ -78,16 +78,16 @@ public:
         context->setStretchMode(options.stretch == 1 ? 1 : 0);
         if (changed) UpdateTransform();
         context->setSharpness(options.sharpness);
-        wfgSelected = options.frameGenEngine == 1;
+        lateLatchSource = options.frameGenEngine != 0;
         context->setFrameGenerationEngine(options.frameGenEngine);
         const int target = options.targetRate == -1 ? int(std::round(options.refresh)) : options.targetRate;
         context->configureFrameGeneration(options.frameGen && context->isFrameGenerationSupported(), options.frameGenCache.c_str(),
-            options.multiplier, target, options.flowScale, options.refresh);
+            options.multiplier, target, options.flowScale, options.refresh, options.preset);
     }
     NativeVisualState VisualState() const override {
         if (!context || context->surfaceDetached.load()) return {};
         return {true, context->isFrameGenerationSupported(), context->isFrameGenerationEnabled(),
-            context->getGeneratedFrameCount()};
+            context->getGeneratedFrameCount(), context->getRealFrameCount()};
     }
     size_t PollCompleted(size_t maxReady) override {
         std::lock_guard lock(pendingMutex);
@@ -165,7 +165,7 @@ public:
             auto& b = *static_cast<Binding*>(value);
             if (*b.latch) (*b.latch)(*b.frame);
             b.renderer->UpdateScene(*b.frame);
-            if (b.renderer->wfgSelected && b.renderer->context->isFrameGenerationEnabled())
+            if (b.renderer->lateLatchSource && b.renderer->context->isFrameGenerationEnabled())
                 b.renderer->context->setFrameGenerationSourceCount(b.frame->frameGenSourceFrames);
         };
         struct ClearBinding {
@@ -186,7 +186,7 @@ public:
         return true;
     }
 private:
-    bool wfgSelected{};
+    bool lateLatchSource{};
     void UpdateScene(const NativeFrame& frame) {
         scene.clear();
         scene.reserve(frame.entries.size());

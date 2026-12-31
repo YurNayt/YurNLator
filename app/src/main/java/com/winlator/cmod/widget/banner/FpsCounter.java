@@ -97,17 +97,22 @@ public class FpsCounter {
      * frame here, e.g. a game presenting through DRI3 / VKD3D): spread evenly, so FPS and averages
      * are right; the lows can't see the unevenness inside the window.
      */
-    public synchronized void addFrames(int n, float windowMs) {
+    public void addFrames(int n, float windowMs) {
+        addFrames(n, windowMs, null);
+    }
+
+    /** Native X11 batches start with the number of measured intervals, then milliseconds. */
+    public synchronized void addFrames(int n, float windowMs, float[] batch) {
         if (n <= 0 || windowMs <= 0f) return;
         long now = SystemClock.elapsedRealtime();
         if (sessionStartTime == 0) sessionStartTime = now;
-        float interval = windowMs / n;
-        if (interval < FRAMETIME_MAX_SANE_MS) {
-            for (int i = 0; i < n; i++) {
-                frametimeRing[frametimeHead] = interval;
-                frametimeHead = (frametimeHead + 1) % FRAMETIME_RING_CAP;
-                if (frametimeSize < FRAMETIME_RING_CAP) frametimeSize++;
-            }
+        int count = batch == null ? n : Math.min(batch.length - 1, (int) batch[0]);
+        for (int i = 0; i < count; i++) {
+            float interval = batch == null ? windowMs / n : batch[i + 1];
+            if (!(interval > 0f && interval < FRAMETIME_MAX_SANE_MS)) continue;
+            frametimeRing[frametimeHead] = interval;
+            frametimeHead = (frametimeHead + 1) % FRAMETIME_RING_CAP;
+            if (frametimeSize < FRAMETIME_RING_CAP) frametimeSize++;
         }
         lastFrameTime = now;
         lastFPS = n * 1000f / windowMs;

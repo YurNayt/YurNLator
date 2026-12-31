@@ -155,13 +155,14 @@ extern "C" JNIEXPORT jstring JNICALL JNI_NAME(nativeError)(JNIEnv* env, jclass, 
 }
 extern "C" JNIEXPORT jlong JNICALL JNI_NAME(nativeVisualOptions)(JNIEnv* env, jclass, jlong handle,
         jint filter, jint postFX, jint stretch, jfloat sharpness, jboolean frameGen,
-        jstring cache, jint multiplier, jint targetRate, jint flowScale, jfloat refresh, jint engine) {
+        jstring cache, jint multiplier, jint targetRate, jint flowScale, jfloat refresh, jint engine, jint preset) {
     auto server = session(handle); if (!server) return 0;
     ludashi::x11::NativeVisualOptions options;
     options.filter = filter; options.postFX = postFX; options.stretch = stretch; options.sharpness = sharpness;
     options.frameGen = frameGen; options.multiplier = multiplier; options.targetRate = targetRate;
     options.flowScale = flowScale; options.refresh = refresh;
-    options.frameGenEngine = engine == 1 ? 1 : 0;
+    options.preset = preset;
+    options.frameGenEngine = (engine == 1 || engine == 2) ? engine : 0;
     if (cache) {
         JavaString path(env, cache);
         if (!path.text) return 0;
@@ -172,9 +173,9 @@ extern "C" JNIEXPORT jlong JNICALL JNI_NAME(nativeVisualOptions)(JNIEnv* env, jc
 extern "C" JNIEXPORT jlongArray JNICALL JNI_NAME(nativeVisualState)(JNIEnv* env, jclass, jlong handle) {
     auto server = session(handle); if (!server) return nullptr;
     const auto state = server->GetScreen().VisualState();
-    const jlong values[] = {jlong(state[0]), jlong(state[1]), jlong(state[2])};
-    auto result = env->NewLongArray(3);
-    if (result) env->SetLongArrayRegion(result, 0, 3, values);
+    const jlong values[] = {jlong(state[0]), jlong(state[1]), jlong(state[2]), jlong(state[3])};
+    auto result = env->NewLongArray(4);
+    if (result) env->SetLongArrayRegion(result, 0, 4, values);
     return result;
 }
 extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeDiagnostics)(JNIEnv*, jclass, jlong handle, jboolean enabled, jboolean commandCacheEnabled) {
@@ -258,9 +259,11 @@ extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeHudEnabled)(JNIEnv*, jclass, jl
     auto lock = server->Lock();
     server->GetScreen().SetHudEnabled(enabled);
 }
-extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeHudSnapshot)(JNIEnv* env, jclass, jlong handle) {
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeHudSnapshot)(JNIEnv* env, jclass, jlong handle, jfloatArray intervals) {
     auto server = session(handle); if (!server) return nullptr;
     std::string values[4];
+    float batch[257];
+    if (!intervals || env->GetArrayLength(intervals) < 257) return nullptr;
     {
         auto lock = server->Lock();
         auto& screen = server->GetScreen();
@@ -269,6 +272,7 @@ extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeHudSnapshot)(JNIEnv* en
         for (auto* w = window; w; w = w->GetParent()) if (!w->IsMapped()) { window = nullptr; break; }
         values[0] = std::to_string(window ? window->id : 0);
         values[1] = std::to_string(screen.HudFrames());
+        batch[0] = static_cast<float>(screen.DrainHudIntervals(batch + 1, 256));
         const char* names[] = {"_MESA_DRV_ENGINE_NAME", "_MESA_DRV_GPU_NAME"};
         for (int i = 0; window && i < 2; ++i) {
             auto atom = server->Atoms().Find(names[i]);
@@ -280,6 +284,8 @@ extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeHudSnapshot)(JNIEnv* en
             }
         }
     }
+    env->SetFloatArrayRegion(intervals, 0, 1 + static_cast<jsize>(batch[0]), batch);
+    if (env->ExceptionCheck()) return nullptr;
     auto stringClass = env->FindClass("java/lang/String");
     if (!stringClass) return nullptr;
     auto result = env->NewObjectArray(4, stringClass, nullptr); env->DeleteLocalRef(stringClass);
