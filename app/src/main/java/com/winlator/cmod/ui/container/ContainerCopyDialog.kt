@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.ui.text.font.FontWeight
@@ -109,7 +108,6 @@ private fun BoxWithConstraintsScope.TransferSummary(source: String, saves: Boole
     val showHeading = maxHeight >= 122.dp
     val showSource = !showRows || maxHeight >= 166.dp
     Column(verticalArrangement = Arrangement.spacedBy(if (showHeading) 6.dp else 3.dp)) {
-        HorizontalDivider(color = colors.outlineVariant)
         if (showRows) {
             if (showHeading) Text(uiStr(R.string.ctr_transfer), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             for ((id, checked) in listOf(R.string.l_cc_saves to saves, R.string.l_set_components to components,

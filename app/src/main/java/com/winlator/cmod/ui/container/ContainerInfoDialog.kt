@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -114,7 +113,7 @@ internal fun ContainerInfoDialog(
         InfoTile(Icons.Outlined.Layers, uiStr(R.string.dxwrapper), directX),
         InfoTile(Icons.Outlined.Memory, uiStr(R.string.l_cpu_translator), runtime.translator, preset)
     )
-    ContainerActionDialog(onDismiss, container.name, showCloseIcon = false, details = { largeRail ->
+    ContainerActionDialog(onDismiss, container.name, details = { largeRail ->
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 InfoLabel(uiStr(R.string.yurn_wine_proton))
@@ -172,7 +171,6 @@ internal fun ContainerInfoDialog(
             val showHeading = maxHeight >= 92.dp
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (showHeading) {
-                    HorizontalDivider(color = colors.outlineVariant)
                     InfoLabel(uiStr(R.string.ctr_quick_actions))
                 }
                 QuickActions(copyPath, onOpenFolder, onExport)
@@ -198,8 +196,8 @@ internal fun ContainerInfoDialog(
             }
         }
     }) { first, second, third ->
-        ContainerInfoAction(uiStr(R.string.l_qm_close), first, ContainerActionStyle.PRIMARY, onClick = onDismiss)
-        actions(second, third)
+        actions(first, second)
+        ContainerInfoAction(uiStr(R.string.l_qm_close), third, ContainerActionStyle.TEXT, onClick = onDismiss)
     }
 }
 

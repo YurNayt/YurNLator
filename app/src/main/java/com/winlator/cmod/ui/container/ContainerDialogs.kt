@@ -131,14 +131,14 @@ internal object ContainerDialogs {
             ContainerInfoDialog(container, window::dismiss, onOpenFolder = {
                 window.dismiss()
                 onOpenFolder()
-            }, onExport = onExport) { second, third ->
+            }, onExport = onExport) { first, second ->
+                ContainerInfoAction(uiStr(R.string.yurn_repair_wine_files), first, ContainerActionStyle.PRIMARY, Icons.Outlined.Restore) {
+                    window.dismiss()
+                    onRepair()
+                }
                 ContainerInfoAction(uiStr(R.string.l_sv_title), second, ContainerActionStyle.SECONDARY, Icons.Outlined.Save) {
                     window.dismiss()
                     onSaves()
-                }
-                ContainerInfoAction(uiStr(R.string.yurn_repair_wine_files), third, ContainerActionStyle.TEXT, Icons.Outlined.Restore) {
-                    window.dismiss()
-                    onRepair()
                 }
             }
         }
