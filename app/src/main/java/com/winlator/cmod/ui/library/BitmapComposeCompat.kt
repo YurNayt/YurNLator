@@ -108,8 +108,10 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -128,18 +130,7 @@ internal fun LibraryRoot(
 ) {
     var filterName by rememberSaveable { mutableStateOf(LibraryFilter.All.name) }
     val filter = LibraryFilter.valueOf(filterName)
-    // Visible cards load their own art. Warm only the first screen after the tab transition.
-    LaunchedEffect(items.take(8).map { it.id }) {
-        delay(200)
-        withContext(Dispatchers.IO) {
-            for (item in items.take(8)) {
-                ensureActive()
-                runCatching { ArtworkCache.load(item.coverPath) }
-                ensureActive()
-                runCatching { ArtworkCache.load(item.bannerPath) }
-            }
-        }
-    }
+    // Lazy cards request the art they display. Avoid decoding hidden banners and filtered games.
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val portraitImeVisible = configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT &&
@@ -429,7 +420,8 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks, onMenuO
                         item.coverPath ?: item.iconPath,
                         item.fallbackIcon,
                         Modifier.size(if (narrow) 48.dp else 68.dp).clip(MaterialTheme.shapes.medium),
-                        ContentScale.Crop
+                        ContentScale.Crop,
+                        maxSide = 384
                     )
                     com.winlator.cmod.store.StoreBadge(item.store, Modifier.align(Alignment.BottomEnd).padding(3.dp), 18.dp)
                 }
@@ -496,12 +488,13 @@ internal fun ArtworkCompat(
     modifier: Modifier,
     contentScale: ContentScale = ContentScale.Fit,
     alignment: Alignment = Alignment.Center,
+    maxSide: Int = 1024,
 ) {
-    val bitmap by key(path, fallback) {
-        val cached = remember(path) { ArtworkCache.get(path) }
+    val bitmap by key(path, fallback, maxSide) {
+        val cached = remember(path, maxSide) { ArtworkCache.get(path, maxSide) }
         produceState(cached ?: fallback) {
             if (path != null && cached == null) {
-                value = withContext(Dispatchers.IO) { ArtworkCache.load(path) ?: fallback }
+                value = withContext(Dispatchers.IO) { ArtworkCache.load(path, maxSide) ?: fallback }
             }
         }
     }
@@ -683,26 +676,22 @@ internal object ArtworkCache {
     private val cache = object : android.util.LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 5).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
-    private fun key(path: String) = path + "@" + File(path).lastModified()
-    fun get(path: String?): Bitmap? = path?.let { cache.get(key(it)) }
-    fun put(path: String, bitmap: Bitmap) { cache.put(key(path), bitmap) }
+    private val decodeSlots = Semaphore(2)
+    private val locks = Array(32) { Mutex() }
+    private fun key(path: String, maxSide: Int) = "$maxSide:$path@" + File(path).lastModified()
+    fun get(path: String?, maxSide: Int): Bitmap? = path?.let { cache.get(key(it, maxSide)) }
 
-    /**
-     * Reads [path] (at most ~2048 px a side: a 4K hero art would take 19 MB) and keeps it. Off the
-     * UI thread. Null when there's no such picture.
-     */
-    fun load(path: String?): Bitmap? {
-        path ?: return null
-        get(path)?.let { return it }
-        val f = File(path)
-        if (!f.isFile) return null
-        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        android.graphics.BitmapFactory.decodeFile(path, bounds)
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2048) sample *= 2
-        val bmp = android.graphics.BitmapFactory.decodeFile(path, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return null
-        put(path, bmp)
-        return bmp
+    suspend fun load(path: String, maxSide: Int): Bitmap? {
+        val id = key(path, maxSide)
+        return locks[id.hashCode() and locks.lastIndex].withLock {
+            cache.get(id) ?: decodeSlots.withPermit {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(path, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withPermit null
+                val sample = artworkSampleSize(maxOf(bounds.outWidth, bounds.outHeight), maxSide)
+                BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+                    ?.also { cache.put(id, it) }
+            }
+        }
     }
 }

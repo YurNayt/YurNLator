@@ -54,13 +54,28 @@ object ProtonVersions {
         return 0
     }
 
-    /** The newest name in [candidates] that is a newer build of [current]'s line, or null. */
-    @JvmStatic
-    fun newerThan(current: String, candidates: List<String>): String? {
-        val cur = key(current) ?: return null
-        return candidates.mapNotNull { c -> key(c)?.let { c to it } }
-            .filter { (_, k) -> k.line == cur.line && compare(k.version, cur.version) > 0 }
-            .maxWithOrNull { a, b -> compare(a.second.version, b.second.version) }
-            ?.first
+    /** One snapshot per catalog refresh. Equal versions keep the first label, as in maxWithOrNull. */
+    class Catalog(candidates: List<String>) {
+        private val latest = HashMap<String, Pair<String, Key>>()
+
+        init {
+            for (name in candidates) {
+                val parsed = key(name) ?: continue
+                val best = latest[parsed.line]
+                if (best == null || compare(parsed.version, best.second.version) > 0) {
+                    latest[parsed.line] = name to parsed
+                }
+            }
+        }
+
+        fun newerThan(current: String): String? {
+            val cur = key(current) ?: return null
+            val best = latest[cur.line] ?: return null
+            return best.first.takeIf { compare(best.second.version, cur.version) > 0 }
+        }
     }
+
+    @JvmStatic
+    fun newerThan(current: String, candidates: List<String>): String? =
+        Catalog(candidates).newerThan(current)
 }

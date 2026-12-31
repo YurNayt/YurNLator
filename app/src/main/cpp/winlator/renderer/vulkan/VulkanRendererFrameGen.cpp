@@ -102,21 +102,25 @@ void VulkanRendererContext::fgShutdown() {
     fgDestroyTargets();
     if (device == VK_NULL_HANDLE) return;
     if (fgRenderPass) { vk_.DestroyRenderPass(device, fgRenderPass, nullptr); fgRenderPass = VK_NULL_HANDLE; }
-    if (fgSyncReady) {
-        for (int i = 0; i < 3; i++) {
-            vk_.DestroySemaphore(device, fgAcq[i], nullptr);
-            vk_.DestroySemaphore(device, fgDone[i], nullptr);
-            vk_.DestroyFence(device, fgFences[i], nullptr);
-        }
-        vk_.FreeCommandBuffers(device, cmdPool, 3, fgCmds);
-        fgSyncReady = false;
-    }
+    fgReleaseSync();
     delete fgEng(fgEngine);
     fgEngine = nullptr;
     delete lsEng(lsfgEngine);
     lsfgEngine = nullptr;
     wfgb::destroy(wfgEngine);
     wfgEngine = nullptr;
+}
+
+void VulkanRendererContext::fgReleaseSync() {
+    if (!fgSyncReady) return;
+    for (int i = 0; i < 3; ++i) {
+        if (fgAcq[i]) vk_.DestroySemaphore(device, fgAcq[i], nullptr);
+        if (fgFences[i]) vk_.DestroyFence(device, fgFences[i], nullptr);
+        fgAcq[i] = VK_NULL_HANDLE;
+        fgFences[i] = VK_NULL_HANDLE;
+    }
+    vk_.FreeCommandBuffers(device, cmdPool, 3, fgCmds);
+    fgSyncReady = false;
 }
 
 bool VulkanRendererContext::fgEnsureSync() {
@@ -130,12 +134,21 @@ bool VulkanRendererContext::fgEnsureSync() {
     if (vk_.AllocateCommandBuffers(device, &ai, fgCmds) != VK_SUCCESS) return false;
     VkSemaphoreCreateInfo si{}; si.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     VkFenceCreateInfo fi{}; fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO; fi.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+    fgSyncReady = true; // Command buffers allocated, including on partial setup failure.
     for (int i = 0; i < 3; i++) {
-        vk_.CreateSemaphore(device, &si, nullptr, &fgAcq[i]);
-        vk_.CreateSemaphore(device, &si, nullptr, &fgDone[i]);
-        vk_.CreateFence(device, &fi, nullptr, &fgFences[i]);
+        VkSemaphore acq{};
+        VkFence fence{};
+        if (vk_.CreateSemaphore(device, &si, nullptr, &acq) != VK_SUCCESS) {
+            fgReleaseSync();
+            return false;
+        }
+        fgAcq[i] = acq;
+        if (vk_.CreateFence(device, &fi, nullptr, &fence) != VK_SUCCESS) {
+            fgReleaseSync();
+            return false;
+        }
+        fgFences[i] = fence;
     }
-    fgSyncReady = true;
     return true;
 }
 
@@ -397,49 +410,64 @@ void VulkanRendererContext::fgServicePending(bool newGameFrame) {
 // Output i of the current frame: generated frame i (i < n) or the real frame (i == n).
 void VulkanRendererContext::fgPresentOne(uint32_t i) {
     const uint32_t n = fgPendTotal;
-    if (!isRunning || hasLostDevice() || surfaceDetached.load() || swapchain == VK_NULL_HANDLE || fbResized.load()) {
+    if (!fgSyncReady || !isRunning || hasLostDevice() || surfaceDetached.load() || swapchain == VK_NULL_HANDLE || fbResized.load()) {
         fgPendNext = fgPendTotal = 0;
         return;
     }
     VkImage src = (i < n) ? fgGen[i].img : fgComposite.img;
     int slot = (int)(i - 1) % 3;
 
+    auto failed = [this](VkResult result) {
+        if (result == VK_SUCCESS) return false;
+        fgPendNext = fgPendTotal = 0;
+        if (!checkDeviceLost(result)) {
+            FG_ERR("FG presentation failed (%d), rebuilding swapchain", (int)result);
+            fbResized.store(true);
+            swapchainRetryPending.store(true);
+        }
+        return true;
+    };
     VkResult res = GPU_CALL(vk_, WaitForFences, device, 1, &fgFences[slot], VK_TRUE, UINT64_MAX);
-    if (checkDeviceLost(res)) return;
+    if (failed(res)) return;
     uint32_t idx;
     res = GPU_CALL(vk_, AcquireNextImageKHR, device, swapchain, UINT64_MAX, fgAcq[slot], VK_NULL_HANDLE, &idx);
-    if (checkDeviceLost(res)) return;
-    if (res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_ERROR_SURFACE_LOST_KHR) { fbResized.store(true); fgPendNext = fgPendTotal = 0; return; }
-    if ((res != VK_SUCCESS && res != VK_SUBOPTIMAL_KHR) || idx >= swapchainImages.size()) return;
+    if (res != VK_SUBOPTIMAL_KHR && failed(res)) return;
+    if (idx >= swapchainImages.size() || idx >= renderDoneSems.size()) {
+        fgPendNext = fgPendTotal = 0;
+        fbResized.store(true);
+        swapchainRetryPending.store(true);
+        return;
+    }
     if (idx < imgInFlight.size() && imgInFlight[idx] != VK_NULL_HANDLE && imgInFlight[idx] != fgFences[slot]) {
         res = GPU_CALL(vk_, WaitForFences, device, 1, &imgInFlight[idx], VK_TRUE, UINT64_MAX);
-        if (checkDeviceLost(res)) return;
+        if (failed(res)) return;
     }
     if (idx < imgInFlight.size()) imgInFlight[idx] = VK_NULL_HANDLE;
 
     VkCommandBuffer cb = fgCmds[slot];
-    vk_.ResetCommandBuffer(cb, 0);
+    if (failed(vk_.ResetCommandBuffer(cb, 0))) return;
     VkCommandBufferBeginInfo bi{}; bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vk_.BeginCommandBuffer(cb, &bi);
+    if (failed(vk_.BeginCommandBuffer(cb, &bi))) return;
     fgBlitToSwapchain(cb, src, idx);
-    vk_.EndCommandBuffer(cb);
+    if (failed(vk_.EndCommandBuffer(cb))) return;
 
     VkPipelineStageFlags ws = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
     VkSubmitInfo si{}; si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
     si.waitSemaphoreCount = 1; si.pWaitSemaphores = &fgAcq[slot]; si.pWaitDstStageMask = &ws;
     si.commandBufferCount = 1; si.pCommandBuffers = &cb;
-    si.signalSemaphoreCount = 1; si.pSignalSemaphores = &fgDone[slot];
-    vk_.ResetFences(device, 1, &fgFences[slot]);
+    // Reacquiring this image guarantees its last presentation consumed the semaphore.
+    si.signalSemaphoreCount = 1; si.pSignalSemaphores = &renderDoneSems[idx];
+    if (failed(vk_.ResetFences(device, 1, &fgFences[slot]))) return;
     res = GPU_CALL(vk_, QueueSubmit, graphicsQueue, 1, &si, fgFences[slot]);
-    if (checkDeviceLost(res) || res != VK_SUCCESS) return;
+    if (failed(res)) return;
 
     VkPresentInfoKHR pi{}; pi.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-    pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &fgDone[slot];
+    pi.waitSemaphoreCount = 1; pi.pWaitSemaphores = &renderDoneSems[idx];
     pi.swapchainCount = 1; pi.pSwapchains = &swapchain; pi.pImageIndices = &idx;
     res = GPU_CALL(vk_, QueuePresentKHR, graphicsQueue, &pi);
-    if (checkDeviceLost(res)) return;
+    if (res != VK_SUBOPTIMAL_KHR && failed(res)) return;
     if (i < n) presentedGeneratedFrames.fetch_add(1, std::memory_order_relaxed);
     else presentedRealFrames.fetch_add(1, std::memory_order_relaxed);
-    if (res == VK_ERROR_OUT_OF_DATE_KHR || res == VK_ERROR_SURFACE_LOST_KHR || res == VK_SUBOPTIMAL_KHR) { fbResized.store(true); fgPendNext = fgPendTotal = 0; }
+    if (res == VK_SUBOPTIMAL_KHR) { fbResized.store(true); fgPendNext = fgPendTotal = 0; }
 }

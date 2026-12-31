@@ -9,7 +9,6 @@ import com.winlator.cmod.core.ApiSniffer;
 import com.winlator.cmod.core.DriverSniffer;
 import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.widget.LogView;
-import com.winlator.cmod.xserver.OffscreenStats;
 
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -56,8 +55,6 @@ public final class SessionLog {
                 if (now - lastMark[0] < 5000) return;
                 lastMark[0] = now;
                 log.call("[YurNLator +" + ((now - logStart) / 1000) + "s]");
-                String xo = OffscreenStats.drain();
-                if (xo != null) log.call(xo);
             });
         }
         ProcessHelper.addDebugCallback(line -> {

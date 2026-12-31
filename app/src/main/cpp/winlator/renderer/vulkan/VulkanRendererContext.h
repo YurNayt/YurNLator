@@ -553,7 +553,7 @@ public:
     bool          fgNewThisFrame = false;      // a new game frame: feed win-fg
     uint32_t      fgGensThisFrame = 0;
     VkCommandBuffer fgCmds[3] = {};
-    VkSemaphore   fgAcq[3] = {}, fgDone[3] = {};
+    VkSemaphore   fgAcq[3] = {};
     VkFence       fgFences[3] = {};
     bool          fgSyncReady = false;
     double        fgIntervalNs = 16.6e6;
@@ -577,6 +577,7 @@ public:
     void fgDestroyTargets();
     void fgShutdown();
     bool fgEnsureTargets();
+    void fgReleaseSync();
     bool fgEnsureSync();
     bool fgMakeImage(FgImage& out, VkImageUsageFlags usage);
     void fgBlitToSwapchain(VkCommandBuffer cb, VkImage src, uint32_t imgIdx);

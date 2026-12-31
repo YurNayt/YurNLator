@@ -693,6 +693,8 @@ void VulkanRendererContext::createSyncObjects() {
 }
 
 void VulkanRendererContext::cleanupSwapchain() {
+    // Device is idle. A failed FG submit can leave an unsignaled fence and a live acquire.
+    fgReleaseSync();
     fgDestroyTargets();
     for (auto fb:swapchainFBs) vk_.DestroyFramebuffer(device,fb,nullptr); swapchainFBs.clear();
     for (auto iv:swapchainViews) vk_.DestroyImageView(device,iv,nullptr); swapchainViews.clear();
@@ -1135,7 +1137,8 @@ void VulkanRendererContext::renderLoop() {
           if (fgHasPending()) {
               // Frame generation has frames due: wake at the next one, or at once for a new game frame.
               dirtyCV.wait_until(lk, std::chrono::steady_clock::time_point(std::chrono::nanoseconds(fgNextDueNs())),
-                  [this]{ return !isRunning || contentSerial.load(std::memory_order_relaxed) != fgLastSerial; });
+                  [this]{ return !isRunning || surfaceDetached.load() || fbResized.load() ||
+                      contentSerial.load(std::memory_order_relaxed) != fgLastSerial; });
           } else {
               // A cursor move while detached woke this loop for nothing (renderFrame returns at once).
               dirtyCV.wait(lk,[this]{
@@ -1143,9 +1146,21 @@ void VulkanRendererContext::renderLoop() {
                       (needsRender.load()||fbResized.load()||cursorMoved.load())); });
           } }
         if (!isRunning) break;
-        if (swapchain != VK_NULL_HANDLE && !cmdBufs.empty() && fgHasPending()) {
-            bool newGameFrame = contentSerial.load(std::memory_order_relaxed) != fgLastSerial;
-            try { std::shared_lock<std::shared_mutex> fl(frameMutex); fgServicePending(newGameFrame); } catch(...) {}
+        if (fgHasPending()) {
+            std::shared_lock<std::shared_mutex> fl(frameMutex);
+            // Detach waits for frameMutex before freeing the old swapchain and FG slots.
+            if (surfaceDetached.load() || fbResized.load() || !fgSyncReady ||
+                swapchain == VK_NULL_HANDLE || cmdBufs.empty()) {
+                fgPendNext = fgPendTotal = 0;
+            } else {
+                try {
+                    fgServicePending(contentSerial.load(std::memory_order_relaxed) != fgLastSerial);
+                } catch (...) {
+                    fgPendNext = fgPendTotal = 0;
+                    fbResized.store(true);
+                    swapchainRetryPending.store(true);
+                }
+            }
             // Still frames to show: don't render over the composite yet.
             if (hasLostDevice() || fgHasPending()) continue;
         }
@@ -1423,8 +1438,14 @@ void VulkanRendererContext::renderFrame() {
     res = GPU_CALL(vk_, QueuePresentKHR, graphicsQueue, &pi);
     if (checkDeviceLost(res)) return;
 
-    if (res==VK_ERROR_OUT_OF_DATE_KHR||res==VK_ERROR_SURFACE_LOST_KHR||res==VK_SUBOPTIMAL_KHR) fbResized.store(true);
-    // HUD: what reached the screen (the first present is a generated frame while generating).
+    if (res != VK_SUCCESS) {
+        fbResized.store(true);
+        if (res != VK_SUBOPTIMAL_KHR) {
+            swapchainRetryPending.store(true);
+            return;
+        }
+    }
+    // Count only accepted presents, including suboptimal swapchains.
     if (fgActiveThisFrame && fgGensThisFrame > 0) presentedGeneratedFrames.fetch_add(1, std::memory_order_relaxed);
     else if (hudNewContent) presentedRealFrames.fetch_add(1, std::memory_order_relaxed);
     currentFrame=(currentFrame+1)%MAX_FRAMES_IN_FLIGHT;

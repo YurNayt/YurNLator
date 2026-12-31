@@ -255,7 +255,7 @@ private fun PortraitDetail(title: DisplayName, subtitle: String, artworkShortcut
                 val artworkPath = landscapeDetailArtwork(artworkShortcut, constraints.maxWidth, constraints.maxHeight)
                 ArtworkCompat(artworkPath, artworkShortcut?.icon, Modifier.matchParentSize(),
                     contentScale = if (artworkPath == null) ContentScale.Fit else ContentScale.Crop,
-                    alignment = Alignment.TopCenter)
+                    alignment = Alignment.TopCenter, maxSide = 2048)
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                     listOf(Color.Black.copy(.20f), Color.Transparent, Color.Black.copy(.88f))
                 )))

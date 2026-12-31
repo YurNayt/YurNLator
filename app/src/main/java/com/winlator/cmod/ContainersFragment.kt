@@ -125,12 +125,12 @@ class ContainersFragment : Fragment(), ContainersCallbacks {
         manager.setRemoteProfiles(RemoteFetch.cached(ctx, url) ?: "[]")
         val runtimes = listOf(ContentProfile.ContentType.CONTENT_TYPE_WINE, ContentProfile.ContentType.CONTENT_TYPE_PROTON)
             .flatMap { manager.getProfiles(it).orEmpty() }
-        val names = runtimeOptions.map { it.label }
+        val catalog = ProtonVersions.Catalog(runtimeOptions.map { it.label })
         return containers.mapNotNull { c ->
             val current = runtimeOptions.firstOrNull { it.id == c.wineVersion }?.label
                 ?: runtimes.firstOrNull { ContentsManager.getEntryName(it) == c.wineVersion }?.let { it.catalogName ?: it.verName }
                 ?: c.wineVersion
-            ProtonVersions.newerThan(current.orEmpty(), names)?.let { newer ->
+            catalog.newerThan(current.orEmpty())?.let { newer ->
                 runtimeOptions.firstOrNull { it.label == newer }?.let { c.id to ContainerRuntimeUpdate(it.id, it.label) }
             }
         }.toMap()

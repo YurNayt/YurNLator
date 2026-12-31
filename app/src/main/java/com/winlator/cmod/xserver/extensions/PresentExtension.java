@@ -332,7 +332,8 @@ public class PresentExtension implements Extension,
                 flushClientOutput(client);
                 scheduleIdleNotify(window, pixmap, serial, idleFence, targetFps, renderer, content);
             } else {
-                if (!onScreen) com.winlator.cmod.xserver.OffscreenStats.presentsCpuCopy.incrementAndGet();
+                if (onScreen) com.winlator.cmod.xserver.OffscreenStats.visibleCpuCopy.incrementAndGet();
+                else com.winlator.cmod.xserver.OffscreenStats.presentsCpuCopy.incrementAndGet();
                 content.directSource = null;
                 content.copyArea((short)0, (short)0, xOff, yOff,
                     pixmap.drawable.width, pixmap.drawable.height, pixmap.drawable);

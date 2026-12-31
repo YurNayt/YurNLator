@@ -17,6 +17,7 @@ import com.winlator.cmod.core.AppUtils;
 import com.winlator.cmod.core.Callback;
 import com.winlator.cmod.core.UnitUtils;
 import com.winlator.cmod.widget.LogView;
+import com.winlator.cmod.xserver.OffscreenStats;
 
 import java.io.BufferedWriter;
 import java.io.FileWriter;
@@ -34,6 +35,7 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
     public java.io.File getSessionFile() { return sessionFile; }
     private ScheduledExecutorService flusher;
     private int unflushed = 0;
+    private long statsStart;
     private long lastFlushMs = 0;
 
     private static String summarize(String snapshot) {
@@ -171,6 +173,8 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
             java.io.File file = LogView.getLogFile(context);
             writer = new BufferedWriter(new FileWriter(file));
             sessionFile = file;
+            OffscreenStats.drain(); // Discard counters from an earlier session without logging.
+            statsStart = android.os.SystemClock.elapsedRealtime();
             // The tail (what the game printed before it closed) reaches the file within 0.5 s.
             flusher = Executors.newSingleThreadScheduledExecutor(r -> {
                 Thread t = new Thread(r, "LogFlush"); t.setDaemon(true); return t;
@@ -203,9 +207,22 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         }
     }
     
+    private void writeFrameStats(boolean closing) throws IOException {
+        long now = android.os.SystemClock.elapsedRealtime();
+        long interval = now - statsStart;
+        if (!closing && interval < 5000) return;
+        statsStart = now;
+        String stats = OffscreenStats.drain();
+        if (stats == null) return;
+        String line = stats + " (" + interval + " ms)";
+        if (!getPaused()) logView.append(line);
+        writer.write(line + "\n");
+    }
+
     private synchronized void flushLog() {
         if (writer == null) return;
         try {
+            writeFrameStats(false);
             writer.flush();
         } catch (IOException e) {
             android.util.Log.w("DebugDialog", "Could not flush session log", e);
@@ -216,8 +233,8 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
     public synchronized void closeLog() {
         if (flusher != null) flusher.shutdown();
         if (writer == null) return;
-        try {
-            writer.close();
+        try (BufferedWriter closing = writer) {
+            writeFrameStats(true);
         } catch (IOException e) {
             android.util.Log.w("DebugDialog", "Could not close session log", e);
         } finally {

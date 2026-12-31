@@ -86,7 +86,7 @@ internal fun landscapeArtworkFromPaths(paths: List<String>, viewportWidth: Int, 
         // Reuse a decoded background on the first frame when returning to the library.
         val cached = remember(paths) {
             paths.mapNotNull { path ->
-                ArtworkCache.get(path)?.let { LandscapeArtworkImage(path, it.width, it.height) }
+                ArtworkCache.get(path, 2048)?.let { LandscapeArtworkImage(path, it.width, it.height) }
             }
         }
         produceState(cached) {
@@ -103,7 +103,7 @@ internal fun BoxScope.LandscapeArtworkBackdrop(path: String?, fallback: Bitmap?)
         ArtworkCompat(
             path, fallback, Modifier.matchParentSize(),
             contentScale = if (path == null) ContentScale.Fit else ContentScale.Crop,
-            alignment = Alignment.TopCenter
+            alignment = Alignment.TopCenter, maxSide = 2048
         )
     }
     Box(Modifier.matchParentSize().background(Brush.verticalGradient(

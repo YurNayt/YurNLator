@@ -31,6 +31,10 @@ public class LogView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ArrayList<String> lines = new ArrayList<>();
     private static final int MAX_LINES = 5000;
+    private final float[] lineWidths = new float[MAX_LINES];
+    private int measuredLines;
+    private float maxLineWidth;
+    private boolean scrollDirty;
     private final float rowHeight = UnitUtils.dpToPx(22);
     private final float defaultTextSize = UnitUtils.dpToPx(12.5f);
     private final float padX = UnitUtils.dpToPx(8);
@@ -72,7 +76,7 @@ public class LogView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        computeScrollSize();
+        synchronized (lock) { scrollDirty = true; }
     }
 
     @Override
@@ -84,6 +88,10 @@ public class LogView extends View {
         if (width == 0 || height == 0) return;
         
         synchronized (lock) {
+            if (scrollDirty) {
+                computeScrollSize();
+                scrollDirty = false;
+            }
             paint.setStyle(Paint.Style.FILL);
 
             if (lines.isEmpty()) {
@@ -102,13 +110,9 @@ public class LogView extends View {
             float textHeight = paint.getFontSpacing();
             canvas.drawColor(BG);
 
-            float rowY = -scrollPosition.y;
-
-            for (int i = 0, count = lines.size(); i < count; i++) {
-                if ((rowY + rowHeight) < 0 || rowY >= height) {
-                    rowY += rowHeight;
-                    continue;
-                }
+            int first = Math.max(0, (int) (scrollPosition.y / rowHeight));
+            float rowY = first * rowHeight - scrollPosition.y;
+            for (int i = first, count = lines.size(); i < count && rowY < height; i++) {
 
                 if ((i % 2) != 0) {
                     paint.setColor(BG_ALT);
@@ -192,11 +196,14 @@ public class LogView extends View {
         int height = getHeight();
         if (width == 0 || height == 0) return;
 
-        float maxWidth = 0;
         paint.setTextSize(defaultTextSize);
         paint.setTypeface(android.graphics.Typeface.MONOSPACE);
-        for (int i = 0, count = lines.size(); i < count; i++) maxWidth = Math.max(paint.measureText(lines.get(i)), maxWidth);
-        scrollSize.x = Math.max(maxWidth + padX * 2, width);
+        while (measuredLines < lines.size()) {
+            float widthPx = paint.measureText(lines.get(measuredLines));
+            lineWidths[measuredLines++] = widthPx;
+            maxLineWidth = Math.max(maxLineWidth, widthPx);
+        }
+        scrollSize.x = Math.max(maxLineWidth + padX * 2, width);
         scrollSize.y = Math.max(rowHeight * lines.size(), height);
         scrollPosition.set(0, getScrollMaxTop());
     }
@@ -224,6 +231,9 @@ public class LogView extends View {
     public void clear() {
         synchronized (lock) {
             lines.clear();
+            measuredLines = 0;
+            maxLineWidth = 0;
+            scrollDirty = true;
         }
         postInvalidate();
     }
@@ -233,8 +243,19 @@ public class LogView extends View {
             lines.add("["+DateFormat.format("HH:mm:ss", System.currentTimeMillis())+"]  "+line.replace("\n", ""));
             // The view keeps the latest lines only (the log file has them all): +relay logs ran
             // into hundreds of thousands of lines and the app out of memory.
-            if (lines.size() > MAX_LINES) lines.subList(0, lines.size() - MAX_LINES + MAX_LINES / 5).clear();
-            computeScrollSize();
+            if (lines.size() > MAX_LINES) {
+                int drop = lines.size() - MAX_LINES + MAX_LINES / 5;
+                lines.subList(0, drop).clear();
+                measuredLines = Math.max(0, measuredLines - drop);
+                if (measuredLines > 0) System.arraycopy(lineWidths, drop, lineWidths, 0, measuredLines);
+                maxLineWidth = 0;
+                for (int i = 0; i < measuredLines; i++) maxLineWidth = Math.max(maxLineWidth, lineWidths[i]);
+            }
+            // Batch work until the next draw. Hidden logs never need text measurement.
+            if (!scrollDirty) {
+                scrollDirty = true;
+                postInvalidateOnAnimation();
+            }
         }
     }
 
