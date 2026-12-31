@@ -93,7 +93,7 @@ private fun Aspect.widthAt(height: Int, displayAspect: Double): Int? =
 
 @Composable
 @Suppress("DEPRECATION")
-private fun landscapeDisplaySize(): IntSize {
+internal fun landscapeDisplaySize(): IntSize {
     val context = LocalContext.current
     val resources = context.resources
     val windowManager = context.getSystemService(WindowManager::class.java)

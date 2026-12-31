@@ -24,10 +24,17 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.contents.ContentsManager
+import com.winlator.cmod.contents.AutoMaliDriver
+import com.winlator.cmod.contents.PanVkTargets
+import com.winlator.cmod.core.Adreno850
+import com.winlator.cmod.core.GpuProfileManager
 import com.winlator.cmod.core.Cross86Runtime
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.core.WineInfo
+import com.winlator.cmod.ui.settings.PresetKind
+import com.winlator.cmod.ui.settings.containerPresetName
+import com.winlator.cmod.ui.settings.normalizeResolution
 import com.winlator.cmod.ui.settings.directorySize
 import com.winlator.cmod.ui.settings.readConfig
 import com.winlator.cmod.ui.theme.ThemedText as Text
@@ -35,7 +42,7 @@ import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private data class RuntimeInfo(val arch: String, val translator: String)
+private data class RuntimeInfo(val arch: String, val translator: String, val preset: String = "")
 
 private fun runtimeInfo(context: Context, container: Container): RuntimeInfo {
     val contents = ContentsManager(context).apply { syncContents() }
@@ -46,10 +53,18 @@ private fun runtimeInfo(context: Context, container: Container): RuntimeInfo {
     val box = container.box64Version.orEmpty()
     val cpu = translatorVersions(wine.isArm64EC, emulator, revision, fex,
         box.ifBlank { if (wine.isArm64EC) DefaultVersion.WOWBOX64 else DefaultVersion.BOX64 })
-    return RuntimeInfo(wine.arch, cpu)
+    fun fexPreset() = containerPresetName(context, PresetKind.FEXCORE, container.getFEXCorePreset())
+    fun boxPreset() = containerPresetName(context, PresetKind.BOX64, container.box64Preset)
+    val preset = when {
+        !wine.isArm64EC -> boxPreset()
+        revision != null -> containerPresetName(context, PresetKind.CROSS86, container.cross86Preset)
+        emulator.equals("FEXCore", true) -> fexPreset()
+        else -> "FEXCore · ${fexPreset()}\nWOWBox64 · ${boxPreset()}"
+    }
+    return RuntimeInfo(wine.arch, cpu, preset)
 }
 
-private data class InfoTile(val icon: ImageVector, val title: String, val value: String)
+private data class InfoTile(val icon: ImageVector, val title: String, val value: String, val detail: String = "")
 
 @Composable
 internal fun ContainerInfoDialog(
@@ -79,15 +94,27 @@ internal fun ContainerInfoDialog(
         val vkd3d = readConfig(config, "vkd3dVersion", ',').ifBlank { DefaultVersion.VKD3D }
         wrapperVersions(wrapper, dxvk, vkd3d, disabled)
     }
-    val driverVersion = readConfig(container.graphicsDriverConfig, "version", ';')
-    val driver = listOf(container.graphicsDriver.orEmpty(), driverVersion).filter { it.isNotBlank() }.distinct().joinToString("\n")
+    val driverId = readConfig(container.graphicsDriverConfig, "version", ';')
+    val driver by produceState(driverId, driverId, context) {
+        val selected = driverId.ifBlank { withContext(Dispatchers.IO) { GpuProfileManager.defaultGraphicsDriverVersion(context) } }
+        value = when (selected) {
+            AutoMaliDriver.ID -> "Mesa ${AutoMaliDriver.VERSION}-devel"
+            Adreno850.DRIVER -> Adreno850.LABEL
+            PanVkTargets.FAUX_ID -> "PanVK Faux123 universal v2.0.0"
+            else -> selected
+        }
+    }
+    val screen = landscapeDisplaySize()
+    val pixels = normalizeResolution(container.screenSize.orEmpty())
+    val aspect = resolutionAspect(pixels, screen.width, screen.height)
+    val preset = runtime.preset.takeIf { it.isNotBlank() }?.let { uiStr(R.string.l_pre_preset) + " · " + it }.orEmpty()
     val tiles = listOf(
-        InfoTile(Icons.Outlined.DesktopWindows, uiStr(R.string.l_bench_resolution), container.screenSize.orEmpty()),
+        InfoTile(Icons.Outlined.DesktopWindows, uiStr(R.string.l_bench_resolution), pixels, aspect),
         InfoTile(Icons.Outlined.Dns, uiStr(R.string.graphics_driver), driver),
         InfoTile(Icons.Outlined.Layers, uiStr(R.string.dxwrapper), directX),
-        InfoTile(Icons.Outlined.Memory, uiStr(R.string.l_cpu_translator), runtime.translator)
+        InfoTile(Icons.Outlined.Memory, uiStr(R.string.l_cpu_translator), runtime.translator, preset)
     )
-    ContainerActionDialog(onDismiss, container.name, details = { largeRail ->
+    ContainerActionDialog(onDismiss, container.name, showCloseIcon = false, details = { largeRail ->
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 InfoLabel(uiStr(R.string.yurn_wine_proton))
@@ -95,11 +122,7 @@ internal fun ContainerInfoDialog(
                     Surface(shape = MaterialTheme.shapes.medium, color = colors.primaryContainer) {
                         Icon(Icons.Outlined.Layers, null, Modifier.padding(9.dp).size(22.dp), tint = colors.onPrimaryContainer)
                     }
-                    Text(container.wineVersion.orEmpty(), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    Surface(shape = MaterialTheme.shapes.large, color = colors.secondaryContainer) {
-                        Text(runtime.arch, Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelMedium)
-                    }
+                    Text(wineDisplayName(container.wineVersion.orEmpty()), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -118,6 +141,9 @@ internal fun ContainerInfoDialog(
                                     }
                                     SelectionContainer {
                                         Text(tile.value.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    if (tile.detail.isNotBlank()) {
+                                        Text(tile.detail, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -161,11 +187,11 @@ internal fun ContainerInfoDialog(
                         }
                     }
                     InfoLabel(uiStr(R.string.ctr_status))
-                    for ((key, value) in listOf("ABI" to runtime.arch, uiStr(R.string.graphics_driver) to container.graphicsDriver.orEmpty(),
+                    for ((key, value) in listOf("ABI" to runtime.arch, uiStr(R.string.graphics_driver) to driver,
                         uiStr(R.string.l_gd_size) to size)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(key, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(value, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(value, Modifier.weight(1.3f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

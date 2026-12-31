@@ -20,4 +20,24 @@ class ContainerVersionLabelsTest {
         assertEquals("FEXCore 2611\nWOWBox64 0.4.2", translatorVersions(true, "WOWBox64", null, "2611", "0.4.2"))
         assertEquals("Cross86 r8", translatorVersions(true, "Cross86:r8", "r8", "2611", "0.4.2"))
     }
+
+    @Test fun runtimeLabelHidesArmArchitectureButKeepsBuildAndLayer() {
+        assertEquals("Proton-DroidDeck-Proton-11.0-19.1-v21-21",
+            wineDisplayName("Proton-DroidDeck-Proton-11.0-19.1-arm64ec-v21-21"))
+        assertEquals("Wine-10.0", wineDisplayName("Wine-10.0-ARM64"))
+        assertEquals("Wine-10.0-x86_64", wineDisplayName("Wine-10.0-x86_64"))
+    }
+
+    @Test fun fullscreenDependsOnPhysicalDisplayProportions() {
+        assertEquals("fullscreen", resolutionAspect("1560x720", 2340, 1080))
+        assertEquals("fullscreen", resolutionAspect("1280x720", 1920, 1080))
+        assertEquals("fullscreen", resolutionAspect("1551x720", 2326, 1080))
+        assertEquals("19.5:9", resolutionAspect("1560x720", 2560, 1600))
+        assertEquals("16:9", resolutionAspect("1280x720", 2340, 1080))
+        assertEquals("4:3", resolutionAspect("1024x768", 2340, 1080))
+        assertEquals("16:10", resolutionAspect("1440x900", 2340, 1080))
+        assertEquals("5:4", resolutionAspect("1280x1024", 2340, 1080))
+        assertEquals("", resolutionAspect("0x0", 2340, 1080))
+        assertEquals("", resolutionAspect("custom", 2340, 1080))
+    }
 }

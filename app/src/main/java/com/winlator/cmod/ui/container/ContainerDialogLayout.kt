@@ -31,6 +31,7 @@ import com.winlator.cmod.ui.uiStr
 internal fun ContainerActionDialog(
     onDismiss: () -> Unit,
     title: String,
+    showCloseIcon: Boolean = true,
     details: @Composable (largeRail: Boolean) -> Unit,
     summary: @Composable BoxWithConstraintsScope.(largeRail: Boolean) -> Unit,
     actions: @Composable (Modifier, Modifier, Modifier) -> Unit
@@ -50,12 +51,13 @@ internal fun ContainerActionDialog(
                 val panel = colors.surfaceVariant.copy(alpha = .38f)
                 val body: @Composable (Modifier) -> Unit = { modifier ->
                     Column(modifier) {
-                        Row(Modifier.fillMaxWidth().padding(start = inset, end = 6.dp, top = (inset - 10.dp)),
+                        Row(Modifier.fillMaxWidth().padding(start = inset, end = if (showCloseIcon) 6.dp else inset,
+                            top = if (showCloseIcon) inset - 10.dp else inset),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold,
                                 style = if (short) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, uiStr(R.string.l_qm_close)) }
+                            if (showCloseIcon) IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, uiStr(R.string.l_qm_close)) }
                         }
                         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                             .padding(start = inset, end = inset, top = 8.dp, bottom = inset),

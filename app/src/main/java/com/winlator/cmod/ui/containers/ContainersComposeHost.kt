@@ -213,6 +213,7 @@ private fun ContainerCard(
     ) {
         Column {
             val updateLabel = container.updateLabel?.takeIf { container.configurationValid }
+            val stackedActions = !compact && updateLabel != null
             val narrow = updateLabel != null && LocalConfiguration.current.screenWidthDp < 380
             Row(
                 modifier = Modifier.padding(
@@ -237,25 +238,25 @@ private fun ContainerCard(
                 Spacer(Modifier.width(if (narrow) 8.dp else 13.dp))
                 Column(Modifier.weight(1f)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 32.dp else 0.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
+                        verticalAlignment = if (stackedActions) Alignment.Bottom else Alignment.CenterVertically) {
                         Text(
                             container.name,
                             modifier = Modifier.weight(1f),
                             style = if (compact) MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp)
                                 else MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = if (!compact && updateLabel != null) 2 else 1,
+                            maxLines = if (stackedActions) 2 else 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (!compact && updateLabel != null) {
                             RuntimeUpdateBadge(container, updateLabel, callbacks,
-                                Modifier.padding(start = 4.dp).widthIn(max = 132.dp).heightIn(min = 32.dp))
+                                Modifier.padding(start = 4.dp).widthIn(max = 132.dp))
                         }
                     }
                     if (container.configurationValid) {
                         Spacer(Modifier.height(4.dp))
                         Row(Modifier.heightIn(min = if (compact) 48.dp else 0.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
+                            verticalAlignment = if (stackedActions) Alignment.Top else Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     "Windows 10, 64-bit",
@@ -271,7 +272,7 @@ private fun ContainerCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            if (!compact && updateLabel != null) ContainerRunButton(container, callbacks, compact)
+                            if (stackedActions) ContainerRunButton(container, callbacks, compact)
                         }
                     } else {
                         Text(

@@ -75,6 +75,12 @@ private const val CUSTOM_PREFIX = "Custom · "
 
 private fun displayName(p: PresetInfo, slotName: String) = if (p.name == slotName || p.name.startsWith(CUSTOM_PREFIX)) uiStr(R.string.l_qm_custom) else p.name
 
+internal fun containerPresetName(context: Context, kind: PresetKind, selected: String?): String {
+    val id = selected?.takeIf { it.isNotBlank() } ?: kind.defaultId
+    val preset = PresetStore(context, kind).list().firstOrNull { it.id == id } ?: return id
+    return if (preset.custom) displayName(preset, CUSTOM_PREFIX) else presetLabel(preset.id, preset.name)
+}
+
 /** Box64 and WOWBox64 share their profiles. */
 enum class PresetKind(val prefix: String, val defaultId: String) {
     FEXCORE("fexcore", FEXCorePreset.INTERMEDIATE),
