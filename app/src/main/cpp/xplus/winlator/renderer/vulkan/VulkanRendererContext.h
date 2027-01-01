@@ -1,4 +1,5 @@
 #pragma once
+#include "../../../../winlator/renderer/vulkan/AhbOwners.h"
 #include <vulkan/vulkan.h>
 #include <array>
 #include <list>
@@ -383,7 +384,8 @@ public:
     std::unordered_map<int64_t, WinTex>         texMap;
 
     std::unordered_map<AHardwareBuffer*, WinTex>              ahbImportCache;
-    std::unordered_map<int64_t, std::vector<AHardwareBuffer*>> windowAhbs;
+    AhbOwners windowAhbs;
+    void retireAhbImport(AHardwareBuffer* ahb);
 
     std::vector<RetiredTex> deleteQueue;
     std::atomic<bool> retirePending{false};

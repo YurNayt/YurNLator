@@ -2469,7 +2469,6 @@ void VulkanRendererContext::updateWindowContentAHB(int64_t id, AHardwareBuffer* 
         }
         AHardwareBuffer_acquire(ahb);
         ahbImportCache[ahb] = tmp;
-        windowAhbs[id].push_back(ahb);
         cit = ahbImportCache.find(ahb);
         RLOG("updateWindowContentAHB: imported new AHB %p img=%p for id=%" PRId64 " (%dx%d)",
             (void*)ahb, (void*)tmp.img, id, tmp.w, tmp.h);
@@ -2480,6 +2479,7 @@ void VulkanRendererContext::updateWindowContentAHB(int64_t id, AHardwareBuffer* 
     wt.img  = src.img; wt.mem  = src.mem; wt.view = src.view; wt.ds   = src.ds;
     wt.isAHB = true; wt.ahb  = ahb; wt.w = src.w; wt.h = src.h;
     wt.needsTransition = false; // The first-use layout belongs to the cached VkImage.
+    if (auto* retired = windowAhbs.bind(id, ahb)) retireAhbImport(retired);
 #ifndef LUDASHI_NATIVE_X11
         if (frameGenRequested && frameGenEngine == 1)
             frameGenSourceFrames.store(wfgPendingSourceFrames.load(std::memory_order_relaxed),
@@ -2495,6 +2495,16 @@ void VulkanRendererContext::setRenderList(const int64_t* ids, const int* xs, con
     needsRender.store(true); dirtyCV.notify_one();
 }
 
+void VulkanRendererContext::retireAhbImport(AHardwareBuffer* ahb) {
+    auto cit = ahbImportCache.find(ahb);
+    if (cit == ahbImportCache.end()) return;
+    WinTex deferred = cit->second;
+    deferred.isAHB = false;
+    deleteQueue.push_back({deferred, pendingFrameSerial ? pendingFrameSerial : submittedSerial, ahb});
+    retirePending.store(true, std::memory_order_release);
+    ahbImportCache.erase(cit);
+}
+
 void VulkanRendererContext::removeWindow(int64_t id) {
     std::lock_guard<std::mutex> lk(renderMutex);
     auto it = texMap.find(id);
@@ -2503,19 +2513,7 @@ void VulkanRendererContext::removeWindow(int64_t id) {
         else it->second = {};
         texMap.erase(it);
     }
-    auto wit = windowAhbs.find(id);
-    if (wit != windowAhbs.end()) {
-        for (AHardwareBuffer* ahb : wit->second) {
-            auto cit = ahbImportCache.find(ahb);
-            if (cit != ahbImportCache.end()) {
-                WinTex deferred = cit->second; deferred.isAHB = false;
-                deleteQueue.push_back({deferred, pendingFrameSerial ? pendingFrameSerial : submittedSerial, ahb});
-                retirePending.store(true, std::memory_order_release);
-                ahbImportCache.erase(cit);
-            }
-        }
-        windowAhbs.erase(wit);
-    }
+    windowAhbs.remove(id, [this](AHardwareBuffer* ahb) { retireAhbImport(ahb); });
     renderList.erase(std::remove_if(renderList.begin(),renderList.end(),
         [id](const RenderEntry& e){return e.id==id;}),renderList.end());
     needsRender.store(true); dirtyCV.notify_one();

@@ -9,6 +9,53 @@ APP = Path(__file__).resolve().parents[1] / 'app/src/main'
 
 
 class PresentTests(unittest.TestCase):
+    def test_shared_ahb_imports(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / 'owners'
+            subprocess.run(['c++' if shutil.which('c++') else 'clang++', '-std=c++17',
+                            '-Wall', '-Wextra', '-Werror', '-I', APP/'cpp/winlator/renderer/vulkan',
+                            '-x', 'c++', '-', '-o', exe], check=True, text=True, input=r"""
+#include "AhbOwners.h"
+#include <cassert>
+struct AHardwareBuffer {};
+int main() {
+    AHardwareBuffer buffers[301];
+    AhbOwners cache;
+    int retired[301]{};
+    auto retire = [&](AHardwareBuffer* b) { assert(++retired[b - buffers] == 1); };
+    for (int i = 0; i < 50; ++i) {
+        assert(!cache.bind(1, buffers));
+        assert(!cache.bind(2, buffers));
+    }
+    cache.remove(1, retire);
+    cache.remove(1, retire);
+    assert(!retired[0]);
+    assert(!cache.bind(3, buffers));
+    // 100 swapchain replacements in one window, keeping a shared image in another.
+    for (int group = 0; group < 100; ++group) {
+        for (int i = 0; i < 12; ++i) {
+            auto* old = cache.bind(2, &buffers[1 + 3 * group + i % 3]);
+            if (old) retire(old);
+        }
+        assert(!retired[0]);
+        for (int i = 1; i <= 3; ++i) assert(!retired[3 * group + i]);
+    }
+    assert(std::count(retired, retired + 301, 1) == 292);
+    cache.remove(2, retire);
+    assert(!retired[0]);
+    cache.remove(3, retire);
+    for (int n : retired) assert(n == 1);
+    // Global teardown releases imports separately. No stale owners after reuse.
+    assert(!cache.bind(4, buffers));
+    cache.clear();
+    assert(!cache.bind(5, buffers));
+    retired[0] = 0;
+    cache.remove(5, retire);
+    assert(retired[0] == 1);
+}
+""")
+            subprocess.run([exe], check=True)
+
     def test_frame_fences(self):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / 'fences'
