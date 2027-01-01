@@ -17,6 +17,63 @@ class PresentTests(unittest.TestCase):
                             Path(__file__).with_name('surface_wait.cpp'), '-o', exe], check=True)
             subprocess.run([exe], check=True, timeout=5)
 
+    def test_resize_retires_old_content(self):
+        v = APP / 'cpp/winlator/renderer/vulkan'
+        src = (v / 'VulkanRendererContext.cpp').read_text()
+
+        def method(name):
+            start = src.index('void VulkanRendererContext::' + name + '(')
+            return src[start:src.index('\n}', start)+2].replace('VulkanRendererContext::', '')
+
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / 'resize'
+            subprocess.run(['c++' if shutil.which('c++') else 'clang++', '-std=c++17',
+                            '-Wall', '-Wextra', '-Werror', '-I', v, '-x', 'c++', '-', '-o', exe],
+                           check=True, text=True, input=r"""
+#include "AhbOwners.h"
+#include <atomic>
+#include <cassert>
+#include <condition_variable>
+#include <mutex>
+struct AHardwareBuffer {};
+struct Node { int64_t contentId; int x,y,width,height; };
+struct RenderEntry { int64_t id; };
+struct WinTex { bool isAHB; };
+struct Context {
+    std::mutex renderMutex;
+    std::condition_variable dirtyCV;
+    std::atomic<bool> needsRender{};
+    bool treeDirty{};
+    std::unordered_map<int64_t,Node> windowTree;
+    std::unordered_map<int64_t,WinTex> texMap;
+    std::vector<RenderEntry> renderList;
+    AhbOwners windowAhbs;
+    int retired{};
+    void destroyWinTex(WinTex&) { assert(false); }
+    void retireAhbImport(AHardwareBuffer*) { ++retired; }
+""" + '\n'.join(method(n) for n in ('removeWindow', 'removeWindowLocked', 'updateWindowGeometryNode')) + r"""
+};
+int main() {
+    Context c;
+    c.windowTree[7] = {};
+    AHardwareBuffer images[101];
+    for (int id=1; id<=101; ++id) {
+        auto bind = [&] {
+            c.texMap[id] = {true};
+            assert(!c.windowAhbs.bind(id, &images[id-1]));
+        };
+        if (id%2) bind();
+        c.updateWindowGeometryNode(7, id, 0, 0, 640, 480);
+        if (!(id%2)) bind();
+        c.updateWindowGeometryNode(7, id, 1, 1, 640, 480);
+        assert(c.texMap.size()==1 && c.texMap.count(id) && c.retired==id-1);
+    }
+    c.removeWindow(101);
+    assert(c.texMap.empty() && c.retired==101);
+}
+""")
+            subprocess.run([exe], check=True, timeout=5)
+
     def test_shared_ahb_imports(self):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / 'owners'

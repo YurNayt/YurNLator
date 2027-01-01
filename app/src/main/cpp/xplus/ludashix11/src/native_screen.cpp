@@ -485,6 +485,12 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
         ticket->reading.store(true, std::memory_order_release);
     }
     auto& selected = direct[ticket->window];
+    if (shared && server.RendererConfig().backend == NativeRendererConfig::Backend::Vulkan) {
+        // A producer with one usable image cannot send its replacement before IDLE.
+        const bool reuse = selected && selected->privateCopy && selected->pixmap == ticket->pixmap;
+        ticket->copyAfter = std::chrono::steady_clock::now() +
+            (reuse ? std::chrono::milliseconds(0) : std::chrono::milliseconds(250));
+    }
     auto previousDirect = std::exchange(selected, sceneTicket);
     if (!PatchPresent(sceneTicket, previousDirect)) PostInvalidate(sceneTicket);
     // CPU pixel snapshots are copy-on-write. Only those can return immediately.
@@ -566,7 +572,7 @@ bool NativeScreen::PrepareIdle(const sp<PresentTicket>& t) {
         if (!t->idleDeferred) {
             deferredIdles.push_back(t);
             t->idleDeferred = true;
-            if (!reading) nextIdleDeadline = std::min(nextIdleDeadline, t->releaseAfter);
+            nextIdleDeadline = std::min(nextIdleDeadline, reading ? t->copyAfter : t->releaseAfter);
         }
         return false;
     }
@@ -605,18 +611,73 @@ void NativeScreen::SendIdleEvent(const sp<PresentTicket>& t) {
         sub->client->SendPacket(&e, sizeof(e));
     }
 }
+void NativeScreen::FinishSnapshot() {
+    sp<PresentTicket> source;
+    sp<NativeDrawable> image;
+    {
+        std::lock_guard lock(state);
+        if (!snapshotReady) return;
+        snapshotActive = false;
+        source = std::move(snapshotReady);
+        image = std::move(snapshotImage);
+    }
+    auto it = direct.find(source->window);
+    if (it == direct.end() || it->second != source) return;
+    if (!image) {
+        // Never allow a later repaint to sample a buffer returned to the producer.
+        direct.erase(it);
+        PostInvalidate();
+        return;
+    }
+    auto copy = std::make_shared<PresentTicket>();
+    copy->window = source->window;
+    copy->pixmap = source->pixmap;
+    copy->serial = source->serial;
+    copy->x = source->x; copy->y = source->y;
+    copy->drawable = std::move(image);
+    copy->privateCopy = true;
+    it->second = copy;
+    // Keep an identical repaint source without submitting a duplicate frame.
+    std::lock_guard lock(state);
+    if (auto* entry = latest.FindEntry(source->window); entry && entry->ticket == source) {
+        entry->drawable = copy->drawable;
+        entry->ticket = copy;
+        entry->pixels = copy->drawable->Pixels();
+        entry->revision = copy->drawable->Revision();
+    }
+    std::erase(latest.requests, source);
+}
+
 void NativeScreen::FlushDeferredIdles() {
     if (deferredIdles.empty()) return;
     using Clock = std::chrono::steady_clock;
+    if (snapshotActive) FinishSnapshot();
+    const auto now = Clock::now();
     const auto due = producerLimit.load(std::memory_order_relaxed) > 0
-        ? Clock::now() : Clock::time_point::max();
+        ? now : Clock::time_point::max();
     // A renderer wake may make a buffer eligible before the next timer.
 
     // Keep the queue intact during delivery, so a socket allocation failure
     // leaves the remaining releases available for the next pass.
     auto next = Clock::time_point::max();
     for (const auto& ticket : deferredIdles) {
-        if (ticket->idle || ticket->reading.load(std::memory_order_acquire)) continue;
+        if (ticket->idle) continue;
+        if (ticket->reading.load(std::memory_order_acquire)) {
+            if (ticket->copyAfter > now) {
+                next = std::min(next, ticket->copyAfter);
+            } else {
+                auto selected = direct.find(ticket->window);
+                if (selected != direct.end() && selected->second == ticket) {
+                    if (snapshotActive) continue;
+                    snapshotActive = true;
+                    std::lock_guard lock(state);
+                    snapshotRequest = selected->second;
+                    cv.notify_one();
+                }
+                ticket->copyAfter = Clock::time_point::max();
+            }
+            continue;
+        }
         if (ticket->releaseAfter > due) {
             next = std::min(next, ticket->releaseAfter);
             continue;
@@ -629,7 +690,6 @@ void NativeScreen::FlushDeferredIdles() {
 }
 int NativeScreen::IdleTimeoutMs() const {
     if (deferredIdles.empty() || nextIdleDeadline == std::chrono::steady_clock::time_point::max()) return -1;
-    if (producerLimit.load(std::memory_order_relaxed) == 0) return 0;
     const auto remaining = nextIdleDeadline - std::chrono::steady_clock::now();
     if (remaining <= decltype(remaining)::zero()) return 0;
     const auto ms = std::chrono::ceil<std::chrono::milliseconds>(remaining).count();
@@ -702,8 +762,11 @@ void NativeScreen::ProtocolError(int client, u8 opcode, u8 minor, u8 code, u32 r
     if (count < 8) diagnostics::Write(diagnostics::Severity::Error, "X11ProtocolError client={} opcode={} minor={} code={} resource={:#x}",
                         client, opcode, minor, code, resource);
 }
+sp<NativeDrawable> SnapshotAHB(const sp<NativeDrawable>& src, std::unique_ptr<NativeRenderer>& copier);
+
 void NativeScreen::Worker() {
     const auto info = server.Dimensions();
+    std::unique_ptr<NativeRenderer> copier;
     auto renderer = CreateNativeRenderer(info.width, info.height, server.ValidationEnabled(), server.RendererConfig());
     if (renderer) renderer->surfaceChangePending = &surfaceDirty;
     // Frames retain the AHBs until the corresponding GPU sampling fences signal.
@@ -841,7 +904,7 @@ void NativeScreen::Worker() {
         {
             std::unique_lock lock(state);
             cv.wait(lock, [&] {
-                if (stop || surfaceDirty) return true;
+                if (stop || surfaceDirty || snapshotRequest) return true;
                 if (!dirty) return false;
                 if (hasSurface && renderer && !renderer->ReadyToDraw()) {
                     if (DiagnosticsEnabled()) ++metricBusy;
@@ -856,6 +919,21 @@ void NativeScreen::Worker() {
                 });
             });
             if (stop) break;
+            if (snapshotRequest && !surfaceDirty) {
+                auto source = snapshotRequest;
+                lock.unlock();
+                sp<NativeDrawable> image;
+                try { image = SnapshotAHB(source->drawable, copier); }
+                catch (const std::exception& e) {
+                    copier.reset();
+                    diagnostics::Write(diagnostics::Severity::Warning, "AHB snapshot failed: {}", e.what());
+                }
+                lock.lock();
+                snapshotReady = std::move(snapshotRequest);
+                snapshotImage = std::move(image);
+                server.NotifyScreen();
+                continue;
+            }
             if (!dirty) continue;
             // Select the scene under the lock returned by wait. No second slot
             // check or mutex round trip is required before claiming the frame.

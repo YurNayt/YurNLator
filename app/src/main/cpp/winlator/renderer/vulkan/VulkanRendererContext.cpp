@@ -1642,6 +1642,10 @@ void VulkanRendererContext::retireAhbImport(AHardwareBuffer* ahb) {
 
 void VulkanRendererContext::removeWindow(int64_t id) {
     std::lock_guard<std::mutex> lk(renderMutex);
+    removeWindowLocked(id);
+}
+
+void VulkanRendererContext::removeWindowLocked(int64_t id) {
     auto it = texMap.find(id);
     if (it != texMap.end()) {
         if (!it->second.isAHB) destroyWinTex(it->second);
@@ -1744,6 +1748,9 @@ void VulkanRendererContext::updateWindowGeometryNode(int64_t id, int64_t content
     if (it == windowTree.end()) return;
     it->second.x = x; it->second.y = y;
     it->second.width = width; it->second.height = height;
+    // Resize replaces the Java Drawable without unmapping the X11 window.
+    if (it->second.contentId && it->second.contentId != contentId)
+        removeWindowLocked(it->second.contentId);
     it->second.contentId = contentId;
     treeDirty = true;
     needsRender.store(true); dirtyCV.notify_one();

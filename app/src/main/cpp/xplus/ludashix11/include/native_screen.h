@@ -35,6 +35,8 @@ struct PresentTicket {
     std::atomic<bool> reading{false};
     sp<ProtocolObject> retainedFence;
     std::chrono::steady_clock::time_point releaseAfter{};
+    std::chrono::steady_clock::time_point copyAfter = std::chrono::steady_clock::time_point::max();
+    bool privateCopy{};
     std::chrono::steady_clock::time_point diagnosticQueued{};
     std::atomic<bool> idle{false};
 };
@@ -273,7 +275,11 @@ private:
     void FinishIdle(const sp<PresentTicket>&);
     void SendIdleEvent(const sp<PresentTicket>&);
     void FlushDeferredIdles();
+    void FinishSnapshot();
     void Complete(const sp<PresentTicket>&, bool idleFirst = false);
+    bool snapshotActive{}; // X11 thread only. Avoid locking scene state on ordinary IDLE events.
+    sp<PresentTicket> snapshotRequest, snapshotReady;
+    sp<NativeDrawable> snapshotImage;
     std::mutex state;
     std::condition_variable cv;
     std::atomic<bool> surfaceDirty{false};

@@ -329,6 +329,7 @@ public:
 
     std::unordered_map<AHardwareBuffer*, WinTex>              ahbImportCache;
     AhbOwners windowAhbs;
+    void removeWindowLocked(int64_t id);
     void retireAhbImport(AHardwareBuffer* ahb);
 
     std::vector<RetiredTex> deleteQueue;

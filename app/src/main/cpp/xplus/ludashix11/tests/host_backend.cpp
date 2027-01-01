@@ -18,8 +18,15 @@
 #include <poll.h>
 
 namespace ludashi::x11 {
+sp<NativeDrawable> SnapshotAHB(const sp<NativeDrawable>& src, std::unique_ptr<NativeRenderer>&) {
+    auto copy = std::make_shared<NativeDrawable>(src->GetWidth(), src->GetHeight(), 32);
+    copy->CopyAreaFrom(*src, 0, 0, 0, 0, src->GetWidth(), src->GetHeight());
+    return copy;
+}
+
 class HostRenderer final : public NativeRenderer {
 public:
+    static inline std::atomic<int> snapshotPixel{-1};
     HostRenderer() {
         if (std::getenv("LUDASHI_HOST_DISPLAYX")) pendingLimit = 3;
         if (const char* value = std::getenv("LUDASHI_HOST_FENCE_DELAY_MS")) fenceDelay = std::atoi(value);
@@ -77,6 +84,8 @@ public:
         std::vector<sp<PresentTicket>> sampled;
         for (auto& entry : frame.entries) {
             if (entry.ticket) sampled.push_back(entry.ticket);
+            if (entry.ticket && entry.ticket->privateCopy && entry.pixels)
+                snapshotPixel.store(entry.pixels->at(0));
         }
         if (std::ranges::any_of(frame.requests, [&](const auto& t) { return t->serial == failSerial; })) {
             std::cout << "failed-draw" << std::endl;
@@ -627,6 +636,7 @@ int main(int argc, char** argv) {
         auto present = [&](u32 serial) {
             auto* buffer = new AHardwareBuffer;
             buffer->desc = {64,64,1,1,0,64};
+            buffer->pixels.resize(64*64*4, serial);
             auto t = std::make_shared<PresentTicket>();
             t->window = window->id;
             t->pixmap = 0x300002 + serial;
@@ -647,7 +657,7 @@ int main(int argc, char** argv) {
         auto second = present(42);
         screen.DispatchCompletions();
         assert(!fence->triggered && !first->idle && !second->idle);
-        assert(screen.IdleTimeoutMs() == -1);
+        assert(screen.IdleTimeoutMs() >= 0);
         while (!server.TakeTestNotifications() && std::chrono::steady_clock::now() < deadline)
             std::this_thread::sleep_for(1ms);
         screen.DispatchCompletions();
@@ -658,6 +668,35 @@ int main(int argc, char** argv) {
         auto third = present(43);
         screen.DispatchCompletions();
         assert(second->idle && !third->idle);
+        // No replacement. Only the deadline and completion notifications can make progress.
+        auto waitForIdle = [&](const auto& t) {
+            auto end = std::chrono::steady_clock::now() + 2s;
+            while (!t->idle && std::chrono::steady_clock::now() < end) {
+                if (screen.IdleTimeoutMs() == 0 || server.TakeTestNotifications())
+                    screen.DispatchCompletions();
+                else std::this_thread::sleep_for(1ms);
+            }
+            assert(t->idle && !t->reading);
+        };
+        waitForIdle(third);
+        auto reuse = std::make_shared<PresentTicket>();
+        reuse->window = window->id;
+        reuse->pixmap = third->pixmap;
+        reuse->drawable = third->drawable;
+        reuse->serial = 44;
+        reuse->drawable->HardwareBuffer()->pixels[0] = 44;
+        screen.PostInvalidate();
+        auto repaintDeadline = std::chrono::steady_clock::now() + 2s;
+        while (HostRenderer::snapshotPixel < 0 && std::chrono::steady_clock::now() < repaintDeadline)
+            std::this_thread::sleep_for(1ms);
+        assert(HostRenderer::snapshotPixel == 43);
+        screen.SetOptions(false, true, 10, 60.f);
+        auto start = std::chrono::steady_clock::now();
+        screen.Present(reuse);
+        assert(!reuse->idle && screen.IdleTimeoutMs() == 0);
+        waitForIdle(reuse);
+        assert(std::chrono::steady_clock::now() - start >= 100ms);
+        assert(screen.IdleTimeoutMs() == -1);
         close(sockets[1]);
         return 0;
     }

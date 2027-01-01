@@ -268,6 +268,49 @@ class EGLNativeRenderer final : public NativeRenderer {
         if (window)
             ANativeWindow_release(window);
     }
+    // A Vulkan producer may supply a GPU-only image. Copy it on the scene worker.
+    sp<NativeDrawable> Snapshot(const sp<NativeDrawable>& src) {
+        Initialize();
+        if (surface == EGL_NO_SURFACE) {
+            const EGLint attrs[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
+            surface = eglCreatePbufferSurface(display, eglConfig, attrs);
+        }
+        Require(surface != EGL_NO_SURFACE && eglMakeCurrent(display, surface, surface, context),
+                "Cannot attach snapshot pbuffer");
+        InitializeProgram();
+        AHardwareBuffer_Desc desc{};
+        desc.width = src->GetWidth();
+        desc.height = src->GetHeight();
+        desc.layers = 1;
+        desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+        desc.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+        AHardwareBuffer* buffer{};
+        Require(AHardwareBuffer_allocate(&desc, &buffer) == 0, "Cannot allocate snapshot buffer");
+        std::unique_ptr<AHardwareBuffer, decltype(&AHardwareBuffer_release)> release(buffer, AHardwareBuffer_release);
+        auto dst = std::make_shared<NativeDrawable>(desc.width, desc.height, 32, buffer);
+        GLuint fbo{};
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, Upload(dst, {}, 0).name, 0);
+        Require(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE, "Incomplete snapshot buffer");
+        filter = 1;
+        auto& source = Upload(src, {}, 0);
+        glViewport(0, 0, desc.width, desc.height);
+        glUseProgram(program);
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+        glUniform2f(view, desc.width, desc.height);
+        glUniform4f(rect, 0, desc.height, desc.width, -float(desc.height));
+        glUniform2f(uvMax, float(desc.width) / source.width, float(desc.height) / source.height);
+        glUniform1i(alpha, 1);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glFinish();
+        glDeleteFramebuffers(1, &fbo);
+        for (auto& [id, texture] : imports) Delete(texture);
+        imports.clear();
+        Require(glGetError() == GL_NO_ERROR, "Cannot copy snapshot");
+        return dst;
+    }
     void Surface(ANativeWindow *next) override {
         if (surface != EGL_NO_SURFACE) {
             eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -404,6 +447,11 @@ class EGLNativeRenderer final : public NativeRenderer {
     }
 };
 } // namespace
+sp<NativeDrawable> SnapshotAHB(const sp<NativeDrawable>& src, std::unique_ptr<NativeRenderer>& copier) {
+    if (!copier) copier = std::make_unique<EGLNativeRenderer>(1, 1, NativeRendererConfig{});
+    return static_cast<EGLNativeRenderer&>(*copier).Snapshot(src);
+}
+
 std::unique_ptr<NativeRenderer> CreateNativeEGLRenderer(u16 w, u16 h, const NativeRendererConfig &config) {
     return std::make_unique<EGLNativeRenderer>(w, h, config);
 }
