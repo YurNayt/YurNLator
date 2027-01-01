@@ -468,13 +468,27 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
         deadline = std::max(deadline, now) + std::chrono::nanoseconds(1000000000LL / limit);
         ticket->releaseAfter = deadline;
     }
+    const bool shared = ticket->drawable->HardwareBuffer() != nullptr;
+    auto sceneTicket = ticket;
+    if (shared) {
+        if (DiagnosticsEnabled()) metricAhbHolds.fetch_add(1, std::memory_order_relaxed);
+        // Only scene references share this control block. The pending X11 reply
+        // and caller keep the original ticket without extending GPU ownership.
+        // Replacement, late latch, failed Draw and fence retirement all drop
+        // their references through the same path. DisplayRuntime joins our
+        // workers and destroys the scene before closing its completion fd.
+        if (ticket->idleFence) ticket->retainedFence = server.ShareResource(ticket->idleFence);
+        sceneTicket = sp<PresentTicket>(ticket.get(), [ticket, display = &server](PresentTicket*) {
+            ticket->reading.store(false, std::memory_order_release);
+            display->NotifyScreen();
+        });
+        ticket->reading.store(true, std::memory_order_release);
+    }
     auto& selected = direct[ticket->window];
-    auto previousDirect = std::exchange(selected, ticket);
-    if (!PatchPresent(ticket, previousDirect)) PostInvalidate(ticket);
-    // Match Java PresentExtension: acknowledge the scene update without waiting
-    // for Draw, Vulkan submission, presentation, or GPU completion. Only an
-    // explicitly configured producer limiter may defer IDLE.
-    if (limit == 0) {
+    auto previousDirect = std::exchange(selected, sceneTicket);
+    if (!PatchPresent(sceneTicket, previousDirect)) PostInvalidate(sceneTicket);
+    // CPU pixel snapshots are copy-on-write. Only those can return immediately.
+    if (!shared && limit == 0) {
         Complete(ticket, true);
     } else {
         Complete(ticket);
@@ -546,12 +560,13 @@ u64 NativeScreen::MSC() const {
 }
 bool NativeScreen::PrepareIdle(const sp<PresentTicket>& t) {
     if (!t || t->idle) return false;
-    if (producerLimit.load(std::memory_order_relaxed) > 0 &&
-        std::chrono::steady_clock::now() < t->releaseAfter) {
+    const bool reading = t->reading.load(std::memory_order_acquire);
+    if (reading || (producerLimit.load(std::memory_order_relaxed) > 0 &&
+                    std::chrono::steady_clock::now() < t->releaseAfter)) {
         if (!t->idleDeferred) {
             deferredIdles.push_back(t);
             t->idleDeferred = true;
-            nextIdleDeadline = std::min(nextIdleDeadline, t->releaseAfter);
+            if (!reading) nextIdleDeadline = std::min(nextIdleDeadline, t->releaseAfter);
         }
         return false;
     }
@@ -568,7 +583,7 @@ void NativeScreen::FinishIdle(const sp<PresentTicket>& t) {
             metricIdleDelay.Record(std::chrono::duration_cast<std::chrono::nanoseconds>(now - t->diagnosticQueued).count());
     }
     if (auto* f = t->idleFence ? server.GetResource(t->idleFence) : nullptr;
-        f && f->GetType() == ObjectKind::Fence) {
+        f && f->GetType() == ObjectKind::Fence && (!t->retainedFence || f == t->retainedFence.get())) {
         if (!std::exchange(f->As<NativeFence>()->triggered, true)) FenceSignaled();
     }
 }
@@ -595,13 +610,13 @@ void NativeScreen::FlushDeferredIdles() {
     using Clock = std::chrono::steady_clock;
     const auto due = producerLimit.load(std::memory_order_relaxed) > 0
         ? Clock::now() : Clock::time_point::max();
-    if (due < nextIdleDeadline) return;
+    // A renderer wake may make a buffer eligible before the next timer.
 
     // Keep the queue intact during delivery, so a socket allocation failure
     // leaves the remaining releases available for the next pass.
     auto next = Clock::time_point::max();
     for (const auto& ticket : deferredIdles) {
-        if (ticket->idle) continue;
+        if (ticket->idle || ticket->reading.load(std::memory_order_acquire)) continue;
         if (ticket->releaseAfter > due) {
             next = std::min(next, ticket->releaseAfter);
             continue;
@@ -613,7 +628,7 @@ void NativeScreen::FlushDeferredIdles() {
     nextIdleDeadline = next;
 }
 int NativeScreen::IdleTimeoutMs() const {
-    if (deferredIdles.empty()) return -1;
+    if (deferredIdles.empty() || nextIdleDeadline == std::chrono::steady_clock::time_point::max()) return -1;
     if (producerLimit.load(std::memory_order_relaxed) == 0) return 0;
     const auto remaining = nextIdleDeadline - std::chrono::steady_clock::now();
     if (remaining <= decltype(remaining)::zero()) return 0;
@@ -732,7 +747,7 @@ void NativeScreen::Worker() {
                 cv.notify_all();
             }
             // Destroy retained resources here, outside both the scene state
-            // lock and the X11 request lock. No protocol event depends on this.
+            // lock and the X11 request lock. The last AHB reader wakes X11.
             clearFrame(retired);
             std::lock_guard lock(state);
             if (recycled.size() < 4) recycled.push_back(std::move(retired));
@@ -894,8 +909,6 @@ void NativeScreen::Worker() {
             frame.frameTimeline = displayXFrameTimeline.load(std::memory_order_relaxed);
             if (selectedFrameGenEngine == 0)
                 frame.frameGenSourceFrames = frameGenSources.load(std::memory_order_relaxed);
-            // IDLE is a Java-compatible producer acknowledgement, not an
-            // eligibility flag. Already-acknowledged scenes remain drawable.
             if (hasSurface) submitted = renderer->Draw(frame, drawLatch);
         } catch (const std::exception& e) {
             std::lock_guard lock(state);
@@ -937,7 +950,6 @@ void NativeScreen::Worker() {
             if (recycled.size() < 4) recycled.push_back(std::move(frame));
         }
         // Failed/surface-less frames are released by this worker outside locks.
-        // GPU retirement wakes only the scene worker, never the X11 socket loop.
         if (trace) {
             const auto now = Clock::now();
             if (metricWindow == Clock::time_point{}) metricWindow = now;
@@ -947,14 +959,14 @@ void NativeScreen::Worker() {
                 const auto waitAvg = metricWait.TakeMicroseconds().first;
                 const auto [completeAvg, completeMax] = metricCompleteDelay.TakeMicroseconds();
                 const auto [idleAvg, idleMax] = metricIdleDelay.TakeMicroseconds();
-                diagnostics::Write(diagnostics::Severity::Info, "X11Metrics seconds={:.2f} present={} submit={} retired={} idle={} coalesced={} slot_busy={} "
+                diagnostics::Write(diagnostics::Severity::Info, "X11Metrics seconds={:.2f} present={} submit={} retired={} idle={} ahb_held={} coalesced={} slot_busy={} "
                      "draw_us(avg/max)={:.1f}/{:.1f} fence_retire_us(avg/max)={:.1f}/{:.1f} fence_wait_us_avg={:.1f} "
                      "queue_us(avg/max)={:.1f}/{:.1f} "
                      "present_to_complete_us(avg/max)={:.1f}/{:.1f} present_to_idle_us(avg/max)={:.1f}/{:.1f} "
                      "scene_patch={} scene_build={} cursor_patch={} drawable_patch={} offscreen_write={} offscreen_present={} "
                      "virtual_hz={} panel_hz={:.1f} limiter={} protocol_errors={}",
                      seconds, metricPresents.exchange(0), metricSubmits, metricRetired.exchange(0), metricIdles.exchange(0),
-                     metricCoalesced.exchange(0), metricBusy,
+                     metricAhbHolds.exchange(0), metricCoalesced.exchange(0), metricBusy,
                      metricDrawNs / 1000.0 / std::max<u64>(1, metricDraws), metricDrawMaxNs / 1000.0,
                      fenceAvg, fenceMax, waitAvg,
                      metricQueueNs / 1000.0 / std::max<u64>(1, metricQueued), metricQueueMaxNs / 1000.0,

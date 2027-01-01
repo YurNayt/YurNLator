@@ -48,7 +48,10 @@ public class PresentExtension implements Extension,
 
     private static class PendingIdle {
         Window window; Pixmap pixmap; int serial; int idleFence;
-        long targetNs;
+        volatile long targetNs;
+        // Protected by cpuQueue. Never shorten the original FPS deadline.
+        boolean retrying;
+        long fastSince;
         VulkanXServerView reader;
         long buffer;
         long queuedAt;
@@ -116,9 +119,14 @@ public class PresentExtension implements Extension,
                         if (busy) {
                             // Do not spin on the last displayed image while paused.
                             long t = System.nanoTime();
-                            p.targetNs = t + (t - p.queuedAt < 50_000_000L ? 1_000_000L : 8_000_000L);
+                            p.retrying = true;
+                            p.targetNs = t + (t - p.fastSince < 50_000_000L ? 1_000_000L : 8_000_000L);
                             cpuQueue.offer(p);
                             continue;
+                        }
+                        if (p.reader != null) {
+                            WindowTiming wt = windowTimings.get(p.window.id);
+                            if (wt != null && wt.lastReader == p) wt.lastReader = null;
                         }
                     }
                     if (p.reader != null) traceRelease(p);
@@ -145,7 +153,10 @@ public class PresentExtension implements Extension,
         cpuPacerThread.start();
     }
 
-    private static class WindowTiming { long nextIdleNs = 0; }
+    private static class WindowTiming {
+        long nextIdleNs;
+        PendingIdle lastReader;
+    }
     private final java.util.concurrent.ConcurrentHashMap<Integer, WindowTiming> windowTimings =
         new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -163,6 +174,21 @@ public class PresentExtension implements Extension,
         }
     }
 
+    // A replacement may make the previous AHB reusable even after a long pause.
+    // Wake the pacer, which still checks directSource and the GPU fences via JNI.
+    private void replaceReader(WindowTiming wt, PendingIdle next, long now) {
+        synchronized (cpuQueue) {
+            PendingIdle old = wt.lastReader;
+            wt.lastReader = next;
+            if (old == null) return;
+            old.fastSince = now;
+            if (!old.retrying || !cpuQueue.remove(old)) return;
+            old.targetNs = now;
+            cpuQueue.offer(old);
+            java.util.concurrent.locks.LockSupport.unpark(cpuPacerThread);
+        }
+    }
+
     private void scheduleIdleNotify(Window window, Pixmap pixmap, int serial,
                                      int idleFence, int targetFps, XServerRendererView renderer,
                                      Drawable forwardedBy) {
@@ -170,16 +196,18 @@ public class PresentExtension implements Extension,
                 && ((VulkanXServerView) renderer).tracksDirectFrames()
                 && pixmap.drawable.isDirectScanout() && pixmap.drawable.backingAHB != 0
                 ? (VulkanXServerView) renderer : null;
+        WindowTiming wt = windowTimings.get(window.id);
         if (targetFps <= 0 && reader == null) {
+            if (wt != null) replaceReader(wt, null, System.nanoTime());
             sendIdleNotify(window, pixmap, serial, idleFence);
             return;
         }
 
+        if (wt == null) wt = windowTimings.computeIfAbsent(window.id, k -> new WindowTiming());
         long now = System.nanoTime();
         long fireTime = now;
         if (targetFps > 0) {
             final long frameNs = 1_000_000_000L / targetFps;
-            WindowTiming wt = windowTimings.computeIfAbsent(window.id, k -> new WindowTiming());
             if (wt.nextIdleNs <= now - frameNs) {
                 wt.nextIdleNs = now + frameNs;
             } else {
@@ -192,8 +220,9 @@ public class PresentExtension implements Extension,
         p.reader = reader;
         p.forwardedBy = forwardedBy;
         p.buffer = pixmap.drawable.backingAHB;
-        p.queuedAt = now;
+        p.queuedAt = p.fastSince = now;
         synchronized (cpuQueue) {
+            replaceReader(wt, reader == null ? null : p, now);
             cpuQueue.offer(p);
             startCpuPacer();
             // notify wakes an empty queue, unpark interrupts a later deadline.

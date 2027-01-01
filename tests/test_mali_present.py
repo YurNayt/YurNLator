@@ -171,6 +171,20 @@ class Probe {
         if (!Integer.valueOf(7).equals(events.poll(250,TimeUnit.MILLISECONDS)))
             throw new AssertionError("earlier Present was delayed");
         check(6);
+        // A replacement may expedite a retry, but never a first FPS deadline.
+        WindowTiming timing = new WindowTiming();
+        PendingIdle old = new PendingIdle(w,new Pixmap(8),8,0,Long.MAX_VALUE);
+        timing.lastReader = old;
+        synchronized (cpuQueue) {
+            cpuQueue.offer(old);
+            replaceReader(timing,null,123);
+            if (old.targetNs!=Long.MAX_VALUE) throw new AssertionError("early FPS release");
+            old.retrying=true;
+            timing.lastReader=old;
+            replaceReader(timing,null,456);
+            if (old.targetNs!=456 || old.fastSince!=456 || !cpuQueue.remove(old))
+                throw new AssertionError("missed replacement");
+        }
         long guard = nextGuardNs(650_000L, 3_000_000L);
         if (guard != 1_500_000L) throw new AssertionError();
         for (int i=0; i<100; ++i) guard = nextGuardNs(guard, 0);

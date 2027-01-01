@@ -148,6 +148,8 @@ static volatile sig_atomic_t quit;
 int main(int argc, char** argv) {
     if (argc != 2 && argc != 3) return 2;
     signal(SIGTERM, [](int) { quit = 1; }); signal(SIGINT, [](int) { quit = 1; });
+    if (std::string(argv[1]) == "--ahb-retirement")
+        setenv("LUDASHI_HOST_FENCE_DELAY_MS", "150", 1);
     ludashi::x11::NativeRendererConfig config;
     if (std::getenv("LUDASHI_HOST_DISPLAYX") || std::string(argv[1]) == "--displayx-timeline") config.backend = ludashi::x11::NativeRendererConfig::Backend::DisplayX;
     ludashi::x11::DisplayRuntime server(ludashi::x11::DisplayDimensions(1280, 720), false, config);
@@ -607,6 +609,57 @@ int main(int argc, char** argv) {
         const auto elapsed = std::chrono::steady_clock::now() - start;
         std::cout << std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count() << std::endl;
         return keyboard.GetModifiersMask() ? 1 : 0;
+    }
+    if (std::string(argv[1]) == "--ahb-retirement") {
+        using namespace ludashi::x11;
+        using namespace std::chrono_literals;
+        int sockets[2];
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets)) return 2;
+        ClientSession client(server, OwnedDescriptor(sockets[0]));
+        auto& wm = server.Windows();
+        auto& screen = server.GetScreen();
+        auto window = wm.CreateWindow(&client, 0x400001, wm.GetRootWindow(), 0, 0, 64, 64,
+                                      0, InputOutput, 24, 0, nullptr);
+        wm.MapWindow(&client, window.get());
+        screen.UpdateSurface(new ANativeWindow);
+        auto fence = std::make_shared<NativeFence>(0x300001, false);
+        server.AddResource(fence);
+        auto present = [&](u32 serial) {
+            auto* buffer = new AHardwareBuffer;
+            buffer->desc = {64,64,1,1,0,64};
+            auto t = std::make_shared<PresentTicket>();
+            t->window = window->id;
+            t->pixmap = 0x300002 + serial;
+            t->serial = serial;
+            if (serial == 41) t->idleFence = fence->id;
+            t->drawable = screen.CreateDrawable(64, 64, buffer);
+            AHardwareBuffer_release(buffer);
+            screen.Present(t);
+            return t;
+        };
+        auto first = present(41);
+        assert(first->complete && !first->idle && !fence->triggered);
+        auto deadline = std::chrono::steady_clock::now() + 2s;
+        while (!screen.presentedCount && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(1ms);
+        assert(screen.presentedCount);
+        server.TakeTestNotifications();
+        auto second = present(42);
+        screen.DispatchCompletions();
+        assert(!fence->triggered && !first->idle && !second->idle);
+        assert(screen.IdleTimeoutMs() == -1);
+        while (!server.TakeTestNotifications() && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(1ms);
+        screen.DispatchCompletions();
+        assert(first->idle && fence->triggered && !second->idle);
+        screen.WaitIdle();
+        screen.DispatchCompletions();
+        assert(!second->idle); // still selected for repaint
+        auto third = present(43);
+        screen.DispatchCompletions();
+        assert(second->idle && !third->idle);
+        close(sockets[1]);
+        return 0;
     }
     if (std::string(argv[1]) == "--fence-hotpath") {
         auto lock = server.Lock();

@@ -32,6 +32,8 @@ struct PresentTicket {
     s16 x{}, y{};
     bool complete{};
     bool idleDeferred{};
+    std::atomic<bool> reading{false};
+    sp<ProtocolObject> retainedFence;
     std::chrono::steady_clock::time_point releaseAfter{};
     std::chrono::steady_clock::time_point diagnosticQueued{};
     std::atomic<bool> idle{false};
@@ -293,6 +295,7 @@ private:
     std::vector<std::string> unviewableWMClasses;
     std::atomic<bool> diagnostics{false};
     std::atomic<bool> commandCacheEnabled{true};
+    std::atomic<u64> metricAhbHolds{0};
     std::atomic<u64> metricPresents{0}, metricIdles{0}, metricCoalesced{0}, metricErrors{0};
     std::atomic<u64> metricDri3Imports{0};
     std::atomic<u64> metricScenePatches{0}, metricSceneBuilds{0}, metricCursorPatches{0}, metricDrawablePatches{0}, metricOffscreenWrites{0};
@@ -303,7 +306,7 @@ private:
     ANativeWindow* surface{};
     std::thread worker;
     Scene latest;
-    // Producer acknowledgements follow scene updates, independently of GPU retirement.
+    // The selected AHB remains readable across repaints until replacement.
     std::map<u32, sp<PresentTicket>> direct;
     struct External { u64 generation; sp<NativeExternalFrame> frame; };
     std::map<u32, External> externalFrames;
