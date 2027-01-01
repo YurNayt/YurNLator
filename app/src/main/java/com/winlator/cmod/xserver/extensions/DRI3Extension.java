@@ -179,6 +179,8 @@ public class DRI3Extension implements Extension, XResourceManager.OnResourceLife
             Drawable drawable = client.xServer.drawableManager.createDrawable(pixmapId, width, height, depth);
             if (drawable == null) throw new BadIdChoice(pixmapId);
             GPUImage gpuImage = new GPUImage(fd);
+            com.winlator.cmod.session.FrameDiagnostics probe = client.xServer.getXServerView().frameDiagnostics;
+            if (probe != null) probe.imported(window.id, pixmapId, gpuImage, width, height);
             drawable.setGPUImage(gpuImage);
             drawable.setDirectScanout(true);
             drawable.setOnDrawListener(() -> client.xServer.windowManager.triggerOnUpdateWindowContentDirect(window, drawable));

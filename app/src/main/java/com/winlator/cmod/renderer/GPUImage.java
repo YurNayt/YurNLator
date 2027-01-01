@@ -102,6 +102,13 @@ public class GPUImage extends Texture {
         gpuImage.destroy();
     }
 
+    /** Only while the pixmap is owned by Present. Caller closes the extra reference. */
+    public android.hardware.HardwareBuffer diagnosticBuffer() {
+        return shareForDiagnostics(hardwareBufferPtr);
+    }
+
+    private static native android.hardware.HardwareBuffer shareForDiagnostics(long ptr);
+
     private native long       hardwareBufferFromSocket(int fd);
     private native long       createHardwareBuffer(short width, short height);
     private native void       destroyHardwareBuffer(long hardwareBufferPtr);

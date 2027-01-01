@@ -23,6 +23,9 @@ public abstract class XServerRendererView extends SurfaceView {
     }
 
 
+    public com.winlator.cmod.session.FrameDiagnostics frameDiagnostics;
+    public String resolvedRendererDriver = "system/default";
+
     public final ViewTransformation viewTransformation = new ViewTransformation();
     protected final XServer xServer;
 

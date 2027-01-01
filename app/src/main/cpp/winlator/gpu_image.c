@@ -1,6 +1,7 @@
 #include <android/log.h>
 #include <android/hardware_buffer.h>
 #include <jni.h>
+#include <android/hardware_buffer_jni.h>
 #include <unistd.h>
 
 #define LOG_TAG "GPUImage"
@@ -8,6 +9,12 @@
 #ifndef AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM
 #define AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM 5
 #endif
+
+JNIEXPORT jobject JNICALL
+Java_com_winlator_cmod_renderer_GPUImage_shareForDiagnostics(JNIEnv *env, jclass cls, jlong ptr) {
+    (void)cls;
+    return ptr ? AHardwareBuffer_toHardwareBuffer(env, (AHardwareBuffer *)ptr) : NULL;
+}
 
 JNIEXPORT jlong JNICALL
 Java_com_winlator_cmod_renderer_GPUImage_hardwareBufferFromSocket(JNIEnv *env, jobject obj, jint fd) {

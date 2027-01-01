@@ -27,7 +27,10 @@ public final class RendererDriver {
     public static void apply(Activity activity, VulkanXServerView renderer, Container container, Shortcut shortcut,
                              String graphicsDriverVersion) {
         String[] driver = resolve(activity, container, shortcut, graphicsDriverVersion);
-        if (!driver[1].isEmpty()) renderer.setDriverInfo(driver[0], driver[1], AppUtils.getNativeLibDir(activity));
+        if (!driver[1].isEmpty()) {
+            renderer.resolvedRendererDriver = new java.io.File(driver[0]).getName();
+            renderer.setDriverInfo(driver[0], driver[1], AppUtils.getNativeLibDir(activity));
+        }
     }
 
     static String[] resolve(Activity activity, Container container, Shortcut shortcut, String graphicsDriverVersion) {

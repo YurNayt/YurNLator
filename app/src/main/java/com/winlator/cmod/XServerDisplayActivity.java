@@ -807,6 +807,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (shaderSession != null) shaderSession.detachUi();
         gpuMonitoringEnded = true;
         gpuWatchdog.close();
+        if (xServerView != null && xServerView.frameDiagnostics != null) xServerView.frameDiagnostics.close();
         if (waylandMode) com.winlator.cmod.wayland.WaylandCompositor.setDeviceLostListener(null);
         if (benchWatchdog != null) {
             benchWatchdog.interrupt();
@@ -1000,6 +1001,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 log.accept("[YurNLator] Shader capture requested, driver=" + driver);
             }
         }
+        if (xServerView != null && xServerView.frameDiagnostics != null) {
+            xServerView.frameDiagnostics.configuration(envVars, surfaceFormat,
+                    shortcut != null ? shortcut.getRendererSwapRB() : container.getRendererSwapRB(),
+                    shortcut != null ? shortcut.getRendererPresentMode() : container.getRendererPresentMode());
+        }
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback(status -> {
             String result = "[YurNLator] Wine exit code=" + status;
@@ -1064,6 +1070,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // The view that shows the X server's picture (session/RendererSetup).
         xServerView = RendererSetup.create(this, xServer, container, shortcut, graphicsDriverConfig.get("version"), surfaceFormat);
         final XServerRendererView renderer = xServerView;
+        if (sessionLogs.frameColors() && debugDialog != null && !waylandMode) {
+            renderer.frameDiagnostics = new com.winlator.cmod.session.FrameDiagnostics(renderer, debugDialog::call);
+        }
 
         if (waylandMode) {
             gpuWatchdog.start("Wayland", com.winlator.cmod.wayland.WaylandCompositor::gpuCallStatus,

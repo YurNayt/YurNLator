@@ -360,6 +360,9 @@ public class PresentExtension implements Extension,
             boolean onScreen = window.getMapState() == Window.MapState.VIEWABLE
                     && (composite == null || !composite.isRedirected(window));
 
+            if (renderer != null && renderer.frameDiagnostics != null)
+                renderer.frameDiagnostics.present(pixmap.drawable, windowId, pixmapId, serial, onScreen);
+
             if (supportsDirectScanout && pixmap.drawable.isDirectScanout() && onScreen) {
                 content.directSource = null;
                 sendCompleteNotify(window, serial, Kind.PIXMAP, Mode.FLIP, ust, msc);

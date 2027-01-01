@@ -72,6 +72,7 @@ public final class RendererSetup {
             NativeX11View view = new NativeX11View(activity, xServer, false, driver[0], driver[1],
                     com.winlator.cmod.core.AppUtils.getNativeLibDir(activity), RendererOptionsDialog.toVkPresentMode(mode),
                     swapRB, useDisplayX ? 2 : useEGL ? 1 : 0, (direct ? 1 : 0) | (performanceMode ? 2 : 0) | (presentAtRefreshRate ? 4 : 0));
+            if (!driver[1].isEmpty()) view.resolvedRendererDriver = new java.io.File(driver[0]).getName();
             view.setFilterMode(filter);
             renderer = view;
         } else if (useDisplayX) {

@@ -115,6 +115,8 @@ data class SessionLogs(
 
     fun panvkMemory() = enabled && componentsEnabled && componentValues(components)[PanvkMemory.SETTING] == "1"
 
+    fun frameColors() = enabled && componentsEnabled && componentValues(components)[FrameDiagnostics.SETTING] == "1"
+
     fun logcatLevel() = componentValues(components)["LOGCAT_LEVEL"]
         ?.takeIf { it.length == 1 && it[0] in "VDIWEF" } ?: "V"
 
