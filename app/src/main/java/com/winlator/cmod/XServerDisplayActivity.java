@@ -181,6 +181,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     DebugDialog debugDialog;
     private java.lang.Process systemLogcat;
     private java.lang.Process panvkLogcat;
+    private java.lang.Process xplusLogcat;
     private com.winlator.cmod.session.SessionLogs sessionLogs;
     /** CPU cores of the game's processes (session/CpuAffinity). */
     com.winlator.cmod.session.CpuAffinity cpuAffinity = com.winlator.cmod.session.CpuAffinity.none();
@@ -823,6 +824,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.store.epic.EpicAchievements.stop();
         com.winlator.cmod.store.steam.SteamPlaying.stop();
         if (gameExitWatcher != null) gameExitWatcher.stop();
+        if (xplusLogcat != null) xplusLogcat.destroy();
         lifecycle.destroy();
         if (panvkLogcat != null) {
             panvkLogcat.destroy();
@@ -983,6 +985,21 @@ public class XServerDisplayActivity extends AppCompatActivity {
         environment = com.winlator.cmod.session.XEnvironmentSetup.create(this, imageFs, xServer, audioDriver, envVars);
 
         if (debugDialog != null) log.accept("[YurNLator] package=" + getPackageName());
+        if (sessionLogs.xplus() && debugDialog != null) {
+            if (!waylandMode && xServerView instanceof NativeX11View) {
+                NativeX11View view = (NativeX11View) xServerView;
+                xplusLogcat = com.winlator.cmod.session.SystemSessionLog.startXplus(log);
+                log.accept("[X++] mono_ns=" + System.nanoTime() + " pid=" + android.os.Process.myPid()
+                        + " apk=" + BuildConfig.VERSION_NAME
+                        + " mode=" + (shortcut != null ? shortcut.getRendererPresentMode() : container.getRendererPresentMode())
+                        + " renderer=" + view.getBackendName() + " driver=" + view.resolvedRendererDriver
+                        + " format=" + surfaceFormat + " colors=" + sessionLogs.frameColors()
+                        + " capture=" + (xplusLogcat != null));
+                if (xplusLogcat != null) view.setDiagnosticsEnabled(true);
+            } else {
+                log.accept("[X++] skipped, display=" + (waylandMode ? "Wayland" : launchConfig.getDisplayBackend()));
+            }
+        }
         if (sessionLogs.panvkMemory() && debugDialog != null) {
             File events = com.winlator.cmod.session.PanvkMemory.configure(envVars, debugDialog.getSessionFile());
             if (events != null) {

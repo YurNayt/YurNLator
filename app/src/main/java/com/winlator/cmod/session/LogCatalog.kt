@@ -25,7 +25,8 @@ class LogCatalog private constructor(data: JSONObject) {
         if (!logs.enabled || !logs.componentsEnabled) return
         val selected = SessionLogs.componentValues(logs.components)
         for (entry in components) {
-            if (entry.group == "Logcat" || entry.key == PanvkMemory.SETTING || entry.key == FrameDiagnostics.SETTING) continue
+            if (entry.group == "Logcat" || entry.key == PanvkMemory.SETTING ||
+                entry.key == FrameDiagnostics.SETTING || entry.key == SessionLogs.XPLUS) continue
             val value = selected[entry.key] ?: continue
             if (value in entry.values) env.put(entry.key, value)
         }

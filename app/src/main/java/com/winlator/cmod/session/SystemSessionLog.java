@@ -19,12 +19,16 @@ public final class SystemSessionLog {
 
     private SystemSessionLog() {}
 
+    private static String sinceNow() {
+        return new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
+                .format(new java.util.Date());
+    }
+
     /** Capture only this UID's Mesa and fence diagnostics, even if verbose Wine logs rotate. */
     public static java.lang.Process startPanvk(File file) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null;
         try {
-            String since = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
-                    .format(new java.util.Date());
+            String since = sinceNow();
             java.lang.Process capture = new ProcessBuilder("/system/bin/logcat", "-v", "threadtime", "-T", since,
                     "--uid=" + Process.myUid(), "-f", file.getAbsolutePath(), "-r", "1024", "-n", "1",
                     "MESA:I", "GED:E", "*:S")
@@ -55,6 +59,34 @@ public final class SystemSessionLog {
             return capture;
         } catch (IOException | RuntimeException e) {
             Log.w(TAG, "PanVK logcat unavailable", e);
+            return null;
+        }
+    }
+
+    /** Keep X++ timing next to the launch settings without enabling full system logs. */
+    public static java.lang.Process startXplus(java.util.function.Consumer<String> log) {
+        try {
+            String since = sinceNow();
+            java.lang.Process capture = new ProcessBuilder("/system/bin/logcat", "-v", "raw", "-T", since,
+                    "--pid=" + Process.myPid(), "LudashiX11:I", "Winlator_NativeX11:I", "*:S")
+                    .redirectErrorStream(true).start();
+            Thread reader = new Thread(() -> {
+                try (BufferedReader input = new BufferedReader(
+                        new InputStreamReader(capture.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = input.readLine()) != null)
+                        if (line.startsWith("X11")) log.accept("[X++] " + line);
+                } catch (IOException e) {
+                    if (capture.isAlive()) Log.w(TAG, "X++ metrics unavailable", e);
+                } finally {
+                    capture.destroy();
+                }
+            }, "XplusMetrics");
+            reader.setDaemon(true);
+            reader.start();
+            return capture;
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "X++ logcat unavailable", e);
             return null;
         }
     }

@@ -939,6 +939,13 @@
       "group": "VKD3D"
     },
     {
+      "key": "YDC_XPLUS",
+      "ru": "X++ — время кадра и возврат буферов",
+      "en": "X++ frame timing and buffer release",
+      "values": ["1"],
+      "group": "Vulkan"
+    },
+    {
       "key": "YDC_FRAME_COLORS",
       "ru": "Диагностика графики (цвета кадров)",
       "en": "Graphics diagnostics (frame colors)",

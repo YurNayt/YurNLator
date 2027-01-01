@@ -647,6 +647,8 @@ int main(int argc, char** argv) {
             screen.Present(t);
             return t;
         };
+        const bool trace = std::getenv("WINLATOR_X11") != nullptr;
+        screen.SetDiagnostics(trace);
         auto first = present(41);
         assert(first->complete && !first->idle && !fence->triggered);
         auto deadline = std::chrono::steady_clock::now() + 2s;
@@ -679,6 +681,9 @@ int main(int argc, char** argv) {
             assert(t->idle && !t->reading);
         };
         waitForIdle(third);
+        assert(third->snapshotRequested && !first->snapshotRequested);
+        assert((third->diagnosticReleased != std::chrono::steady_clock::time_point{}) == trace);
+        if (trace) assert(third->diagnosticReleased >= third->diagnosticQueued);
         auto reuse = std::make_shared<PresentTicket>();
         reuse->window = window->id;
         reuse->pixmap = third->pixmap;
@@ -692,8 +697,19 @@ int main(int argc, char** argv) {
         assert(HostRenderer::snapshotPixel == 43);
         screen.SetOptions(false, true, 10, 60.f);
         auto start = std::chrono::steady_clock::now();
-        screen.Present(reuse);
-        assert(!reuse->idle && screen.IdleTimeoutMs() == 0);
+        if (trace) {
+            fence->triggered = false;
+            reuse->waitFence = fence->id;
+            screen.Present(reuse);
+            assert(!reuse->complete && reuse->diagnosticArrival != std::chrono::steady_clock::time_point{});
+            fence->triggered = true;
+            screen.DispatchCompletions();
+            assert(reuse->complete && reuse->diagnosticQueued >= reuse->diagnosticArrival);
+            assert(!reuse->idle && reuse->snapshotRequested);
+        } else {
+            screen.Present(reuse);
+            assert(!reuse->idle && screen.IdleTimeoutMs() == 0);
+        }
         waitForIdle(reuse);
         assert(std::chrono::steady_clock::now() - start >= 100ms);
         assert(screen.IdleTimeoutMs() == -1);

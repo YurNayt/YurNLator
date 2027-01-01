@@ -38,6 +38,14 @@ class SessionLogsTest {
         assertTrue(logs.panvkMemory())
     }
 
+    @Test fun xplusRequiresActiveComponentLogging() {
+        val logs = legacy(false, "YDC_XPLUS:1")
+        assertTrue(SessionLogs.fromJson(logs.toJson()).xplus())
+        assertFalse(logs.copy(enabled = false).xplus())
+        assertFalse(logs.copy(componentsEnabled = false).xplus())
+        assertFalse(legacy(false, "YDC_XPLUS:0").xplus())
+    }
+
     @Test fun selectingOneBoxChannelDoesNotAddLegacyDefaults() {
         val logs = legacy(false, "LOGCAT_LEVEL:D")
         assertFalse(logs.componentsEnabled)

@@ -31,6 +31,7 @@ struct NativeVulkanMetrics {
     };
     std::array<Timing, Count> stages{};
     Timing gpu;
+    uint64_t uploads{}, uploadPixels{}, cursorUploads{};
     uint64_t frames{}, opaque{}, noClear{}, cacheHits{}, cacheMisses{}, cacheBypass{}, gpuUnavailable{};
     uint64_t bypassLayers{}, bypassUploads{}, bypassTransitions{}, bypassEffects{}, bypassNonAHB{};
     Clock::time_point window{};

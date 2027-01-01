@@ -8,6 +8,7 @@
 #include "core/wire_extensions.h"
 #include "core/atom_catalog.h"
 #include <string_view>
+#include <dlfcn.h>
 #include <X11/extensions/presentproto.h>
 
 namespace ludashi::x11 {
@@ -447,12 +448,21 @@ void NativeScreen::HudFrame(u32 id) {
     CountHudFrame();
 }
 void NativeScreen::Present(sp<PresentTicket> ticket) {
-    if (!FenceTriggered(ticket->waitFence)) { waiting.push_back(std::move(ticket)); return; }
+    const bool ready = FenceTriggered(ticket->waitFence);
+    if (DiagnosticsEnabled() && ticket->diagnosticArrival == std::chrono::steady_clock::time_point{}) {
+        ticket->diagnosticArrival = std::chrono::steady_clock::now();
+        if (ticket->waitFence) metricWaitFences.fetch_add(1, std::memory_order_relaxed);
+        if (!ready) metricBlocked.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (!ready) { waiting.push_back(std::move(ticket)); return; }
     if (frameGenRequested.load(std::memory_order_relaxed))
         frameGenSources.fetch_add(1, std::memory_order_relaxed);
     if (DiagnosticsEnabled()) {
         metricPresents.fetch_add(1, std::memory_order_relaxed);
         ticket->diagnosticQueued = std::chrono::steady_clock::now();
+        if (ticket->waitFence && ticket->diagnosticArrival != std::chrono::steady_clock::time_point{})
+            metricWaitFence.Record(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    ticket->diagnosticQueued - ticket->diagnosticArrival).count());
     }
     HudFrame(ticket->window);
     // Limit producer buffer reuse, not the Vulkan compositor. A compositor-only
@@ -479,6 +489,9 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
         // workers and destroys the scene before closing its completion fd.
         if (ticket->idleFence) ticket->retainedFence = server.ShareResource(ticket->idleFence);
         sceneTicket = sp<PresentTicket>(ticket.get(), [ticket, display = &server](PresentTicket*) {
+            // The release/acquire on reading publishes this timestamp to FinishIdle.
+            if (ticket->diagnosticQueued != std::chrono::steady_clock::time_point{})
+                ticket->diagnosticReleased = std::chrono::steady_clock::now();
             ticket->reading.store(false, std::memory_order_release);
             display->NotifyScreen();
         });
@@ -587,6 +600,21 @@ void NativeScreen::FinishIdle(const sp<PresentTicket>& t) {
         const auto now = std::chrono::steady_clock::now();
         if (t->diagnosticQueued != decltype(now){})
             metricIdleDelay.Record(std::chrono::duration_cast<std::chrono::nanoseconds>(now - t->diagnosticQueued).count());
+        if (t->diagnosticReleased != decltype(now){}) {
+            metricReleaseToIdle.Record(std::chrono::duration_cast<std::chrono::nanoseconds>(now - t->diagnosticReleased).count());
+            if (now >= nextBufferSample) {
+                nextBufferSample = now + std::chrono::seconds(5);
+                using GetId = int (*)(const AHardwareBuffer*, uint64_t*);
+                static auto getId = reinterpret_cast<GetId>(dlsym(RTLD_DEFAULT, "AHardwareBuffer_getId"));
+                uint64_t id = 0;
+                if (getId) getId(t->drawable->HardwareBuffer(), &id);
+                auto ns = [](auto time) { return std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch()).count(); };
+                diagnostics::Write(diagnostics::Severity::Info,
+                    "X11Buffer mono_ns={} window={} pixmap={} serial={} ahb_id={} wait_fence={} arrival_ns={} ready_ns={} released_ns={} snapshot_requested={}",
+                    ns(now), t->window, t->pixmap, t->serial, id, t->waitFence, ns(t->diagnosticArrival),
+                    ns(t->diagnosticQueued), ns(t->diagnosticReleased), t->snapshotRequested);
+            }
+        }
     }
     if (auto* f = t->idleFence ? server.GetResource(t->idleFence) : nullptr;
         f && f->GetType() == ObjectKind::Fence && (!t->retainedFence || f == t->retainedFence.get())) {
@@ -671,6 +699,7 @@ void NativeScreen::FlushDeferredIdles() {
                     if (snapshotActive) continue;
                     snapshotActive = true;
                     std::lock_guard lock(state);
+                    ticket->snapshotRequested = true;
                     snapshotRequest = selected->second;
                     cv.notify_one();
                 }
@@ -753,7 +782,7 @@ void NativeScreen::WaitIdle() {
 std::string NativeScreen::LastError() { std::lock_guard lock(state); return error; }
 void NativeScreen::SetDiagnostics(bool enabled) {
     diagnostics.store(enabled, std::memory_order_relaxed);
-    if (enabled) diagnostics::Write(diagnostics::Severity::Info, "X11Metrics enabled by WINLATOR_X11=1");
+    if (enabled) diagnostics::Write(diagnostics::Severity::Info, "X11Metrics enabled display=X++");
 }
 void NativeScreen::ProtocolError(int client, u8 opcode, u8 minor, u8 code, u32 resource) {
     if (!DiagnosticsEnabled()) return;
@@ -789,7 +818,8 @@ void NativeScreen::Worker() {
     u64 metricSubmits{}, metricBusy{}, metricDraws{};
     u64 metricDrawNs{}, metricDrawMaxNs{};
     std::atomic<u64> metricRetired{0};
-    Timing metricFence, metricWait;
+    Timing metricFence, metricWait, metricSnapshot;
+    u64 snapshots{}, snapshotFailures{};
     u64 metricQueueNs{}, metricQueueMaxNs{}, metricQueued{};
     auto nanoseconds = [](auto start, auto end) { return u64(std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count()); };
     auto retire = [&](size_t ready) {
@@ -923,10 +953,17 @@ void NativeScreen::Worker() {
                 auto source = snapshotRequest;
                 lock.unlock();
                 sp<NativeDrawable> image;
+                const bool measure = DiagnosticsEnabled();
+                const auto started = measure ? Clock::now() : Clock::time_point{};
                 try { image = SnapshotAHB(source->drawable, copier); }
                 catch (const std::exception& e) {
                     copier.reset();
                     diagnostics::Write(diagnostics::Severity::Warning, "AHB snapshot failed: {}", e.what());
+                }
+                if (measure) {
+                    metricSnapshot.Record(nanoseconds(started, Clock::now()));
+                    ++snapshots;
+                    if (!image) ++snapshotFailures;
                 }
                 lock.lock();
                 snapshotReady = std::move(snapshotRequest);
@@ -1032,18 +1069,28 @@ void NativeScreen::Worker() {
             const auto now = Clock::now();
             if (metricWindow == Clock::time_point{}) metricWindow = now;
             const double seconds = std::chrono::duration<double>(now - metricWindow).count();
-            if (seconds >= 1.0) {
+            if (seconds >= 5.0) {
+                const auto mono = nanoseconds(Clock::time_point{}, now);
+                const auto [waitFenceAvg, waitFenceMax] = metricWaitFence.TakeMicroseconds();
+                const auto [releaseAvg, releaseMax] = metricReleaseToIdle.TakeMicroseconds();
+                const auto [copyAvg, copyMax] = metricSnapshot.TakeMicroseconds();
+                diagnostics::Write(diagnostics::Severity::Info,
+                    "X11Sync mono_ns={} seconds={:.2f} wait_fences={} blocked={} wait_fence_us(avg/max)={:.1f}/{:.1f} "
+                    "release_to_idle_us(avg/max)={:.1f}/{:.1f} snapshots={} snapshot_failed={} snapshot_us(avg/max)={:.1f}/{:.1f} fg={}",
+                    mono, seconds, metricWaitFences.exchange(0), metricBlocked.exchange(0), waitFenceAvg, waitFenceMax,
+                    releaseAvg, releaseMax, snapshots, snapshotFailures, copyAvg, copyMax, frameGenRequested.load());
+                snapshots = snapshotFailures = 0;
                 const auto [fenceAvg, fenceMax] = metricFence.TakeMicroseconds();
                 const auto waitAvg = metricWait.TakeMicroseconds().first;
                 const auto [completeAvg, completeMax] = metricCompleteDelay.TakeMicroseconds();
                 const auto [idleAvg, idleMax] = metricIdleDelay.TakeMicroseconds();
-                diagnostics::Write(diagnostics::Severity::Info, "X11Metrics seconds={:.2f} present={} submit={} retired={} idle={} ahb_held={} coalesced={} slot_busy={} "
+                diagnostics::Write(diagnostics::Severity::Info, "X11Metrics mono_ns={} seconds={:.2f} present={} submit={} retired={} idle={} ahb_held={} coalesced={} slot_busy={} "
                      "draw_us(avg/max)={:.1f}/{:.1f} fence_retire_us(avg/max)={:.1f}/{:.1f} fence_wait_us_avg={:.1f} "
                      "queue_us(avg/max)={:.1f}/{:.1f} "
                      "present_to_complete_us(avg/max)={:.1f}/{:.1f} present_to_idle_us(avg/max)={:.1f}/{:.1f} "
                      "scene_patch={} scene_build={} cursor_patch={} drawable_patch={} offscreen_write={} offscreen_present={} "
                      "virtual_hz={} panel_hz={:.1f} limiter={} protocol_errors={}",
-                     seconds, metricPresents.exchange(0), metricSubmits, metricRetired.exchange(0), metricIdles.exchange(0),
+                     mono, seconds, metricPresents.exchange(0), metricSubmits, metricRetired.exchange(0), metricIdles.exchange(0),
                      metricAhbHolds.exchange(0), metricCoalesced.exchange(0), metricBusy,
                      metricDrawNs / 1000.0 / std::max<u64>(1, metricDraws), metricDrawMaxNs / 1000.0,
                      fenceAvg, fenceMax, waitAvg,
@@ -1057,16 +1104,16 @@ void NativeScreen::Worker() {
                 const auto [readAvg, readMax] = metricInputRead.TakeMicroseconds();
                 const auto [dispatchAvg, dispatchMax] = metricDispatch.TakeMicroseconds();
                 const auto [lockAvg, lockMax] = metricServerLock.TakeMicroseconds();
-                diagnostics::Write(diagnostics::Severity::Info, "X11RequestMetrics seconds={:.2f} requests={} bytes={} "
+                diagnostics::Write(diagnostics::Severity::Info, "X11RequestMetrics mono_ns={} seconds={:.2f} requests={} bytes={} "
                      "input_read_us(avg/max)={:.1f}/{:.1f} dispatch_us(avg/max)={:.1f}/{:.1f} "
                      "event_lock_us(avg/max)={:.1f}/{:.1f} output_blocked={} output_peak_bytes={}",
-                     seconds, metricRequests.exchange(0), metricRequestBytes.exchange(0),
+                     mono, seconds, metricRequests.exchange(0), metricRequestBytes.exchange(0),
                      readAvg, readMax, dispatchAvg, dispatchMax, lockAvg, lockMax,
                      metricOutputBlocked.exchange(0), metricOutputPeak.exchange(0));
                 const auto ahb = renderer->TakeAHBMetrics();
-                diagnostics::Write(diagnostics::Severity::Info, "X11AHBMetrics seconds={:.2f} dri3_received={} vk_import_new={} vk_cache_hit={} "
+                diagnostics::Write(diagnostics::Severity::Info, "X11AHBMetrics mono_ns={} seconds={:.2f} dri3_received={} vk_import_new={} vk_cache_hit={} "
                      "scene_unchanged_ahb={} cache_entries={} vk_import_us(avg/max)={:.1f}/{:.1f}",
-                     seconds, metricDri3Imports.exchange(0), ahb.vkImports, ahb.cacheHits,
+                     mono, seconds, metricDri3Imports.exchange(0), ahb.vkImports, ahb.cacheHits,
                      ahb.unchangedDrawables, ahb.cacheEntries,
                      ahb.importNs / 1000.0 / std::max<u64>(1, ahb.vkImports), ahb.maxImportNs / 1000.0);
                 metricWindow = now;

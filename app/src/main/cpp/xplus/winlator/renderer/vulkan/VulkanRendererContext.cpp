@@ -1571,6 +1571,12 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
         VkBufferImageCopy r{}; r.bufferOffset=0; r.bufferRowLength=0; r.bufferImageHeight=0;
         r.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
         r.imageExtent={(uint32_t)d.w,(uint32_t)d.h,1};
+#ifdef LUDASHI_NATIVE_X11
+        if (nativeDiagnosticsEnabled) {
+            ++nativeMetrics.uploads;
+            nativeMetrics.uploadPixels += uint64_t(d.w) * d.h;
+        }
+#endif
         vk_.CmdCopyBufferToImage(cb, d.upload, d.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
     }
 
@@ -1587,6 +1593,9 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
             0, 0, nullptr, 0, nullptr, 1, &b);
         VkBufferImageCopy r{}; r.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
         r.imageExtent={(uint32_t)curW,(uint32_t)curH,1};
+#ifdef LUDASHI_NATIVE_X11
+        if (nativeDiagnosticsEnabled) ++nativeMetrics.cursorUploads;
+#endif
         vk_.CmdCopyBufferToImage(cb, cursorUpload, cursorImg, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
         b.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; b.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         b.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT; b.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
@@ -1816,17 +1825,20 @@ void VulkanRendererContext::reportNativeMetrics() {
     const auto now = NativeVulkanMetrics::Clock::now();
     if (m.window == NativeVulkanMetrics::Clock::time_point{}) m.window = now;
     const double seconds = std::chrono::duration<double>(now - m.window).count();
-    if (seconds < 1.) return;
+    if (seconds < 5.) return;
     const auto& s = m.stages;
     __android_log_print(ANDROID_LOG_INFO, "Winlator_NativeX11",
-        "X11VulkanMetrics seconds=%.2f frames=%llu opaque=%llu no_clear=%llu "
+        "X11VulkanMetrics mono_ns=%llu seconds=%.2f frames=%llu opaque=%llu no_clear=%llu "
+        "uploads=%llu upload_pixels=%llu cursor_uploads=%llu "
         "slot_us(avg/max)=%.1f/%.1f acquire_us(avg/max)=%.1f/%.1f "
         "image_wait_us(avg/max)=%.1f/%.1f prepare_us(avg/max)=%.1f/%.1f record_us(avg/max)=%.1f/%.1f "
         "submit_us(avg/max)=%.1f/%.1f present_us(avg/max)=%.1f/%.1f "
         "gpu_span_us(avg/max)=%.1f/%.1f gpu_samples=%llu gpu_unavailable=%llu "
         "cmd_cache_hit=%llu cmd_cache_miss=%llu cmd_cache_bypass=%llu cmd_cache_enabled=%d "
         "cache_layers=%llu cache_upload=%llu cache_transition=%llu cache_non_ahb=%llu cache_effect=%llu cache_layer_limit=4",
+        (unsigned long long)std::chrono::duration_cast<std::chrono::nanoseconds>(now.time_since_epoch()).count(),
         seconds, (unsigned long long)m.frames, (unsigned long long)m.opaque, (unsigned long long)m.noClear,
+        (unsigned long long)m.uploads, (unsigned long long)m.uploadPixels, (unsigned long long)m.cursorUploads,
         s[0].AverageUs(), s[0].MaximumUs(), s[1].AverageUs(), s[1].MaximumUs(),
         s[2].AverageUs(), s[2].MaximumUs(), s[3].AverageUs(), s[3].MaximumUs(),
         s[4].AverageUs(), s[4].MaximumUs(), s[5].AverageUs(), s[5].MaximumUs(),

@@ -13,6 +13,7 @@ data class SessionLogs(
     val components: String = "",
 ) {
     companion object {
+        const val XPLUS = "YDC_XPLUS"
         const val MODE = "logMode"
         const val CUSTOM = "custom"
         const val GLOBAL = "global"
@@ -114,6 +115,8 @@ data class SessionLogs(
     )
 
     fun panvkMemory() = enabled && componentsEnabled && componentValues(components)[PanvkMemory.SETTING] == "1"
+
+    fun xplus() = enabled && componentsEnabled && componentValues(components)[XPLUS] == "1"
 
     fun frameColors() = enabled && componentsEnabled && componentValues(components)[FrameDiagnostics.SETTING] == "1"
 

@@ -37,7 +37,8 @@ struct PresentTicket {
     std::chrono::steady_clock::time_point releaseAfter{};
     std::chrono::steady_clock::time_point copyAfter = std::chrono::steady_clock::time_point::max();
     bool privateCopy{};
-    std::chrono::steady_clock::time_point diagnosticQueued{};
+    std::chrono::steady_clock::time_point diagnosticArrival{}, diagnosticQueued{}, diagnosticReleased{};
+    bool snapshotRequested{};
     std::atomic<bool> idle{false};
 };
 struct NativeExternalFrame {
@@ -306,7 +307,9 @@ private:
     std::atomic<u64> metricDri3Imports{0};
     std::atomic<u64> metricScenePatches{0}, metricSceneBuilds{0}, metricCursorPatches{0}, metricDrawablePatches{0}, metricOffscreenWrites{0};
     std::atomic<u64> metricOffscreenPresents{0};
-    Timing metricCompleteDelay, metricIdleDelay;
+    Timing metricCompleteDelay, metricIdleDelay, metricWaitFence, metricReleaseToIdle;
+    std::atomic<u64> metricWaitFences{0}, metricBlocked{0};
+    std::chrono::steady_clock::time_point nextBufferSample{};
     Timing metricInputRead, metricDispatch, metricServerLock;
     std::atomic<u64> metricRequests{0}, metricRequestBytes{0}, metricOutputBlocked{0}, metricOutputPeak{0};
     ANativeWindow* surface{};
