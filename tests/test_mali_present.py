@@ -9,6 +9,14 @@ APP = Path(__file__).resolve().parents[1] / 'app/src/main'
 
 
 class PresentTests(unittest.TestCase):
+    def test_surface_wait(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / 'wait'
+            subprocess.run(['c++' if shutil.which('c++') else 'clang++', '-std=c++17',
+                            '-Wall', '-Wextra', '-Werror', '-I', APP/'cpp',
+                            Path(__file__).with_name('surface_wait.cpp'), '-o', exe], check=True)
+            subprocess.run([exe], check=True, timeout=5)
+
     def test_shared_ahb_imports(self):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / 'owners'
@@ -153,6 +161,20 @@ class Probe {
         scheduleIdleNotify(w,new Pixmap(5),5,0,20,r,null); check(5);
         if(System.nanoTime()-start<45_000_000L) throw new AssertionError();
         if(events.poll(20,TimeUnit.MILLISECONDS)!=null) throw new AssertionError();
+        // A newly queued earlier release must interrupt a long park.
+        Window slow = new Window(), fast = new Window();
+        slow.id = 43; fast.id = 44;
+        XServerRendererView plain = new XServerRendererView();
+        scheduleIdleNotify(slow,new Pixmap(6),6,0,2,plain,null);
+        Thread.sleep(25);
+        scheduleIdleNotify(fast,new Pixmap(7),7,0,60,plain,null);
+        if (!Integer.valueOf(7).equals(events.poll(250,TimeUnit.MILLISECONDS)))
+            throw new AssertionError("earlier Present was delayed");
+        check(6);
+        long guard = nextGuardNs(650_000L, 3_000_000L);
+        if (guard != 1_500_000L) throw new AssertionError();
+        for (int i=0; i<100; ++i) guard = nextGuardNs(guard, 0);
+        if (guard != 650_000L) throw new AssertionError();
     }
     public static void main(String[] args) throws Exception {new Probe().test();}
 }

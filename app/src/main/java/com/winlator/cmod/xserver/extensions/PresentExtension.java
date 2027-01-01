@@ -74,6 +74,13 @@ public class PresentExtension implements Extension,
 
     private static final long FIRE_EARLY_NS = 700_000L;
 
+    // Estimate scheduler oversleep on this thread. React immediately to a late
+    // wakeup and decay slowly back to a short final yield on a quiet system.
+    private static long nextGuardNs(long guard, long oversleep) {
+        long required = Math.min(1_500_000L, oversleep + 430_000L);
+        return Math.max(650_000L, Math.max(required, guard - guard / 32));
+    }
+
     /**
      * The FPS limiter releases buffers on its own precise timer thread. The vsync-callback path
      * it replaces rounded every release to the next display vsync (a 60 FPS cap on a 60 Hz panel
@@ -83,6 +90,7 @@ public class PresentExtension implements Extension,
     private void startCpuPacer() {
         if (cpuPacerThread != null) return;
         cpuPacerThread = new Thread(() -> {
+            long guardNs = 650_000L;
             while (!Thread.interrupted()) {
                 PendingIdle p = cpuQueue.peek();
                 if (p == null) {
@@ -117,12 +125,18 @@ public class PresentExtension implements Extension,
                     sendIdleNotify(p.window, p.pixmap, p.serial, p.idleFence);
                 } else {
                     long diff = p.targetNs - now;
-                    if (p.reader != null)
-                        java.util.concurrent.locks.LockSupport.parkNanos(Math.min(diff, 1_000_000L));
-                    else if (diff > 2_000_000L)
-                        java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
-                    else
+                    // Wake once ahead of the final sleep to sample scheduler latency.
+                    long sleepNs = p.reader != null ? diff :
+                            (diff > 3_000_000L ? diff - 2_000_000L : diff - guardNs);
+                    if (sleepNs > 0) {
+                        java.util.concurrent.locks.LockSupport.parkNanos(sleepNs);
+                        if (p.reader == null) {
+                            long oversleep = System.nanoTime() - now - sleepNs;
+                            if (oversleep >= 0) guardNs = nextGuardNs(guardNs, oversleep);
+                        }
+                    } else {
                         Thread.yield();
+                    }
                 }
             }
         }, "PresentPacer-CPU");
@@ -182,6 +196,8 @@ public class PresentExtension implements Extension,
         synchronized (cpuQueue) {
             cpuQueue.offer(p);
             startCpuPacer();
+            // notify wakes an empty queue, unpark interrupts a later deadline.
+            if (cpuQueue.peek() == p) java.util.concurrent.locks.LockSupport.unpark(cpuPacerThread);
             cpuQueue.notifyAll();
         }
     }

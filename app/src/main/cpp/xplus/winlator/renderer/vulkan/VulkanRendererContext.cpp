@@ -1,7 +1,7 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #include "VulkanRendererContext.h"
-#include "../../../../gpu_call_watch.h"
+#include "../../../../gpu_surface_wait.h"
 GpuCallWatch gpuWatch = {0};
 #include <stdexcept>
 #include <cstdlib>
@@ -1842,7 +1842,7 @@ void VulkanRendererContext::reportNativeMetrics() {
 }
 #endif
 
-void VulkanRendererContext::renderFrame() {
+void VulkanRendererContext::renderFrame(const std::atomic<bool>* surfaceChange) {
     std::shared_lock<std::shared_mutex> frameLock(frameMutex);
 #ifdef LUDASHI_NATIVE_X11
     using NativeClock = NativeVulkanMetrics::Clock;
@@ -1892,13 +1892,16 @@ void VulkanRendererContext::renderFrame() {
         swapchainRetryPending.store(true);
         return;
     }
+    const SurfaceWait wait{surfaceDetached, isRunning, surfaceChange};
     bool currentFenceWaited = false;
 #ifdef LUDASHI_NATIVE_X11
     const auto nativeSlotStart = nativeTrace ? NativeClock::now() : NativeClock::time_point{};
 #endif
     VkResult fenceState=vk_.GetFenceStatus ? GPU_CALL(vk_, GetFenceStatus, device,inFlightFences[currentFrame]) : VK_NOT_READY;
     if (fenceState==VK_NOT_READY) {
-        if (GPU_CALL(vk_, WaitForFences, device,1,&inFlightFences[currentFrame],VK_TRUE,UINT64_MAX)!=VK_SUCCESS)
+        fenceState = wait.fence(vk_, device, inFlightFences[currentFrame]);
+        if (fenceState == VK_TIMEOUT) return;
+        if (fenceState != VK_SUCCESS)
             throw std::runtime_error("frame fence wait");
         currentFenceWaited = true;
     } else if (fenceState!=VK_SUCCESS) throw std::runtime_error("frame fence status");
@@ -1936,7 +1939,7 @@ void VulkanRendererContext::renderFrame() {
 #ifdef LUDASHI_NATIVE_X11
     const auto nativeAcquireStart = nativeTrace ? NativeClock::now() : NativeClock::time_point{};
 #endif
-    VkResult res=GPU_CALL(vk_, AcquireNextImageKHR, device,swapchain,UINT64_MAX,imgAvailSems[currentFrame],VK_NULL_HANDLE,&imgIdx);
+    VkResult res=wait.acquire(vk_, device, swapchain, imgAvailSems[currentFrame], &imgIdx);
 #ifdef LUDASHI_NATIVE_X11
     if (nativeTrace) nativeMetrics.RecordStage(NativeVulkanMetrics::Acquire, nativeAcquireStart);
 #endif
@@ -2268,14 +2271,13 @@ void VulkanRendererContext::renderFrame() {
             const uint32_t slot = output - 1;
             if (!vk_.GetFenceStatus ||
                 GPU_CALL(vk_, GetFenceStatus, device, inFlightFences[currentFrame]) == VK_NOT_READY) {
-                GPU_CALL(vk_, WaitForFences, device, 1, &inFlightFences[currentFrame],
-                                  VK_TRUE, UINT64_MAX);
+                if (wait.fence(vk_, device, inFlightFences[currentFrame]) != VK_SUCCESS) break;
             }
 
             uint32_t nextIndex = 0;
-            const VkResult acquireResult = GPU_CALL(vk_, AcquireNextImageKHR,
-                device, swapchain, UINT64_MAX,
-                frameGenAcquireSems[currentFrame][slot], VK_NULL_HANDLE, &nextIndex);
+            const VkResult acquireResult = wait.acquire(vk_, device, swapchain,
+                frameGenAcquireSems[currentFrame][slot], &nextIndex);
+            if (acquireResult == VK_TIMEOUT) break;
             if (acquireResult == VK_ERROR_OUT_OF_DATE_KHR ||
                 acquireResult == VK_ERROR_SURFACE_LOST_KHR) {
                 recreateSwapchain = true;

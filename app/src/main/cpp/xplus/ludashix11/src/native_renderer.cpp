@@ -173,7 +173,7 @@ public:
             ~ClearBinding() { context->nativeFrameReady = nullptr; context->nativeFrameReadyData = nullptr; }
         } clearBinding{context.get()};
         const u64 serial = context->slotSerial[slot];
-        context->renderFrame();
+        context->renderFrame(surfaceChangePending);
         if (context->slotSerial[slot] == serial) return false;
         // Retain precisely the scene sampled after acquire, through its GPU fence.
         {

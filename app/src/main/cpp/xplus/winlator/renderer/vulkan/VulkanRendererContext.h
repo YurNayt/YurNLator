@@ -599,7 +599,7 @@ public:
         short curW, short curH, bool curVis,
         VkRect2D scissorRect, uint32_t generatedCount, bool useFrameGeneration);
     void renderLoop();
-    void renderFrame();
+    void renderFrame(const std::atomic<bool>* surfaceChange = nullptr);
 
     uint32_t        findMemType(uint32_t filter, VkMemoryPropertyFlags props);
     void            createBuffer(VkDeviceSize sz, VkBufferUsageFlags usage,

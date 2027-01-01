@@ -25,7 +25,7 @@ NativeScreen::NativeScreen(DisplayRuntime& display) : server(display) {
     worker = std::thread([this] { Worker(); });
 }
 NativeScreen::~NativeScreen() {
-    { std::lock_guard lock(state); stop = true; cv.notify_all(); }
+    { std::lock_guard lock(state); stop = true; surfaceDirty = true; cv.notify_all(); }
     if (worker.joinable()) worker.join();
     if (surface) ANativeWindow_release(surface);
 }
@@ -690,6 +690,7 @@ void NativeScreen::ProtocolError(int client, u8 opcode, u8 minor, u8 code, u32 r
 void NativeScreen::Worker() {
     const auto info = server.Dimensions();
     auto renderer = CreateNativeRenderer(info.width, info.height, server.ValidationEnabled(), server.RendererConfig());
+    if (renderer) renderer->surfaceChangePending = &surfaceDirty;
     // Frames retain the AHBs until the corresponding GPU sampling fences signal.
     // Draw owns context changes. A separate worker retires previously published
     // submissions while Draw may be blocked in acquire/present for another slot.
@@ -852,7 +853,7 @@ void NativeScreen::Worker() {
             frame.cursorPixels = latest.cursorPixels;
             frame.cursorX = latest.cursorX; frame.cursorY = latest.cursorY;
             dirty = false; drawing = true;
-            changeSurface = std::exchange(surfaceDirty, false);
+            changeSurface = surfaceDirty.exchange(false);
             nextHasSurface = surface != nullptr;
             if (changeSurface && surface) { nextSurface = surface; ANativeWindow_acquire(nextSurface); }
             changeOptions = std::exchange(optionsDirty, false);

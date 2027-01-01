@@ -112,6 +112,8 @@ struct NativeVisualState {
 using NativeFrameLatch = std::function<void(NativeFrame&)>;
 class NativeRenderer {
 public:
+    // Owned by NativeScreen, which joins the scene worker before destruction.
+    const std::atomic<bool>* surfaceChangePending{};
     virtual ~NativeRenderer() = default;
     // Direct scanout must clear queued layer buffers before a surface-loss drain.
     virtual void PrepareSurfaceChange() {}
@@ -272,7 +274,8 @@ private:
     void Complete(const sp<PresentTicket>&, bool idleFirst = false);
     std::mutex state;
     std::condition_variable cv;
-    bool stop{}, dirty{}, surfaceDirty{}, optionsDirty{true}, drawing{}, sceneCurrent{};
+    std::atomic<bool> surfaceDirty{false};
+    bool stop{}, dirty{}, optionsDirty{true}, drawing{}, sceneCurrent{};
     bool visualDirty{};
     NativeVisualOptions visualOptions;
     NativeVisualState visualState;

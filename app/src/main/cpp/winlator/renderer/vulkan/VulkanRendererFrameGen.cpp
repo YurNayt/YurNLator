@@ -15,7 +15,7 @@
 // Frames without new game content (cursor moves) only blit the composite.
 
 #include "VulkanRendererContext.h"
-#include "../../../gpu_call_watch.h"
+#include "../../../gpu_surface_wait.h"
 #include "winfg/winfg_engine.h"
 #include "../../lsfg/lsfg_engine.h"
 #include "../../lsfg/lsfg_vkd.h"
@@ -427,10 +427,13 @@ void VulkanRendererContext::fgPresentOne(uint32_t i) {
         }
         return true;
     };
-    VkResult res = GPU_CALL(vk_, WaitForFences, device, 1, &fgFences[slot], VK_TRUE, UINT64_MAX);
+    const SurfaceWait wait{surfaceDetached, isRunning};
+    VkResult res = wait.fence(vk_, device, fgFences[slot]);
+    if (res == VK_TIMEOUT) { fgPendNext = fgPendTotal = 0; return; }
     if (failed(res)) return;
     uint32_t idx;
-    res = GPU_CALL(vk_, AcquireNextImageKHR, device, swapchain, UINT64_MAX, fgAcq[slot], VK_NULL_HANDLE, &idx);
+    res = wait.acquire(vk_, device, swapchain, fgAcq[slot], &idx);
+    if (res == VK_TIMEOUT) { fgPendNext = fgPendTotal = 0; return; }
     if (res != VK_SUBOPTIMAL_KHR && failed(res)) return;
     if (idx >= swapchainImages.size() || idx >= renderDoneSems.size()) {
         fgPendNext = fgPendTotal = 0;

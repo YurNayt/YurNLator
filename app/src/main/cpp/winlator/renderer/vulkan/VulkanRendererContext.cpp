@@ -1,7 +1,7 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #include "VulkanRendererContext.h"
-#include "../../../gpu_call_watch.h"
+#include "../../../gpu_surface_wait.h"
 GpuCallWatch gpuWatch = {0};
 #include <stdexcept>
 #include <cstdlib>
@@ -1250,11 +1250,13 @@ void VulkanRendererContext::renderFrame() {
         swapchainRetryPending.store(true);
         return;
     }
+    const SurfaceWait wait{surfaceDetached, isRunning};
     bool currentFenceWaited = false;
     VkResult fenceState=vk_.GetFenceStatus ? GPU_CALL(vk_, GetFenceStatus, device,inFlightFences[currentFrame]) : VK_NOT_READY;
     if (checkDeviceLost(fenceState)) return;
     if (fenceState==VK_NOT_READY) {
-        fenceState = GPU_CALL(vk_, WaitForFences, device,1,&inFlightFences[currentFrame],VK_TRUE,UINT64_MAX);
+        fenceState = wait.fence(vk_, device, inFlightFences[currentFrame]);
+        if (fenceState == VK_TIMEOUT) return;
         if (checkDeviceLost(fenceState)) return;
         if (fenceState != VK_SUCCESS) throw std::runtime_error("frame fence wait");
         currentFenceWaited = true;
@@ -1275,7 +1277,7 @@ void VulkanRendererContext::renderFrame() {
     }
 
     uint32_t imgIdx;
-    VkResult res=GPU_CALL(vk_, AcquireNextImageKHR, device,swapchain,UINT64_MAX,imgAvailSems[currentFrame],VK_NULL_HANDLE,&imgIdx);
+    VkResult res=wait.acquire(vk_, device, swapchain, imgAvailSems[currentFrame], &imgIdx);
     if (checkDeviceLost(res)) return;
     if (res==VK_ERROR_OUT_OF_DATE_KHR||res==VK_ERROR_SURFACE_LOST_KHR){fbResized.store(true);return;}
     if (res!=VK_SUCCESS&&res!=VK_SUBOPTIMAL_KHR) return;
