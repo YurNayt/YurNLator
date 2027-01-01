@@ -206,6 +206,8 @@ final class GameLifecycle {
         try {
             if (!WineShutdown.sweep(a.imageFs.getRootDir(), 1500))
                 android.util.Log.w("GameLifecycle", "Wine processes still present after shutdown");
+        } catch (WineShutdown.ScanUnavailable unavailable) {
+            android.util.Log.w("GameLifecycle", "Wine shutdown could not be verified", unavailable);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }

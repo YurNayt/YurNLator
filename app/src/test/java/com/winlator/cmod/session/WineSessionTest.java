@@ -80,6 +80,33 @@ public class WineSessionTest {
         assertFalse(WineProcessIdentity.matches("/data/data/other/files/imagefs/bin/wine", "wine", "", root));
     }
 
+    @Test public void recognizesOnlyInstalledWineBinariesOfThisPackageAndUser() {
+        String root = "/data/user/0/app/files/imagefs";
+        String contents = "/data/data/app/files/contents/";
+        String proton = contents + "Proton/Proton-11.0-3-arm64ec-v21-21/bin/";
+        assertTrue(WineProcessIdentity.matches(proton + "wineserver", "", "", root));
+        assertTrue(WineProcessIdentity.matches(proton + "wine-preloader", "game.exe", "", root));
+        assertTrue(WineProcessIdentity.matches(contents + "Wine/runtime/bin/wine64", "", "", root));
+        assertFalse(WineProcessIdentity.matches(proton + "helper", "game.exe", "", root));
+        assertFalse(WineProcessIdentity.matches(proton + "wine", "wine", "", root.replace("/0/", "/10/")));
+        assertFalse(WineProcessIdentity.matches(proton + "wine", "wine", "", root.replace("/app/", "/other/")));
+        for (String path : new String[]{"DXVK/v/bin/", "Proton/../bin/", "Wine/a/b/bin/", "Wine/a/lib/"})
+            assertFalse(WineProcessIdentity.matches(contents + path + "wine", "wine", "", root));
+    }
+
+    @Test public void incompleteProcessListsCannotConfirmShutdown() {
+        assertFalse(WineProcessIdentity.hasProcessList(null, 42));
+        assertFalse(WineProcessIdentity.hasProcessList(new String[0], 42));
+        assertFalse(WineProcessIdentity.hasProcessList(new String[]{"self", "142"}, 42));
+        assertTrue(WineProcessIdentity.hasProcessList(new String[]{"self", "42"}, 42));
+    }
+
+    @Test public void readsProcessStartTicksAfterNamesWithParentheses() {
+        assertEquals("12345", WineProcessIdentity.startTicks(
+                "42 (game (test)) S 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 12345 23"));
+        assertEquals("?", WineProcessIdentity.startTicks("42 (wine) S"));
+    }
+
     @Test public void completedGuestsCannotBlockTheNextLaunch() {
         assertEquals("", WineProcessIdentity.liveName("123 (wineserver) Z 1 0"));
         assertEquals("", WineProcessIdentity.liveName("123 (explorer.exe) X 1 0"));

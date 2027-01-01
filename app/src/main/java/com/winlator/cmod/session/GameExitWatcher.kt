@@ -39,6 +39,11 @@ class GameExitWatcher(private val exeName: String, private val onGameGone: () ->
             while (!Thread.currentThread().isInterrupted) {
                 Thread.sleep(POLL_MS)
                 val programs = programs()
+                if (programs == null) {
+                    emptyPolls = 0
+                    if (!seen && System.currentTimeMillis() - begin > FIND_LIMIT_MS) return
+                    continue
+                }
                 if (!seen) {
                     if (target in programs) {
                         seen = true
@@ -61,17 +66,22 @@ class GameExitWatcher(private val exeName: String, private val onGameGone: () ->
     }
 
     /** Lower-case .exe names of the session's programs, Wine's own left out. */
-    private fun programs(): Set<String> {
+    private fun programs(): Set<String>? {
         val out = HashSet<String>()
         val uid = Process.myUid()
         val self = Process.myPid()
-        File("/proc").list()?.forEach { name ->
+        val entries = WineShutdown.processEntries() ?: return null
+        entries.forEach { name ->
             val pid = name.toIntOrNull() ?: return@forEach
             if (pid == self) return@forEach
-            val exe = runCatching {
-                if (Os.stat("/proc/$pid").st_uid != uid) return@forEach
-                windowsExe(File("/proc/$pid/cmdline").readBytes())
-            }.getOrNull() ?: return@forEach
+            val owner = runCatching { Os.stat("/proc/$pid").st_uid }.getOrNull()
+            if (owner != uid) return@forEach
+            val cmdline = File("/proc/$pid/cmdline")
+            val bytes = runCatching { cmdline.readBytes() }.getOrElse {
+                if (cmdline.parentFile?.exists() == true) return null
+                return@forEach
+            }
+            val exe = windowsExe(bytes) ?: return@forEach
             val lower = exe.lowercase()
             if (lower.contains("\\windows\\") || lower.contains("/windows/")) return@forEach
             val base = lower.substringAfterLast('\\').substringAfterLast('/')

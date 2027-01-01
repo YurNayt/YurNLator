@@ -853,6 +853,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                             sessionLog.accept("[YurNLator] Desktop retry pid=" + pid);
                             if (pid > 0) return;
                         }
+                    } catch (WineShutdown.ScanUnavailable unavailable) {
+                        Log.w("GuestLauncher", "Skipping desktop retry", unavailable);
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                     }

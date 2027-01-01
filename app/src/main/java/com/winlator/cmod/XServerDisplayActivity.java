@@ -377,7 +377,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 } catch (Exception e) {
                     android.util.Log.e("XServerDisplayActivity", "Container preparation failed for " + container.id, e);
                     runOnUiThread(() -> {
-                        Toast.makeText(this, R.string.l_sc_prefix_setup_failed, Toast.LENGTH_LONG).show();
+                        int message = e instanceof com.winlator.cmod.session.WineShutdown.ScanUnavailable
+                                ? R.string.wine_scan_failed : R.string.l_sc_prefix_setup_failed;
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
                         finish();
                     });
                 } finally {
@@ -720,6 +722,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     }
                     preloaderDialog.closeOnUiThread();
                     desktopStartup.displayed();
+                    android.util.Log.i("XServerDisplayActivity", "First application window content");
                     winStarted[0] = true;
                 }
 
@@ -1096,6 +1099,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         rootView.addView(xServerView);
         if (renderer instanceof NativeX11View) {
             ((NativeX11View) renderer).setReadyCallback(() -> {
+                android.util.Log.i("XServerDisplayActivity", "Native X11 ready");
                 desktopStartup.displayed();
                 if (!simulateTouchScreen) renderer.setCursorVisible(true);
                 preloaderDialog.closeOnUiThread();

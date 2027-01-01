@@ -1534,6 +1534,7 @@
     <string name="wine_session">Wine session active</string>
     <string name="delete_gpu_driver_title">Delete GPU driver?</string>
     <string name="wine_desktop_closed">Wine closed before the desktop appeared (exit code %1$d).</string>
+    <string name="wine_scan_failed">Could not check Wine processes. Try launching the container again.</string>
     <string name="wine_session_busy">Another Wine session is running or still closing. Try again shortly.</string>
     <string name="settings_manage_containers">Create and manage Windows environments</string>
     <string name="store_create_account">Create an account</string>

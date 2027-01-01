@@ -1,10 +1,28 @@
 package com.winlator.cmod.session;
 
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /** Match the executable, not arbitrary arguments such as a log file containing ".exe". */
 final class WineProcessIdentity {
+    private static final Pattern INSTALLED = Pattern.compile("contents/(Wine|Proton)/(?![.]{1,2}/)[^/]+/bin/[^/]+");
+
     private WineProcessIdentity() {}
+
+    static boolean hasProcessList(String[] entries, int self) {
+        if (entries == null) return false;
+        String pid = Integer.toString(self);
+        for (String entry : entries) if (pid.equals(entry)) return true;
+        return false;
+    }
+
+    static String startTicks(String stat) {
+        // Field 22, counting from the state after the parenthesized name.
+        int end = stat.lastIndexOf(')');
+        if (end < 0 || end + 2 >= stat.length()) return "?";
+        String[] fields = stat.substring(end + 2).split(" ", 21);
+        return fields.length >= 20 ? fields[19] : "?";
+    }
 
     // /proc/PID/stat keeps the comm of a zombie until its parent reaps it.
     // The name can contain spaces and parentheses, so use the last closing delimiter.
@@ -22,7 +40,15 @@ final class WineProcessIdentity {
         executable = normalize(executable);
         imageRoot = normalize(imageRoot);
         String name = executable.substring(executable.lastIndexOf('/') + 1);
-        if (executable.startsWith(imageRoot + "/") && wine(name)) return true;
+        if (wine(name)) {
+            if (executable.startsWith(imageRoot + "/")) return true;
+            // A previous session may have used a different installed runtime.
+            if (imageRoot.endsWith("/imagefs")) {
+                String files = imageRoot.substring(0, imageRoot.lastIndexOf('/') + 1);
+                if (executable.startsWith(files) && INSTALLED.matcher(executable.substring(files.length())).matches())
+                    return true;
+            }
+        }
         // Wine changes argv[0] to the Windows executable. Some Android builds hide /proc/PID/exe.
         if (!executable.isEmpty() && !executable.startsWith(imageRoot + "/")
                 && !executable.equals("/system/bin/linker64")
