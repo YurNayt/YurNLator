@@ -36,7 +36,7 @@ public final class GuestLaunch {
     public static GuestProgramLauncherComponent create(android.app.Activity context, ContentsManager contents, Container container,
                                                        Shortcut shortcut, String runtime, WineInfo wineInfo, LaunchConfig lc,
                                                        ScreenInfo screen, EnvVars overrides, boolean wayland,
-                                                       String componentCommand, Consumer<String> log) {
+                                                       String componentCommand, Consumer<String> log, Runnable onRdr2) {
         if (componentCommand == null) {
             String program = programName(shortcut != null ? shortcut.path : overrides.get("EXTRA_EXEC_ARGS"));
             if (isGtaVLauncher(program)) {
@@ -57,6 +57,7 @@ public final class GuestLaunch {
         String replacementExe = Rdr2LaunchFix.prepare(context, container,
                 componentCommand == null ? shortcut : null, overrides, fixMessages::add);
         if (componentCommand == null) {
+            if (shortcut != null && RendererPolicy.rdr2(programName(shortcut.path), replacementExe)) onRdr2.run();
             Rdr2LaunchFix.keepBuiltinVulkanForLaunch(container, shortcut, overrides, replacementExe, fixMessages::add);
         }
         String startCommand = componentCommand != null ? componentCommand

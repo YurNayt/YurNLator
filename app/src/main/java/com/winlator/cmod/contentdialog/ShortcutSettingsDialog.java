@@ -141,7 +141,10 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
         final boolean[] rendererNativeHolder = new boolean[] { shortcut.getRendererNative() };
         final boolean[] useDisplayXHolder = new boolean[] { shortcut.getUseDisplayX() };
         final String[] rendererPresentModeHolder = new String[] { shortcut.getRendererPresentMode() };
-        final String[] rendererDriverHolder = new String[] { shortcut.getRendererDriverId() };
+        String originalVersion = GraphicsDriverConfigDialog.getVersion(vGraphicsDriverConfig.getTag().toString());
+        final boolean[] followVulkan = { com.winlator.cmod.session.RendererDriver.follows(shortcut.container, shortcut, originalVersion) };
+        final String[] rendererDriverHolder = { com.winlator.cmod.session.RendererPolicy.select(
+                followVulkan[0], shortcut.getRendererDriverId(), originalVersion) };
         final int[] rendererFilterHolder = new int[] { shortcut.getRendererFilterMode() };
         final boolean[] rendererSwapRBHolder = new boolean[] { shortcut.getRendererSwapRB() };
         final Spinner spRendererMode = findViewById(R.id.SPRendererMode);
@@ -165,7 +168,11 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
                 public String getRendererPresentMode() { return rendererPresentModeHolder[0]; }
                 public void setRendererPresentMode(String val) { rendererPresentModeHolder[0] = val; }
                 public String getRendererDriverId() { return rendererDriverHolder[0]; }
-                public void setRendererDriverId(String val) { rendererDriverHolder[0] = val; }
+                public void setRendererDriverId(String val) {
+                    rendererDriverHolder[0] = val;
+                    followVulkan[0] = val.equalsIgnoreCase(GraphicsDriverConfigDialog.getVersion(
+                            vGraphicsDriverConfig.getTag().toString()));
+                }
                 public int getRendererFilterMode() { return rendererFilterHolder[0]; }
                 public void setRendererFilterMode(int val) { rendererFilterHolder[0] = val; }
                 public boolean getRendererSwapRB() { return rendererSwapRBHolder[0]; }
@@ -490,7 +497,9 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
                 shortcut.setRendererNative(rendererNativeHolder[0]);
                 shortcut.setUseDisplayX(useDisplayXHolder[0]);
                 shortcut.setRendererPresentMode(rendererPresentModeHolder[0]);
-                shortcut.setRendererDriverId(rendererDriverHolder[0]);
+                shortcut.setRendererDriverId(com.winlator.cmod.session.RendererPolicy.select(followVulkan[0],
+                        rendererDriverHolder[0], GraphicsDriverConfigDialog.getVersion(graphicsDriverConfig)));
+                shortcut.putExtra("rendererDriverFollowsVulkan", followVulkan[0] ? "1" : "0");
                 shortcut.setRendererFilterMode(rendererFilterHolder[0]);
                 shortcut.setRendererSwapRB(rendererSwapRBHolder[0]);
                 shortcut.putExtra("emulator", emulator);

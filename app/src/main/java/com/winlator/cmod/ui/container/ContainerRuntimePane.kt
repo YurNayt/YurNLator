@@ -101,6 +101,9 @@ internal fun ContainerRuntimePane(
     var blacklistedExtensions by remember { mutableStateOf(readConfig(graphicsConfig, "blacklistedExtensions", ';')) }
 
     var presentMode by remember { mutableStateOf(container.getRendererPresentMode()) }
+    var followsVulkan by remember {
+        mutableStateOf(com.winlator.cmod.session.RendererDriver.follows(container, null, driverVersion))
+    }
     var rendererDriverId by remember { mutableStateOf(container.getRendererDriverId()) }
     var filterMode by remember { mutableStateOf(container.getRendererFilterMode()) }
     var swapRB by remember { mutableStateOf(container.getRendererSwapRB()) }
@@ -136,7 +139,15 @@ internal fun ContainerRuntimePane(
         value = loadSettingsCatalog(context, arm64, dxvkVersion, vkd3dVersion, fexVersion, boxVersion, driverVersion)
     }
 
+    fun syncRenderer(version: String) {
+        if (!followsVulkan) return
+        rendererDriverId = if (com.winlator.cmod.core.GPUInformation.isAdrenoGPU(context))
+            com.winlator.cmod.session.RendererPolicy.select(true, rendererDriverId, version) else "system"
+        container.setRendererDriverId(rendererDriverId)
+        container.putExtra("rendererDriverFollowsVulkan", "1")
+    }
     fun saveGraphics(key: String, value: String) {
+        if (key == "version") syncRenderer(value)
         val updated = writeConfig(graphicsConfig, key, value, ';')
         graphicsConfig = updated
         container.setGraphicsDriverConfig(updated)
@@ -205,8 +216,12 @@ internal fun ContainerRuntimePane(
                 }
                 catalog?.let { c ->
                     SettingsDivider()
-                    RendererDriverChoice(rendererDriverId, c) {
-                        rendererDriverId = it; container.setRendererDriverId(it); container.saveData()
+                    RendererDriverChoice(rendererDriverId, driverVersion, followsVulkan, c) { id, follow ->
+                        followsVulkan = follow
+                        rendererDriverId = id
+                        container.putExtra("rendererDriverFollowsVulkan", if (follow) "1" else "0")
+                        container.setRendererDriverId(id)
+                        container.saveData()
                     }
                 }
                 SettingsDivider()
@@ -256,6 +271,7 @@ internal fun ContainerRuntimePane(
                     onWrapperSelected = { saveGraphics("wrapper", it) },
                     onPairSelected = { pair ->
                         driverVersion = pair.driver
+                        syncRenderer(pair.driver)
                         graphicsConfig = fristOneRrGraphicsConfig(
                             writeConfig(graphicsConfig, "version", pair.driver, ';'), pair.wrapper,
                         )

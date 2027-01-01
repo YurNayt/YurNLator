@@ -250,9 +250,7 @@ private class ShortcutEditorStateV2(
     )
     var driverVersion by mutableStateOf(readConfig(graphicsConfig, "version", ';').ifBlank { defaultDriverVersion })
     var rendererDriverFollowsVulkan by mutableStateOf(
-        shortcut.getExtra("rendererDriverFollowsVulkan", container.getExtra("rendererDriverFollowsVulkan", ""))
-            .takeIf { it.isNotBlank() }?.let { it == "1" }
-            ?: (rendererDriver == "system" || rendererDriver.equals(driverVersion, true))
+        com.winlator.cmod.session.RendererDriver.follows(container, shortcut, driverVersion)
     )
     var vulkanVersion by mutableStateOf(readConfig(graphicsConfig, "vulkanVersion", ';').ifBlank { "1.3" })
     var maxMemory by mutableStateOf(readConfig(graphicsConfig, "maxDeviceMemory", ';').ifBlank { "0" })
@@ -1098,9 +1096,9 @@ private fun ShortcutCategoryV2(
                 }
                 catalog?.let { c ->
                     SettingsDivider()
-                    RendererDriverChoice(s.rendererDriver, c) {
-                        s.rendererDriver = it
-                        s.rendererDriverFollowsVulkan = it.equals(s.driverVersion, true)
+                    RendererDriverChoice(s.rendererDriver, s.driverVersion, s.rendererDriverFollowsVulkan, c) { id, follow ->
+                        s.rendererDriver = id
+                        s.rendererDriverFollowsVulkan = follow
                         s.saveRenderer()
                     }
                 }

@@ -33,9 +33,26 @@ public final class RendererDriver {
         }
     }
 
+    public static boolean follows(Container container, Shortcut shortcut, String vulkan) {
+        if (container == null) return true;
+        String key = "rendererDriverFollowsVulkan";
+        if (shortcut != null) {
+            String flag = shortcut.getExtra(key);
+            String own = shortcut.getExtra("rendererDriverId");
+            if (!flag.isEmpty() || (!own.isEmpty() && !own.equalsIgnoreCase(container.getRendererDriverId())))
+                return RendererPolicy.follows(flag, shortcut.getRendererDriverId(), vulkan);
+        }
+        // An inherited legacy renderer was paired with the container's driver, even if the
+        // shortcut now overrides only the guest driver.
+        String version = shortcut == null ? vulkan : com.winlator.cmod.contentdialog.GraphicsDriverConfigDialog
+                .getVersion(container.getGraphicsDriverConfig());
+        return RendererPolicy.follows(container.getExtra(key), container.getRendererDriverId(), version);
+    }
+
     static String[] resolve(Activity activity, Container container, Shortcut shortcut, String graphicsDriverVersion) {
         String id = shortcut != null ? shortcut.getRendererDriverId()
                 : (container != null ? container.getRendererDriverId() : "");
+        id = RendererPolicy.select(follows(container, shortcut, graphicsDriverVersion), id, graphicsDriverVersion);
         if (id == null || id.isEmpty()) id = graphicsDriverVersion;
         if (custom(id) && !GPUInformation.isAdrenoGPU(activity)) {
             Log.d(TAG, "Renderer driver " + id + " ignored on non-Adreno GPU: system driver");

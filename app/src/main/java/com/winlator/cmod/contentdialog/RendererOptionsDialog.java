@@ -96,6 +96,7 @@ public class RendererOptionsDialog extends ContentDialog {
             if (driverIds.get(i).equals(curDrv)) { drvSel = i; break; }
         }
         spDriver.setSelection(drvSel);
+        final int originalDriver = drvSel;
 
         String[] filterLabels = isNativeMode ? FILTER_LABELS_EGL : FILTER_LABELS_VULKAN;
         setAmoledAdapter(ctx, spFilter, filterLabels);
@@ -107,7 +108,8 @@ public class RendererOptionsDialog extends ContentDialog {
         setOnConfirmCallback(() -> {
             if (!isNativeMode) {
                 config.setRendererPresentMode(PRESENT_MODE_IDS[spPresent.getSelectedItemPosition()]);
-                config.setRendererDriverId(driverIds.get(spDriver.getSelectedItemPosition()));
+                if (spDriver.getSelectedItemPosition() != originalDriver)
+                    config.setRendererDriverId(driverIds.get(spDriver.getSelectedItemPosition()));
             }
             config.setRendererFilterMode(spFilter.getSelectedItemPosition());
             config.setRendererSwapRB(cbSwapRB.isChecked());

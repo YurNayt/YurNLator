@@ -275,8 +275,7 @@ private class ContainerEditorStateV2(
     )
     var driverVersion by mutableStateOf(readConfig(graphicsConfig, "version", ';').ifBlank { preferredDriver })
     var rendererDriverFollowsVulkan by mutableStateOf(
-        source?.getExtra("rendererDriverFollowsVulkan")?.let { it == "1" }
-            ?: (source == null || source.rendererDriverId == "system" || source.rendererDriverId.equals(driverVersion, true))
+        com.winlator.cmod.session.RendererDriver.follows(source, null, driverVersion)
     )
     var blacklistedExtensions by mutableStateOf(readConfig(graphicsConfig, "blacklistedExtensions", ';'))
     var vulkanVersion by mutableStateOf(readConfig(graphicsConfig, "vulkanVersion", ';').ifBlank { "1.3" })
@@ -1205,9 +1204,9 @@ private fun ContainerCategoryV2(
                 }
                 catalog?.let { c ->
                     SettingsDivider()
-                    RendererDriverChoice(s.rendererDriver, c) {
-                        s.rendererDriver = it
-                        s.rendererDriverFollowsVulkan = it.equals(s.driverVersion, true)
+                    RendererDriverChoice(s.rendererDriver, s.driverVersion, s.rendererDriverFollowsVulkan, c) { id, follow ->
+                        s.rendererDriver = id
+                        s.rendererDriverFollowsVulkan = follow
                     }
                 }
                 when (s.renderer) {

@@ -435,6 +435,9 @@ public class ContainerDetailFragment extends Fragment implements DXVKConfigDialo
 
         final com.winlator.cmod.container.Container rendererCfgHolder = isEditMode() ? container
                 : new com.winlator.cmod.container.Container(-1);
+        final boolean[] followVulkan = { !isEditMode() || com.winlator.cmod.session.RendererDriver.follows(
+                rendererCfgHolder, null, GraphicsDriverConfigDialog.getVersion(
+                        rendererCfgHolder.getGraphicsDriverConfig())) };
         final Spinner spRendererMode = view.findViewById(R.id.SPRendererMode);
         if (spRendererMode != null) {
             ArrayAdapter<String> rendererModeAdapter = new ArrayAdapter<>(context, R.layout.spinner_item_amoled,
@@ -467,10 +470,15 @@ public class ContainerDetailFragment extends Fragment implements DXVKConfigDialo
                             }
 
                             public String getRendererDriverId() {
-                                return rendererCfgHolder.getRendererDriverId();
+                                return com.winlator.cmod.session.RendererPolicy.select(followVulkan[0],
+                                        rendererCfgHolder.getRendererDriverId(), GraphicsDriverConfigDialog.getVersion(
+                                                vGraphicsDriverConfig.getTag().toString()));
                             }
 
                             public void setRendererDriverId(String val) {
+                                followVulkan[0] = val.equalsIgnoreCase(GraphicsDriverConfigDialog.getVersion(
+                                        vGraphicsDriverConfig.getTag().toString()));
+                                rendererCfgHolder.putExtra("rendererDriverFollowsVulkan", followVulkan[0] ? "1" : "0");
                                 rendererCfgHolder.setRendererDriverId(val);
                                 if (isEditMode())
                                     rendererCfgHolder.saveData();
@@ -781,7 +789,9 @@ public class ContainerDetailFragment extends Fragment implements DXVKConfigDialo
                     container.setDXWrapper(dxwrapper);
                     container.setRendererNative(rendererCfgHolder.isRendererNative());
                     container.setRendererPresentMode(rendererCfgHolder.getRendererPresentMode());
-                    container.setRendererDriverId(rendererCfgHolder.getRendererDriverId());
+                    container.setRendererDriverId(com.winlator.cmod.session.RendererPolicy.select(
+                            followVulkan[0], rendererCfgHolder.getRendererDriverId(), config.get("version")));
+                    container.putExtra("rendererDriverFollowsVulkan", followVulkan[0] ? "1" : "0");
                     container.setRendererFilterMode(rendererCfgHolder.getRendererFilterMode());
                     container.setRendererSwapRB(rendererCfgHolder.getRendererSwapRB());
                     container.setDXWrapperConfig(dxwrapperConfig);
@@ -825,8 +835,9 @@ public class ContainerDetailFragment extends Fragment implements DXVKConfigDialo
                     data.put("dxwrapper", dxwrapper);
                     data.put("rendererNative", rendererCfgHolder.isRendererNative());
                     data.put("rendererPresentMode", rendererCfgHolder.getRendererPresentMode());
-                    if (!rendererCfgHolder.getRendererDriverId().isEmpty())
-                        data.put("rendererDriverId", rendererCfgHolder.getRendererDriverId());
+                    data.put("rendererDriverId", com.winlator.cmod.session.RendererPolicy.select(
+                            followVulkan[0], rendererCfgHolder.getRendererDriverId(), config.get("version")));
+                    data.put("extraData", new JSONObject().put("rendererDriverFollowsVulkan", followVulkan[0] ? "1" : "0"));
                     if (rendererCfgHolder.getRendererFilterMode() != 0)
                         data.put("rendererFilterMode", rendererCfgHolder.getRendererFilterMode());
                     if (rendererCfgHolder.getRendererSwapRB())

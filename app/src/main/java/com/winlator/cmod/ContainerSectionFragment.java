@@ -134,6 +134,9 @@ public class ContainerSectionFragment extends Fragment {
         }
         String selectedGraphicsVersion = getSemicolonConfigValue(container.getGraphicsDriverConfig(), "version");
         if (!selectedGraphicsVersion.isEmpty()) graphicsVersions.add(selectedGraphicsVersion);
+        boolean followsVulkan = com.winlator.cmod.session.RendererDriver.follows(container, null, selectedGraphicsVersion);
+        String initialRenderer = com.winlator.cmod.session.RendererPolicy.select(followsVulkan,
+                container.getRendererDriverId(), selectedGraphicsVersion);
 
         boolean arm64EcWine = WineInfo.fromIdentifier(
                 requireContext(), contentsManager, container.getWineVersion()
@@ -222,7 +225,7 @@ public class ContainerSectionFragment extends Fragment {
                 container.getRendererPresentMode(),
                 rendererDriverLabels.toArray(new String[0]),
                 rendererDriverIds.toArray(new String[0]),
-                container.getRendererDriverId(),
+                initialRenderer,
                 container.getRendererFilterMode(),
                 container.getRendererSwapRB(),
                 arm64EcWine,
@@ -282,7 +285,11 @@ public class ContainerSectionFragment extends Fragment {
                             container.setGraphicsDriverConfig(graphicsDriverConfig);
                             container.setRendererNative(renderer.equalsIgnoreCase("EGL"));
                             container.setRendererPresentMode(rendererPresentMode);
-                            container.setRendererDriverId(rendererDriverId);
+                            String version = getSemicolonConfigValue(graphicsDriverConfig, "version");
+                            boolean follow = initialRenderer.equalsIgnoreCase(rendererDriverId)
+                                    ? followsVulkan : rendererDriverId.equalsIgnoreCase(version);
+                            container.setRendererDriverId(com.winlator.cmod.session.RendererPolicy.select(follow, rendererDriverId, version));
+                            container.putExtra("rendererDriverFollowsVulkan", follow ? "1" : "0");
                             container.setRendererFilterMode(rendererFilterMode);
                             container.setRendererSwapRB(rendererSwapRB);
                         }

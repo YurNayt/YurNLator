@@ -747,12 +747,20 @@ internal fun DriverOption.selectionLabel(): String =
     if (id == AutoMaliDriver.ID) "Mesa ${AutoMaliDriver.VERSION}-devel" else DriverNames.selection(label, sourceId)
 
 @Composable
-internal fun RendererDriverChoice(selected: String, catalog: SettingsCatalog, onSelected: (String) -> Unit) {
+internal fun RendererDriverChoice(saved: String, vulkan: String, follow: Boolean, catalog: SettingsCatalog,
+                                 onSelected: (String, Boolean) -> Unit) {
+    val automatic = catalog.rendererDrivers.keys.firstOrNull { it.equals(vulkan, true) } ?: "system"
+    val selected = if (follow) automatic else saved
+    val autoLabel = if (LocalConfiguration.current.locales[0].language == "ru") "Авто" else "Auto"
     val option = catalog.drivers.firstOrNull { it.id.equals(selected, true) }
     val summary = if (selected.equals("system", true)) null else
         (option?.selectionLabel() ?: DriverNames.selection(catalog.rendererDrivers[selected] ?: selected))
             .substringBefore(" (").trimEnd()
-    SettingMappedChoice("Renderer Driver", selected, catalog.rendererDrivers, summary = summary, onSelectedId = onSelected)
+    val choices = linkedMapOf("" to autoLabel) + catalog.rendererDrivers
+    SettingMappedChoice("Renderer Driver", if (follow) "" else selected, choices,
+        summary = if (follow) "$autoLabel · ${summary ?: catalog.rendererDrivers[selected]}" else summary) { id ->
+        onSelected(id.ifEmpty { automatic }, id.isEmpty() || id.equals(vulkan, true))
+    }
 }
 
 internal fun arm64TranslatorChoiceId(emulator: String, wineVersion: String): String {

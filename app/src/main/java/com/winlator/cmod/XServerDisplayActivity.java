@@ -938,7 +938,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // The game's process and what the launch adds to its environment: session/GuestLaunch.
         java.util.function.Consumer<String> log = line -> { if (debugDialog != null) debugDialog.call(line); };
         guestProgramLauncherComponent = com.winlator.cmod.session.GuestLaunch.create(this, contentsManager, container,
-                shortcut, wineVersion, wineInfo, launchConfig, xServer.screenInfo, getOverrideEnvVars(), waylandMode, componentCommand, log);
+                shortcut, wineVersion, wineInfo, launchConfig, xServer.screenInfo, getOverrideEnvVars(), waylandMode, componentCommand, log, () -> {
+                    if (waylandMode || !(xServerView instanceof com.winlator.cmod.widget.VulkanXServerView)
+                            || !com.winlator.cmod.core.OpenGLDriverDefaults.isTurnipDriver(graphicsDriverConfig.get("version"))
+                            || !com.winlator.cmod.core.GPUInformation.isAdrenoGPU(this)) return;
+                    // RDR2 on Turnip can present a solid red RGBA AHB. Vulkan already decodes
+                    // the BGRA view, so only the user's explicit channel swap should remain.
+                    surfaceFormat = "bgra8";
+                    ((com.winlator.cmod.widget.VulkanXServerView) xServerView).setSwapRB(
+                            shortcut != null ? shortcut.getRendererSwapRB() : container.getRendererSwapRB(), false);
+                    log.accept("[YurNLator] RDR2: Turnip BGRA direct frames, automatic R/B swap disabled");
+                });
         if (shortcut == null && componentCommand == null &&
                 !getIntent().getBooleanExtra(com.winlator.cmod.bench.Bench.EXTRA_BENCH, false)) {
             guestProgramLauncherComponent.setDesktopStartup(desktopStartup,
