@@ -1,7 +1,27 @@
 {
  "version": 1,
- "updated": 1798489188,
+ "updated": 1798797008,
  "presets": [
+  {
+   "id": "948b6d5baf31",
+   "game": "WWE2K24_x64",
+   "game_key": "wwe2k24x64",
+   "exe": "wwe2k24_x64.exe",
+   "title": "WWE 2K24 YURNLATOR EMULIZED",
+   "author": "EMULIZED",
+   "device": "nubia NX769J",
+   "soc": "SM8650",
+   "gpu": "Adreno 750",
+   "created": 1798796996,
+   "app_version": "v1.3.2",
+   "issue": 42,
+   "likes": 0,
+   "comments": 0,
+   "login": "",
+   "controls": "",
+   "has_settings": true,
+   "published": 1798797008
+  },
   {
    "id": "6f73d363784a",
    "game": "Battlefield Bad Company™ 2",
