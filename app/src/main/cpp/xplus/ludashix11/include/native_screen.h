@@ -25,6 +25,9 @@ struct Subscription : ProtocolObject {
     ClientSession* client;
     u32 window, mask;
 };
+struct SnapshotTiming {
+    std::chrono::steady_clock::time_point finishStart{}, finishEnd{};
+};
 struct PresentTicket {
     u32 window{}, pixmap{}, serial{}, idleFence{}, waitFence{};
     u8 opcode{};
@@ -43,6 +46,7 @@ struct PresentTicket {
     std::chrono::milliseconds SnapshotDelay(const PresentTicket* previous, bool adaptive);
     std::chrono::steady_clock::time_point diagnosticArrival{}, diagnosticQueued{}, diagnosticReleased{};
     bool snapshotRequested{};
+    std::chrono::milliseconds snapshotTimeout{};
     std::atomic<bool> idle{false};
 };
 struct NativeExternalFrame {

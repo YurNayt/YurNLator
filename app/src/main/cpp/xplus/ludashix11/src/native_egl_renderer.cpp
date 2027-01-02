@@ -269,7 +269,7 @@ class EGLNativeRenderer final : public NativeRenderer {
             ANativeWindow_release(window);
     }
     // A Vulkan producer may supply a GPU-only image. Copy it on the scene worker.
-    sp<NativeDrawable> Snapshot(const sp<NativeDrawable>& src) {
+    sp<NativeDrawable> Snapshot(const sp<NativeDrawable>& src, SnapshotTiming* timing) {
         Initialize();
         if (surface == EGL_NO_SURFACE) {
             const EGLint attrs[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
@@ -304,7 +304,9 @@ class EGLNativeRenderer final : public NativeRenderer {
         glUniform2f(uvMax, float(desc.width) / source.width, float(desc.height) / source.height);
         glUniform1i(alpha, 1);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        if (timing) timing->finishStart = std::chrono::steady_clock::now();
         glFinish();
+        if (timing) timing->finishEnd = std::chrono::steady_clock::now();
         glDeleteFramebuffers(1, &fbo);
         for (auto& [id, texture] : imports) Delete(texture);
         imports.clear();
@@ -447,9 +449,9 @@ class EGLNativeRenderer final : public NativeRenderer {
     }
 };
 } // namespace
-sp<NativeDrawable> SnapshotAHB(const sp<NativeDrawable>& src, std::unique_ptr<NativeRenderer>& copier) {
+sp<NativeDrawable> SnapshotAHB(const sp<NativeDrawable>& src, std::unique_ptr<NativeRenderer>& copier, SnapshotTiming* timing) {
     if (!copier) copier = std::make_unique<EGLNativeRenderer>(1, 1, NativeRendererConfig{});
-    return static_cast<EGLNativeRenderer&>(*copier).Snapshot(src);
+    return static_cast<EGLNativeRenderer&>(*copier).Snapshot(src, timing);
 }
 
 std::unique_ptr<NativeRenderer> CreateNativeEGLRenderer(u16 w, u16 h, const NativeRendererConfig &config) {

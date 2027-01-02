@@ -13,6 +13,12 @@
 
 namespace ludashi::x11 {
 namespace {
+uint64_t BufferId(AHardwareBuffer* buffer) {
+    using GetId = int (*)(const AHardwareBuffer*, uint64_t*);
+    static auto getId = reinterpret_cast<GetId>(dlsym(RTLD_DEFAULT, "AHardwareBuffer_getId"));
+    uint64_t id = 0;
+    return buffer && getId && !getId(buffer, &id) ? id : 0;
+}
 bool TrackFrameRequests([[maybe_unused]] bool diagnostics) {
 #ifdef LUDASHI_HOST_TEST
     // Host renderers use serials to synchronize injected acquire and fence waits.
@@ -518,7 +524,11 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
     auto& selected = direct[ticket->window];
     if (shared && server.RendererConfig().backend == NativeRendererConfig::Backend::Vulkan) {
         ticket->presentedAt = std::chrono::steady_clock::now();
-        const auto delay = ticket->SnapshotDelay(selected.get(), server.RendererConfig().adaptiveSnapshot);
+        const auto& config = server.RendererConfig();
+        auto delay = ticket->SnapshotDelay(selected.get(), config.adaptiveSnapshot);
+        // Keep immediate release for a producer reusing its only image.
+        if (config.longSnapshotDelay && delay.count()) delay = std::chrono::milliseconds(1500);
+        ticket->snapshotTimeout = delay;
         ticket->copyAfter = ticket->presentedAt + delay;
         if (DiagnosticsEnabled() && delay > std::chrono::milliseconds(250))
             metricExtended.fetch_add(1, std::memory_order_relaxed);
@@ -623,10 +633,7 @@ void NativeScreen::FinishIdle(const sp<PresentTicket>& t) {
             metricReleaseToIdle.Record(std::chrono::duration_cast<std::chrono::nanoseconds>(now - t->diagnosticReleased).count());
             if (now >= nextBufferSample) {
                 nextBufferSample = now + std::chrono::seconds(5);
-                using GetId = int (*)(const AHardwareBuffer*, uint64_t*);
-                static auto getId = reinterpret_cast<GetId>(dlsym(RTLD_DEFAULT, "AHardwareBuffer_getId"));
-                uint64_t id = 0;
-                if (getId) getId(t->drawable->HardwareBuffer(), &id);
+                const auto id = BufferId(t->drawable->HardwareBuffer());
                 auto ns = [](auto time) { return std::chrono::duration_cast<std::chrono::nanoseconds>(time.time_since_epoch()).count(); };
                 diagnostics::Write(diagnostics::Severity::Info,
                     "X11Buffer mono_ns={} window={} pixmap={} serial={} ahb_id={} wait_fence={} arrival_ns={} ready_ns={} released_ns={} snapshot_requested={}",
@@ -803,7 +810,8 @@ void NativeScreen::WaitIdle() {
 std::string NativeScreen::LastError() { std::lock_guard lock(state); return error; }
 void NativeScreen::SetDiagnostics(bool enabled) {
     diagnostics.store(enabled, std::memory_order_relaxed);
-    if (enabled) diagnostics::Write(diagnostics::Severity::Info, "X11Metrics enabled display=X++");
+    if (enabled) diagnostics::Write(diagnostics::Severity::Info, "X11Metrics enabled display=X++ snapshot_1500={}",
+                                    server.RendererConfig().longSnapshotDelay);
 }
 void NativeScreen::ProtocolError(int client, u8 opcode, u8 minor, u8 code, u32 resource) {
     if (!DiagnosticsEnabled()) return;
@@ -812,7 +820,7 @@ void NativeScreen::ProtocolError(int client, u8 opcode, u8 minor, u8 code, u32 r
     if (count < 8) diagnostics::Write(diagnostics::Severity::Error, "X11ProtocolError client={} opcode={} minor={} code={} resource={:#x}",
                         client, opcode, minor, code, resource);
 }
-sp<NativeDrawable> SnapshotAHB(const sp<NativeDrawable>& src, std::unique_ptr<NativeRenderer>& copier);
+sp<NativeDrawable> SnapshotAHB(const sp<NativeDrawable>& src, std::unique_ptr<NativeRenderer>& copier, SnapshotTiming* timing);
 
 void NativeScreen::Worker() {
     const auto info = server.Dimensions();
@@ -975,14 +983,28 @@ void NativeScreen::Worker() {
                 lock.unlock();
                 sp<NativeDrawable> image;
                 const bool measure = DiagnosticsEnabled();
+                SnapshotTiming timing;
+                const auto id = measure ? BufferId(source->drawable->HardwareBuffer()) : 0;
                 const auto started = measure ? Clock::now() : Clock::time_point{};
-                try { image = SnapshotAHB(source->drawable, copier); }
+                if (measure) diagnostics::Write(diagnostics::Severity::Info,
+                    "X11Snapshot event=begin mono_ns={} presented_ns={} timeout_ms={} window={} pixmap={} serial={} ahb_id={}",
+                    nanoseconds(Clock::time_point{}, started), nanoseconds(Clock::time_point{}, source->presentedAt),
+                    source->snapshotTimeout.count(), source->window, source->pixmap, source->serial, id);
+                try { image = SnapshotAHB(source->drawable, copier, measure ? &timing : nullptr); }
                 catch (const std::exception& e) {
                     copier.reset();
                     diagnostics::Write(diagnostics::Severity::Warning, "AHB snapshot failed: {}", e.what());
                 }
                 if (measure) {
-                    metricSnapshot.Record(nanoseconds(started, Clock::now()));
+                    const auto ended = Clock::now();
+                    metricSnapshot.Record(nanoseconds(started, ended));
+                    diagnostics::Write(diagnostics::Severity::Info,
+                        "X11Snapshot event=end mono_ns={} start_ns={} serial={} ahb_id={} timeout_ms={} success={} "
+                        "gl_finish_start_ns={} gl_finish_end_ns={} gl_finish_ns={}",
+                        nanoseconds(Clock::time_point{}, ended), nanoseconds(Clock::time_point{}, started),
+                        source->serial, id, source->snapshotTimeout.count(), bool(image),
+                        nanoseconds(Clock::time_point{}, timing.finishStart), nanoseconds(Clock::time_point{}, timing.finishEnd),
+                        nanoseconds(timing.finishStart, timing.finishEnd));
                     ++snapshots;
                     if (!image) ++snapshotFailures;
                 }

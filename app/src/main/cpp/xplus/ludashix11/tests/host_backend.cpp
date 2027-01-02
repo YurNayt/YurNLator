@@ -18,7 +18,7 @@
 #include <poll.h>
 
 namespace ludashi::x11 {
-sp<NativeDrawable> SnapshotAHB(const sp<NativeDrawable>& src, std::unique_ptr<NativeRenderer>&) {
+sp<NativeDrawable> SnapshotAHB(const sp<NativeDrawable>& src, std::unique_ptr<NativeRenderer>&, SnapshotTiming*) {
     auto copy = std::make_shared<NativeDrawable>(src->GetWidth(), src->GetHeight(), 32);
     copy->CopyAreaFrom(*src, 0, 0, 0, 0, src->GetWidth(), src->GetHeight());
     return copy;
@@ -160,6 +160,8 @@ int main(int argc, char** argv) {
     if (std::string(argv[1]) == "--ahb-retirement")
         setenv("LUDASHI_HOST_FENCE_DELAY_MS", "150", 1);
     ludashi::x11::NativeRendererConfig config;
+    if (const char* value = std::getenv("XPLUS_SNAPSHOT_1500"))
+        config.longSnapshotDelay = std::string(value) == "1";
     if (const char* adaptive = std::getenv("XPLUS_ADAPTIVE_AHB"))
         config.adaptiveSnapshot = std::string(adaptive) != "0";
     if (std::getenv("LUDASHI_HOST_DISPLAYX") || std::string(argv[1]) == "--displayx-timeline") config.backend = ludashi::x11::NativeRendererConfig::Backend::DisplayX;
@@ -672,10 +674,12 @@ int main(int argc, char** argv) {
         // Simulate the cadence of a slow triple-buffered producer.
         second->presentedAt = std::chrono::steady_clock::now() - 280ms;
         auto third = present(43);
-        assert(first->copyAfter - first->presentedAt == 250ms);
+        assert(first->copyAfter - first->presentedAt == (config.longSnapshotDelay ? 1500ms : 250ms));
         assert(second->previousPixmap == (config.adaptiveSnapshot ? first->pixmap : 0));
         const auto delay = third->copyAfter - third->presentedAt;
-        if (config.adaptiveSnapshot) {
+        if (config.longSnapshotDelay) {
+            assert(delay == 1500ms);
+        } else if (config.adaptiveSnapshot) {
             assert(delay >= 420ms && delay <= 500ms);
             PresentTicket next;
             next.drawable = first->drawable;
@@ -708,6 +712,7 @@ int main(int argc, char** argv) {
             assert(t->idle && !t->reading);
         };
         waitForIdle(third);
+        assert(std::chrono::steady_clock::now() - third->presentedAt >= delay);
         assert(third->snapshotRequested && !first->snapshotRequested);
         assert((third->diagnosticReleased != std::chrono::steady_clock::time_point{}) == trace);
         if (trace) assert(third->diagnosticReleased >= third->diagnosticQueued);
@@ -738,6 +743,7 @@ int main(int argc, char** argv) {
             assert(!reuse->idle && screen.IdleTimeoutMs() == 0);
             assert(reuse->copyAfter == reuse->presentedAt);
         }
+        assert(reuse->snapshotTimeout == 0ms);
         waitForIdle(reuse);
         assert(std::chrono::steady_clock::now() - start >= 100ms);
         assert(screen.IdleTimeoutMs() == -1);
