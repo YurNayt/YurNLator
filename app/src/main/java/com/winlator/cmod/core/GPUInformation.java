@@ -23,7 +23,9 @@ public abstract class GPUInformation {
     private static final String KEY_BAD = "yurn_driver_probe_crashed";
     private static Boolean adreno;
 
-    public static boolean isAdrenoGPU(Context context) {
+    // winlator/vulkan.c shares the instance, driver handle and function pointers.
+    // Hold the class lock from driver selection through native cleanup and the crash marker.
+    public static synchronized boolean isAdrenoGPU(Context context) {
         if (adreno == null) adreno = nGetRenderer(null, context).toLowerCase().contains("adreno");
         return adreno;
     }
@@ -62,7 +64,7 @@ public abstract class GPUInformation {
     }
 
     /** At app start: a probe that never finished crashed the app; don't load that driver again. */
-    public static void recoverFromProbeCrash(Context context) {
+    public static synchronized void recoverFromProbeCrash(Context context) {
         SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(context);
         String driver = p.getString(KEY_INFLIGHT, null);
         if (driver == null) return;
@@ -71,25 +73,25 @@ public abstract class GPUInformation {
         p.edit().remove(KEY_INFLIGHT).putStringSet(KEY_BAD, bad).apply();
     }
 
-    public static String getVulkanVersion(String driverName, Context context) {
+    public static synchronized String getVulkanVersion(String driverName, Context context) {
         String d = safe(driverName, context);
         begin(context, d);
         try { return nGetVulkanVersion(d, context); } finally { end(context, d); }
     }
 
-    public static int getVendorID(String driverName, Context context) {
+    public static synchronized int getVendorID(String driverName, Context context) {
         String d = safe(driverName, context);
         begin(context, d);
         try { return nGetVendorID(d, context); } finally { end(context, d); }
     }
 
-    public static String getRenderer(String driverName, Context context) {
+    public static synchronized String getRenderer(String driverName, Context context) {
         String d = safe(driverName, context);
         begin(context, d);
         try { return nGetRenderer(d, context); } finally { end(context, d); }
     }
 
-    public static String[] enumerateExtensions(String driverName, Context context) {
+    public static synchronized String[] enumerateExtensions(String driverName, Context context) {
         String d = safe(driverName, context);
         begin(context, d);
         try { return nEnumerateExtensions(d, context); } finally { end(context, d); }
