@@ -96,6 +96,7 @@ extern "C" JNIEXPORT jlong JNICALL JNI_NAME(nativeCreate)(JNIEnv* env, jclass, j
         config.swapRB = swapRB == JNI_TRUE; config.presentMode = presentMode == 1 ? 1 : 2;
         config.backend = backend == 2 ? ludashi::x11::NativeRendererConfig::Backend::DisplayX
                 : backend == 1 ? ludashi::x11::NativeRendererConfig::Backend::EGL : ludashi::x11::NativeRendererConfig::Backend::Vulkan;
+        config.adaptiveSnapshot = !(flags & 16);
         config.trueDisplayX = flags & 1; config.performanceMode = flags & 2;
         config.presentAtRefreshRate = flags & 4; config.precisePresentation = flags & 8;
         auto server = std::make_shared<ludashi::x11::DisplayRuntime>(ludashi::x11::DisplayDimensions(width, height),

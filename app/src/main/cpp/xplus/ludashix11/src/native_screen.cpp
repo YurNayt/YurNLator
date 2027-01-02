@@ -447,6 +447,24 @@ void NativeScreen::HudFrame(u32 id) {
     if (hudWindow != anchor->id) { hudWindow = anchor->id; ResetHudFrames(); }
     CountHudFrame();
 }
+std::chrono::milliseconds PresentTicket::SnapshotDelay(const PresentTicket* previous, bool adaptive) {
+    using namespace std::chrono;
+    // A producer with one usable image cannot send its replacement before IDLE.
+    if (previous && previous->privateCopy && previous->pixmap == pixmap) return milliseconds(0);
+    if (!adaptive || !previous || previous->pixmap == pixmap ||
+        (!previous->privateCopy && !previous->drawable->HardwareBuffer()) ||
+        previous->drawable->GetWidth() != drawable->GetWidth() ||
+        previous->drawable->GetHeight() != drawable->GetHeight()) return milliseconds(250);
+
+    const auto interval = duration_cast<milliseconds>(presentedAt - previous->presentedAt);
+    if (interval > seconds(1)) return milliseconds(250);
+    previousPixmap = previous->pixmap;
+    // A,B,C can replace the selected buffer without the fallback copy. Allow half
+    // a frame of jitter but bound recovery if the producer stops rotating.
+    if (!previous->previousPixmap || previous->previousPixmap == pixmap) return milliseconds(250);
+    return std::clamp(interval + interval / 2, milliseconds(250), milliseconds(500));
+}
+
 void NativeScreen::Present(sp<PresentTicket> ticket) {
     const bool ready = FenceTriggered(ticket->waitFence);
     if (DiagnosticsEnabled() && ticket->diagnosticArrival == std::chrono::steady_clock::time_point{}) {
@@ -499,10 +517,11 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
     }
     auto& selected = direct[ticket->window];
     if (shared && server.RendererConfig().backend == NativeRendererConfig::Backend::Vulkan) {
-        // A producer with one usable image cannot send its replacement before IDLE.
-        const bool reuse = selected && selected->privateCopy && selected->pixmap == ticket->pixmap;
-        ticket->copyAfter = std::chrono::steady_clock::now() +
-            (reuse ? std::chrono::milliseconds(0) : std::chrono::milliseconds(250));
+        ticket->presentedAt = std::chrono::steady_clock::now();
+        const auto delay = ticket->SnapshotDelay(selected.get(), server.RendererConfig().adaptiveSnapshot);
+        ticket->copyAfter = ticket->presentedAt + delay;
+        if (DiagnosticsEnabled() && delay > std::chrono::milliseconds(250))
+            metricExtended.fetch_add(1, std::memory_order_relaxed);
     }
     auto previousDirect = std::exchange(selected, sceneTicket);
     if (!PatchPresent(sceneTicket, previousDirect)) PostInvalidate(sceneTicket);
@@ -664,6 +683,8 @@ void NativeScreen::FinishSnapshot() {
     copy->x = source->x; copy->y = source->y;
     copy->drawable = std::move(image);
     copy->privateCopy = true;
+    copy->presentedAt = source->presentedAt;
+    copy->previousPixmap = source->previousPixmap;
     it->second = copy;
     // Keep an identical repaint source without submitting a duplicate frame.
     std::lock_guard lock(state);
@@ -1076,9 +1097,10 @@ void NativeScreen::Worker() {
                 const auto [copyAvg, copyMax] = metricSnapshot.TakeMicroseconds();
                 diagnostics::Write(diagnostics::Severity::Info,
                     "X11Sync mono_ns={} seconds={:.2f} wait_fences={} blocked={} wait_fence_us(avg/max)={:.1f}/{:.1f} "
-                    "release_to_idle_us(avg/max)={:.1f}/{:.1f} snapshots={} snapshot_failed={} snapshot_us(avg/max)={:.1f}/{:.1f} fg={}",
+                    "release_to_idle_us(avg/max)={:.1f}/{:.1f} snapshots={} snapshot_failed={} snapshot_us(avg/max)={:.1f}/{:.1f} fg={} adaptive_ahb={} extended={}",
                     mono, seconds, metricWaitFences.exchange(0), metricBlocked.exchange(0), waitFenceAvg, waitFenceMax,
-                    releaseAvg, releaseMax, snapshots, snapshotFailures, copyAvg, copyMax, frameGenRequested.load());
+                    releaseAvg, releaseMax, snapshots, snapshotFailures, copyAvg, copyMax, frameGenRequested.load(),
+                    server.RendererConfig().adaptiveSnapshot, metricExtended.exchange(0));
                 snapshots = snapshotFailures = 0;
                 const auto [fenceAvg, fenceMax] = metricFence.TakeMicroseconds();
                 const auto waitAvg = metricWait.TakeMicroseconds().first;

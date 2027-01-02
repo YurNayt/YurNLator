@@ -160,6 +160,8 @@ int main(int argc, char** argv) {
     if (std::string(argv[1]) == "--ahb-retirement")
         setenv("LUDASHI_HOST_FENCE_DELAY_MS", "150", 1);
     ludashi::x11::NativeRendererConfig config;
+    if (const char* adaptive = std::getenv("XPLUS_ADAPTIVE_AHB"))
+        config.adaptiveSnapshot = std::string(adaptive) != "0";
     if (std::getenv("LUDASHI_HOST_DISPLAYX") || std::string(argv[1]) == "--displayx-timeline") config.backend = ludashi::x11::NativeRendererConfig::Backend::DisplayX;
     ludashi::x11::DisplayRuntime server(ludashi::x11::DisplayDimensions(1280, 720), false, config);
     std::unique_ptr<ludashi::x11::NativeDisplayXBridge> displayX;
@@ -667,7 +669,32 @@ int main(int argc, char** argv) {
         screen.WaitIdle();
         screen.DispatchCompletions();
         assert(!second->idle); // still selected for repaint
+        // Simulate the cadence of a slow triple-buffered producer.
+        second->presentedAt = std::chrono::steady_clock::now() - 280ms;
         auto third = present(43);
+        assert(first->copyAfter - first->presentedAt == 250ms);
+        assert(second->previousPixmap == (config.adaptiveSnapshot ? first->pixmap : 0));
+        const auto delay = third->copyAfter - third->presentedAt;
+        if (config.adaptiveSnapshot) {
+            assert(delay >= 420ms && delay <= 500ms);
+            PresentTicket next;
+            next.drawable = first->drawable;
+            next.pixmap = first->pixmap;
+            next.presentedAt = third->presentedAt + 500ms;
+            assert(next.SnapshotDelay(third.get(), true) == 500ms);
+            PresentTicket copy;
+            copy.privateCopy = true;
+            copy.drawable = std::make_shared<NativeDrawable>(64, 64, 32);
+            copy.pixmap = third->pixmap;
+            copy.previousPixmap = third->previousPixmap;
+            copy.presentedAt = third->presentedAt;
+            assert(next.SnapshotDelay(&copy, true) == 500ms);
+            next.pixmap = second->pixmap;
+            assert(next.SnapshotDelay(third.get(), true) == 250ms);
+            next.pixmap = first->pixmap;
+            next.presentedAt += 2s;
+            assert(next.SnapshotDelay(third.get(), true) == 250ms);
+        } else assert(delay == 250ms);
         screen.DispatchCompletions();
         assert(second->idle && !third->idle);
         // No replacement. Only the deadline and completion notifications can make progress.
@@ -709,6 +736,7 @@ int main(int argc, char** argv) {
         } else {
             screen.Present(reuse);
             assert(!reuse->idle && screen.IdleTimeoutMs() == 0);
+            assert(reuse->copyAfter == reuse->presentedAt);
         }
         waitForIdle(reuse);
         assert(std::chrono::steady_clock::now() - start >= 100ms);

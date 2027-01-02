@@ -8,6 +8,7 @@ struct NativeRendererConfig {
     Backend backend = Backend::Vulkan;
     bool trueDisplayX{}, performanceMode{true}, presentAtRefreshRate{true}, precisePresentation{};
     std::string driverPath, libraryName, nativeLibDir;
+    bool adaptiveSnapshot = true;
     bool swapRB = false;
     int presentMode = 2; // VK_PRESENT_MODE_FIFO_KHR
 };

@@ -5,6 +5,7 @@ import com.winlator.cmod.widget.NativeX11InputProxy;
 import com.winlator.cmod.widget.NativeX11View;
 import android.content.Context;
 
+import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contentdialog.RendererOptionsDialog;
@@ -69,9 +70,12 @@ public final class RendererSetup {
                     : RendererDriver.resolve(activity, container, shortcut, driverVersion);
             String mode = shortcut != null ? shortcut.getRendererPresentMode() : container.getRendererPresentMode();
             boolean direct = shortcut != null ? shortcut.getTrueDisplayX() : container.getTrueDisplayX();
+            EnvVars env = new EnvVars();
+            LaunchEnv.user(env, container, shortcut);
+            int fixedSnapshot = "0".equals(env.get("XPLUS_ADAPTIVE_AHB")) ? 16 : 0;
             NativeX11View view = new NativeX11View(activity, xServer, false, driver[0], driver[1],
                     com.winlator.cmod.core.AppUtils.getNativeLibDir(activity), RendererOptionsDialog.toVkPresentMode(mode),
-                    swapRB, useDisplayX ? 2 : useEGL ? 1 : 0, (direct ? 1 : 0) | (performanceMode ? 2 : 0) | (presentAtRefreshRate ? 4 : 0));
+                    swapRB, useDisplayX ? 2 : useEGL ? 1 : 0, (direct ? 1 : 0) | (performanceMode ? 2 : 0) | (presentAtRefreshRate ? 4 : 0) | fixedSnapshot);
             if (!driver[1].isEmpty()) view.resolvedRendererDriver = new java.io.File(driver[0]).getName();
             view.setFilterMode(filter);
             renderer = view;

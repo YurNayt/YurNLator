@@ -119,6 +119,7 @@ private val panVkVariables = listOf(
 ).map { EnvVariableSpec(it, EnvValueKind.TEXT) }
 
 val knownEnvironmentVariables = (panVkVariables + listOf(
+    EnvVariableSpec("XPLUS_ADAPTIVE_AHB", EnvValueKind.CHECKBOX, listOf("0", "1")),
     EnvVariableSpec("ZINK_DESCRIPTORS", EnvValueKind.SELECT, listOf("auto", "lazy", "cached", "notemplates")),
     EnvVariableSpec("ZINK_DEBUG", EnvValueKind.MULTI, listOf("nir", "spirv", "tgsi", "validation", "sync", "compact", "noreorder")),
     EnvVariableSpec("MESA_SHADER_CACHE_DISABLE", EnvValueKind.CHECKBOX, listOf("false", "true")),
